@@ -138,7 +138,13 @@ may run old code must be joined, no `&'static` from the old library may
 survive (M31/T31.3's stylesheet selectors are the known case), and the
 chained panic hook (M36 §2.1) must not point into it. **v1 never
 unloads**, measures what that costs per reload, and records unloading
-as deferred with those three conditions.
+as deferred with those three conditions. *(Amended 2026-12-02,
+M94/T94.24, R-h-close-48: a library `Build::open` **refuses** meets all
+three -- only the loader's thread ran its code, in a stamp call that
+returned; nothing of it is kept; no boot ran, so no hook -- and is
+closed. Each refused build stayed mapped, about 420 KB, and every build
+after an edit to a hashed framework crate is refused. An accepted build
+is never unloaded, whatever its boot does.)*
 
 ### 2.6 Build and watch without `cargo-watch`
 

@@ -120,7 +120,8 @@ the data model or in a keyed side store — not in window instances.
 
 Three deliberate leaks, all bounded per reload and all in the spirit of
 §7's "dlopen without dlclose": the old `Library` is `Box::leak`ed (never
-unmapped → no stale-code UB class), `Label::restore` leaks restored
+unmapped → no stale-code UB class; a window library its loader
+*refuses* before booting is closed, `docs/plan-window-reload.md` §2.5), `Label::restore` leaks restored
 strings (`&'static str` keeps leaves allocation-free in normal
 operation), and the host keeps saved bytes in its own `Vec` (never
 crossing allocators — §7's ABI rule).

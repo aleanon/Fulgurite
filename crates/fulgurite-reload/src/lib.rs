@@ -569,7 +569,9 @@ macro_rules! export_abi_stamp {
 /// unless its ABI stamp matches this image's, and boot sessions from it.
 /// A session is borrowed in place rather than copied
 /// (`docs/step4-hot-reload.md`, T37.0), which is what the stamp is for.
-/// **No library is ever unloaded** (§2.5): each `Build` leaks its handle.
+/// **No accepted library is ever unloaded** (§2.5): each `Build` leaks
+/// its handle. One the stamp check refuses is closed (M94/T94.24,
+/// R-h-close-48).
 #[cfg(feature = "window")]
 pub mod hot {
     use std::ffi::c_void;
@@ -628,7 +630,8 @@ pub mod hot {
         }
     }
 
-    /// One loaded build of a window library. Leaked, never unloaded.
+    /// One loaded build of a window library. Leaked, never unloaded; a
+    /// library [`Build::open`] refused is closed.
     #[derive(Debug)]
     pub struct Build {
         path: PathBuf,
@@ -637,7 +640,9 @@ pub mod hot {
         take_panic: TakeFn,
     }
 
-    fn sym<T: Copy>(lib: &'static libloading::Library, name: &'static [u8]) -> Result<T, Refused> {
+    /// A symbol's address, which stays valid for as long as `lib` stays
+    /// loaded: once [`Build::open`] accepts it, for the process's life.
+    fn sym<T: Copy>(lib: &libloading::Library, name: &'static [u8]) -> Result<T, Refused> {
         let shown = core::str::from_utf8(name).unwrap_or("?");
         // SAFETY: `T` is the fn type `symbols` documents for `name`; the
         // stamp was checked before any symbol but the stamp's is read.
@@ -647,21 +652,36 @@ pub mod hot {
     impl Build {
         /// Open `path`, and refuse it unless it was built as this image
         /// was. Nothing but the stamp is called before the check.
+        ///
+        /// **Leaked only once accepted** (M94/T94.24, R-h-close-48). A
+        /// library refused here is closed: it was leaked before its stamp
+        /// was read, so every refused build stayed mapped (about 420 KB of
+        /// RSS each), and after an edit to a hashed framework crate every
+        /// build is refused until the window restarts. Closing one meets
+        /// §2.5's three conditions for unloading: no thread ran its code
+        /// but this one, in a stamp call that returned; nothing of it is
+        /// kept (the stamp is copied, the refusal's text is ours); and it
+        /// installed no panic hook, which only a boot does. A build
+        /// accepted here stays loaded whatever its boot does.
         pub fn open(path: &Path) -> Result<Build, Refused> {
             // SAFETY: loading runs the library's initialisers; a window
             // library is built from this workspace's code.
             let lib = unsafe { libloading::Library::new(path) }.map_err(|e| Refused::Load(e.to_string()))?;
-            let lib: &'static libloading::Library = Box::leak(Box::new(lib));
-            let read: TakeFn = sym(lib, symbols::ABI_STAMP)?;
+            // Every `?` below drops `lib`, which closes it.
+            let read: TakeFn = sym(&lib, symbols::ABI_STAMP)?;
             // SAFETY: `fulgurite_abi_stamp` writes at most `cap` bytes.
             let theirs = unsafe { crate::abi::read(read) }.map_err(Refused::Unread)?;
             crate::abi::check(&stamp(), &theirs).map_err(Refused::Stamp)?;
-            Ok(Build {
+            let build = Build {
                 path: path.to_path_buf(),
-                boot: sym(lib, symbols::BOOT)?,
-                drop: sym(lib, symbols::DROP_SESSION)?,
-                take_panic: sym(lib, symbols::TAKE_PANIC)?,
-            })
+                boot: sym(&lib, symbols::BOOT)?,
+                drop: sym(&lib, symbols::DROP_SESSION)?,
+                take_panic: sym(&lib, symbols::TAKE_PANIC)?,
+            };
+            // Accepted: never unloaded (§2.5), so the three addresses
+            // above stay valid.
+            std::mem::forget(lib);
+            Ok(build)
         }
 
         pub fn path(&self) -> &Path {

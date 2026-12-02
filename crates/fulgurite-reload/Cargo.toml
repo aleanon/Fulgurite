@@ -49,3 +49,7 @@ required-features = ["window"]
 [[test]]
 name = "loop_thread"
 required-features = ["window"]
+
+[[test]]
+name = "refused_unmapped"
+required-features = ["window"]
