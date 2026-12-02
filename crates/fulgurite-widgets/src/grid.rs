@@ -309,7 +309,13 @@ impl<R: Widget + Default + 'static> GridTable<R> {
         s[0] = Seed::new(<DataGrid<R, (), 0> as Widget>::KIND, <DataGrid<R, (), 0> as Widget>::type_defaults, Fields::of(&[
                 Fields::WIDTH,
                 Fields::HEIGHT,
-                Fields::PADDING,
+                // No `PADDING` (M94/T94.12, R-h-close-20, measured by
+                // `tests/style_reads.rs`): the header and the rows span the
+                // grid's own box and nothing reads an inset, so `W1010`
+                // reports a padding rule. Read and declared: the header and
+                // the gutter answer as the grid's own hit (its cursor shows,
+                // and the dims shade it), it is a Tab stop (the host's
+                // ring), and the headings are drawn at its weight.
                 Fields::BACKGROUND,
                 Fields::BORDER,
                 Fields::BACKGROUND_FILL,
@@ -317,6 +323,12 @@ impl<R: Widget + Default + 'static> GridTable<R> {
                 Fields::FONT_SIZE,
                 Fields::RADIUS,
                 Fields::VISIBLE,
+                Fields::CURSOR,
+                Fields::FOCUS_RING,
+                Fields::FONT_WEIGHT,
+                Fields::PRESSED_DIM,
+                Fields::HOVER_DIM,
+                Fields::TRANSITION,
             ])).with_roles(fulgurite::style::SeedRoles::NONE
                 .color(fulgurite::style::Role::Muted)
                 .background(fulgurite::style::Role::Raised)
