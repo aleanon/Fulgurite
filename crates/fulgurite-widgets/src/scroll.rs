@@ -101,7 +101,7 @@ pub struct ScrollView<W: Widget> {
     /// viewport's Fill shares. When the span changes, the content is laid
     /// out under [`fulgurite::invalidate::Changed::ALL`]. Kept here, on
     /// the one widget that publishes a span, rather than as a skip key on
-    /// every `NodeState`, which would grow it past its 88 B
+    /// every `NodeState`, which would grow it past its 96 B
     /// (`docs/plan-review-fixes-26ff183.md` T91.19, K91a).
     published: Size,
 }

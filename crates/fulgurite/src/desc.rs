@@ -412,7 +412,7 @@ pub struct NodeState {
     /// `NodeState` stayed 76 bytes at T15.6. `fixtures/embedded` asserts
     /// the struct's size against the RAM budget in
     /// `docs/results-embedded.md`; it has grown since (the fixture's
-    /// comment says by what), and is 88 B since M86/T86.1.
+    /// comment says by what), and is 96 B since M63/T63.6.
     pub focus_ring: u8,
     /// The resolved border, carried here for the same reason `bg` and
     /// `radius` are: `paint` has no `&[Style]` and must not re-cascade
@@ -504,7 +504,7 @@ pub struct NodeState {
     /// budgets it, and `docs/results-embedded.md` has the RAM row.
     ///
     /// **A `u32`**, and not the `u16` the transitions plan named: either
-    /// way the struct is 88 B, but a `u16` left two bytes of padding in it,
+    /// way the struct was 88 B then, but a `u16` left two bytes of padding in it,
     /// and the firmware's `[NodeState::default(); N]` then compiled to a
     /// clear per element and a store per field instead of one clear of the
     /// array — +142 B of `.text` in `_start` alone, which fired K86a

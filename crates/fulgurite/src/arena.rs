@@ -278,24 +278,18 @@ impl Arena {
 pub struct ArenaMut<'a> {
     /// The template's own table — what a walk recurses over.
     pub table: &'static [crate::desc::NodeDesc],
-    /// An instance to ask for `defaults()` and `kind_name()`. One
-    /// instance answers for all, since `Node::defaults` depends on the
-    /// type (F3.2). Only read when `seeds` is `None`.
-
-    /// This arena's style seeds, when the content's type is known.
+    /// This arena's style seeds, one per node of `table`: what the
+    /// cascade starts each row from, and the kinds and declared fields
+    /// the sheet lint reads. A [`crate::hatch::Dyn`] island has them too.
     ///
-    /// `None` for a [`crate::hatch::Dyn`] island and nothing else:
-    /// erasing the content's type is what an island is *for*, so its
-    /// kinds cannot reach a const array and the cascade falls back to
-    /// asking `template`. That fallback is sound where the main table's
-    /// was not — a template is a live instance by construction, whereas
-    /// the node the main cascade needed might be hidden (M24/T24.1).
     /// **Not an `Option` since M26/T26.10.** It was `None` for a `Dyn`
     /// island, on the reasoning that type erasure put the boxed
-    /// content's kinds out of reach of a const array — it does not, and
-    /// the `None` arm cost more than tidiness: the sheet lint used
-    /// `Fields::ALL` for those nodes, so `SheetIssue::Unread` could not
-    /// fire for anything inside an island.
+    /// content's kinds out of reach of a const array, and the cascade
+    /// then asked a live `template` instance for its defaults. It does
+    /// not, and the `None` arm cost more than tidiness: the sheet lint
+    /// used `Fields::ALL` for those nodes, so `SheetIssue::Unread` could
+    /// not fire for anything inside an island. The `template` field went
+    /// with it (M94/T94.23, R-h-style-3, removed the doc it left behind).
     pub seeds: &'static [crate::style::Seed],
     /// The style row every instance in this arena shares.
     pub style: &'a mut [Style],
