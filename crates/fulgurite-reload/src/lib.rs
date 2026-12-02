@@ -761,7 +761,7 @@ pub mod hot {
     /// header that never closes is refused, naming its line. An inline
     /// table (`package = { name = .. }`) or a dotted key
     /// (`package.name = ..`) is not read: neither is how cargo writes a
-    /// manifest, and both answer "no [package] name" rather than a wrong
+    /// manifest, and both answer "no `[package]` name" rather than a wrong
     /// name.
     pub fn manifest_names(text: &str) -> Result<(Option<String>, Option<String>), String> {
         let (mut package, mut lib) = (None, None);
@@ -1009,7 +1009,7 @@ pub mod hot {
     /// built it, never the event loop's (M94/T94.24, R-h-close-46). The
     /// copy is the library at a path of its own (the dynamic loader
     /// caches by path, so reopening one name would hand back the old
-    /// image), named for this process ([`copy_name`]); the hash is what
+    /// image), named for this process (`copy_name`); the hash is what
     /// [`Reloader::outcome`] compares with the library running. A build
     /// whose bytes are the running library's is copied too, and
     /// unlinked there: whether it changed is known only on the loop.
@@ -1214,7 +1214,7 @@ pub mod hot {
     /// numbered from `-hot-1` again and wrote over the last run's copies;
     /// now nothing would, so a window that exits without this leaves them
     /// in `target/reload`. The libraries stay mapped (§2.5), which is what
-    /// [`unlink`] already relies on. A process that dies without dropping
+    /// `unlink` already relies on. A process that dies without dropping
     /// its `Reloader` still leaves its copies behind.
     impl Drop for Reloader {
         fn drop(&mut self) {
