@@ -898,6 +898,13 @@ impl<S: TextBuffer, K: InputKind> Node for TextInput<S, K> {
     /// key has no width since M45/T45.2, so the probe asks it the same
     /// question `layout` does — and a cold one is measured into a local
     /// and not kept.
+    ///
+    /// **The placeholder too** (M94, R-h-close-1): `layout` sizes the
+    /// content as the wider of the run and an empty field's placeholder,
+    /// and this took the run alone, so the audit measured an empty field
+    /// with a placeholder at its padding's width. Warm, the memo's
+    /// `placeholder_w` is current (`set_placeholder` clears the memo);
+    /// cold, it is measured into a local as the run is.
     fn probe(
         &mut self,
         cx: &mut LayoutCx,
@@ -914,10 +921,15 @@ impl<S: TextBuffer, K: InputKind> Node for TextInput<S, K> {
         let key = (fulgurite::text::MeasureKey::new(cx, SINGLE_LINE.max_w, SINGLE_LINE.max_h, &me), self.text.as_ref().len() as u32);
         let warm = self.shaped_key == Some(key);
         let content = if warm {
-            Size { w: self.shaped_size.0, h: self.shaped_size.1 }
+            Size { w: self.shaped_size.0.max(self.placeholder_w), h: self.shaped_size.1 }
         } else {
             let run = cx.text.measure_weighted(self.text.as_ref(), px, me.font_weight, f32::INFINITY);
-            Size { w: run.w, h: cx.text.line_height(px) }
+            let hint = if self.text.as_ref().is_empty() && !self.placeholder.is_empty() {
+                cx.text.measure_weighted(self.placeholder, px, me.font_weight, f32::INFINITY).w
+            } else {
+                0.0
+            };
+            Size { w: run.w.max(hint), h: cx.text.line_height(px) }
         };
         let padded =
             Size { w: content.w + me.padding.horizontal(), h: content.h + me.padding.vertical() };

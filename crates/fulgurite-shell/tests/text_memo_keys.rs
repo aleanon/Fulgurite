@@ -11,7 +11,9 @@
 //! so a placeholder set after the first layout stayed unmeasured.
 //!
 //! Each case compares a widget that lived through the change with a
-//! fresh one that only ever saw the after state, and prints both.
+//! fresh one that only ever saw the after state, and prints both. The
+//! last, R-h-close-1 (found by this batch), compares `TextInput`'s
+//! `Node::probe` with its layout: the probe left the placeholder out.
 
 use fulgurite::cx::TextMeasure;
 use fulgurite::{App as DeriveApp, Size, StaticTree, Widget};
@@ -134,4 +136,49 @@ fn a_placeholder_set_after_the_first_layout_is_measured() {
     println!("empty {empty}, placeholder set later {later}, placeholder from the start {from_start}");
     assert!(from_start > empty, "setup: the placeholder does not widen the field");
     assert_eq!(later, from_start, "a placeholder set after the first layout was never measured");
+}
+
+// ---------------------------------------------------------------------
+// **R-h-close-1: the probe of an empty field measures its placeholder.**
+// `TextInput::layout` sizes a `Shrink` field to `run_w.max(placeholder_w)`;
+// its `Node::probe` (M41/T41.4), which the agent's audit and a measuring
+// parent ask, took the run alone, so it answered an empty field with a
+// placeholder at the empty run's width.
+// ---------------------------------------------------------------------
+
+#[test]
+fn the_probe_of_an_empty_field_measures_its_placeholder() {
+    use fulgurite::widget::Node;
+    let mut app = FieldApp::default();
+    app.ui.f.set_placeholder(HINT);
+    let mut h: Host<FieldApp> = Host::new(app, 400, 300);
+    h.pump();
+    let i = fulgurite::style::index_of_wid(<FieldUi as Widget>::SUB_TABLE, "f").unwrap();
+    let laid = h.states[i].size;
+    // The audit's two boxes, under the measurer the host laid out with.
+    let mut probed = Vec::new();
+    for max in [1.0e6, 2.0e6] {
+        let limits = fulgurite::Constraints { min_w: 0.0, max_w: max, min_h: 0.0, max_h: max };
+        let (styles, mut scratch) = (h.styles.clone(), h.states.clone());
+        let mut m = fulgurite::cx::BlockMetrics;
+        let mut cx = fulgurite::LayoutCx::new(&mut m);
+        probed.push(h.app.tree_mut().node_mut(i).probe(&mut cx, limits, &styles, &mut scratch, i));
+    }
+    // And cold: a field whose memo was never filled.
+    let mut cold = TextInput::<String>::default();
+    cold.set_placeholder(HINT);
+    let (styles, mut scratch) = (h.styles.clone(), h.states.clone());
+    let mut m = fulgurite::cx::BlockMetrics;
+    let mut cx = fulgurite::LayoutCx::new(&mut m);
+    let limits = fulgurite::Constraints { min_w: 0.0, max_w: 1.0e6, min_h: 0.0, max_h: 1.0e6 };
+    let cold_w = cold.probe(&mut cx, limits, &styles, &mut scratch, i).w;
+    println!(
+        "laid out {} x {}; probed (warm) {:?}; probed (cold) {cold_w} (wanted {} each)",
+        laid.w, laid.h, probed.iter().map(|s| s.w).collect::<Vec<_>>(), laid.w
+    );
+    assert!(laid.w > 100.0, "setup: the placeholder did not widen the laid-out field ({})", laid.w);
+    for s in &probed {
+        assert_eq!(s.w, laid.w, "the probe of an empty field left its placeholder out");
+    }
+    assert_eq!(cold_w, laid.w, "a cold probe of an empty field left its placeholder out");
 }
