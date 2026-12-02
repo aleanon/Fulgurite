@@ -51,7 +51,8 @@ nodes there are.
 measurer a window uses, since M50's glyph cache (same file, "The truetype
 path, covered"). A tree's depth is a constant of its type, so a
 firmware that asks (`fulgurite::assert_stack_budget!`) gets a compile
-error rather than a crash for a tree deeper than its stack; the derive
+error rather than a crash for a tree whose cold frame, by the model, is
+deeper than its stack; the derive
 alone refuses only a runaway one, past `MAX_DEPTH`. And the node table can be walked as a flat
 array instead of chased as a pointer graph
 (`docs/00-handoff-static-tree.md` §5).

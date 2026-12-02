@@ -271,8 +271,47 @@ pub const STACK_BASE_BYTES: usize = 512;
 /// what `just stack`'s qemu run is for. The number that matters here is
 /// a tree's **actual** `DEPTH`, not [`MAX_DEPTH`] — which is why this
 /// takes one.
+///
+/// **A cold frame, painted whole** (M95/T95.16, R-i-embedded-2; the
+/// owner's Q2): layout and paint into a painter that draws nowhere, which
+/// is what it was fitted to. A panel without a framebuffer runs a
+/// partial update — `Recording` over `Streaming` into a band — which
+/// costs about 1.8x this on the fixture's device tree
+/// (`docs/results-embedded.md`, "The partial path's model"); that path
+/// has a model of its own, [`partial_stack_bytes`].
 pub const fn stack_bytes(depth: usize) -> usize {
     STACK_BASE_BYTES + depth * STACK_BYTES_PER_LEVEL
+}
+
+/// Stack a partial update costs above a cold frame — the partial path's
+/// model's **intercept over [`stack_bytes`]**, M95/T95.16
+/// (R-i-embedded-2; the owner's Q2: a second model, not the first one
+/// scaled).
+///
+/// The partial path lays out what changed, walks the tree once into a
+/// `Recording` over `Streaming` to learn the damage, and walks it again
+/// per band of each damaged region: the retention and the band machinery
+/// are frames a cold frame does not have, at any depth. Fitted at the one
+/// depth the fixture measures (its device tree, depth 3), from the larger
+/// of its two updates (the caret shown, 2,384 B against the cold model's
+/// 1,328) and rounded up to 40 B of headroom, the sweep's margin;
+/// `docs/results-embedded.md` has the figures. The slope is assumed to be
+/// the cold frame's, since both walks descend the same tree; no deeper
+/// tree has been measured on this path.
+pub const PARTIAL_STACK_EXTRA_BYTES: usize = 1_096;
+
+/// Stack one **partial update** of a tree of `depth` levels costs, in
+/// bytes, by the model: [`stack_bytes`] plus [`PARTIAL_STACK_EXTRA_BYTES`].
+/// `just stack` judges the fixture's two partial updates against it.
+///
+/// ```
+/// use fulgurite::desc::{partial_stack_bytes, stack_bytes};
+/// // A depth-3 device tree, updated in bands: about 2.4 KB by the model.
+/// assert_eq!(partial_stack_bytes(3), stack_bytes(3) + 1_096);
+/// const _: () = assert!(partial_stack_bytes(3) <= 4096);
+/// ```
+pub const fn partial_stack_bytes(depth: usize) -> usize {
+    stack_bytes(depth) + PARTIAL_STACK_EXTRA_BYTES
 }
 
 /// **A stack budget a firmware opts into**, by name — M94/T94.23
@@ -285,6 +324,13 @@ pub const fn stack_bytes(depth: usize) -> usize {
 /// the model, builds for thumb. This is the asking. It shares
 /// [`stack_bytes`]' limit — a model of depth, blind to a widget whose own
 /// frame grew — so `just stack`'s qemu run stays the measurement.
+///
+/// **It promises a cold frame, painted whole** (M95/T95.16,
+/// R-i-embedded-2; the owner's Q2), and no more. A firmware that updates
+/// its panel in bands uses more: the fixture's device tree passes
+/// `assert_stack_budget!(DeviceUi, 2048)` (1,328 B by the model) and its
+/// caret update uses 2,384 B under qemu. Such a firmware holds
+/// [`partial_stack_bytes`] to its budget too, with a `const` assert.
 ///
 /// ```
 /// # use fulgurite::{StaticTree, Widget};

@@ -11,9 +11,11 @@
 A GUI framework where the widget tree's **shape lives in the type** and
 only its values live in memory. A `#[derive(StaticTree)]` struct *is* the
 tree: `NODE_COUNT` and the node table are computed at compile time, so a
-frame allocates nothing, and a tree's stack is a function of its type
-that a firmware can hold to its budget at compile time
-(`fulgurite::assert_stack_budget!`).
+frame allocates nothing, and a cold frame's stack is modelled from the
+tree's type, so a firmware can hold that model to its budget at compile
+time (`fulgurite::assert_stack_budget!`). A partial update, the path a
+panel without a framebuffer runs, has a model of its own
+(`fulgurite::partial_stack_bytes`), and `just stack` measures both.
 
 ```rust
 use fulgurite::prelude::*;

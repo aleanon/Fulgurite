@@ -25,6 +25,13 @@
 #      printed beside (the four-depth sweep and the device's frames; at
 #      least four lines of each, or the parse read nothing), so
 #      the constant cannot drift into a claim again without this saying so;
+#   4b. the partial path's model, `partial_stack_bytes(depth)`, bounds
+#      both "partial update" lines it is printed beside (M95/T95.16,
+#      R-i-embedded-2; the owner's Q2): a partial update -- `Recording`
+#      over `Streaming` into a band, what a panel without a framebuffer
+#      runs -- used about 1.8x the cold frame's model, and only the
+#      budget judged it. Each line must name a `partial model`, and both
+#      must be read;
 #   5. the cold frame and its model are the figures
 #      docs/results-embedded.md's headline Stack row states (M95/T95.16,
 #      R-i-embedded-1): the frame within TOLERANCE_PCT, as check_text.sh
@@ -90,15 +97,23 @@ if [ "$qrc" -ne 0 ]; then
     fail "fwq exited $qrc: the calls did not land (see 'landed:'), or it faulted or panicked"
 fi
 
-n=0
-while IFS='|' read -r call used model; do
+n=0; np=0
+while IFS='|' read -r call used which model; do
     n=$((n + 1))
-    echo "stack: $call $used B / $BUDGET (model $model)"
+    echo "stack: $call $used B / $BUDGET (${which}model $model)"
     [ "$used" -le "$BUDGET" ] || fail "$call used $used B, over the $BUDGET B budget by $((used - BUDGET)) B"
     case $call in
         *frame) [ "$used" -le "$model" ] || fail "$call used $used B, above the model stack_bytes = $model B -- a frame outgrew the model; find what grew before refitting desc::STACK_BASE_BYTES (docs/results-embedded.md)" ;;
+        "partial update, "*)
+            np=$((np + 1))
+            if [ "$which" != "partial " ]; then
+                fail "$call is printed beside the cold frame's model ($model B), not the partial path's -- fwq must name 'partial model'"
+            elif [ "$used" -gt "$model" ]; then
+                fail "$call used $used B, above the partial-path model partial_stack_bytes = $model B -- a partial update outgrew its model; find what grew before refitting desc::PARTIAL_STACK_EXTRA_BYTES (docs/results-embedded.md)"
+            fi ;;
     esac
-done < <(printf '%s\n' "$out" | sed -nE 's/^stack: (.+) ([0-9]+) B \/ [0-9]+ \(model ([0-9]+)\)$/\1|\2|\3/p')
+done < <(printf '%s\n' "$out" | sed -nE 's/^stack: (.+) ([0-9]+) B \/ [0-9]+ \((partial )?model ([0-9]+)\)$/\1|\2|\3|\4/p')
+[ "$np" -eq 2 ] || fail "read $np 'stack: partial update' lines from fwq, expected 2 (label change, caret toggle) -- the partial path's model judged nothing"
 [ "$n" -ge 4 ] || fail "read $n stack lines from fwq, expected 4 (cold, warm, typed, bound)"
 
 # The headline (5. above): the doc's `| Stack | ... | **N B** a cold frame

@@ -169,7 +169,11 @@ whole stack, so a 40-deep tree builds for thumb. The asking is one line,
 `fulgurite::assert_stack_budget!(Ui, 8 * 1024)`, which fails the build
 when the model of `Ui`'s depth is over the budget (M94/T94.23; it is one
 of the two things [Topology in the type](./topology.md) said the static
-shape buys). That check is on *depth*, through a model; a widget
+shape buys). The model is a **cold frame's**, painted whole: a firmware
+that updates its panel in bands uses more, about 1.8x on the fixture's
+device tree, and holds `fulgurite::partial_stack_bytes` to its budget
+too (M95/T95.16; `docs/results-embedded.md`, "The partial path's
+model"). That check is on *depth*, through a model; a widget
 with a large local of its own overflows at any depth, so the stack a
 frame really uses is measured under qemu by `just stack`, and
 `docs/results-embedded.md` has the figures.

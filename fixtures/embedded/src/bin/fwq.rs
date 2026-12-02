@@ -71,7 +71,7 @@ use embedded::{
 use fulgurite::event::InputState;
 use fulgurite::invalidate::{Boundaries, Changed, Invalidation};
 use fulgurite::prelude::*;
-use fulgurite::{pass, stack_bytes, wid_index, NodeState, Style};
+use fulgurite::{partial_stack_bytes, pass, stack_bytes, wid_index, NodeState, Style};
 
 /// The chain [`run`] cascades (M62/T62.6): `DeviceUi * button`, a kind
 /// two descendant steps below the root.
@@ -517,9 +517,12 @@ fn run() -> ! {
     for k in 0..6 {
         say(format_args!("{}", partial.line(k)));
     }
+    // Judged against the partial path's own model (M95/T95.16), which
+    // `just stack` reads from the `partial model` these lines name.
     let (label_stack, caret_stack) = partial_stack();
-    say(format_args!("stack: partial update, label change {label_stack} B / 4096 (model {model})"));
-    say(format_args!("stack: partial update, caret toggle {caret_stack} B / 4096 (model {model})"));
+    let pmodel = partial_stack_bytes(<DeviceUi as fulgurite::Widget>::DEPTH);
+    say(format_args!("stack: partial update, label change {label_stack} B / 4096 (partial model {pmodel})"));
+    say(format_args!("stack: partial update, caret toggle {caret_stack} B / 4096 (partial model {pmodel})"));
 
     // The RAM row on a 100-node tree, structs included (M95/T95.29,
     // R-h-embedded-1): `embedded::sizes` asserts it on this target at

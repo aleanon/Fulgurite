@@ -241,8 +241,8 @@ pub mod widget;
 pub mod wire;
 
 pub use desc::{
-    stack_bytes, Constraints, NodeDesc, NodeState, Point, Size, MAX_DEPTH, NO_PARENT,
-    STACK_BASE_BYTES, STACK_BYTES_PER_LEVEL,
+    partial_stack_bytes, stack_bytes, Constraints, NodeDesc, NodeState, Point, Size, MAX_DEPTH,
+    NO_PARENT, PARTIAL_STACK_EXTRA_BYTES, STACK_BASE_BYTES, STACK_BYTES_PER_LEVEL,
 };
 // `Dyn` and `List` own runtime-sized content, so they follow `alloc`
 // (T13.4). `Either` and `Side` are compile-time and always present.

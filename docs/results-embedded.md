@@ -1286,6 +1286,43 @@ and cuts at a `char` boundary (255 bytes when the 256th is inside an
 above does not change. Until then no gate ran core's `no_std` bind branch
 at all (R12-F2).
 
+### The partial path's model — M95/T95.16 (2026-12-02)
+
+`stack_bytes(DEPTH)` (512 + 272 per level) was fitted to a cold frame
+painted into a `Checksum`, and `fulgurite::assert_stack_budget!` holds
+that model to a budget. The path a panel without a framebuffer runs is
+not that frame: `Partial::update` lays out what changed, walks the tree
+into a `Recording` over `Streaming` to learn the damage, and walks it
+again per band. On the fixture's device tree (depth 3) under qemu, on
+`size`:
+
+| call | stack | the cold model, 1,328 B | the partial model, 2,424 B |
+|---|---:|---:|---:|
+| cold frame | 1,328 B | 0 B to spare | — |
+| partial update, the label change | 2,264 B | 1.70x | 160 B to spare |
+| partial update, the caret shown | 2,384 B | 1.80x | 40 B to spare |
+
+`just stack` judged `*frame` lines against the cold model and the two
+partial lines against the 4 KB budget alone (R-i-embedded-2), so a
+firmware writing `assert_stack_budget!(DeviceUi, 2048)` compiled and its
+first caret update used 2,384 B. **The owner's Q2**: the macro promises a
+cold frame and its rustdoc, the README and the book now say so; the
+partial path has a **second model**, not the first scaled:
+`partial_stack_bytes(depth) = stack_bytes(depth) +
+PARTIAL_STACK_EXTRA_BYTES` (1,096 B), fitted from the caret's 2,384 B with
+40 B of headroom, the sweep's margin. It is fitted at one depth: the slope
+is assumed to be the cold frame's, since both walks descend the same tree.
+fwq prints it beside both partial lines (`partial model 2424`), and
+`just stack` fails a partial line above it, or one printed beside the
+cold model instead. Injection (`build/stack-partial-over-model`): a 512 B
+local in `Partial::update` reads 2,784 and 2,904 B, which the budget
+passed and the partial model names.
+
+Not judged against a model: the timer session (1,488 B, printed beside
+the device tree's cold model but a whole session of a different tree,
+the clock application) and the band walk (1,288 B, one band's paint
+alone); each is held to the 4 KB budget.
+
 ## Wrapper tables — M92/T92.91 (2026-11-19)
 
 A hand-written wrapper (`ScrollView<W>`, `Card<W>`, `Glass<W>`, eleven
