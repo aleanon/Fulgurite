@@ -64,8 +64,10 @@
 //! table is read): the spliced table is well-formed — DFS pre-order,
 //! forward sibling links, and a last child's link 0, which is what
 //! `subtree_range` and every chain walk assume (tightened by M41/T41.6;
-//! see `table_is_well_formed`) — and `DEPTH` fits `MAX_DEPTH`, so a tree
-//! that could overflow the stack does not compile.
+//! see `table_is_well_formed`) — and `DEPTH` fits `MAX_DEPTH`, so a
+//! runaway recursion does not compile. That is not a device's stack: a
+//! firmware holds a tree to its budget with `fulgurite::assert_stack_budget!`
+//! (M94/T94.23, R-h-embedded-2).
 //!
 //! **A consumer that knows the core by another name** says so once per
 //! type: `crate = path` on the container's `#[widget(..)]`, `#[app(..)]`

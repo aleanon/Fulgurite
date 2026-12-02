@@ -1,0 +1,7 @@
+error[E0080]: evaluation panicked: `L39` is deeper than its stack budget `8 * 1024` allows by the model (`fulgurite::stack_bytes(DEPTH)`; `just stack` measures)
+   --> tests/ui/fail_stack_budget_40_deep.rs:250:1
+    |
+250 | fulgurite::assert_stack_budget!(L39, 8 * 1024);
+    | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ evaluation of `_` failed here
+    |
+    = note: this error originates in the macro `$crate::panic::panic_2021` which comes from the expansion of the macro `fulgurite::assert_stack_budget` (in Nightly builds, run with -Z macro-backtrace for more info)

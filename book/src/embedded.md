@@ -147,9 +147,14 @@ stack.
 than discovering them later, which is worth reading before planning an
 embedded application. The frame interval comes from the bus rather than
 the CPU, and the stack budget is a hard constraint the design had to be
-shaped around — a tree deep enough to overflow it does not compile, which
-is one of the two things [Topology in the type](./topology.md) said the
-static shape buys. That check is on *depth*, through a model; a widget
+shaped around. **A tree deeper than the device's stack compiles unless
+the firmware asks**: the derive refuses only a runaway tree, past
+`MAX_DEPTH`'s 64 levels, about 18 KB by the model and twice the device's
+whole stack, so a 40-deep tree builds for thumb. The asking is one line,
+`fulgurite::assert_stack_budget!(Ui, 8 * 1024)`, which fails the build
+when the model of `Ui`'s depth is over the budget (M94/T94.23; it is one
+of the two things [Topology in the type](./topology.md) said the static
+shape buys). That check is on *depth*, through a model; a widget
 with a large local of its own overflows at any depth, so the stack a
 frame really uses is measured under qemu by `just stack`, and
 `docs/results-embedded.md` has the figures.

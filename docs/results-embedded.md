@@ -1762,6 +1762,15 @@ Against a tree's **actual** `DEPTH`, not `MAX_DEPTH`. Those are
 different numbers, and conflating them is the mistake the next section
 describes.
 
+**The fixture's, not every firmware's** (M94/T94.23, R-h-embedded-2, D4).
+The assert lives in `fixtures/embedded`'s `sizes`, so a consumer's
+firmware got no stack check at all: a 40-deep tree, 11,664 B by the
+model, built for thumb. A firmware opts in by name since then,
+`fulgurite::assert_stack_budget!(Ui, 8 * 1024)`, and the book no longer
+says a tree too deep for the stack does not compile.
+`crates/fulgurite-macros/tests/ui/fail_stack_budget_40_deep.rs` holds the
+refusal and `pass_stack_budget_shallow.rs` the acceptance.
+
 ### `MAX_DEPTH` stays 64, and the reason is a measurement
 
 T13.0 said the embedded profile "lowers the cap 64 → 24". It does not,

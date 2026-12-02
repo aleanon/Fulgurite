@@ -205,8 +205,8 @@ pub const NO_PARENT: u32 = u32::MAX;
 /// hides its content's depth from that arithmetic.
 ///
 /// **This is a runaway-recursion backstop, not a stack budget**, and
-/// the two were conflated until 2026-09-07. It exists so a tree that
-/// could overflow the stack does not compile; it says nothing about how
+/// the two were conflated until 2026-09-07. It exists so a runaway
+/// recursion does not compile; it says nothing about how
 /// much stack a *given* tree uses, because that depends on the tree's
 /// actual `DEPTH` and not on this cap. At [`stack_bytes`]'s rate a
 /// 64-deep tree would want ~18 KB, which is nothing on a desktop and
@@ -215,7 +215,11 @@ pub const NO_PARENT: u32 = u32::MAX;
 /// directions.
 ///
 /// The budget is enforced separately, by [`stack_bytes`] against a
-/// tree's own `DEPTH`. `fixtures/embedded` does that at compile time.
+/// tree's own `DEPTH`, and only where an application asks:
+/// [`assert_stack_budget!`](crate::assert_stack_budget) names it, and
+/// `fixtures/embedded` does it at compile time. A tree deeper than a
+/// device's stack but under this cap compiles without that ask
+/// (M94/T94.23, R-h-embedded-2).
 pub const MAX_DEPTH: usize = 64;
 
 /// Stack a single level of recursive descent costs, in bytes — the
@@ -269,6 +273,45 @@ pub const STACK_BASE_BYTES: usize = 512;
 /// takes one.
 pub const fn stack_bytes(depth: usize) -> usize {
     STACK_BASE_BYTES + depth * STACK_BYTES_PER_LEVEL
+}
+
+/// **A stack budget a firmware opts into**, by name — M94/T94.23
+/// (R-h-embedded-2, D4): `assert_stack_budget!(Ui, 8 * 1024)` fails the
+/// build when [`stack_bytes`] of `Ui`'s `DEPTH` is over the budget.
+///
+/// The derive asserts only `DEPTH <= MAX_DEPTH`, a runaway-recursion
+/// backstop worth ~18 KB of model stack, so a tree deeper than a device's
+/// stack compiles unless the application asks: a 40-deep tree, ~11 KB by
+/// the model, builds for thumb. This is the asking. It shares
+/// [`stack_bytes`]' limit — a model of depth, blind to a widget whose own
+/// frame grew — so `just stack`'s qemu run stays the measurement.
+///
+/// ```
+/// # use fulgurite::{StaticTree, Widget};
+/// # use fulgurite_widgets::ops::Label;
+/// #[derive(StaticTree, Default)]
+/// #[widget(column)]
+/// struct Ui { title: Label }
+/// fulgurite::assert_stack_budget!(Ui, 8 * 1024);
+/// ```
+///
+/// Refused, the build names the tree and the budget
+/// (`crates/fulgurite-macros/tests/ui/fail_stack_budget_40_deep.rs`
+/// pins the message).
+#[macro_export]
+macro_rules! assert_stack_budget {
+    ($tree:ty, $budget:expr $(,)?) => {
+        const _: () = ::core::assert!(
+            $crate::desc::stack_bytes(<$tree as $crate::Widget>::DEPTH) <= $budget,
+            ::core::concat!(
+                "`",
+                ::core::stringify!($tree),
+                "` is deeper than its stack budget `",
+                ::core::stringify!($budget),
+                "` allows by the model (`fulgurite::stack_bytes(DEPTH)`; `just stack` measures)"
+            )
+        );
+    };
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq)]

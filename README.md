@@ -11,8 +11,9 @@
 A GUI framework where the widget tree's **shape lives in the type** and
 only its values live in memory. A `#[derive(StaticTree)]` struct *is* the
 tree: `NODE_COUNT` and the node table are computed at compile time, so a
-frame allocates nothing, and a tree that could overflow the stack does
-not compile.
+frame allocates nothing, and a tree's stack is a function of its type
+that a firmware can hold to its budget at compile time
+(`fulgurite::assert_stack_budget!`).
 
 ```rust
 use fulgurite::prelude::*;
