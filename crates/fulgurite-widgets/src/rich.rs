@@ -1571,14 +1571,18 @@ fn heading(line: &str, theme: &MarkdownTheme) -> Option<((f32, f32), usize)> {
     None
 }
 
-/// `Markdown`'s table and seed, shared by both of its forms: one node,
+/// `Markdown`'s table and seed, one of each per form: one node,
 /// focusable when its links activate (the arrows walk them, Enter runs
 /// one).
 const MD_TABLE: [NodeDesc; 1] = [NodeDesc::new(0, NO_PARENT, 0, 0, 0)];
 const MD_TABLE_LINKED: [NodeDesc; 1] = [NodeDesc::new(0, NO_PARENT, 0, 0, NodeDesc::FOCUSABLE)];
-const MD_SEEDS: [Seed; 1] = [Seed::new(
-    "markdown",
-    <RichText as Widget>::type_defaults, Fields::of(&[
+/// **What it reads, measured** (`tests/style_reads.rs`, M94/T94.12,
+/// R-h-close-21), as `RichText`'s: a span carries its own weight, so no
+/// `font_weight`; the lines are pitched by `line_height`; the fill goes
+/// under the background; and the node is its own hit, so its cursor shows
+/// and `record_painted` shades it by the dims. The linked form is a Tab
+/// stop as well, so the host's ring takes its `focus_ring`.
+const MD_FIELDS: Fields = Fields::of(&[
     Fields::WIDTH,
     Fields::HEIGHT,
     Fields::PADDING,
@@ -1586,10 +1590,20 @@ const MD_SEEDS: [Seed; 1] = [Seed::new(
     Fields::BORDER,
     Fields::COLOR,
     Fields::FONT_SIZE,
-    Fields::FONT_WEIGHT,
     Fields::RADIUS,
     Fields::VISIBLE,
-])).with_roles(fulgurite::style::SeedRoles::NONE.color(fulgurite::style::Role::Text))];
+    Fields::CURSOR,
+    Fields::LINE_HEIGHT,
+    Fields::BACKGROUND_FILL,
+    Fields::PRESSED_DIM,
+    Fields::HOVER_DIM,
+    Fields::TRANSITION,
+]);
+const MD_SEEDS: [Seed; 1] = [Seed::new("markdown", <RichText as Widget>::type_defaults, MD_FIELDS)
+    .with_roles(fulgurite::style::SeedRoles::NONE.color(fulgurite::style::Role::Text))];
+const MD_SEEDS_LINKED: [Seed; 1] =
+    [Seed::new("markdown", <RichText as Widget>::type_defaults, MD_FIELDS.union(Fields::FOCUS_RING))
+        .with_roles(fulgurite::style::SeedRoles::NONE.color(fulgurite::style::Role::Text))];
 
 impl<S: 'static, const LINKS: bool> Widget for Markdown<S, LINKS> {
     const ARENA_NAMES: fulgurite::widget::ArenaNames = fulgurite::widget::ArenaNames::NONE;
@@ -1598,7 +1612,7 @@ impl<S: 'static, const LINKS: bool> Widget for Markdown<S, LINKS> {
     const IS_RIGID: bool = false;
     const SUB_TABLE: &'static [NodeDesc] = if LINKS { &MD_TABLE_LINKED } else { &MD_TABLE };
     const KIND: &'static str = "markdown";
-    const SEEDS: &'static [Seed] = &MD_SEEDS;
+    const SEEDS: &'static [Seed] = if LINKS { &MD_SEEDS_LINKED } else { &MD_SEEDS };
 
     fn type_defaults() -> Style {
         <RichText as Widget>::type_defaults()
