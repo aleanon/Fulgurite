@@ -3435,6 +3435,10 @@ impl Win {
             }
             WindowEvent::RedrawRequested => self.redraw(event_loop, i),
 
+            // **A key X11 says is still held, as focus arrives**, is not
+            // pressed again here (M94/T94.22, R-h-platform-3).
+            ref event if translate::is_synthetic_press(event) => {}
+
             ref event if self.clipboard_shortcut(i, event) => {
                 self.slots[i].ask_redraw();
             }

@@ -434,3 +434,18 @@ fn a_content_rect_becomes_the_insets_around_it() {
     assert_eq!(insets_from([0, 0, 1080, 2400], 1080, 2400), [0; 4]);
     assert_eq!(insets_from([-4, 0, 1200, 2400], 1080, 2400), [0; 4], "a rect past the surface read as negative insets");
 }
+
+/// R-h-platform-3 (M94/T94.22): X11 tells a window that gains focus of
+/// every key still held with a synthetic press, which pressed that key
+/// again in the window that took focus. A `KeyEvent` cannot be built
+/// outside winit, so this pins the decision every `KeyboardInput` reader
+/// asks; the live showing (a held Up stepping the tally once on
+/// focus-in, under Xephyr) is in the fixing commit.
+#[test]
+fn a_synthetic_press_is_dropped_and_a_synthetic_release_reaches() {
+    use fulgurite_winit::translate::key_reaches;
+    assert!(!key_reaches(true, true), "a press X11 synthesises on focus-in reached the application");
+    assert!(key_reaches(true, false), "a synthetic release must still let go of what a real press latched");
+    assert!(key_reaches(false, true), "a real press must reach");
+    assert!(key_reaches(false, false), "a real release must reach");
+}

@@ -97,6 +97,28 @@ impl Translated {
     }
 }
 
+/// **Whether a key event reaches the application** — M94/T94.22
+/// (R-h-platform-3). X11 tells a window that gains focus of every key
+/// still held with a *synthetic* press (winit's `is_synthetic`), so a key
+/// that closed one of this framework's windows, or opened one, pressed
+/// again in the window that took focus: Escape closing a window ran the
+/// other's Escape, and Up held across a focus change stepped a counter
+/// once. A synthetic press is dropped; a synthetic release still
+/// reaches, since it lets go of what a real press latched.
+///
+/// Every reader of `KeyboardInput` asks this: the window's key arm and
+/// its clipboard keys, [`window_event`], and the panic screen's
+/// [`crate::panic_screen::seen`].
+pub fn key_reaches(is_synthetic: bool, pressed: bool) -> bool {
+    !(is_synthetic && pressed)
+}
+
+/// Whether `event` is a key press [`key_reaches`] drops.
+pub fn is_synthetic_press(event: &WindowEvent) -> bool {
+    matches!(event, WindowEvent::KeyboardInput { event, is_synthetic, .. }
+        if !key_reaches(*is_synthetic, event.state == ElementState::Pressed))
+}
+
 /// Translate one `WindowEvent`.
 ///
 /// `to_logical` converts winit's physical coordinates to the logical
@@ -181,6 +203,7 @@ pub fn window_event(
         // on. Not input for latency: nobody pressed anything.
         WindowEvent::CursorLeft { .. } => Translated { events: [Some(Event::PointerLeft), None], is_input: false },
 
+        WindowEvent::KeyboardInput { .. } if is_synthetic_press(event) => Translated::NONE,
         WindowEvent::KeyboardInput { event, .. } => keyboard(
             &event.logical_key,
             event.physical_key,

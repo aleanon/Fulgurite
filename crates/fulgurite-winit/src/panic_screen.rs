@@ -66,6 +66,8 @@ pub fn seen(event: &WindowEvent) -> Seen {
         WindowEvent::RedrawRequested => Seen::RedrawRequested,
         WindowEvent::ModifiersChanged(_) => Seen::ModifiersChanged,
         WindowEvent::ScaleFactorChanged { .. } => Seen::ScaleFactorChanged,
+        // A press X11 synthesises on focus-in is not R pressed (M94/T94.22).
+        e @ WindowEvent::KeyboardInput { .. } if crate::translate::is_synthetic_press(e) => Seen::Other,
         WindowEvent::KeyboardInput { event, .. } => Seen::Key {
             pressed: event.state == ElementState::Pressed,
             key: crate::translate::key_of(&event.logical_key),
