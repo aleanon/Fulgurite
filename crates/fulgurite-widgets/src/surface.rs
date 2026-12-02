@@ -796,6 +796,13 @@ impl<S: TextStorage> Widget for Toast<S> {
         Fields::FONT_SIZE,
         Fields::FONT_WEIGHT,
         Fields::VISIBLE,
+        // Measured (M94/T94.12, R-h-close-16, `tests/style_reads.rs`): a
+        // toast is a leaf and its whole box its own hit, so the host
+        // shows its cursor and `record_painted` shades it by the dims.
+        Fields::CURSOR,
+        Fields::PRESSED_DIM,
+        Fields::HOVER_DIM,
+        Fields::TRANSITION,
     ])).with_roles(fulgurite::style::SeedRoles::NONE.color(fulgurite::style::Role::Page).background(fulgurite::style::Role::Text))];
 
     /// Dark on light, which is the convention every toolkit shares and
