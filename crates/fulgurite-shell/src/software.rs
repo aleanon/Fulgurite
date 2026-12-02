@@ -2366,14 +2366,6 @@ impl Canvas {
 
 }
 
-/// **What a window's software backend and `Offscreen` present through**
-/// (M92/T92.46): each damage region is cleared to the scene's page and
-/// redrawn, clipped to it, with the scene's image store asked before
-/// [`Canvas::images`] and the scene's text painter used in place of the
-/// canvas's own.
-///
-/// The canvas keeps its own size: `Scene::width` and `height` are not
-/// read, and a caller resizes with [`Canvas::resize`].
 /// A damage region grown outward to whole pixels: what a partial redraw
 /// clears and draws (M57/D6), and what the frame shapes its runs for
 /// before any band draws (M94d, R-h-close-50) -- one function, so the
@@ -2384,6 +2376,14 @@ fn snap_out(d: [f32; 4]) -> [f32; 4] {
     [d[0].floor(), d[1].floor(), d[2].ceil(), d[3].ceil()]
 }
 
+/// **What a window's software backend and `Offscreen` present through**
+/// (M92/T92.46): each damage region is cleared to the scene's page and
+/// redrawn, clipped to it, with the scene's image store asked before
+/// [`Canvas::images`] and the scene's text painter used in place of the
+/// canvas's own.
+///
+/// The canvas keeps its own size: `Scene::width` and `height` are not
+/// read, and a caller resizes with [`Canvas::resize`].
 impl Renderer for Canvas {
     fn render_scene(&mut self, mut scene: Scene<'_>) {
         // The whole target is one unclipped pass, as `render` always was
