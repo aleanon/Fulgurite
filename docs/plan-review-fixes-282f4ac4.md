@@ -304,7 +304,7 @@ Before a full CI run, a group runs `just dev-shape` and the GPU recipes
 locally whenever it changed a function signature in a crate the agent
 feature reaches (the lesson of M64b's second red run).
 
-## 4. Decisions — D1–D5 DECIDED 2026-12-02; D6 built, owner to confirm
+## 4. Decisions — D1–D5 DECIDED 2026-12-02; D6 and D7 built, owner to confirm
 
 | | Question | Decision | Changes |
 |---|---|---|---|
@@ -314,6 +314,7 @@ feature reaches (the lesson of M64b's second red run).
 | D4 | Enforce a stack budget, or withdraw the book's claim? | Withdraw now, offer an opt-in assertion | T94.23 |
 | D5 | Wayland and minimised-X11 pacing now, or re-status? | Re-status now, build later | T94.22 |
 | D6 | Does a cancel silence a sender the application holds itself (`Host::sender`)? | **Recommended answer built; owner to confirm**: no, it delivers until the application drops it; a cancel ends the jobs a host spawned | `d4acbae3` mints `Inbox::sender` at `Inbox::LIVE`; revert that commit alone if the answer is yes |
+| D7 | Does the panic screen's R fall back to the physical key on a non-Latin layout? | **Recommended answer built; owner to confirm**: yes, as D2 does for shortcuts: a character outside ASCII reads as the physical key's US character, so the key marked R retries on any layout (R-h-close-31) | the commit `fix(T94.22, R-h-close-31): ... (owner, pending)`; revert it alone if the answer is no |
 
 ## 5. What this plan does not do
 

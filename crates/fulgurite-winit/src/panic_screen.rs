@@ -36,7 +36,7 @@ pub enum Seen {
     Key {
         /// Pressed, not released.
         pressed: bool,
-        /// [`crate::translate::key_of`]'s answer.
+        /// [`crate::translate::latin_key`]'s answer (M94/T94.22, D7).
         key: Option<fulgurite::Key>,
     },
     /// Anything else.
@@ -68,12 +68,25 @@ pub fn seen(event: &WindowEvent) -> Seen {
         WindowEvent::ScaleFactorChanged { .. } => Seen::ScaleFactorChanged,
         // A press X11 synthesises on focus-in is not R pressed (M94/T94.22).
         e @ WindowEvent::KeyboardInput { .. } if crate::translate::is_synthetic_press(e) => Seen::Other,
-        WindowEvent::KeyboardInput { event, .. } => Seen::Key {
-            pressed: event.state == ElementState::Pressed,
-            key: crate::translate::key_of(&event.logical_key),
-        },
+        WindowEvent::KeyboardInput { event, .. } => {
+            seen_key(&event.logical_key, event.physical_key, event.state == ElementState::Pressed)
+        }
         _ => Seen::Other,
     }
+}
+
+/// [`seen`]'s digest of a key, from its logical and physical keys: a
+/// `KeyEvent` cannot be built outside winit, so this is the half a test
+/// reaches.
+///
+/// **The physical R retries on any layout** (M94/T94.22, R-h-close-31,
+/// D7: the recommended answer, built; the owner to confirm). The key
+/// marked R types 'к' on a Russian layout, so the logical key alone
+/// never retried there; a character outside ASCII falls back to the
+/// physical key's US character, as D2 does for shortcuts. A Latin layout
+/// keeps its own letters: Dvorak's R retries wherever it sits.
+pub fn seen_key(logical: &winit::keyboard::Key, physical: winit::keyboard::PhysicalKey, pressed: bool) -> Seen {
+    Seen::Key { pressed, key: crate::translate::latin_key(logical, physical) }
 }
 
 /// The failed branch's decision.

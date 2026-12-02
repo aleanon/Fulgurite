@@ -67,3 +67,34 @@ fn modifiers_and_scale_pass_through() {
     assert_eq!(m, WhileFailed::Pass, "a modifier change under the panic screen was swallowed");
     assert_eq!(s, WhileFailed::Pass, "a scale change under the panic screen was swallowed");
 }
+
+/// R-h-close-31 (M94/T94.22, D7 -- built on the recommended answer, the
+/// owner to confirm): R retries on any layout. On a Russian layout the
+/// key marked R types 'к', so the digest the screen read from the
+/// logical key alone never retried, and only `app.retry` could.
+#[test]
+fn r_retries_on_a_non_latin_layout() {
+    use fulgurite_winit::panic_screen::seen_key;
+    use winit::keyboard::{Key as WKey, KeyCode, PhysicalKey};
+    let at = |logical: &str, code: KeyCode| seen_key(&WKey::Character(logical.into()), PhysicalKey::Code(code), true);
+    for (name, logical, code) in [
+        ("ru 'к' (the R key)", "\u{43a}", KeyCode::KeyR),
+        ("el 'ρ' (the R key)", "\u{3c1}", KeyCode::KeyR),
+        ("he 'ר' (the R key)", "\u{5e8}", KeyCode::KeyR),
+        ("us 'r'", "r", KeyCode::KeyR),
+        ("dvorak 'r' (the O key)", "r", KeyCode::KeyO),
+    ] {
+        assert_eq!(while_failed(at(logical, code)), WhileFailed::Retry, "{name} did not retry");
+    }
+    // The other direction: another key on a Russian layout, and a Latin
+    // layout's own letter on the R key, do not retry.
+    for (name, logical, code) in [
+        ("ru 'р' (the H key)", "\u{440}", KeyCode::KeyH),
+        ("dvorak 'p' (the R key)", "p", KeyCode::KeyR),
+    ] {
+        assert_eq!(while_failed(at(logical, code)), WhileFailed::Swallow, "{name} retried");
+    }
+    // A release still does nothing.
+    let up = seen_key(&WKey::Character("\u{43a}".into()), PhysicalKey::Code(KeyCode::KeyR), false);
+    assert_eq!(while_failed(up), WhileFailed::Swallow, "a released R retried");
+}

@@ -413,10 +413,22 @@ pub fn mods(m: winit::keyboard::ModifiersState) -> Mods {
 /// framework pairs a character key's press with its release (the held
 /// bits are Enter's and Space's, M57/A10).
 pub fn shortcut_key(logical: &WKey, physical: PhysicalKey, held: Mods) -> Option<Key> {
-    let key = key_of(logical);
     let shortcut = held.has(Mods::CTRL) || held.has(Mods::ALT) || held.has(Mods::META);
+    if shortcut {
+        latin_key(logical, physical)
+    } else {
+        key_of(logical)
+    }
+}
+
+/// [`key_of`], with a character outside ASCII replaced by the US-layout
+/// character of the physical key when it has one: [`shortcut_key`]'s
+/// fallback, without its modifier test. The panic screen's R reads it
+/// (M94/T94.22, D7), since a bare R on a Russian layout is 'к'.
+pub fn latin_key(logical: &WKey, physical: PhysicalKey) -> Option<Key> {
+    let key = key_of(logical);
     match key {
-        Some(Key::Char(c)) if shortcut && !c.is_ascii() => us_char(physical).map(Key::Char).or(key),
+        Some(Key::Char(c)) if !c.is_ascii() => us_char(physical).map(Key::Char).or(key),
         _ => key,
     }
 }
