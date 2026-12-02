@@ -49,6 +49,7 @@
 //! | Ctrl+A, Cmd+A | selects everything |
 //! | a double click | selects the word under it (M45/T45.6) |
 //! | a triple click | selects the `\n`-delimited line, without its break |
+//! | the wheel | scrolls the view; the next edit or caret move brings the caret back (M94/T94.20, R-h-text-5) |
 //!
 //! The word modifier is Ctrl and the jump modifier Ctrl too, except on
 //! macOS, where they are Alt and Cmd. A triple click takes the logical
@@ -58,7 +59,7 @@
 //! (M92/T92.45, R-g-close-50; T92.44 did the field), and `alloc` and
 //! `std` imply it. Without it, the leaf tier, a text area keeps typing,
 //! Enter, Backspace, Delete, Left and Right by grapheme, Up and Down,
-//! Escape, and a press and a drag; the word modifier is ignored, Shift
+//! Escape, the wheel, and a press and a drag; the word modifier is ignored, Shift
 //! extends nothing, Home, End and Ctrl+A are not consumed, a double or
 //! triple click is a press, and it takes no paste and offers no selection
 //! to copy. A leaf tree with one links none of the word functions
@@ -96,8 +97,18 @@ pub struct TextArea<S: TextBuffer = fulgurite::text::DefaultTextStorage> {
     /// Same model as `TextInput`'s, so the two widgets cannot drift.
     anchor: Option<usize>,
     /// Vertical offset in logical px so the caret stays visible (B5,
-    /// one dimension over from `TextInput`'s horizontal one).
+    /// one dimension over from `TextInput`'s horizontal one), or where
+    /// the wheel put it.
     scroll: f32,
+    /// **The wheel moved the view off the caret** (R-h-text-5). `layout`
+    /// brings the caret into view on every pass, which would undo any
+    /// wheel on the next frame; while this is set it only clamps, and the
+    /// next edit, caret move or composition clears it, so typing brings
+    /// the caret back as it always did.
+    wheeled: bool,
+    /// The inner height `layout` resolved, which the wheel clamps
+    /// against: `on_event` sees no limits.
+    view_h: f32,
     clusters: S::Clusters,
     /// Where `layout` rebuilds `clusters` line by line, when the measurer
     /// says the document and its lines may lay out differently
@@ -168,6 +179,8 @@ impl<S: TextBuffer> Default for TextArea<S> {
             anchor: None,
             preedit: None,
             scroll: 0.0,
+            wheeled: false,
+            view_h: 0.0,
             clusters: S::Clusters::default(),
             relined: S::Scratch::default(),
             shaped_key: None,
@@ -215,6 +228,7 @@ impl<S: TextBuffer> TextArea<S> {
         self.anchor = None;
         self.preedit = None;
         self.shaped_key = None;
+        self.wheeled = false;
         changed
     }
 
@@ -233,6 +247,7 @@ impl<S: TextBuffer> TextArea<S> {
         }
         self.caret += s.len();
         self.shaped_key = None;
+        self.wheeled = false;
         true
     }
 
@@ -982,15 +997,20 @@ impl<S: TextBuffer> Node for TextArea<S> {
 
         // B5, vertically: the caret into view, after shaping, because
         // this is the first moment its line is known.
+        // Not after a wheel (R-h-text-5): the view stays where the wheel
+        // put it until the caret or the text next moves.
         let inner_h = (size.h - me.padding.vertical()).max(0.0);
-        let (_, cy) = self.caret_at();
-        if cy + self.line_h - self.scroll > inner_h {
-            self.scroll = cy + self.line_h - inner_h;
-        }
-        if cy < self.scroll {
-            self.scroll = cy;
+        if !self.wheeled {
+            let (_, cy) = self.caret_at();
+            if cy + self.line_h - self.scroll > inner_h {
+                self.scroll = cy + self.line_h - inner_h;
+            }
+            if cy < self.scroll {
+                self.scroll = cy;
+            }
         }
         self.scroll = fulgurite::num::clamp(self.scroll, 0.0, (content.h - inner_h).max(0.0));
+        self.view_h = inner_h;
         self.pad = (me.padding.left, me.padding.top);
 
         fulgurite::ops::record_painted(st, i, limits, size, &me)
@@ -1101,7 +1121,25 @@ impl<S: TextBuffer> Node for TextArea<S> {
     }
 
     fn on_event(&mut self, ev: &Event, cx: &EventCtx) -> bool {
-        match ev {
+        // **The wheel scrolls the view** (R-h-text-5): there was no arm,
+        // so a document longer than its box was reachable only by moving
+        // the caret, and the wheel went to an ancestor. Wheel-up scrolls
+        // the text down, as `ScrollView`'s; at an end, or with a sideways
+        // pan (`dy` 0, M92/T92.93), it declines, so the gesture chains to
+        // what is behind. M27/T27.4 closed the same gap for `Repeat`.
+        if let Event::Scroll { dy, .. } = *ev {
+            let top = (self.shaped_h.max(self.line_h) - self.view_h).max(0.0);
+            let to = fulgurite::num::clamp(self.scroll - dy, 0.0, top);
+            if dy == 0.0 || to == self.scroll {
+                return false;
+            }
+            self.scroll = to;
+            self.wheeled = true;
+            return true;
+        }
+        // Anything else this node takes moves the caret or the text, or
+        // is a press on it, so the view follows the caret again.
+        let took = match ev {
             // Focus leaving commits a composition, unconsumed — M91/T91.27,
             // `TextInput`'s rule and its reasons.
             Event::Focus { gained: false } if cx.target == cx.node => {
@@ -1201,7 +1239,11 @@ impl<S: TextBuffer> Node for TextArea<S> {
                 false
             }
             _ => false,
+        };
+        if took {
+            self.wheeled = false;
         }
+        took
     }
 
     /// The selection a host copies: the `editing` feature's, with the
@@ -1212,6 +1254,7 @@ impl<S: TextBuffer> Node for TextArea<S> {
     }
 
     fn compose(&mut self, c: fulgurite::event::Composition<'_>) -> bool {
+        self.wheeled = false;
         TextArea::compose(self, c)
     }
 
@@ -1219,6 +1262,7 @@ impl<S: TextBuffer> Node for TextArea<S> {
     /// that this node takes none.
     #[cfg(feature = "editing")]
     fn paste(&mut self, text: &str) -> Option<usize> {
+        self.wheeled = false;
         Some(TextArea::paste(self, text))
     }
 
