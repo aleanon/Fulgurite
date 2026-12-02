@@ -211,20 +211,30 @@ const BODY_PX: f32 = 15.0;
 /// window's width, the location (or why there is none), the application
 /// frame when the location is inside the framework, and the hint. The
 /// width is measured with `measure`, the same measurer the frame uses.
+///
+/// **`width` and `height` are the surface's physical pixels, and `scale`
+/// its display scale** (M95/T95.1, R-i-shell-2): the list goes straight
+/// into the host's, which is physical (`Host::show`), so every size here
+/// — margin, text, line height, the wrap width — is its logical value
+/// times `scale`. Unscaled, a 2× display read the title at 11 logical px
+/// and the message at 7.5 (`tests/failure_scale.rs`).
 pub fn failure_frame(
     r: &PanicReport,
     width: u32,
     height: u32,
+    scale: f32,
     measure: &mut dyn TextMeasure,
 ) -> DisplayList {
     let mut out = DisplayList::new();
     let (w, h) = (width as f32, height as f32);
+    let k = if scale.is_finite() && scale > 0.0 { scale } else { 1.0 };
+    let margin = MARGIN * k;
     out.rect([0.0, 0.0, w, h], PAGE);
-    let avail = (w - 2.0 * MARGIN).max(1.0);
-    let mut y = MARGIN;
+    let avail = (w - 2.0 * margin).max(1.0);
+    let mut y = margin;
     let line = |out: &mut DisplayList, y: &mut f32, text: &str, px: f32, weight: f32, color: Color| {
         let lh = px * 1.4;
-        out.text_weighted([MARGIN, *y, MARGIN + avail, *y + lh], text, px, weight, color);
+        out.text_weighted([margin, *y, margin + avail, *y + lh], text, px, weight, color);
         *y += lh;
     };
     // **Every line wraps, the title too.** The first version wrapped
@@ -233,12 +243,12 @@ pub fn failure_frame(
     for (text, kind) in lines(r) {
         // A gap before each group: the message, the location, the hint.
         if matches!(kind, Line::Message | Line::Location | Line::Hint) {
-            y += BODY_PX * 0.6;
+            y += BODY_PX * k * 0.6;
         }
         let (px, weight, color) = match kind {
-            Line::Title => (TITLE_PX, 700.0, TITLE),
-            Line::Message | Line::Location | Line::Detail => (BODY_PX, 400.0, BODY),
-            Line::Note | Line::Hint => (BODY_PX, 400.0, DIM),
+            Line::Title => (TITLE_PX * k, 700.0, TITLE),
+            Line::Message | Line::Location | Line::Detail => (BODY_PX * k, 400.0, BODY),
+            Line::Note | Line::Hint => (BODY_PX * k, 400.0, DIM),
         };
         for l in wrap(&text, avail, px, measure) {
             line(&mut out, &mut y, &l, px, weight, color);

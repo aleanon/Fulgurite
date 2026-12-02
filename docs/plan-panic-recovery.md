@@ -334,6 +334,14 @@ stays at zero.
 > compiles `the_screen_matches_its_golden_image` out — and it passed on
 > a *missing* golden by re-recording it. `just dev-shape` now runs the
 > shell alone for it, and `Verdict::Recorded` fails.
+>
+> **Corrected by M95/T95.1 (2026-12-02, R-i-shell-2):** the screen was
+> laid out in physical pixels, so its text shrank by the display scale
+> (a 2× display read the title at 11 logical px). `failure_frame` now
+> takes the scale (`failure_frame(report, w, h, scale, measure)`) and
+> multiplies its margin, sizes and wrap width by it;
+> `crates/fulgurite-shell/tests/failure_scale.rs` reads the title at 22
+> logical px and the first line at (24, 24) at scales 1, 1.25 and 2.
 
 
 §2.3, as `failure_frame(&report, width, height) -> DisplayList`.

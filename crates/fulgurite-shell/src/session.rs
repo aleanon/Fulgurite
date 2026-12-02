@@ -930,9 +930,11 @@ impl<A: App + 'static, P: RecoverPolicy, I: Invalidation, R: Retention> Local<A,
         #[cfg(panic = "unwind")]
         if let Some(r) = self.host.failure().cloned() {
             use crate::recover::failure_frame;
+            // Physical `w`/`h`, so the screen's sizes scale (M95/T95.1).
+            let scale = self.host.scale();
             let list = match self.metrics.as_mut() {
-                Some(m) => failure_frame(&r, w, h, &mut **m),
-                None => failure_frame(&r, w, h, &mut fulgurite::cx::BlockMetrics),
+                Some(m) => failure_frame(&r, w, h, scale, &mut **m),
+                None => failure_frame(&r, w, h, scale, &mut fulgurite::cx::BlockMetrics),
             };
             self.host.show(list);
         }
@@ -1628,9 +1630,10 @@ impl<A: App, P: RecoverPolicy, I: Invalidation, R: Retention> Live<'_, A, P, I, 
         #[cfg(panic = "unwind")]
         if let Some(r) = self.host.failure().cloned().filter(|_| P::ON) {
             let (w, h) = self.screen.frame_rgba().map_or((1, 1), |(w, h, _)| (w, h));
+            let scale = self.host.scale();
             let list = match self.metrics.as_mut() {
-                Some(m) => crate::recover::failure_frame(&r, w, h, &mut **m),
-                None => crate::recover::failure_frame(&r, w, h, &mut fulgurite::cx::BlockMetrics),
+                Some(m) => crate::recover::failure_frame(&r, w, h, scale, &mut **m),
+                None => crate::recover::failure_frame(&r, w, h, scale, &mut fulgurite::cx::BlockMetrics),
             };
             self.host.show(list);
         }

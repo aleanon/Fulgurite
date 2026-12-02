@@ -279,7 +279,7 @@ let report = PanicReport {
     app_frame: Some(("examples/counter/src/main.rs".into(), 42)),
     note: None,
 };
-let screen = failure_frame(&report, 480, 320, &mut BlockMetrics);
+let screen = failure_frame(&report, 480, 320, 1.0, &mut BlockMetrics);
 let lines: Vec<&str> = screen
     .cmds
     .iter()

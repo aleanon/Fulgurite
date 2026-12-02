@@ -34,7 +34,7 @@ fn texts(list: &fulgurite::display::DisplayList) -> Vec<(f32, f32, String, f32)>
 fn every_line_fits_the_window_at_two_sizes() {
     for (w, h) in [(480u32, 320u32), (260, 420)] {
         let mut m = BlockMetrics;
-        let list = failure_frame(&report(), w, h, &mut m);
+        let list = failure_frame(&report(), w, h, 1.0, &mut m);
         let mut rightmost: f32 = 0.0;
         for (x, _, s, px) in texts(&list) {
             rightmost = rightmost.max(x + m.measure(&s, px, f32::INFINITY).w);
@@ -47,7 +47,7 @@ fn every_line_fits_the_window_at_two_sizes() {
 #[test]
 fn the_location_and_the_application_frame_are_on_the_screen() {
     let mut m = BlockMetrics;
-    let list = failure_frame(&report(), 480, 320, &mut m);
+    let list = failure_frame(&report(), 480, 320, 1.0, &mut m);
     let all: Vec<String> = texts(&list).into_iter().map(|t| t.2).collect();
     println!("{all:#?}");
     assert!(all.iter().any(|t| t.starts_with("The application")), "no title");
@@ -78,7 +78,7 @@ fn the_screen_matches_its_golden_image() {
     use fulgurite_shell::golden::{compare, Verdict};
     use fulgurite_shell::software::Canvas;
     for (w, h) in [(480u32, 320u32), (260, 420)] {
-        let list = failure_frame(&report(), w, h, &mut BlockMetrics);
+        let list = failure_frame(&report(), w, h, 1.0, &mut BlockMetrics);
         let mut canvas = Canvas::new(w, h);
         canvas.clear(PAGE);
         canvas.render_scene(fulgurite::Scene::whole(&list, w, h));

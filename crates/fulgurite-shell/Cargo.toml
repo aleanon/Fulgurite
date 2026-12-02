@@ -406,6 +406,10 @@ name = "panic_queue"
 required-features = ["fonts"]
 
 [[test]]
+name = "failure_scale"
+required-features = ["session"]
+
+[[test]]
 name = "tray_seam"
 required-features = ["fonts", "reload"]
 
