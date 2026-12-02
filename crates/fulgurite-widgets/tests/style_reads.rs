@@ -636,9 +636,11 @@ kinds! {
     // measured until the table was held to the source. Each is given the
     // states its paint branches on: open and closed, on and off.
     PSelectRow: fulgurite_widgets::select::Row<()> = [|r| r.w.label = "option".to_owned()];
+    // `LONG`, as `PLabel`: a selectable lays out a label, and its
+    // `overflow` has nothing to cut on a line that fits.
     PSelectable: Selectable<String> = [
-        |r| r.w = Selectable::new("pick some words".to_owned()),
-        |r| { r.w = Selectable::new("pick some words".to_owned()); r.w.select_all(); },
+        |r| r.w = Selectable::new(LONG.to_owned()),
+        |r| { r.w = Selectable::new(LONG.to_owned()); r.w.select_all(); },
     ];
     PLabelled: Labelled<Fixed> = [|r| r.w = Labelled::new(Fixed { w: 16.0, h: 16.0 }, "remember")];
     PNumber: NumberInput = [|r| r.w = NumberInput::new(3.0, 0.0, 10.0, 1.0)];
@@ -720,6 +722,9 @@ kinds! {
     PTree: Tree<2> = [|r| r.w = Tree::new([Branch::new("root", 0), Branch::new("leaf", 1)])];
     PGrid: DataGrid<Label<String>, (), 2> = [|r| r.w = DataGrid::new(["Name", "Size"], 3, 20.0, bind_label)];
     PMarkdown: Markdown = [|r| r.w = Markdown::new("some **bold** words that wrap")];
+    // The linked form: the same kind, focusable (its links take the
+    // arrows), so the same seed must hold for what a focused one reads.
+    PLinked: fulgurite_widgets::LinkedMarkdown<()> = [|r| r.w = fulgurite_widgets::LinkedMarkdown::linked("see [docs](https://a.example) **now**")];
     PEditor: RichTextEditor = [|r| r.w = RichTextEditor::new("edit **me**")];
     PPaint: PaintBox = [|r| r.w = PaintBox::new(paint_box)];
     PVideo: Video<()> = [|r| {
