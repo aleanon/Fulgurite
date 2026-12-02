@@ -344,9 +344,14 @@ impl AnySubs {
         true
     }
 
-    /// Forget everything declared. The host calls this before asking the
-    /// application to re-declare, so "what should run" is rebuilt from
-    /// scratch each frame rather than accumulated.
+    /// Forget everything declared. **The application calls this**, then
+    /// declares what should run now, when its state changes what that is
+    /// -- the host never clears the set and has no re-declare hook: it
+    /// only reads the set each frame and diffs it against what runs
+    /// (`Host`'s subscription diff, `fulgurite-shell`'s `hooks.rs`). So
+    /// the set is never momentarily empty between a clear and a declare
+    /// the host could observe, and a clear followed by the same
+    /// declarations restarts nothing (R-h-close-42).
     pub fn clear(&mut self) {
         self.len = 0;
     }

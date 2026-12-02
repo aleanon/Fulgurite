@@ -1487,8 +1487,10 @@ pub trait App: Sized {
 
     /// What should be running — M28/T28.10.
     ///
-    /// The host clears this, asks the application to re-declare into it,
-    /// and diffs the result against what it already started. Identity is
+    /// The application owns the set and changes it when its state
+    /// changes what should run; the host only reads it each frame and
+    /// diffs it against what it already started -- it never clears it
+    /// and asks nothing to re-declare (R-h-close-42). Identity is
     /// `(kind, key)`: values, not a hash of the code that produces the
     /// stream.
     ///
