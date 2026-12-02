@@ -148,6 +148,34 @@ rows! {
     nan_font_size: Selector::Kind("label"), Patch::new().font_size(f32::NAN);
     nan_radius: Selector::Kind("button"), Patch::new().radius(f32::NAN);
     negative_padding: ROOT, Patch::new().padding(Edges::all(-50.0));
+    // M95/T95.6 (R-i-style-1): a negative font size was judged only by
+    // whether it is finite, so it was neither repaired nor reported.
+    negative_font_size: Selector::Kind("label"), Patch::new().font_size(-12.0);
+}
+
+/// **M95/T95.6 (R-i-style-1): a negative font size is reported as a
+/// repair, `W1012`**, as a negative padding is; a font size of 0 is legal
+/// and is not. Through the `lint` feature, the one that keeps findings.
+#[cfg(feature = "lint")]
+#[test]
+fn a_negative_font_size_is_reported() {
+    let found = |px: f32| {
+        let mut host: Host<Counter> = Host::new(app(), 300, 200);
+        host.set_stylesheet(&[Rule::new(Selector::Kind("label"), Patch::new().font_size(px))]);
+        host.pump();
+        let r: Vec<String> = host
+            .sheet_findings()
+            .iter()
+            .filter_map(|f| match f.issue {
+                fulgurite::style::SheetIssue::Repaired(r) => Some(r.field.to_owned()),
+                _ => None,
+            })
+            .collect();
+        println!("font_size {px}: repairs reported {r:?}");
+        r
+    };
+    assert_eq!(found(-12.0), vec!["font_size".to_owned()], "a negative font size was not reported");
+    assert!(found(0.0).is_empty(), "a font size of 0 was reported");
 }
 
 /// The accepting direction: legal values pass untouched.
@@ -223,4 +251,34 @@ fn a_measurer_answering_nan_is_repaired_and_counted() {
     host.pump_with(&mut BlockMetrics);
     println!("honest measurer: repairs {} (bound 0)", host.layout_repairs());
     assert_eq!(host.layout_repairs(), 0, "an honest measurer's answers were counted as repairs");
+}
+
+/// **M95/T95.6 (R-i-style-1), the layout half, under a real face**: the
+/// block stand-in measures a negative size as nothing, but the shell's
+/// measurer answered about 1.8e19 px for one, so the title took the whole
+/// offer and laid the next sibling outside the window. Measured with the
+/// pinned face, as a window measures.
+#[cfg(feature = "fonts")]
+#[test]
+fn a_negative_font_size_lays_out_under_a_face() {
+    #[path = "fonts/pinned.rs"]
+    mod pinned;
+    let font = fulgurite_shell::text::FontStack::from_bytes(pinned::bytes(), None).expect("the pinned face parses");
+    let mut m = fulgurite_shell::text::FontMetrics::new(font);
+    let table = <Ui as fulgurite::Widget>::SUB_TABLE;
+    let value = fulgurite::style::index_of_wid(table, "value").expect("value exists");
+    let mut placed = Vec::new();
+    for px in [12.0f32, -12.0] {
+        let mut host: Host<Counter> = Host::new(app(), 300, 200);
+        host.set_stylesheet(&[Rule::new(Selector::Id("title"), Patch::new().font_size(px))]);
+        host.pump_with(&mut m);
+        let v = host.states[value];
+        let esc = escapes(table, &host.states);
+        println!("#title font_size {px}: #value at ({}, {}) {}x{}, escapes {esc} (bound 0)", v.pos.x, v.pos.y, v.size.w, v.size.h);
+        placed.push((px, v.pos.y + v.size.h <= 200.0 && v.size.h > 0.0, esc));
+    }
+    for (px, inside, esc) in placed {
+        assert!(inside, "#title font_size {px}: #value is not inside the window");
+        assert_eq!(esc, 0, "#title font_size {px}: {esc} children lie outside their parent");
+    }
 }

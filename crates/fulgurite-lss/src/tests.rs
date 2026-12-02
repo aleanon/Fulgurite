@@ -583,6 +583,12 @@ const REFUSED_LOWERING: &[(&str, &str, &str, u32, u32)] = &[
     // M62/T62.1: a longhand refuses a negative edge too, and takes one.
     ("negative longhand", "#t { padding-left: -2px; }", "`padding-left` takes a length in px, not negative", 1, 20),
     ("two-value longhand", "#t { padding-top: 1px 2px; }", "`padding-top` takes a length in px, not negative", 1, 19),
+    // M95/T95.6, R-i-style-1: a negative font size or spacing, which the
+    // core repairs (or the measurer cannot lay out), refused as a negative
+    // padding is; a `calc()` that comes out negative too.
+    ("negative font-size", "#t { font-size: -12px; }", "`font-size` takes a length in px, not negative", 1, 17),
+    ("negative calc font-size", "#t { font-size: calc(12px - 20px); }", "`font-size` takes a length in px, not negative", 1, 17),
+    ("negative spacing", "#t { spacing: -4px; }", "`spacing` takes a length in px, not negative", 1, 15),
     ("align", "#t { align: middle; }", "`align` takes `start`, `center`, `end` or `fill`", 1, 13),
     ("cursor", "#t { cursor: hand; }", "`cursor` takes `default`", 1, 14),
     ("bool", "#t { visible: yes; }", "`visible` takes `true` or `false`", 1, 15),

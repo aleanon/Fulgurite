@@ -4173,7 +4173,9 @@ impl Patch {
             // it, and the last outside its parent.
             || matches!(self.scalars.spacing(), Some(x) if !ok_edge(x))
             || val(self.scalars.radius())
-            || val(self.scalars.font_size())
+            // Negative too (M95/T95.6, R-i-style-1): no measurer can lay a
+            // negative size out; the shell's answered about 1.8e19 px.
+            || matches!(self.scalars.font_size(), Some(x) if !ok_edge(x))
             || val(self.scalars.font_weight())
             || val(self.scalars.pressed_dim())
             || val(self.scalars.hover_dim())
@@ -4201,9 +4203,11 @@ impl Patch {
         if let Some(v) = self.scalars.spacing().filter(|v| !ok_edge(*v)) {
             bad("spacing", v);
         }
+        if let Some(v) = self.scalars.font_size().filter(|v| !ok_edge(*v)) {
+            bad("font_size", v);
+        }
         for (field, v) in [
             ("radius", self.scalars.radius()),
-            ("font_size", self.scalars.font_size()),
             ("font_weight", self.scalars.font_weight()),
             ("pressed_dim", self.scalars.pressed_dim()),
             ("hover_dim", self.scalars.hover_dim()),
@@ -5280,8 +5284,9 @@ fn apply_matching<'r>(
 
 /// The cascade's repair of one node's style, after its rules applied —
 /// M55/T55.5. A non-finite length takes its field's type default
-/// (`Style::default()`'s), and a non-finite or negative padding edge or
-/// spacing becomes 0 (spacing since M91, R-core-style-3). Runs only for a sheet with a rule that
+/// (`Style::default()`'s), a non-finite or negative padding edge or
+/// spacing becomes 0 (spacing since M91, R-core-style-3), and a negative
+/// font size takes the default too (M95/T95.6, R-i-style-1). Runs only for a sheet with a rule that
 /// [`Patch::needs_repair`]. Cold and out of line: it is a development
 /// error's path, and the firmware pays for its code, not for its calls
 /// (`docs/results-embedded.md`, M55/T55.5).
@@ -5304,9 +5309,13 @@ fn repair_style(s: &mut Style) {
     if !ok_edge(s.spacing) {
         s.spacing = 0.0;
     }
+    // A negative font size takes the default, as a non-finite one does
+    // (M95/T95.6, R-i-style-1).
+    if !ok_edge(s.font_size) {
+        s.font_size = d.font_size;
+    }
     for (v, d) in [
         (&mut s.radius, d.radius),
-        (&mut s.font_size, d.font_size),
         (&mut s.font_weight, d.font_weight),
         (&mut s.pressed_dim, d.pressed_dim),
         (&mut s.hover_dim, d.hover_dim),
@@ -5330,7 +5339,8 @@ pub enum SheetIssue {
     /// nodes it matches — a checkbox given a `font_weight`.
     Unread(Fields),
     /// It matches, and sets a length the cascade repairs rather than
-    /// applies: a non-finite value, or a negative padding edge — M55/T55.5.
+    /// applies: a non-finite value, or a negative padding edge, spacing
+    /// (M91) or font size (M95/T95.6) — M55/T55.5.
     /// One per field; `W1012` in the agent.
     Repaired(Repair),
 }

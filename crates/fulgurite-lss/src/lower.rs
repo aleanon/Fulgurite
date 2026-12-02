@@ -515,7 +515,10 @@ pub enum Takes {
     /// One padding edge: an `f32` in px, not negative — M62/T62.1. Not
     /// [`Takes::Px`], because the core repairs a negative edge
     /// (`style::ok_edge`), so a longhand refuses one as the shorthand does
-    /// (M91/T91.44, R-lss-5).
+    /// (M91/T91.44, R-lss-5). `spacing` and `font-size` take it too since
+    /// M95/T95.6 (R-i-style-1), for the same reason; `border-radius` keeps
+    /// [`Takes::Px`], since a radius at or below 0 draws square corners,
+    /// which is what it says.
     Edge,
     /// One to four margin edges — M63/T63.2: whole px from 0 to 255, in
     /// CSS order. Not [`Takes::Edges`], because the core stores a margin as
@@ -674,7 +677,10 @@ pub const PROPERTIES: &[Property] = &[
     Property { name: "min-height", setter: "min_height", role_setter: None, takes: Takes::Limit },
     Property { name: "max-height", setter: "max_height", role_setter: None, takes: Takes::Limit },
     Property { name: "aspect-ratio", setter: "aspect_ratio", role_setter: None, takes: Takes::Ratio },
-    Property { name: "spacing", setter: "spacing", role_setter: None, takes: Takes::Px },
+    // Not negative (M95/T95.6, R-i-style-1): the core repairs a negative
+    // gap to 0 (R-core-style-3), so a sheet that wrote one would not do
+    // what it says, as a negative padding edge would not (T91.44).
+    Property { name: "spacing", setter: "spacing", role_setter: None, takes: Takes::Edge },
     // M64/T64.9: CSS's names. `justify-content` spreads a derived row's or
     // column's free main-axis space; `row-gap` is the gap between a wrap's
     // or grid's lines (`spacing` stays the gap along one, which is why
@@ -697,7 +703,9 @@ pub const PROPERTIES: &[Property] = &[
     Property { name: "border-width", setter: "border_width", role_setter: None, takes: Takes::Byte },
     Property { name: "border-color", setter: "border_color", role_setter: Some("border_color_role"), takes: Takes::Colour },
     Property { name: "border-radius", setter: "radius", role_setter: None, takes: Takes::Px },
-    Property { name: "font-size", setter: "font_size", role_setter: None, takes: Takes::Px },
+    // Not negative either (M95/T95.6, R-i-style-1): no measurer can lay a
+    // negative size out, and the core repairs one to the type's default.
+    Property { name: "font-size", setter: "font_size", role_setter: None, takes: Takes::Edge },
     Property { name: "font-weight", setter: "font_weight", role_setter: None, takes: Takes::Number },
     // M63/T63.6: one length (the blur, dropped as before) or CSS's
     // `<x> <y> <blur> <colour>`, which also calls `ALSO`'s setters.

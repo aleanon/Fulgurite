@@ -451,7 +451,8 @@ What v1 accepts:
   rule there; a rectangle whatever the radius),
   `visible`, `disabled`, `cursor`,
   `focus-ring`, `color`, `background`, `border-width`, `border-color`,
-  `border-radius`, `font-size`, `font-weight`, `box-shadow` (one length,
+  `border-radius`, `font-size` (not negative, nor is `spacing`: the core
+  would repair either), `font-weight`, `box-shadow` (one length,
   the blur, dropped below the box as every shadow is by default; or CSS's
   `<x> <y> <blur> <colour>`, the offset in whole px from -127 to 127 and
   the colour optional; `none`; CSS's fourth length, the spread, is
