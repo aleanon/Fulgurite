@@ -128,6 +128,50 @@ fn a_split_pane_routes_to_both_panes() {
 }
 
 // ---- Collapsible -----------------------------------------------------
+/// **An open section's body stays inside a fixed-height section** —
+/// R-h-widgets-7. The body was offered the section's whole height and
+/// placed below the 40 px header and its 8 px gap, so a `height: 100px`
+/// section with an 80 px body painted the body to y 128, with no clip,
+/// its bottom refused by the hit test. M57/B26 (and M91's
+/// R-widgets-other-3) made the width honour the section's own size; the
+/// height is the offer less what the header takes.
+#[test]
+fn an_open_body_fits_inside_a_fixed_height_section() {
+    let place = |h: Option<f32>| {
+        let mut c: Collapsible<Fixed> = Collapsible::new("Section", Fixed { w: 50.0, h: 80.0 });
+        c.set_open(true);
+        let mut styles = vec![<Collapsible<Fixed> as Widget>::type_defaults(); <Collapsible<Fixed> as Widget>::NODE_COUNT];
+        if let Some(h) = h {
+            styles[0].height = fulgurite::Length::Fixed(h);
+        }
+        let mut st = vec![NodeState::default(); <Collapsible<Fixed> as Widget>::NODE_COUNT];
+        let mut m = fulgurite::cx::BlockMetrics;
+        {
+            let mut cx = fulgurite::LayoutCx::new(&mut m);
+            Node::layout(&mut c, &mut cx, VIEW, &styles, &mut st, 0);
+        }
+        Node::place(&mut c, Point { x: 0.0, y: 0.0 }, &styles, &mut st, 0);
+        (st[0], st[1])
+    };
+    let (sec, body) = place(Some(100.0));
+    println!(
+        "height 100, open: box y {}..{}; body y {}..{}",
+        sec.pos.y, sec.pos.y + sec.size.h, body.pos.y, body.pos.y + body.size.h
+    );
+    assert_eq!(sec.size.h, 100.0, "setup: the styled height did not resolve");
+    assert!(body.size.h > 0.0, "setup: the open body was not laid out");
+    assert!(
+        body.pos.y + body.size.h <= sec.pos.y + sec.size.h,
+        "the body ends at y {} below the section's bottom {}",
+        body.pos.y + body.size.h, sec.pos.y + sec.size.h
+    );
+    // Unstyled, the section grows to its body, which keeps its 80 px.
+    let (sec, body) = place(None);
+    println!("unstyled, open: box h {}; body h {}", sec.size.h, body.size.h);
+    assert_eq!(body.size.h, 80.0, "a section with room shrank its body");
+    assert!(body.pos.y + body.size.h <= sec.pos.y + sec.size.h);
+}
+
 
 #[test]
 fn a_collapsed_section_is_only_its_header() {

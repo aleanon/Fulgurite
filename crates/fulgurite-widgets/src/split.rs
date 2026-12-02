@@ -567,11 +567,15 @@ impl<W: Widget, S: TextStorage> Node for Collapsible<W, S> {
             // `Fixed(200)` section in a 400 px row drew a 372 px slider
             // (`tests/wrapper_own_size.rs`). Loose, so the body can shrink.
             let own = fulgurite::ops::within_own_size(limits, &me);
+            // And the height less what the header, the gap above the body
+            // and `BODY_BOTTOM` take (R-h-widgets-7): offered the whole
+            // height, a `height: 100px` section placed an 80 px body at
+            // y 48..128, past its own bottom edge.
             let inner = Constraints {
                 min_w: 0.0,
                 max_w: (own.max_w - me.padding.horizontal()).max(0.0),
                 min_h: 0.0,
-                max_h: own.max_h,
+                max_h: (own.max_h - self.header_h - 8.0 - Self::BODY_BOTTOM).max(0.0),
             };
             self.body.layout(cx, inner, style, st, i + Self::BODY)
         } else {
