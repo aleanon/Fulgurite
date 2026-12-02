@@ -1323,6 +1323,10 @@ found" section rather than silently replacing itself.
     node inside its scroller, with a kill rule (T95.8–T95.11); M95c gates,
     the agent's locator and doc drift (T95.12–T95.20), beside M95a; M95d
     costs and GPU precision, each with a kill rule (T95.21–T95.27).
+  - **Base: `7536906f`**, the review's commit: K2
+    (`scripts/check_default_crates.sh`) compares with it while `main`
+    contains the commit under test (Q4, T95.12). A milestone's queue entry
+    names its base this way; with none the check refuses.
   - **Q1–Q8 DECIDED 2026-12-02, all as recommended**, with M94's pending
     ones (D6 and D7 kept; R-h-close-35 ships as T95.28; R-h-embedded-1 is
     judged on a 100-node tree, T95.29).

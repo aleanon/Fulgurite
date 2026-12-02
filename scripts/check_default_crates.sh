@@ -39,10 +39,25 @@
 # it; `scripts/selftest/plants/static/default-crates-leak-in-parent.sh`
 # is that case. An explicit BASE (a milestone's recorded base) wins.
 #
-# Where the merge base is HEAD itself -- on `main`, or a commit `main`
-# already contains -- or there is no `main`, the old rule stands: HEAD
-# while the work tree's manifests or lock differ from it, else HEAD^. When
-# no `Cargo.toml` and no `Cargo.lock` differs between BASE and the work
+# Where the merge base is HEAD itself -- `main` already contains the
+# commit under test, which is every milestone close here, and `just ci`'s
+# worktree shares the refs -- the base is **the milestone's base, named in
+# its AGENT.md queue entry** as `**Base: `<sha>`**` (M95/T95.12,
+# R-i-gates-1; the owner's Q4). Of the markers whose commit this history
+# holds and HEAD descends from, the nearest is taken, so a milestone that
+# has not written its own is compared with an older base, never a newer
+# one. **When none resolves the check refuses** (exit 2): until T95.12 it
+# fell back to HEAD^, which is the R-scripts-gates-5 shape again -- a leak
+# one commit before the tip read delta 0 against a parent that already
+# held it (`default-crates-leak-main-at-tip`, `-main-at-tip-no-base`).
+#
+# With no `main` at all the tree is not this project's history: the
+# selftest harness's scratch copy (scripts/selftest/run.sh) is its own
+# repository, whose commits are the synced tree and the plants. There the
+# base is HEAD, printed, so an uncommitted edit is what is compared; the
+# plants that commit put `main` in place first.
+#
+# When no `Cargo.toml` and no `Cargo.lock` differs between BASE and the work
 # tree, the two graphs are the same by construction (cargo tree reads the
 # manifests and the lock and nothing else) and BASE is not extracted;
 # otherwise BASE is extracted with `git archive` into
@@ -58,24 +73,40 @@ export LC_ALL=C
 
 MANIFESTS=(':(glob)**/Cargo.toml' 'Cargo.toml' 'Cargo.lock')
 
+# milestone_base -- the nearest `**Base: `<sha>`**` of AGENT.md that this
+# history holds and HEAD descends from; prints nothing when none does.
+milestone_base() {
+    local sha c n best="" bestn=-1
+    while IFS= read -r sha; do
+        c=$(git rev-parse --verify -q "$sha^{commit}" 2>/dev/null) || continue
+        git merge-base --is-ancestor "$c" HEAD 2>/dev/null || continue
+        n=$(git rev-list --count "$c")
+        [ "$n" -gt "$bestn" ] && { best=$sha; bestn=$n; }
+    done < <(grep -oE '\*\*Base: `[0-9a-f]{7,40}`\*\*' AGENT.md 2>/dev/null | grep -oE '[0-9a-f]{7,40}')
+    printf '%s' "$best"
+}
+
 why=
 if [ $# -ge 1 ]; then
     BASE=$1
     why="given"
-elif mb=$(git merge-base HEAD main 2>/dev/null) && [ "$mb" != "$(git rev-parse HEAD)" ]; then
-    BASE=$mb
-    why="the merge base with main"
-elif git diff --quiet HEAD -- "${MANIFESTS[@]}" && git rev-parse --verify -q 'HEAD^' >/dev/null; then
-    BASE=HEAD^
+elif git rev-parse --verify -q main >/dev/null; then
+    mb=$(git merge-base HEAD main 2>/dev/null) || mb=
+    if [ -n "$mb" ] && [ "$mb" != "$(git rev-parse HEAD)" ]; then
+        BASE=$mb
+        why="the merge base with main"
+    elif BASE=$(milestone_base) && [ -n "$BASE" ]; then
+        why="the milestone base in AGENT.md; main contains HEAD"
+    else
+        echo "check_default_crates: main contains HEAD and AGENT.md names no milestone base this history holds (a \`**Base: \`<sha>\`**\` in the milestone's queue entry, M95/T95.12) -- not compared with HEAD^, which may already hold a leak; name one, or pass BASE" >&2
+        exit 2
+    fi
 else
-    # A clean tree whose HEAD has no parent -- the selftest harness's
-    # scratch copy is a fresh one-commit repository (scripts/selftest/
-    # run.sh) -- has nothing older to compare with, so HEAD is the base:
-    # the graphs are then identical by construction and the delta is 0,
-    # printed, rather than the script refusing its own baseline
-    # (M84 fix, after `just ci 553ac3c`).
-    git diff --quiet HEAD -- "${MANIFESTS[@]}" && echo "check_default_crates: HEAD has no parent; comparing the work tree with HEAD"
+    # Not this project's history (the selftest copy): HEAD is the base,
+    # so the uncommitted change is what is compared.
+    echo "check_default_crates: no main branch; comparing the work tree with HEAD"
     BASE=HEAD
+    why="no main"
 fi
 SHA=$(git rev-parse --verify -q "$BASE^{commit}") || {
     echo "check_default_crates: '$BASE' is not a commit" >&2; exit 2; }
