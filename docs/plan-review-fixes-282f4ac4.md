@@ -641,4 +641,5 @@ Each task records here where the plan was wrong.
 | R-h-close-30 | S4 | T94.22 | open | found by M94c's second batch, from T94.9's §6 note |
 | R-h-close-31 | S3 | T94.22 | open | found by M94c's second batch, from T94.9's §6 note; the fix is D7, built on the recommended answer, owner to confirm |
 | R-h-close-32 | S3 | T94.23 | open | found by M94c's second batch, from T94.14's §6 note |
+| R-h-close-33 | S4 | T94.23 | open | found by M94c's second batch, beside R-h-close-27 |
 <!-- ledger:end -->
