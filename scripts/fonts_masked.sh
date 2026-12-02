@@ -44,7 +44,7 @@ masked() {
 # The pinned leg: "cargo args" -- "test filter args". The x-height bullet
 # test is in the system leg (BULLET_DROP is a constant for Noto Sans).
 PINNED=(
-    "-p fulgurite-shell --features fonts --test avatar_centre --test markdown_bullet --test text_input_b15 --test search_field --test scaled_popup_damage --test banded --test partial_text_edge|--skip a_bullet_is_centred_on_the_x_height"
+    "-p fulgurite-shell --features fonts --test avatar_centre --test markdown_bullet --test text_input_b15 --test search_field --test scaled_popup_damage --test banded --test partial_text_edge --test damage_scale|--skip a_bullet_is_centred_on_the_x_height"
     "-p showcase --bin showcase|label_demos a_popup_repaints_partially_to_the_same_pixels_at_scale_2"
     # M92/T92.10: a program's own face reaches its session and its canvas,
     # and a session with none says so through the agent. Masked, the only

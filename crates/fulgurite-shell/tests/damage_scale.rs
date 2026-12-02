@@ -24,9 +24,10 @@
 //! label sits against the window's right edge, where `Damage::regions`
 //! clamps against the physical viewport.
 //!
-//! Under `fonts` the canvases draw real glyphs from a pinned face, so
-//! a glyph blit that stops short of a fractional region edge (R1-F8) is
-//! visible here too at a device scale.
+//! Under `fonts` the canvases draw real glyphs from the committed face
+//! (`tests/fonts/`), so glyph ink outside its run's ink rect is visible
+//! here too at a device scale; R1-F8 is `partial_text_edge.rs`'s (see
+//! `real_glyphs_a_partial_redraw_at_scale_one_matches_a_full_one`).
 
 use fulgurite::invalidate::Everything;
 use fulgurite::retain::Damage;
@@ -35,6 +36,10 @@ use fulgurite::{App as DeriveApp, Color, Event, Rebuild, StaticTree};
 use fulgurite_shell::software::Canvas;
 use fulgurite_shell::Host;
 use fulgurite_widgets::ops::{Button, Label, Spacer};
+
+#[cfg(feature = "fonts")]
+#[path = "fonts/pinned.rs"]
+mod pinned;
 
 /// Logical size. Physical is this times the scale, rounded, the way a
 /// window's inner size is.
@@ -108,14 +113,19 @@ type Face = Option<()>;
 /// Only the `real_glyphs_*` tests call it, and they need `fonts`; built
 /// without it (`just simd`'s clippy line) an unconditional one is dead code
 /// under `-D warnings`, which `just ci`'s first run found (M43/T43.13).
+///
+/// **The committed face** (`tests/fonts/`, M94d, R-h-close-53). It read
+/// the system's DejaVu from Debian's path and, finding none, drew block
+/// glyphs with a line on stderr, so with the fonts hidden (or on a
+/// distribution that keeps them elsewhere) both `real_glyphs_*` tests
+/// passed without a glyph edge in them. The committed copy is the same
+/// face; a missing one panics (`pinned face not found`), and
+/// `scripts/fonts_masked.sh`'s pinned leg runs these with the fonts
+/// hidden. No run here asks for weight 600, so the regular face serves.
 #[cfg(feature = "fonts")]
 fn pinned_face() -> Face {
-    let regular = std::fs::read("/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf").ok();
-    let bold = std::fs::read("/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf").ok();
-    let f = regular.and_then(|r| fulgurite_shell::text::FontStack::from_bytes(&r, bold.as_deref()));
-    if f.is_none() {
-        eprintln!("pinned face missing; drawing block glyphs");
-    }
+    let f = fulgurite_shell::text::FontStack::from_bytes(pinned::bytes(), None);
+    assert!(f.is_some(), "real_glyphs_* would draw block glyphs: the pinned face does not parse");
     f
 }
 
@@ -301,17 +311,39 @@ fn block_glyphs_a_partial_redraw_at_device_scales_matches_a_full_one() {
 }
 
 /// The same session with real glyphs from the pinned face, laid out by
-/// the face's own metrics. A glyph blit that truncates a fractional far
-/// edge (R1-F8) leaves one row here once the regions are physical.
+/// the face's own metrics, so glyph ink that leaves its run's physical
+/// ink rect at a device scale is stale here where block glyphs are not.
+///
+/// It does **not** see R1-F8 (a glyph blit truncating a fractional far
+/// edge), which the first version of this comment said it did: each
+/// step's region covers its whole node, so no region edge crosses glyph
+/// ink, and the surface snaps a region outward before the blit sees it.
+/// `partial_text_edge.rs` owns R1-F8.
+///
+/// Each run asserts it blitted glyphs (`glyphs_drawn`), so a face that
+/// silently became the block stand-in fails here rather than passing on
+/// the block glyphs the other two tests already cover (M94d,
+/// R-h-close-53).
+#[cfg(feature = "fonts")]
+fn with_glyphs<T>(what: &str, run: impl FnOnce() -> T) -> T {
+    let before = fulgurite_shell::glyphs::glyphs_drawn();
+    let out = run();
+    let drawn = fulgurite_shell::glyphs::glyphs_drawn() - before;
+    println!("{what}: {drawn} glyphs blitted (bound > 0)");
+    assert!(drawn > 0, "setup: {what} drew no glyph, so it ran on the block stand-in");
+    out
+}
+
 #[cfg(feature = "fonts")]
 #[test]
 fn real_glyphs_a_partial_redraw_at_scale_one_matches_a_full_one() {
-    assert_eq!(drive(1.0, pinned_face()), [0, 0, 0], "hover, label, adopt at 1.0");
+    let px = with_glyphs("scale 1.0", || drive(1.0, pinned_face()));
+    assert_eq!(px, [0, 0, 0], "hover, label, adopt at 1.0");
 }
 
 #[cfg(feature = "fonts")]
 #[test]
 fn real_glyphs_a_partial_redraw_at_device_scales_matches_a_full_one() {
-    let bad = device_scales(pinned_face);
+    let bad = with_glyphs("device scales", || device_scales(pinned_face));
     assert!(bad.is_empty(), "stale pixels (scale, [hover, label, adopt]): {bad:?}");
 }
