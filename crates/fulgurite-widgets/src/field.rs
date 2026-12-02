@@ -545,6 +545,12 @@ impl SearchFieldTable {
                 Fields::RADIUS,
                 Fields::CURSOR,
                 Fields::VISIBLE,
+                // The pill's x is its own hit (M94/T94.12, R-h-close-6,
+                // measured by `tests/style_reads.rs`), so the pointer on it
+                // shades the pill's background by the dims.
+                Fields::PRESSED_DIM,
+                Fields::HOVER_DIM,
+                Fields::TRANSITION,
             ])).with_roles(fulgurite::style::SeedRoles::NONE.background(fulgurite::style::Role::Raised).border(fulgurite::style::Role::Border));
         s[SF_ICON] = <Icon as Widget>::SEEDS[0];
         // **Its own kind, `searchinput`** — M57/C5. The field inside the
