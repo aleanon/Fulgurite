@@ -278,6 +278,7 @@ macro_rules! hooks {
             view_seen: &mut $s.view_seen,
             view_pending: &mut $s.view_pending,
             running: &mut $s.running,
+            unstarted: &mut $s.unstarted,
             sub_started: &mut $s.sub_started,
             sub_stopped: &mut $s.sub_stopped,
             sheet: &mut $s.sheet,
@@ -382,6 +383,13 @@ pub struct Host<A: App, R: Retention = Incremental, I: Invalidation = fulgurite:
     /// What the host has already started — M28/T28.10. Diffed each frame
     /// against what the application declares.
     running: Vec<(u64, u64)>,
+    /// The part of `running` whose job never started (M94/T94.24,
+    /// R-h-close-41): `job_for` had none, or no spawner was installed.
+    /// Listed in `running` so the diff does not ask again every frame
+    /// (a refusal is reported once), and kept here so it is neither
+    /// counted running nor counted stopped. [`Host::set_spawner`] takes
+    /// back the ones that have a job, so they start on the next frame.
+    unstarted: Vec<(u64, u64)>,
     /// Subscriptions started and stopped, since the host was made. A
     /// test reads the pair; a start that repeats every frame is the
     /// defect the diff exists to prevent, and a counter is how it
@@ -1076,6 +1084,7 @@ impl<A: App, R: Retention, I: Invalidation> Host<A, R, I> {
             workers: None,
             unknown_kind: 0,
             running: Vec::new(),
+            unstarted: Vec::new(),
             sub_started: 0,
             sub_stopped: 0,
             styles,
@@ -1773,8 +1782,24 @@ impl<A: App, R: Retention, I: Invalidation> Host<A, R, I> {
     /// is the default a windowed shell installs; a test installs
     /// [`Immediate`](fulgurite::spawn::Immediate) or
     /// [`Queued`](fulgurite::spawn::Queued) to control *when*.
+    ///
+    /// **A subscription declared before it starts on the next frame**
+    /// (M94/T94.24, R-h-close-41): its start was refused for want of a
+    /// spawner and reported once (`NotStarted`), and it is taken off the
+    /// running list here so the next diff spawns it. One whose kind has
+    /// no job stays where it is: asking again would answer the same.
     pub fn set_spawner(&mut self, s: Box<dyn fulgurite::spawn::Spawner<A::Msg>>) {
         self.spawner = Some(s);
+        let mut k = 0;
+        while k < self.unstarted.len() {
+            let d = self.unstarted[k];
+            if A::job_for(fulgurite::deferred::Descriptor { kind: d.0, step: 0, payload: d.1 }).is_none() {
+                k += 1;
+                continue;
+            }
+            self.unstarted.swap_remove(k);
+            self.running.retain(|r| *r != d);
+        }
         for job in std::mem::take(&mut self.held) {
             self.spawn(job);
         }
@@ -1801,7 +1826,10 @@ impl<A: App, R: Retention, I: Invalidation> Host<A, R, I> {
         spawn_on(&mut self.spawner, &mut self.inbox, &mut self.ledger, &mut self.unspawned, job, false)
     }
 
-    /// Subscriptions started and stopped since this host was made.
+    /// Subscriptions started and stopped since this host was made. A
+    /// start is a job handed to a spawner, so one with no job or no
+    /// spawner counts neither a start nor, when un-declared, a stop
+    /// (R-h-close-41).
     pub fn subscription_counts(&self) -> (usize, usize) {
         (self.sub_started, self.sub_stopped)
     }
@@ -1850,8 +1878,12 @@ impl<A: App, R: Retention, I: Invalidation> Host<A, R, I> {
     /// sender is minted at [`fulgurite::inbox::Inbox::LIVE`], which no
     /// application cancel makes stale. It said 1 while every message the
     /// subscription sent after a cancel was dropped.
+    ///
+    /// **And none counted here lacks a job** (M94/T94.24, R-h-close-41):
+    /// a declared subscription whose kind `job_for` does not know, or
+    /// that no spawner started, is declared and not running.
     pub fn subscriptions_running(&self) -> usize {
-        self.running.len()
+        self.running.len() - self.unstarted.len()
     }
 
     /// **What `ui.waitSettled` waits on** — M48/T48.2: [`Host::in_flight`]

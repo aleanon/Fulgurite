@@ -33,6 +33,7 @@ pub(crate) struct HostHooks<'a, A: App> {
     pub view_seen: &'a mut Vec<bool>,
     pub view_pending: &'a mut Vec<(u32, bool)>,
     pub running: &'a mut Vec<(u64, u64)>,
+    pub unstarted: &'a mut Vec<(u64, u64)>,
     pub sub_started: &'a mut usize,
     pub sub_stopped: &'a mut usize,
     pub sheet: &'a mut fulgurite::style::SheetBuf,
@@ -458,6 +459,11 @@ impl<A: App> HostHooks<'_, A> {
                 continue;
             }
             self.running.remove(k);
+            // One that never started has nothing to stop (R-h-close-41).
+            if let Some(i) = self.unstarted.iter().position(|u| *u == r) {
+                self.unstarted.swap_remove(i);
+                continue;
+            }
             *self.sub_stopped += 1;
             self.ledger.stop(fulgurite::deferred::Descriptor { kind: r.0, step: 0, payload: r.1 });
         }
@@ -471,8 +477,12 @@ impl<A: App> HostHooks<'_, A> {
             if self.running.contains(d) {
                 continue;
             }
+            // Listed whether or not it starts, so a refusal is reported
+            // once and not asked again every frame; one that does not
+            // start is listed in `unstarted` too, so it is not counted
+            // running (M94/T94.24, R-h-close-41: it was pushed and
+            // counted started before `job_for` was asked).
             self.running.push(*d);
-            *self.sub_started += 1;
             let desc = fulgurite::deferred::Descriptor { kind: d.0, step: 0, payload: d.1 };
             match A::job_for(desc) {
                 Some(job) => {
@@ -483,9 +493,18 @@ impl<A: App> HostHooks<'_, A> {
                     // set. **And its sender outlives a cancel**
                     // (M94/T94.0, R-h-shell-2, D1): it is still declared,
                     // so nothing would restart it.
-                    self.spawn_job(fulgurite::spawn::Job { desc, job, on_fail: Some(A::failed), long: true }, true);
+                    if self.spawn_job(fulgurite::spawn::Job { desc, job, on_fail: Some(A::failed), long: true }, true) {
+                        *self.sub_started += 1;
+                    } else {
+                        // No spawner: refused and reported (`spawn_on`);
+                        // `Host::set_spawner` takes it back.
+                        self.unstarted.push(*d);
+                    }
                 }
-                None => *self.unknown_kind += 1,
+                None => {
+                    *self.unknown_kind += 1;
+                    self.unstarted.push(*d);
+                }
             }
         }
     }
