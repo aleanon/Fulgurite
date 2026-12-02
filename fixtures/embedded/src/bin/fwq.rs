@@ -521,6 +521,17 @@ fn run() -> ! {
     say(format_args!("stack: partial update, label change {label_stack} B / 4096 (model {model})"));
     say(format_args!("stack: partial update, caret toggle {caret_stack} B / 4096 (model {model})"));
 
+    // The RAM row on a 100-node tree, structs included (M95/T95.29,
+    // R-h-embedded-1): `embedded::sizes` asserts it on this target at
+    // compile time, and a `const` cannot print, so the figure is said
+    // here beside its bound, for `just stack` to read and judge.
+    {
+        use embedded::sizes::{FORM_NODES, FORM_UI, PER_NODE_RAM, RAM_100, RAM_BUDGET};
+        say(format_args!(
+            "ram: a {FORM_NODES}-node tree, structs {FORM_UI} B + {FORM_NODES} x {PER_NODE_RAM} B = {RAM_100} B (bound {RAM_BUDGET})"
+        ));
+    }
+
     say(format_args!("fwq: done"));
     exit(landed && deck_fault.is_none() && ticks == 25 && one_ticks == 25 && eight_ticks == 25 && bands.inked > 0 && bands.text > 0 && partial.steps[1].px > 0)
 }

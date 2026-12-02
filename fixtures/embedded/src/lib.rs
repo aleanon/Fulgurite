@@ -183,6 +183,71 @@ panel_tree!(Device, DeviceUi, DeviceControls,
     readout: Label<InlineText<12>>
 );
 
+// ---- a hundred nodes, for the RAM row (M95/T95.29) ---------------------
+
+/// **The RAM row's tree** — M95/T95.29 (R-h-embedded-1, the owner's D3:
+/// the 24 KB per 100 nodes includes the widget structs, judged on a
+/// 100-node tree as the row states it, not scaled from [`Ui`]'s eleven).
+///
+/// A form screen of the alloc-free set: nine rows of ten controls under
+/// one column, so 100 nodes, one of them the editable field [`Ui`] holds
+/// (its 64 inline bytes and clusters are most of a row). Never run: only
+/// its size is read, by [`sizes::RAM_100`], so it links nothing into a
+/// firmware.
+#[derive(DeriveApp, Default)]
+pub struct Form {
+    #[tree]
+    pub ui: FormUi,
+}
+
+/// A row of ten: what a settings screen repeats.
+#[derive(StaticTree, Default)]
+#[widget(row, spacing = 4.0)]
+pub struct FormRow {
+    name: Label,
+    check: CheckBox<Form>,
+    radio: Radio<Form>,
+    switch: Switch<Form>,
+    gap: Spacer,
+    ok: Button<Form>,
+    cancel: Button<Form>,
+    note: Label,
+    swatch: Fixed,
+    hint: Label,
+}
+
+/// The row that edits: a label, the field, and eight more controls.
+#[derive(StaticTree, Default)]
+#[widget(row, spacing = 4.0)]
+pub struct FieldRow {
+    name: Label,
+    field: TextInput<InlineText<64>>,
+    check: CheckBox<Form>,
+    radio: Radio<Form>,
+    switch: Switch<Form>,
+    gap: Spacer,
+    ok: Button<Form>,
+    cancel: Button<Form>,
+    swatch: Fixed,
+    hint: Label,
+}
+
+/// One column of nine rows: 1 + 9 x 11 = 100 nodes ([`sizes::RAM_100`]
+/// asserts it).
+#[derive(StaticTree, Default)]
+#[widget(column, spacing = 6.0)]
+pub struct FormUi {
+    field: FieldRow,
+    r1: FormRow,
+    r2: FormRow,
+    r3: FormRow,
+    r4: FormRow,
+    r5: FormRow,
+    r6: FormRow,
+    r7: FormRow,
+    r8: FormRow,
+}
+
 // ---- a timer, below std (M92/T92.31) -----------------------------------
 
 /// The descriptor kind [`Clock`]'s timer fires.
@@ -1592,6 +1657,30 @@ pub mod sizes {
     // different numbers and conflating them was the bug this closed on
     // 2026-09-07. `MAX_DEPTH` is 64 and would want ~18 KB, which is why
     // it is a runaway-recursion backstop and not this.
+    // **The RAM row, structs included, on a 100-node tree** — M95/T95.29
+    // (R-h-embedded-1, D3). `PER_NODE_RAM` counts a node's state and
+    // style; the widget structs are the tree's own size, which `UI` holds
+    // for the eleven-node screen and nothing held against the budget. The
+    // row is "24 KB for a 100-node tree", so a real tree of a hundred
+    // nodes is what it is judged on: [`super::FormUi`]. Asserted on the
+    // 32-bit target, where the budget applies (a host's pointers are
+    // wider); `fwq` prints the figure beside the bound under qemu, and
+    // `just stack` judges that line too, since a `const` panic cannot
+    // print a value.
+    pub const FORM_UI: usize = size_of::<super::FormUi>();
+    pub const FORM_NODES: usize = <super::FormUi as fulgurite::Widget>::NODE_COUNT;
+    /// The bytes a 100-node tree holds resident: its structs, and each
+    /// node's state and style.
+    pub const RAM_100: usize = FORM_UI + FORM_NODES * PER_NODE_RAM;
+    /// The row: 24 KB for a 100-node tree (`docs/results-embedded.md`).
+    pub const RAM_BUDGET: usize = 24 * 1024;
+    const _: () = assert!(FORM_NODES == 100, "the RAM row's tree is not 100 nodes");
+    #[cfg(target_pointer_width = "32")]
+    const _: () = assert!(
+        RAM_100 <= RAM_BUDGET,
+        "a 100-node tree, structs included, is over docs/results-embedded.md's 24 KB RAM row"
+    );
+
     pub const STACK: usize = fulgurite::stack_bytes(<super::Ui as fulgurite::Widget>::DEPTH);
     const _: () = assert!(
         STACK <= 4096,

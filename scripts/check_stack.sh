@@ -261,6 +261,20 @@ else
     echo "stack: partial update: tree, Streaming and line buffer $ram B on the target (bound $rbound, the 24 KB RAM row)"
     [ "$ram" -le "$rbound" ] || fail "a partial update holds $ram B of RAM on the target, over the $rbound B row: T92.43's kill"
 fi
+# **The RAM row on a 100-node tree, structs included** (M95/T95.29,
+# R-h-embedded-1, D3): `embedded::sizes::RAM_100`, asserted at compile
+# time on the target and printed by fwq because a `const` cannot print.
+# Judged here against the row's 24 KB itself, not the bound the line
+# names, so a reporter that printed a wider bound is still held to it.
+ram100=$(printf '%s\n' "$out" | sed -nE 's/^ram: a ([0-9]+)-node tree, structs ([0-9]+) B \+ [0-9]+ x ([0-9]+) B = ([0-9]+) B \(bound ([0-9]+)\)$/\1 \2 \3 \4 \5/p')
+if [ -z "$ram100" ]; then
+    fail "no 'ram: a 100-node tree' line from fwq"
+else
+    read -r rn rs rp rt rb <<<"$ram100"
+    echo "stack: RAM, a $rn-node tree on the target: structs $rs B + $rn x $rp B = $rt B (bound 24576, the RAM row; fwq said $rb)"
+    [ "$rn" -eq 100 ] || fail "the RAM row's tree is $rn nodes, not 100"
+    [ "$rt" -le 24576 ] || fail "a 100-node tree holds $rt B of RAM on the target, over the 24 KB row (R-h-embedded-1)"
+fi
 # The dev profile, recorded: not the budget's profile (§2.6).
 if dev=$(firmware_build_one fwq); then
     dout=$(run "$dev")
