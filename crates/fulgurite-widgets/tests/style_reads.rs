@@ -542,6 +542,8 @@ macro_rules! kinds {
         /// Every kind in both crates, measured: `table_kinds` and
         /// [`the_table_names_every_kind_the_framework_ships`] hold that
         /// claim to the source (M94/T94.12).
+        // Pushed one row at a time, so a row can carry a `cfg`.
+        #[allow(clippy::vec_init_then_push)]
         fn all_kinds() -> Vec<(&'static str, Fields, Fields)> {
             let mut rows = Vec::new();
             $( $(#[$m])* rows.push(check::<$root>(&[$($setup),+])); )*
@@ -549,6 +551,8 @@ macro_rules! kinds {
         }
 
         /// The kind each row probes, without measuring it.
+        // Pushed one row at a time, so a row can carry a `cfg`.
+        #[allow(clippy::vec_init_then_push)]
         fn table_kinds() -> Vec<&'static str> {
             let mut kinds = Vec::new();
             $( $(#[$m])* kinds.push(<$ty as Widget>::KIND); )*
