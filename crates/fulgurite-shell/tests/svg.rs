@@ -156,6 +156,31 @@ fn text_is_xml_escaped() {
     assert!(!out.contains("a < b &"), "a raw ampersand makes the document unparseable");
 }
 
+/// XML 1.0's `Char` production: what a document may hold at all, even
+/// as a character reference.
+fn is_xml_char(c: char) -> bool {
+    matches!(c, '\t' | '\n' | '\r' | '\u{20}'..='\u{D7FF}' | '\u{E000}'..='\u{FFFD}' | '\u{10000}'..)
+}
+
+/// **A control character in a label does not make the export
+/// unparseable** -- M94d, R-h-close-54. XML 1.0 forbids C0 controls but
+/// tab, LF and CR, and U+FFFE/U+FFFF, even escaped, so a pasted vertical
+/// tab used to give a document no parser opens (expat: "not well-formed
+/// (invalid token)"). The other direction: tab, LF and CR are XML and are
+/// kept, and the text around a dropped control is written whole.
+#[test]
+fn a_label_holding_a_control_character_still_parses() {
+    let mut label: String = (0u32..0x20).filter_map(char::from_u32).collect();
+    label.push_str("tab\u{b}here\u{FFFE}\u{FFFF}\u{7f}");
+    let out = render(|l| l.text([0.0, 0.0, 50.0, 16.0], &label, 12.0, RED));
+    let bad: Vec<String> = out.chars().filter(|c| !is_xml_char(*c)).map(|c| format!("U+{:04X}", c as u32)).collect();
+    println!("{} characters outside XML's Char production (bound 0): {bad:?}", bad.len());
+    assert!(bad.is_empty(), "the export holds characters XML forbids: {bad:?}");
+    assert!(out.contains("\t\n\r"), "tab, LF and CR are XML and are kept: {out}");
+    assert!(out.contains("tabhere"), "the text around a dropped control is written: {out}");
+    assert!(out.contains('\u{7f}'), "DEL is an XML Char and is kept: {out}");
+}
+
 /// **A decoration is SVG's `text-decoration`** — M64/T64.12; none writes
 /// no attribute, so an export that sets nothing is what it was.
 #[test]

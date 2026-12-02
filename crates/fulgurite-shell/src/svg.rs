@@ -159,6 +159,13 @@ impl Svg {
     /// XML-escape text. Without this a label containing `&` or `<`
     /// produces a document no parser will open — which is the kind of
     /// failure that shows up in someone else's tool, days later.
+    ///
+    /// **A character XML 1.0 forbids is dropped** (M94d, R-h-close-54):
+    /// the C0 controls but tab, LF and CR, and U+FFFE and U+FFFF, which no
+    /// escape can carry, since a character reference to one is not
+    /// well-formed either. A pasted vertical tab used to make the whole
+    /// export unparseable. It is dropped rather than replaced, so the text
+    /// on either side of it is written as it was typed.
     fn escape(s: &str) -> String {
         let mut out = String::with_capacity(s.len());
         for c in s.chars() {
@@ -167,6 +174,8 @@ impl Svg {
                 '>' => out.push_str("&gt;"),
                 '&' => out.push_str("&amp;"),
                 '"' => out.push_str("&quot;"),
+                '\t' | '\n' | '\r' => out.push(c),
+                '\u{0}'..='\u{1F}' | '\u{FFFE}' | '\u{FFFF}' => {}
                 _ => out.push(c),
             }
         }
