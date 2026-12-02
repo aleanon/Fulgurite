@@ -841,10 +841,16 @@ impl<S: TextStorage> Node for Toast<S> {
         }
         // M92/T92.69 (R-g-widgets-1): its text is a public field, so the
         // memo keys on the bytes, as `Badge`'s does.
-        let key = fulgurite::text::MeasureKey::new(cx, limits.max_w, limits.max_h, &me);
+        // **Measured in the room it is painted in** (R-h-widgets-4): the
+        // offer less the padding and the close button's column, as
+        // `paint` lays it out. Measured at the whole offer, a message that
+        // wraps was given fewer lines than it paints. Keyed on that room,
+        // so a toast made closable after its first layout re-measures.
+        let room = (crate::ops::text_room(limits, &me) - self.extra()).max(0.0);
+        let key = fulgurite::text::MeasureKey::new(cx, room, limits.max_h, &me);
         let text = self.text.as_ref();
         let t = self.measured.get_or(key, text, || {
-            cx.text.measure_weighted(text, me.font_size, me.font_weight, limits.max_w)
+            cx.text.measure_weighted(text, me.font_size, me.font_weight, room)
         });
         let content = Size { w: t.w + me.padding.horizontal() + self.extra(), h: t.h + me.padding.vertical() };
         let s = fulgurite::ops::resolve_self(limits, &me, content);

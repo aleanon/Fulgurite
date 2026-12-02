@@ -842,12 +842,16 @@ impl<S: 'static, T: TextStorage, const ROW: bool> Node for Button<S, T, ROW> {
         let label = self.label.as_ref();
         let px = style[i].font_size;
         let weight = style[i].font_weight;
-        let key = MeasureKey::new(cx, limits.max_w, limits.max_h, &style[i]);
+        // In the offer less the padding, where `paint` centres it
+        // (R-h-widgets-4, `Toast`'s sibling): measured at the whole offer,
+        // a label that wraps started inside the left padding.
+        let room = text_room(limits, &style[i]);
+        let key = MeasureKey::new(cx, room, limits.max_h, &style[i]);
         // The fold stands in for the dirty bit a `Label` has and a
         // `Button` does not — in `FoldedText` since M26/T26.8, because
         // `Badge` and `Chip` needed the same thing and had none.
         let text = self.measured.get_or(key, label, || {
-            cx.text.measure_weighted(label, px, weight, limits.max_w)
+            cx.text.measure_weighted(label, px, weight, room)
         });
         let pad = style[i].padding;
         let content = Size { w: text.w + pad.horizontal(), h: text.h + pad.vertical() };
@@ -895,7 +899,7 @@ impl<S: 'static, T: TextStorage, const ROW: bool> Node for Button<S, T, ROW> {
             self.label.as_ref(),
             style[i].font_size,
             style[i].font_weight,
-            limits.max_w,
+            text_room(limits, &style[i]),
         );
         let pad = style[i].padding;
         let content = Size { w: text.w + pad.horizontal(), h: text.h + pad.vertical() };

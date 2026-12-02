@@ -262,9 +262,13 @@ impl<S: TextStorage> Node for Badge<S> {
     ) -> Size {
         let me = style[i];
         let text = self.text.as_ref();
-        let key = fulgurite::text::MeasureKey::new(cx, limits.max_w, limits.max_h, &me);
+        // In the offer less the padding, where it is painted (R-h-widgets-4,
+        // `Toast`'s sibling): measured at the whole offer, a text that
+        // wraps started inside the left padding.
+        let room = crate::ops::text_room(limits, &me);
+        let key = fulgurite::text::MeasureKey::new(cx, room, limits.max_h, &me);
         let m = self.measured.get_or(key, text, || {
-            cx.text.measure_weighted(text, me.font_size, me.font_weight, limits.max_w)
+            cx.text.measure_weighted(text, me.font_size, me.font_weight, room)
         });
         let mut content = Size { w: m.w + me.padding.horizontal(), h: m.h + me.padding.vertical() };
         // **Never narrower than tall** — M57/B1. The rustdoc promises a
@@ -468,9 +472,13 @@ impl<T: TextStorage, S: 'static> Node for Chip<T, S> {
     ) -> Size {
         let me = style[i];
         let text = self.text.as_ref();
-        let key = fulgurite::text::MeasureKey::new(cx, limits.max_w, limits.max_h, &me);
+        // In the offer less the padding and the ×'s column, where it is
+        // painted (R-h-widgets-4, `Toast`'s sibling). Keyed on that room,
+        // so a chip made removable after its first layout re-measures.
+        let room = (crate::ops::text_room(limits, &me) - self.extra()).max(0.0);
+        let key = fulgurite::text::MeasureKey::new(cx, room, limits.max_h, &me);
         let m = self.measured.get_or(key, text, || {
-            cx.text.measure_weighted(text, me.font_size, me.font_weight, limits.max_w)
+            cx.text.measure_weighted(text, me.font_size, me.font_weight, room)
         });
         let content = Size { w: m.w + me.padding.horizontal() + self.extra(), h: m.h + me.padding.vertical() };
         let size = resolve_self(limits, &me, content);

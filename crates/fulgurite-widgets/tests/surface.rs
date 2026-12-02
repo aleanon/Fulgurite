@@ -257,3 +257,80 @@ fn a_toast_paints_text_on_a_filled_pill() {
         st[0].size.w, VIEW.max_w
     );
 }
+
+/// Lay `w` out alone at `max_w` with its defaults, paint it, and answer,
+/// for its one text command: (where the text starts against where the
+/// padding ends, the lines the text needs at the width it is painted in
+/// against the height the box gave it).
+fn text_room<W: Widget + Node>(w: &mut W, extra: f32, max_w: f32) -> ((f32, f32), (f32, f32)) {
+    use fulgurite::TextMeasure;
+    let styles = vec![<W as Widget>::type_defaults()];
+    let mut st = vec![NodeState::default()];
+    let mut m = fulgurite::cx::BlockMetrics;
+    {
+        let mut cx = fulgurite::LayoutCx::new(&mut m);
+        Node::layout(w, &mut cx, Constraints { max_w, ..VIEW }, &styles, &mut st, 0);
+    }
+    Node::place(w, Point { x: 0.0, y: 0.0 }, &styles, &mut st, 0);
+    let mut l = DisplayList::new();
+    Node::paint(w, &st, 0, &mut l);
+    let (rect, text, size, weight) = l
+        .cmds
+        .iter()
+        .find_map(|c| match c {
+            Cmd::Text { rect, text, size, weight, .. } => Some((*rect, l.str_of(*text).to_string(), *size, *weight)),
+            _ => None,
+        })
+        .expect("setup: no text was painted");
+    let p = styles[0].padding;
+    let r = fulgurite::ops::rect_of(&st[0]);
+    // The width the text is laid into: its command's, or the room inside
+    // the padding when the command is wider (a centred label's rect may
+    // reach the box's edge so a sub-pixel never wraps it).
+    let inner = (r[2] - p.right - extra) - (r[0] + p.left);
+    let painted_w = (rect[2] - rect[0]).min(inner);
+    let needs = m.measure_weighted(&text, size, weight, painted_w).h;
+    ((rect[0], r[0] + p.left), (needs, (r[3] - p.bottom) - (r[1] + p.top)))
+}
+
+/// **A wrapping text is measured in the room it is painted in** —
+/// R-h-widgets-4. `Toast::layout` measured its text at the whole offer
+/// and painted it inside the padding and the close button's column, so a
+/// message that wraps needed more lines than its box was given, and the
+/// last was cut by the text clip (D11). `Label` measures in the offer
+/// less its padding (`labelled.rs`'s `room`); the siblings that measure
+/// at the offer are checked beside it: `Badge`, `Chip` and `Button` paint
+/// their text at its measured width, so a text measured at the whole
+/// offer starts inside the left padding instead of losing a line.
+#[test]
+fn a_wrapping_text_is_measured_in_the_room_it_is_painted_in() {
+    let long = "a toast message long enough to wrap at two hundred pixels so its measured and painted lines differ";
+    let mut bad = Vec::new();
+    for closable in [false, true] {
+        let mut t: Toast<&'static str> = Toast::new(long);
+        t.closable = closable;
+        let extra = if closable { Toast::<&'static str>::CLOSE_W } else { 0.0 };
+        let ((x, left), (needs, given)) = text_room(&mut t, extra, 200.0);
+        println!("toast closable={closable}: text at x {x} (padding ends {left}); needs {needs} px of lines, given {given}");
+        if needs > given + 0.5 || x < left - 0.5 {
+            bad.push(format!("toast closable={closable}: needs {needs} given {given}, x {x} < {left}"));
+        }
+    }
+    let mut b: fulgurite_widgets::Badge<&'static str> = fulgurite_widgets::Badge::new(long);
+    let mut c: fulgurite_widgets::Chip<&'static str> = fulgurite_widgets::Chip::new(long);
+    c.removable = true;
+    let mut btn: Button<App, &'static str> = Button::default();
+    btn.label = long;
+    for (name, r) in [
+        ("badge", text_room(&mut b, 0.0, 200.0)),
+        ("chip", text_room(&mut c, fulgurite_widgets::Chip::<&'static str>::REMOVE_W, 200.0)),
+        ("button", text_room(&mut btn, 0.0, 200.0)),
+    ] {
+        let ((x, left), (needs, given)) = r;
+        println!("{name}: text at x {x} (padding ends {left}); needs {needs} px of lines, given {given}");
+        if needs > given + 0.5 || x < left - 0.5 {
+            bad.push(format!("{name}: needs {needs} given {given}, x {x} < {left}"));
+        }
+    }
+    assert!(bad.is_empty(), "text measured outside the room it is painted in: {bad:?}");
+}
