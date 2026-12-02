@@ -671,6 +671,10 @@ impl Agent {
                 "since": since,
                 "frames": n,
                 "truncated": self.frame.saturating_sub(since) > n as u64,
+                // A cursor past this agent's frame is from another one
+                // (a pre-swap session's): flagged, not read as "no
+                // frames since" (M94/T94.21, R-h-agent-2's sibling).
+                "reset": since > self.frame,
                 "damaged_px": if measured > 0 { json!(px) } else { Value::Null },
                 // M92/T92.67: the input latency of each of those frames
                 // that consumed input, so a drive can time one action's
@@ -2031,7 +2035,15 @@ impl Agent {
                 })
             })
             .collect();
-        json!({ "frame": self.frame, "since": since, "entries": entries, "truncated": truncated })
+        // `reset`: a cursor past this agent's frame, as `ui.lastChange`
+        // flags it (M94/T94.21, R-h-agent-2's sibling).
+        json!({
+            "frame": self.frame,
+            "since": since,
+            "entries": entries,
+            "truncated": truncated,
+            "reset": since > self.frame,
+        })
     }
 
     /// The identity block every node-bearing response carries: index,

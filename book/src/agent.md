@@ -226,6 +226,11 @@ seen, since they are off the table and wired by their bind (M92/T92.99).
 `ui.lastChange` answers which nodes moved or repainted since a frame;
 `ui.lastDamage` answers what that costs in pixels.
 
+**A `since` past the current frame answers `reset: true`.** A hot swap
+boots a new session whose agent counts frames from 0 again, so a cursor a
+client kept from before it names frames this journal never recorded.
+`app.logs` and `app.perf { since }` flag it the same way (M94/T94.21).
+
 **The two damages are different quantities.** `ui.lastDamage` is which
 nodes the journal saw change, in logical pixels; `app.perf { since }`
 answers what the surface actually presented over those frames, in

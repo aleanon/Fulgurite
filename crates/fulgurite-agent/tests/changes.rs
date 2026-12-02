@@ -198,3 +198,41 @@ fn damage_unions_old_and_new_bounds() {
     let badge = &f.states[3];
     assert!(x1 >= (badge.pos.x + badge.size.w) as f64 - 0.001);
 }
+
+/// R-h-agent-2 (M94/T94.21): a `since` beyond the journal's current
+/// frame is a cursor from another journal -- a client's, held across a
+/// hot swap, whose fresh session's agent restarted its count at 0. The
+/// interval it names is not one this journal recorded, so the answer
+/// must say the count went backwards rather than read "nothing
+/// changed".
+#[test]
+fn a_cursor_beyond_the_current_frame_is_answered_as_a_reset() {
+    let mut f = Fixture::new();
+    f.frame();
+    f.app.title.set("a much longer title");
+    f.frame();
+    let now = f.agent.frame;
+    // Setup: the change did land, and a cursor inside the journal sees it.
+    let inside = f.result("ui.lastChange", json!({ "since": now - 1 }));
+    assert!(find(inside["changed"].as_array().unwrap(), "title").is_some(), "setup: {inside}");
+    assert_eq!(inside["reset"], false, "a cursor inside the journal is not a reset: {inside}");
+    // At the current frame: nothing after it, and still no reset.
+    let at = f.result("ui.lastChange", json!({ "since": now }));
+    assert_eq!(at["reset"], false, "since == frame {now} is the present, not the future: {at}");
+
+    // A pre-swap cursor, far past this journal's frame.
+    let since = now + 45;
+    for method in ["ui.lastChange", "ui.lastDamage"] {
+        let r = f.result(method, json!({ "since": since }));
+        println!("{method}: since {since} at frame {now}: reset {} truncated {}", r["reset"], r["truncated"]);
+        assert_eq!(r["reset"], true, "{method}: since {since} beyond frame {now} must be flagged: {r}");
+    }
+    // The siblings that take a `since`: `app.logs` and `app.perf`'s
+    // `since` block, both ways.
+    let logs = f.result("app.logs", json!({ "since": since }));
+    assert_eq!(logs["reset"], true, "app.logs: {logs}");
+    assert_eq!(f.result("app.logs", json!({ "since": now }))["reset"], false, "app.logs at the present");
+    let perf = f.result("app.perf", json!({ "since": since }));
+    assert_eq!(perf["since"]["reset"], true, "app.perf: {perf}");
+    assert_eq!(f.result("app.perf", json!({ "since": now - 1 }))["since"]["reset"], false, "app.perf inside");
+}

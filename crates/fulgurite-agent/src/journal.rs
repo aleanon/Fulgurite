@@ -172,7 +172,8 @@ pub(crate) struct Report {
     pub changed: Vec<Coalesced>,
     /// History did not reach back to `since` — the answer is partial.
     pub truncated: bool,
-    /// A baseline reset happened inside the interval.
+    /// A baseline reset happened inside the interval, or the interval
+    /// starts after the newest frame (a cursor from another journal).
     pub reset: bool,
     pub oldest_frame: u64,
 }
@@ -626,7 +627,12 @@ impl Journal {
 
         let mut order: Vec<u32> = Vec::new();
         let mut acc: std::collections::HashMap<u32, Coalesced> = std::collections::HashMap::new();
-        let mut reset = false;
+        // A cursor past the newest frame is from another journal: a
+        // client's, held across a hot swap, whose new session's agent
+        // counts from 0 again. The interval it names was never recorded
+        // here, so it is a reset, not "nothing changed" (M94/T94.21,
+        // R-h-agent-2).
+        let mut reset = self.seeded && since > self.records.back().map_or(0, |r| r.frame);
 
         let mut at = 0;
         for rec in &self.records {
