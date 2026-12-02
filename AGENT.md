@@ -887,8 +887,10 @@ found" section rather than silently replacing itself.
   skipped). Size limits and `aspect-ratio` (T63.1), margin (T63.2,
   opt-in feature `margin`), a shadow's offset and colour (T63.6),
   `text-align` (T63.3) and opacity (T63.4, opt-in feature `opacity`
-  after K63.2 fired); the shadow look, alignment and opacity are stored
-  only under `rich-style`, so firmware keeps none. No owner bound moved
+  after K63.2 fired); alignment and opacity are stored only under
+  `rich-style`, so firmware keeps neither, while the firmware stores the
+  shadow's colour and offset, its size limits and its margin and applies
+  none of them (corrected by M94/T94.23, R-h-embedded-5). No owner bound moved
   past its §8.6 value: `Style` 108 B on a host and 104 on the target,
   `NodeState` 96, `Patch` 168 and full. `docs/results-style-capabilities.md`
   owns every figure. Closing it found two test-count recipes and a
