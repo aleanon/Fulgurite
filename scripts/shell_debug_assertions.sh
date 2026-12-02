@@ -36,7 +36,7 @@ CONFIG=(); for k in "${KEYS[@]}"; do CONFIG+=(--config "$k"); done
 log=$(mktemp); trap 'rm -f "$log"' EXIT
 
 FULGURITE_EXPECT_SHELL_DEBUG_ASSERTIONS=1 \
-FULGURITE_REQUIRE_FONTS=$([ "${FULGURITE_ALLOW_SKIP:-}" = 1 ] && echo 0 || echo 1) \
+FULGURITE_REQUIRE_FONTS=$(./scripts/requirement.sh shell-debug-assertions "the system-face tests") \
     cargo nextest run -p fulgurite-shell --features "$FEATURES" --no-fail-fast "${CONFIG[@]}" >"$log" 2>&1
 rc=$?
 setup=$(grep -cE 'PASS .*fulgurite-shell::debug_assertions the_shell_is_built_with_the_debug_assertions_the_run_asked_for' "$log" || true)

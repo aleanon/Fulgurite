@@ -26,8 +26,14 @@
 #      steps in CI_ONLY below, and the capability probe first of all.
 #   3. Each step's exit status: 0 pass; 77 skip (M43 §2.2) -- a FAILURE
 #      unless FULGURITE_ALLOW_SKIP=1, recorded as a skip either way; anything
-#      else a failure. Under FULGURITE_ALLOW_SKIP=1 a step that exits 0 but
-#      says it accepted a skip is recorded as a skip too. All steps run
+#      else a failure. A step that exits 0 but accepted a skip is recorded
+#      as a skip too, with what it skipped: **structurally, not from its
+#      log** (M94/T94.14, R-h-gates-2). Each step runs with
+#      FULGURITE_SKIP_RECORD naming a file, and scripts/requirement.sh --
+#      the one place a gate may read FULGURITE_ALLOW_SKIP, which
+#      scripts/check_skip_records.sh holds in `just static` -- writes a
+#      `WHO: WHAT` line there for every requirement it dropped. A free-text
+#      marker used to decide this, and two steps never printed it. All steps run
 #      unless --fail-fast. **Each step is bounded** by CI_STEP_TIMEOUT
 #      seconds (default 3600): past it, its whole process group is sent
 #      TERM, then KILL 30 s later, and it fails as `timed out`. `e446ea2`'s
@@ -38,7 +44,8 @@
 #      the run as `tree changed during the run: <path>`.
 #   5. The record, `target/ci/<sha>.json` in the INVOKING checkout (an
 #      `--only` run writes `<sha>.only.json`, which ci-verify ignores): each
-#      step's name, status, exit code and seconds; the capabilities the
+#      step's name, status, exit code, seconds and `skips` (the lines its
+#      skip record held; a record from before T94.14 has none); the capabilities the
 #      probe found; FULGURITE_ALLOW_SKIP; the port range; the tree check. And
 #      one line for the closing commit's body:
 #
@@ -146,6 +153,9 @@ t_all=$(date +%s)
 nfail=0; nskip=0
 for s in "${steps[@]}"; do
     log="$LOGS/$s.log"
+    skips="$LOGS/$s.skips"
+    rm -f "$skips"
+    export FULGURITE_SKIP_RECORD="$skips"
     t0=$(date +%s)
     if [ "$s" = probe ]; then
         probe=./scripts/probe.sh; [ -x "$probe" ] || probe="$ROOT/scripts/probe.sh"
@@ -167,19 +177,21 @@ for s in "${steps[@]}"; do
         77) st=skip; nskip=$((nskip + 1)) ;;
         *)  st=fail; nfail=$((nfail + 1)) ;;
     esac
-    # An ACCEPTED skip exits 0 -- `live` prints `N skipped (allowed)`, and
-    # `gpu`/`fonts` print `FULGURITE_ALLOW_SKIP=1 -- ...` before running tests
-    # that may then return early. Counted as a skip, so the record cannot
+    # An ACCEPTED skip exits 0: scripts/requirement.sh wrote what it
+    # skipped to the step's record. Counted as a skip, so the record cannot
     # call a run green that did not run everything (found when the first
-    # FULGURITE_ALLOW_SKIP=1 run recorded a display-less `live` as a pass).
-    if [ "$st" = pass ] && [ "${FULGURITE_ALLOW_SKIP:-}" = 1 ] \
-        && grep -qE 'skipped \(allowed\)|FULGURITE_ALLOW_SKIP=1 --' "$log"; then
+    # FULGURITE_ALLOW_SKIP=1 run recorded a display-less `live` as a pass;
+    # and again by R-h-gates-2, when two steps that dropped the font
+    # requirement printed no marker and were recorded as passes).
+    why=""
+    [ -s "$skips" ] && why=$(sort -u "$skips" | paste -sd'|' -)
+    if [ "$st" = pass ] && [ -n "$why" ]; then
         st=skip; nskip=$((nskip + 1))
     fi
-    printf '%s\t%s\t%s\t%s\n' "$s" "$st" "$rc" "$secs" >> "$LOGS/steps.tsv"
+    printf '%s\t%s\t%s\t%s\t%s\n' "$s" "$st" "$rc" "$secs" "$why" >> "$LOGS/steps.tsv"
     case $st in
         pass) echo "ci: $s: pass (${secs} s)" ;;
-        skip) echo "ci: $s: skip(exit $rc) (${secs} s) -- $last" ;;
+        skip) echo "ci: $s: skip(exit $rc) (${secs} s) -- ${why:-$last}" ;;
         fail) echo "ci: $s: FAIL (exit $rc, ${secs} s) -- $last (log $log)" ;;
     esac
     if [ "$st" != pass ] && [ "$fail_fast" = 1 ]; then
@@ -205,8 +217,9 @@ import json, os, socket, sys, time
 out, sha, logs, total, only = sys.argv[1:]
 steps = []
 for line in open(os.path.join(logs, "steps.tsv")):
-    name, status, code, secs = line.rstrip("\n").split("\t")
-    steps.append({"name": name, "status": status, "exit": int(code), "seconds": int(secs)})
+    name, status, code, secs, why = line.rstrip("\n").split("\t")
+    steps.append({"name": name, "status": status, "exit": int(code), "seconds": int(secs),
+                  "skips": why.split("|") if why else []})
 probe = os.path.join(logs, "probe.log")
 caps = [l.strip() for l in open(probe)] if os.path.exists(probe) else []
 tc = os.path.join(logs, "tree-changes.txt")

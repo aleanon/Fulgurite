@@ -30,8 +30,8 @@ cd "$(cd "$(dirname "$0")/.." && pwd)"
 
 if ! unshare -rm true 2>/dev/null; then
     echo "fonts-masked: skipped -- no unprivileged user namespaces, so the fonts cannot be hidden (exit 77; a skip is not a pass)"
-    [ "${FULGURITE_ALLOW_SKIP:-}" = 1 ] && exit 0
-    exit 77
+    ./scripts/requirement.sh --skipped fonts-masked "the masked-font legs (no user namespaces)" || exit $?
+    exit 0
 fi
 
 # FULGURITE_FONTS_MASKED=1 tells a test the mask is on, so it can assert

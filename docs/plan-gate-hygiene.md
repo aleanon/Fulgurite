@@ -1303,7 +1303,10 @@ original wording.
   to prevent. Under FULGURITE_ALLOW_SKIP=1 a step that exits 0 and prints an
   accepted-skip marker (`skipped (allowed)`, or `gpu`/`fonts`'s
   `FULGURITE_ALLOW_SKIP=1 --`) is now recorded as a skip, and `ci-verify`
-  refuses any skip unless it is given `--allow-skip` too.
+  refuses any skip unless it is given `--allow-skip` too. *(Superseded by
+  M94/T94.14, R-h-gates-2: two steps dropped a requirement and printed no
+  marker, so the marker is gone. A skip is a line `scripts/requirement.sh`
+  writes to the file FULGURITE_SKIP_RECORD names for the step, and the record keeps it.)*
 - **An `--only` run writes `<sha>.only.json`**, which `ci-verify` never
   reads, so a partial run cannot replace or pass for a full record.
 - **The bench lock is not under `target/`.** One file per worktree's

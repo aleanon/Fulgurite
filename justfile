@@ -67,6 +67,7 @@ static:
     python3 scripts/check_review_ledger.py m92 # M92/T92.0: the same for the d06e7bec goal review and its plan; the pairs are a table in the script
     python3 scripts/check_review_ledger.py m94 # M94: the same for the 282f4ac4 review and its plan
     ./scripts/check_manifests.sh        # M92/T92.97: every library crate's package carries both licence texts, a description, a repository, and a version on each internal dependency
+    ./scripts/check_skip_records.sh     # M94/T94.14: FULGURITE_ALLOW_SKIP is read by scripts/requirement.sh alone, which records every skip for `just ci`
     ./scripts/check_static_plants.sh    # M91/T91.53: every check above has a planted self-test, or is a self-test of canned input
 
 # Default features == the shipped shape. This is the ONLY build that compiles
@@ -109,8 +110,10 @@ dev-shape:
     # 1,715 `cargo test --workspace` ran. `.config/nextest.toml` kills a
     # test that hangs.
     @command -v cargo-nextest >/dev/null || { echo "dev-shape: FAIL -- cargo-nextest is a prerequisite: cargo binstall cargo-nextest (or cargo install cargo-nextest --locked)" >&2; exit 1; }
-    # M91/T91.1: a system-face test fails here rather than skipping.
-    FULGURITE_REQUIRE_FONTS=$([ "${FULGURITE_ALLOW_SKIP:-}" = 1 ] && echo 0 || echo 1) cargo nextest run --workspace --exclude fulgurite-wgpu
+    # M91/T91.1: a system-face test fails here rather than skipping;
+    # under FULGURITE_ALLOW_SKIP=1 `requirement.sh` drops it and records the
+    # skip for `just ci` (M94/T94.14).
+    FULGURITE_REQUIRE_FONTS=$(./scripts/requirement.sh dev-shape "the system-face tests") cargo nextest run --workspace --exclude fulgurite-wgpu
     cargo test --doc --workspace --exclude fulgurite-wgpu
     # M34/T34.1: the shadow oracle is a feature, so its test needs it on.
     cargo test -p fulgurite-shell --features shadow-oracle --test shadow
@@ -286,7 +289,7 @@ test-crates *names:
 fonts:
     #!/usr/bin/env bash
     set -euo pipefail
-    if [ "${FULGURITE_ALLOW_SKIP:-}" = 1 ]; then echo "fonts: FULGURITE_ALLOW_SKIP=1 -- discovery may skip"; else export FULGURITE_REQUIRE_FONTS=1; fi
+    FULGURITE_REQUIRE_FONTS=$(./scripts/requirement.sh fonts "discovery and the system-face tests"); export FULGURITE_REQUIRE_FONTS
     cargo test -q -p fulgurite-shell --features fonts --test shaping --test glyph_placement --test font_discovery --test font_fallback
     cargo test -q -p fulgurite-shell --features fonts --test font_discovery -- --nocapture | grep '^fonts:'
     ./scripts/fonts_masked.sh
@@ -684,7 +687,7 @@ gpu:
     # a machine that compared nothing (R17-F6). It requires the adapter
     # unless FULGURITE_ALLOW_SKIP=1, and prints the one it used.
     set -euo pipefail
-    if [ "${FULGURITE_ALLOW_SKIP:-}" = 1 ]; then echo "gpu: FULGURITE_ALLOW_SKIP=1 -- an absent adapter skips"; else export FULGURITE_REQUIRE_GPU=1; fi
+    FULGURITE_REQUIRE_GPU=$(./scripts/requirement.sh gpu "the tests that need an adapter"); export FULGURITE_REQUIRE_GPU
     # nextest: concurrent headless devices in ONE process deadlock in the
     # driver when no X server is reachable (docs/results-ci-time.md, "A
     # hung step"); a process per test does not, and a hung test is killed.
@@ -703,8 +706,7 @@ gpu:
         cargo nextest run -p fulgurite-wgpu -E "not $gl_case"
         if [ -f "$mesa_egl" ]; then
             __EGL_VENDOR_LIBRARY_FILENAMES="$mesa_egl" cargo nextest run -p fulgurite-wgpu --test own_device -E "$gl_case" --no-capture 2>&1 | grep -E '^apis|Summary'
-        elif [ "${FULGURITE_ALLOW_SKIP:-}" = 1 ]; then echo "gpu: NVIDIA's EGL and no Mesa EGL ($mesa_egl) -- the GL-alone case skipped"
-        else echo "gpu: NVIDIA's EGL and no Mesa EGL ($mesa_egl): the GL-alone case cannot run (FULGURITE_ALLOW_SKIP=1 to skip)"; exit 1; fi
+        else ./scripts/requirement.sh --skipped gpu "NVIDIA's EGL and no Mesa EGL ($mesa_egl): the GL-alone case" || exit $?; fi
     else
         cargo nextest run -p fulgurite-wgpu
     fi
@@ -721,8 +723,7 @@ gpu:
         line=$(VK_ICD_FILENAMES="$lvp" VK_DRIVER_FILES="$lvp" FULGURITE_REQUIRE_GPU=1 cargo test -q -p fulgurite-wgpu --no-default-features --features vulkan --test parity the_gpu_half_ran -- --nocapture | grep '^adapter:')
         echo "gpu: Vulkan-only build: $line (want: Vulkan)"
         grep -q '(Vulkan,' <<<"$line" || { echo "gpu: FAIL -- the Vulkan-only build did not open a Vulkan adapter" >&2; exit 1; }
-    elif [ "${FULGURITE_ALLOW_SKIP:-}" = 1 ]; then echo "gpu: no lavapipe ($lvp) -- the Vulkan-only step skipped"
-    else echo "gpu: no lavapipe ($lvp): the Vulkan-only build cannot be run (FULGURITE_ALLOW_SKIP=1 to skip)"; exit 1; fi
+    else ./scripts/requirement.sh --skipped gpu "no lavapipe ($lvp): the Vulkan-only build" || exit $?; fi
     # M51/T51.2 (R9-F6): Prefer::Auto on a machine whose ONLY adapter is a
     # CPU rasteriser keeps the software canvas. This machine is made into
     # one by pointing the Vulkan loader at lavapipe and the EGL loader at
@@ -735,8 +736,7 @@ gpu:
     if [ -f "$lvp" ]; then
         VK_ICD_FILENAMES="$lvp" VK_DRIVER_FILES="$lvp" __EGL_VENDOR_LIBRARY_FILENAMES=/nonexistent.json FULGURITE_REQUIRE_CPU_ONLY=1 \
             cargo test -q -p fulgurite-winit --features gpu --test cpu_adapter -- --nocapture 2>&1 | grep -E "^(Auto:|Auto's refusal|adapters:|test result)"
-    elif [ "${FULGURITE_ALLOW_SKIP:-}" = 1 ]; then echo "gpu: no lavapipe ($lvp) -- the CPU-only step skipped"
-    else echo "gpu: no lavapipe ($lvp): cannot make a CPU-only machine (FULGURITE_ALLOW_SKIP=1 to skip)"; exit 1; fi
+    else ./scripts/requirement.sh --skipped gpu "no lavapipe ($lvp): the CPU-only machine" || exit $?; fi
     # M81/T81.3: both backends paint shaped -- the `Complex` parity region.
     # nextest's --no-capture runs one test at a time, with its prints.
     cargo nextest run -p fulgurite-wgpu --features shaping --test parity --no-capture 2>&1 | grep -E 'shaped region|Summary'

@@ -11,7 +11,9 @@ scripts/ci.sh writes, and refuses, by name:
   * a skipped step -- even one FULGURITE_ALLOW_SKIP=1 accepted at run time --
     unless `--allow-skip` is given here too. A green record must never
     hide a skip, so accepting one is said twice: when it ran, and when it
-    is cited.
+    is cited. A step's `skips` (since M94/T94.14: what scripts/requirement.sh
+    recorded it dropping) are named in the refusal, and printed on an
+    accepted one; a record from before T94.14 has no such field.
 
 `<sha>.only.json` (an `--only` run) is never read: a partial run is not
 a record of the gate set.
@@ -54,7 +56,8 @@ def main() -> int:
             bad.append(f"step {s['name']} failed (exit {s['exit']})")
         elif s["status"] == "skip" and not allow:
             why = "accepted at run time by FULGURITE_ALLOW_SKIP=1" if rec.get("allow_skip") else "refused"
-            bad.append(f"step {s['name']} skipped ({why}); --allow-skip accepts it")
+            what = "; ".join(s.get("skips", []))
+            bad.append(f"step {s['name']} skipped ({why}){': ' + what if what else ''}; --allow-skip accepts it")
     if not rec.get("tree_clean", False):
         bad.append("tree changed during the run: " + " ".join(rec.get("tree_changes", [])))
     if not steps:
@@ -65,6 +68,10 @@ def main() -> int:
             print(f"ci-verify {short}: {b}", file=sys.stderr)
         return 1
     nskip = sum(s["status"] == "skip" for s in steps)
+    for s in steps:
+        if s["status"] == "skip":
+            print(f"ci-verify {sha[:12]}: accepted skip: {s['name']}"
+                  + (": " + "; ".join(s["skips"]) if s.get("skips") else ""))
     print(f"ci-verify {short}: green -- {len(steps)} steps, 0 failed, {nskip} skipped, tree clean, "
           f"{rec.get('seconds', '?')} s on {rec.get('host', '?')} at {rec.get('date', '?')}")
     return 0
