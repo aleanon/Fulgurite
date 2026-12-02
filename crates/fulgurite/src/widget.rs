@@ -608,9 +608,10 @@ pub trait Node {
     /// A **wrapper** must forward this to the widget it wraps: the
     /// provided body lays the inner widget out instead of probing it,
     /// which is the rule that a provided method is wrong for a wrapper.
-    /// `audit_is_inert.rs`'s sweep probes every leaf kind the widget
-    /// crate ships, with a measurer unlike the layout's, and compares
-    /// each leaf's paint before and after.
+    /// `audit_is_inert.rs`'s sweep probes every leaf of a tree holding
+    /// every kind both framework crates ship (held to the kinds read from
+    /// the source since M94/T94.17), with a measurer unlike the layout's,
+    /// and compares each leaf's paint before and after.
     #[cfg(feature = "observe")]
     fn probe(
         &mut self,

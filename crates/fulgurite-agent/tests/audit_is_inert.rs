@@ -15,6 +15,11 @@ use fulgurite::widget::Node;
 use fulgurite::{pass, Constraints, LayoutCx, NodeState, Size, StaticTree, Widget};
 use fulgurite_agent::{Agent, TreeMut};
 
+/// The framework's kinds, read from its source — the table
+/// `fulgurite-widgets/tests/style_reads.rs` is held to (M94/T94.17).
+#[path = "../../fulgurite-widgets/tests/support/kinds.rs"]
+mod source_kinds;
+
 #[derive(StaticTree, Default)]
 #[widget(column, spacing = 0.0)]
 struct Ui {
@@ -407,7 +412,131 @@ mod bounded {
         appbar: AppBar<String>,
         paint: PaintBox,
         bars: BarChart<4>,
+        // M94/T94.17: every kind the first two lists left out, read from
+        // the source (`the_sweep_holds_every_kind_the_framework_ships`).
+        // Leaves the audit probes ...
+        fixed: Fixed,
+        image: Image,
+        lines: LineChart<4>,
+        pie: PieChart<4>,
+        selectable: Selectable<String>,
+        vector: VectorText<String>,
+        toast: Toast<String>,
+        commands: fulgurite_widgets::CommandList,
+        row: fulgurite_widgets::select::Row<Sweep>,
+        times: TimePicker,
+        files: FilePicker<2>,
+        // ... and kinds with children, whose leaves it probes in their
+        // place. The overlays are shut, as an audit finds them between
+        // uses: a shut one's content is absent, which the audit skips.
+        card: Card<Label<String>>,
+        collapsible: Collapsible<Label<String>, String>,
+        combobox: Combobox<4>,
+        menu: Menu<4>,
+        context: fulgurite_widgets::ContextMenu<Label<String>>,
+        menubar: fulgurite_widgets::MenuBar,
+        grid: DataGrid<Label<String>, (), 2>,
+        modal: Modal<Label<String>>,
+        sheet: Sheet<Label<String>>,
+        drawer: Drawer<Label<String>>,
+        split: SplitPane<Label<String>, Label<String>>,
+        vsplit: fulgurite_widgets::VSplitPane<Label<String>, Label<String>>,
+        panes: PaneGrid<Label<String>, Label<String>, Label<String>, Label<String>>,
+        pull: PullToRefresh<Label<String>>,
+        pin: Pin<Label<String>>,
+        pop: Pop<Sweep, Label<String>>,
+        tooltip: Tooltip<Label<String>, String>,
+        labelled: Labelled<CheckBox<Sweep>>,
+        scroll: ScrollView<Label<String>>,
+        glass: Glass<Label<String>>,
+        select: Select<Sweep, ()>,
+        either: fulgurite::Either<Label<String>, Fixed>,
+        list: fulgurite::List<Label<String>>,
+        island: fulgurite::Dyn<Sweep>,
+        repeat: fulgurite::repeat::Repeat<Label<String>, ()>,
+        video: fulgurite_widgets::Video<Sweep>,
     }
+
+    /// What the sweep's command list, context menu and menu bar offer.
+    const COMMANDS: [fulgurite::menu::MenuEntry; 2] =
+        [fulgurite::menu::MenuEntry::new("Cut", 1), fulgurite::menu::MenuEntry::new("Copy", 2)];
+    const BAR: [fulgurite::menu::MenuSection; 1] =
+        [fulgurite::menu::MenuSection { title: "File", entries: &COMMANDS }];
+
+    fn bind_label(l: &mut Label<String>, row: usize, _: &()) {
+        l.set(format!("row {row}"));
+    }
+
+    fn bind_row(r: &mut fulgurite_widgets::select::Row<Sweep>, row: usize, _: &()) {
+        r.label = format!("option {row}");
+    }
+
+    fn label(text: &str) -> Label<String> {
+        let mut l = Label::<String>::default();
+        l.set(text.to_owned());
+        l
+    }
+
+    /// **Kinds the sweep cannot hold, each with its reason** — M94/T94.17.
+    const NOT_SWEPT: &[(&str, &str)] = &[
+        (
+            "vacant",
+            "private to `fulgurite::hatch`: an empty `Dyn`'s placeholder row, which no application \
+             can place in a table",
+        ),
+        (
+            "shaderview",
+            "behind `fulgurite-widgets/shader`, which this crate's tests do not turn on; \
+             `style_reads.rs` measures it when it is on",
+        ),
+    ];
+
+    /// **The sweep's tree holds every kind the framework ships** —
+    /// M94/T94.17. Its claim was "every leaf kind the widget crate ships",
+    /// written from memory, and the critic of the review at `282f4ac4`
+    /// found it short. A kind is held as a leaf the sweep probes (the
+    /// audit probes exactly the leaves: `child_count == 0` and not a
+    /// container) or as a node with children, whose leaves are probed in
+    /// its place, as the audit does.
+    #[test]
+    fn the_sweep_holds_every_kind_the_framework_ships() {
+        let source = super::source_kinds::framework_kinds();
+        let (table, seeds) = (<Kinds as Widget>::SUB_TABLE, <Kinds as Widget>::SEEDS);
+        let mut leaves = std::collections::BTreeSet::new();
+        let mut parents = std::collections::BTreeSet::new();
+        for (d, s) in table.iter().zip(seeds) {
+            if d.child_count == 0 && !d.is_container() {
+                leaves.insert(s.kind);
+            } else {
+                parents.insert(s.kind);
+            }
+        }
+        let exempt: Vec<&str> = NOT_SWEPT.iter().map(|(k, _)| *k).collect();
+        let held = |k: &str| leaves.contains(k) || parents.contains(k);
+        let missing: Vec<String> = source
+            .iter()
+            .filter(|(k, _)| !held(k) && !exempt.contains(&k.as_str()))
+            .map(|(k, sites)| format!("{k} ({})", sites.join(", ")))
+            .collect();
+        let stale: Vec<&str> = exempt.iter().copied().filter(|k| !source.contains_key(*k) || held(k)).collect();
+        let swept = source.keys().filter(|k| leaves.contains(k.as_str())).count();
+        let above = source.keys().filter(|k| !leaves.contains(k.as_str()) && parents.contains(k.as_str())).count();
+        println!(
+            "{} framework kinds: {swept} swept as leaves, {above} held only as parents of swept leaves, \
+             {} exempt, {} missing (bound 0)",
+            source.len(),
+            exempt.len(),
+            missing.len()
+        );
+        assert!(source.len() > 60, "setup: only {} kinds read from the source", source.len());
+        assert!(stale.is_empty(), "an exemption names a kind the source lacks or the sweep holds: {stale:?}");
+        assert!(missing.is_empty(), "{} kind(s) the sweep's tree does not hold:\n{}", missing.len(), missing.join("\n"));
+    }
+
+    /// **Kinds the extended sweep found not inert, until each is fixed** —
+    /// M94/T94.17. Each is taken off by the commit that fixes it, which is
+    /// that commit's red; a kind on the list that is inert fails the test.
+    const INERT_PENDING: &[&str] = &["list", "dyn"];
 
     /// A column shorter than its list, so the list's height comes from
     /// its limits — the case a probe's 1e6 px box changes.
@@ -448,7 +577,44 @@ mod bounded {
         app.ui.rich = RichText::new(PARAGRAPH);
         app.ui.markdown = Markdown::new(PARAGRAPH);
         app.ui.cap.options = OptionList::new(["one", "two", "three", "four", "five", "six", "seven", "eight"]);
-        let mut h: Host<Sweep, Incremental, Everything> = Host::new(app, 200, 1400);
+        // M94/T94.17: the kinds added to hold every kind, each with
+        // something to measure.
+        app.ui.fixed = Fixed { w: 20.0, h: 10.0 };
+        app.ui.image = Image::new(fulgurite::ImageId(1), fulgurite::Size { w: 40.0, h: 30.0 });
+        app.ui.lines = LineChart::new(&[1.0, 3.0, 2.0]);
+        app.ui.pie = PieChart::new(&[1.0, 3.0, 2.0]);
+        app.ui.selectable = Selectable::new(PARAGRAPH.to_owned());
+        app.ui.vector = VectorText::new("turned".to_owned(), 30.0);
+        app.ui.toast = Toast::new("Saved".to_owned());
+        app.ui.commands = fulgurite_widgets::CommandList::new(&COMMANDS);
+        app.ui.row.label = "option".to_owned();
+        app.ui.files = FilePicker::new().with_files(["a.txt", "b.txt"]);
+        app.ui.card = Card::new(label("in a card"));
+        app.ui.collapsible = Collapsible::new("Details".to_owned(), label("body"));
+        app.ui.combobox = Combobox::new(["one", "two"]);
+        app.ui.menu = Menu::new(["one", "two"]);
+        app.ui.context = fulgurite_widgets::ContextMenu::new(label("right-click me"), &COMMANDS);
+        app.ui.menubar = fulgurite_widgets::MenuBar::new(&BAR);
+        app.ui.grid = DataGrid::new(["Name", "Size"], 3, 20.0, bind_label);
+        app.ui.split = SplitPane::new(label("left"), label("right"));
+        app.ui.vsplit = fulgurite_widgets::VSplitPane::new(label("top"), label("bottom"));
+        app.ui.panes = PaneGrid::new(label("a"), label("b"), label("c"), label("d"));
+        app.ui.pull = PullToRefresh::new(label("pull me"));
+        app.ui.pin = Pin::new(label("pinned"), 8.0, 4.0);
+        app.ui.pop = Pop::new(label("popped"));
+        app.ui.tooltip = Tooltip::new(label("anchor"), "a tip".to_owned());
+        app.ui.labelled = Labelled::new(CheckBox::default(), "remember");
+        app.ui.scroll.content = label("scrolled");
+        app.ui.glass.content = label("glass");
+        app.ui.select = Select::new(3, 20.0, bind_row);
+        app.ui.either = fulgurite::Either::new(label("a"), Fixed { w: 4.0, h: 4.0 });
+        app.ui.list = fulgurite::List::new(vec![label("one"), label("two")]);
+        app.ui.island = fulgurite::Dyn::new(label("dyn"));
+        app.ui.repeat = fulgurite::repeat::Repeat::new(3, 20.0, bind_label);
+        app.ui.video = fulgurite_widgets::Video::new(fulgurite::ImageId(1), fulgurite::Size { w: 40.0, h: 30.0 });
+        app.ui.video.duration_ms = 65_000;
+        app.ui.video.position_ms = 5_000;
+        let mut h: Host<Sweep, Incremental, Everything> = Host::new(app, 200, 4000);
         h.set_stylesheet(&[
             Rule::new(Selector::Id("area"), Patch::new().width(Length::FILL).height(Length::Fixed(40.0))),
             Rule::new(Selector::Id("cap"), Patch::new().height(Length::Fixed(60.0))),
@@ -508,8 +674,11 @@ mod bounded {
                 moved.push((i, h.app.tree().node(i).kind_name()));
             }
         }
-        println!("swept {swept} leaves; paint moved under a probe: {moved:?} (bound: none)");
+        let (pending, moved): (Vec<_>, Vec<_>) = moved.into_iter().partition(|(_, k)| INERT_PENDING.contains(k));
+        println!("swept {swept} leaves; paint moved under a probe: {moved:?} (bound: none); pending {pending:?}");
         assert!(swept >= 20, "setup: only {swept} leaves swept");
         assert!(moved.is_empty(), "a probe changed what these leaves paint: {moved:?}");
+        let stale: Vec<&&str> = INERT_PENDING.iter().filter(|k| !pending.iter().any(|(_, p)| p == *k)).collect();
+        assert!(stale.is_empty(), "a pending kind is inert now; take it off `INERT_PENDING`: {stale:?}");
     }
 }

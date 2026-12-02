@@ -50,7 +50,9 @@
 //!    This module probes with the block stand-in unless the host calls
 //!    `Agent::set_text_measure`, so in a window that installs none the
 //!    measurers differ; the live shadow oracle found two of the five in
-//!    the showcase. All five override `probe` now.
+//!    the showcase. All five override `probe` now. **It missed forty
+//!    kinds again** until M94/T94.17 held its tree to the kinds read from
+//!    the source; two of them, `List` and `Dyn`, were not inert.
 //!
 //! ## The intrinsic-size probe
 //!
