@@ -955,7 +955,18 @@ impl<W: Widget> PullTable<W> {
         let mut s = [Seed::WIDGET; MAX_PULL_NODES];
         s[0] = Seed::new(
             <PullToRefresh<W> as Widget>::KIND,
-            <PullToRefresh<W> as Widget>::type_defaults, Fields::of(&[Fields::WIDTH, Fields::HEIGHT, Fields::COLOR, Fields::VISIBLE])).with_roles(fulgurite::style::SeedRoles::NONE.color(fulgurite::style::Role::Accent));
+            // `PADDING` and `CURSOR` measured read (M94/T94.12,
+            // R-h-close-14, `tests/style_reads.rs`): the content is laid out
+            // and placed inside the padding (M57/B40), and a drag on the
+            // area outside the content is this node's own hit.
+            <PullToRefresh<W> as Widget>::type_defaults, Fields::of(&[
+                Fields::WIDTH,
+                Fields::HEIGHT,
+                Fields::PADDING,
+                Fields::COLOR,
+                Fields::CURSOR,
+                Fields::VISIBLE,
+            ])).with_roles(fulgurite::style::SeedRoles::NONE.color(fulgurite::style::Role::Accent));
         fulgurite::widget::splice_seeds(&mut s, 1, W::SEEDS);
         s
     };
