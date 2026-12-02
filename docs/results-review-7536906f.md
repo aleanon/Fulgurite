@@ -602,3 +602,9 @@ Defects found while building or closing M95 are filed here as
 - **Claim.** `insert` runs `delete_selection` before `insert_str` can refuse, and `compose` deletes the selection before it calls `insert`, so on a full `InlineText<N>` an edit that does not fit removes the selected text and then answers "nothing changed". `paste`'s rustdoc promises all or nothing ("a bounded storage takes all or nothing"). Every editor and every replacing path: a composition (preedit and commit), a paste, a typed key; `TextInput` and `TextArea`.
 - **Showing.** `crates/fulgurite-shell/tests/bounded_replace.rs`, `a_refused_edit_keeps_the_selection`.
 - **Evidence.** At `ce6eb35e`, "abcdef" in an `InlineText<6>` with "bc" selected: `Preedit("wxyz")` answered false and left "adef", selection None; `Commit("wxyz")` false, "adef"; `paste("wxyz")` 0, "adef"; with "b" selected, a typed 'é' left "acdef". The same eight in `TextArea`.
+
+**R-i-close-5: A `TextArea`'s Up and Down do nothing under the block stand-in.** S3, confirmed, shown by a test. `crates/fulgurite-widgets/src/textarea.rs`, `move_line`. Seen while building T95.4 (§6 of the plan) and filed under T95.5.
+
+- **Claim.** `BlockMetrics::shape` reports no clusters, but a layout still sets the area's `shaped_key`, so `move_line` never falls back to `move_line_logical`: it looks for the caret's cluster, finds none, and answers "did not move". Every window built without fonts and every headless `Host` pumped without a face has a text area whose Up and Down move nothing.
+- **Showing.** `crates/fulgurite-shell/tests/area_lines_stand_in.rs`, `up_and_down_move_a_line_under_the_stand_in`.
+- **Evidence.** At `febc6050`, a focused area over "line 0\nline 1\nline 2" with its caret at the end (20), pumped with no face: Up, Up, Down, Down left the caret at 20, 20, 20, 20 (wanted 13, 6, 13, 20). Under the pinned face, Up then Down gave 13, 20.

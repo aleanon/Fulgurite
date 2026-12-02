@@ -373,4 +373,5 @@ honouring its styled size — each recommended as built). R-g-close-55
 | R-i-close-2 | S3 | T95.4 | fixed | `026c85b1`; R-i-critic-1's sibling |
 | R-i-close-3 | S3 | T95.4 | fixed | `8e0466ca`; R-i-critic-1's sibling |
 | R-i-close-4 | S3 | T95.5 | open | found building T95.5 |
+| R-i-close-5 | S3 | T95.5 | open | seen building T95.4 (§6) |
 <!-- ledger:end -->
