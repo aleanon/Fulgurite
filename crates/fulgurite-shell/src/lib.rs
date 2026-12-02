@@ -2396,9 +2396,12 @@ impl<A: App, R: Retention, I: Invalidation> Host<A, R, I> {
     /// strips them, a `NumberInput` keeps what its number rule allows.
     /// That count is what this returns. A node with no paste of its own
     /// gets the string as typing instead, one event per character with
-    /// each line ending (`\r\n`, `\r`, `\n`) as `Key::Enter` and other
-    /// control characters dropped, dispatched straight away rather than
-    /// queued; the count is then the events a node took. Nothing focused,
+    /// each line ending (`\r\n`, `\r`, `\n`) as an Enter press and
+    /// release and other control characters dropped, dispatched straight
+    /// away rather than queued; the count is then the events a node took.
+    /// A line ending is delivered only to a node with a caret or one that
+    /// has taken a character of the paste already, and dropped otherwise
+    /// (M94/T94.7), so a pasted line does not activate a focused button. Nothing focused,
     /// or a focus that is disabled or gone (M91/T91.9), keeps nothing, and
     /// answers 0.
     ///
@@ -2477,12 +2480,27 @@ impl<A: App, R: Retention, I: Invalidation> Host<A, R, I> {
     /// A paste into a node with no paste of its own: typing, dispatched
     /// now rather than queued, so no pump happens mid-paste. `None` when
     /// no character was consumed — the node did not take the paste.
+    ///
+    /// **A newline is a line break only for a node that takes text**
+    /// (M94/T94.7, R-h-shell-1): an Enter press *and its release*, as
+    /// typing it would be, for a node with a caret (`Node::caret_rect`
+    /// answers, the question `hooks::focus_owns` and the IME area ask) or
+    /// one that has taken a character of this paste already; dropped as
+    /// a control character otherwise. It was a press alone, for any node:
+    /// a focused `Button` was activated by a pasted line ending, so
+    /// Ctrl+V answered `Some(1)` and no Paste accelerator ran, and the
+    /// press left Enter held (M57/A10), so the next real Enter read as a
+    /// repeat and was swallowed.
     fn paste_as_typing(&mut self, text: &str) -> Option<usize> {
         let mut consumed = pass::Consumed::default();
         let (mut handled, mut kept) = (false, 0);
+        let mut breaks = self.live_focus().is_some_and(|f| {
+            fulgurite::widget::Node::node(self.app.tree(), f).caret_rect(&self.states, f).is_some()
+        });
         let mut chars = text.chars().peekable();
         while let Some(c) = chars.next() {
             let ev = match c {
+                '\r' | '\n' if !breaks => continue,
                 '\r' => {
                     if chars.peek() == Some(&'\n') {
                         chars.next();
@@ -2496,6 +2514,13 @@ impl<A: App, R: Retention, I: Invalidation> Host<A, R, I> {
             let took = self.driver.dispatch_now(&mut parts!(self), &ev, &mut consumed);
             handled |= took;
             kept += took as usize;
+            breaks |= took && matches!(ev, Event::Text { .. });
+            // The press's release, so no key is left held: what a key
+            // typed does, and what keeps the next real Enter a press. Not
+            // a character, so not counted.
+            if let Event::Key { key, down: true } = ev {
+                self.driver.dispatch_now(&mut parts!(self), &Event::Key { key, down: false }, &mut consumed);
+            }
         }
         if handled {
             self.driver.mark_handled::<A>(&consumed);

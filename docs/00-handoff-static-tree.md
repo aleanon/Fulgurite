@@ -777,7 +777,11 @@ handled once — by a widget, by a menu entry, or by the key hook. A typed
 character in a node with a caret is that node's. In a window, Ctrl+V is
 consumed as a paste only when the focused node took it
 (`Session::paste` answers `Option<usize>`). `docs/results-desktop-integration.md`
-T90.5 has the gates.
+T90.5 has the gates. A pasted line ending reaches a node with no paste of
+its own as an Enter press and release, and only a node with a caret or one
+that took a character of the paste (M94/T94.7, R-h-shell-1): it was a press
+alone, for any node, so a pasted line clicked a focused button and left
+Enter held.
 
 **DECIDED 2026-10-07 (M90/T90.6): a tray crosses the seam as data.**
 `Program::tray(TraySpec)` declares the icon (RGBA pixels), tooltip,

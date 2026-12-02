@@ -447,8 +447,10 @@ pub trait Node {
     /// single-line one strips them) and whatever its storage refused left
     /// out. `None` from anything else, and `Host::paste_with` then falls
     /// back to delivering the string as typing, one event per character
-    /// with each line ending as `Key::Enter`, so a custom widget keeps
-    /// working.
+    /// with each line ending as an Enter press and release, so a custom
+    /// widget keeps working. A line ending reaches a node only once it has
+    /// a caret or has taken a character of the paste (M94/T94.7): a
+    /// `Button` is not activated by a pasted newline.
     ///
     /// Asked of `node_mut(i)` at the focused index, which resolves to the
     /// widget that owns the index — so a composite whose editable part is

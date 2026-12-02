@@ -8,7 +8,7 @@
 //! count, and the same frame under `Everything` and `Boundaries<256>`.
 //!
 //! And the fallback: a widget with no paste of its own gets the string as
-//! typing, each line ending as `Key::Enter`.
+//! typing, each line ending as an Enter press and release.
 //!
 //! **Each widget sits in a row before a label, and the measurer reports
 //! clusters.** The first version put each alone under the `BlockMetrics`
