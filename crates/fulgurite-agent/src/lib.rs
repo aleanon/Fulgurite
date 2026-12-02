@@ -2589,7 +2589,7 @@ fn parse_key(name: &str) -> Option<Key> {
         _ => {
             let mut cs = name.chars();
             match (cs.next(), cs.next()) {
-                (Some(c), None) if !c.is_control() => Key::Char(c.to_ascii_lowercase()),
+                (Some(c), None) if !c.is_control() => Key::Char(Key::fold_char(c)),
                 _ => return None,
             }
         }

@@ -337,3 +337,35 @@ fn a_title_opens_its_menu_right_moves_and_escape_returns_focus_everything() {
 fn a_title_opens_its_menu_right_moves_and_escape_returns_focus_boundaries() {
     bar::<Boundaries<256>>("Boundaries<256>");
 }
+
+// ---- a capital accelerator on any script (R-h-close-30's sibling) --------
+
+const CYR: [MenuEntry; 1] = [MenuEntry::new("Zhe", 9).accel(Key::Char('\u{416}'), Mods::NONE)];
+const CYR_SECTIONS: [MenuSection; 1] = [MenuSection { title: "Ж", entries: &CYR }];
+
+/// An accelerator is compared case-blind (Shift may have upper-cased the
+/// key), on every script since M94/T94.22: the window now lower-cases
+/// `Ж` to `ж` (`Key::fold_char`), so a fold that knew ASCII only left a
+/// capital accelerator unreachable.
+#[test]
+fn an_accelerator_written_as_a_capital_matches_its_key_on_any_script() {
+    fn boot_cyr() -> App {
+        let mut a = App::default();
+        a.ui.bar = MenuBar::new(&CYR_SECTIONS);
+        a
+    }
+    let mut h: Hst<Boundaries<256>> =
+        application(boot_cyr).size(W, H).menu(&CYR_SECTIONS, |_: &Ran| MenuMask::ALL).on_menu(on_menu).on_key(on_key).host();
+    h.pump();
+    assert_eq!(h.input.focus, None, "setup: something is focused");
+    for key in ['\u{436}', '\u{416}'] {
+        h.app.ran.ids.clear();
+        let handled = chord(&mut h, Key::Char(key), Mods::NONE);
+        println!("{key}: handled {handled}, on_menu {:?} (want [9])", h.app.ran.ids);
+        assert_eq!(h.app.ran.ids, vec![9], "{key} did not run the accelerator declared as \u{416}");
+    }
+    // The other direction: a different letter runs nothing.
+    h.app.ran.ids.clear();
+    chord(&mut h, Key::Char('\u{437}'), Mods::NONE);
+    assert!(h.app.ran.ids.is_empty(), "\u{437} ran {:?}", h.app.ran.ids);
+}

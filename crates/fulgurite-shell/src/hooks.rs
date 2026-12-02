@@ -365,7 +365,7 @@ impl<A: App> HostHooks<'_, A> {
             return false;
         }
         let fold = |k: fulgurite::Key| match k {
-            fulgurite::Key::Char(c) => fulgurite::Key::Char(c.to_ascii_lowercase()),
+            fulgurite::Key::Char(c) => fulgurite::Key::Char(fulgurite::Key::fold_char(c)),
             k => k,
         };
         let mods = cx.input.mods;

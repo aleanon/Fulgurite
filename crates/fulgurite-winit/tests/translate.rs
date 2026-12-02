@@ -69,6 +69,14 @@ fn a_printable_key_becomes_char_lower_cased() {
     assert_eq!(key_of(&WKey::Character("c".into())), Some(Key::Char('c')));
     assert_eq!(key_of(&WKey::Character("C".into())), Some(Key::Char('c')));
     assert_eq!(key_of(&WKey::Character("/".into())), Some(Key::Char('/')));
+    // Not ASCII only (R-h-close-30): Shift with a Cyrillic, Greek or
+    // accented capital is the same key as without, as `Key::Char` says.
+    for (cap, low) in [("\u{421}", '\u{441}'), ("\u{3a3}", '\u{3c3}'), ("\u{c4}", '\u{e4}')] {
+        assert_eq!(key_of(&WKey::Character(cap.into())), Some(Key::Char(low)), "{cap} was not lower-cased");
+    }
+    // A capital whose lower case is two characters keeps itself rather
+    // than lose one: U+0130 lowers to "i\u{307}".
+    assert_eq!(key_of(&WKey::Character("\u{130}".into())), Some(Key::Char('\u{130}')));
     // A multi-character label is a dead key or an IME artefact, not a
     // shortcut (T14.8).
     assert_eq!(key_of(&WKey::Character("ab".into())), None);

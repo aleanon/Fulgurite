@@ -199,6 +199,25 @@ fn typing_and_keys_enqueue_per_character() {
     assert!(matches!(h.trace.last(), Some(Event::Key { .. })));
 }
 
+/// R-h-close-30's sibling (M94/T94.22): a character key's name is
+/// lower-cased on every script, as the window's `key_of` does, so `"С"`
+/// is the key `"с"` and not a second one.
+#[test]
+fn a_character_key_is_lower_cased_on_every_script() {
+    use fulgurite::Key;
+    for (name, want) in [("C", 'c'), ("\u{421}", '\u{441}'), ("\u{3a3}", '\u{3c3}'), ("\u{130}", '\u{130}')] {
+        let mut h = Host::new();
+        let agent = Agent::new();
+        let r = call(&mut h, &agent, "input.key", json!({ "key": name, "down": true }));
+        assert!(r.get("error").is_none(), "{name}: {r}");
+        let got = h.trace.iter().rev().find_map(|e| match e {
+            Event::Key { key, .. } => Some(*key),
+            _ => None,
+        });
+        assert_eq!(got, Some(Key::Char(want)), "input.key {name}");
+    }
+}
+
 #[test]
 fn bad_input_params_teach() {
     let mut h = Host::new();

@@ -49,9 +49,9 @@ fn table() -> Vec<Row> {
         // Refuse: the logical key stands.
         Row { name: "de 'z', Ctrl (the Y key)", logical: "z", physical: KeyY, mods: ctrl, want: Key::Char('z') },
         Row { name: "ru 'с', no modifier", logical: "\u{441}", physical: KeyC, mods: none, want: Key::Char('\u{441}') },
-        // `key_of` lower-cases ASCII only, so a Cyrillic capital stays one;
-        // unchanged here.
-        Row { name: "ru 'С', Shift alone", logical: "\u{421}", physical: KeyC, mods: Mods::SHIFT, want: Key::Char('\u{421}') },
+        // Shift alone is not a shortcut modifier: the layout's own
+        // character, lower-cased as `Key::Char` says (R-h-close-30).
+        Row { name: "ru 'С', Shift alone", logical: "\u{421}", physical: KeyC, mods: Mods::SHIFT, want: Key::Char('\u{441}') },
         Row { name: "ru 'ё', Ctrl, no Latin key", logical: "\u{451}", physical: IntlBackslash, mods: ctrl, want: Key::Char('\u{451}') },
     ]
 }

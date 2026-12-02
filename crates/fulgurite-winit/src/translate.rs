@@ -463,11 +463,13 @@ fn us_char(physical: PhysicalKey) -> Option<char> {
 pub fn key_of(k: &WKey) -> Option<Key> {
     // A printable key becomes `Key::Char`, lower-cased so a shortcut
     // table needs one entry rather than two — Shift is reported in the
-    // modifiers, not folded into the letter (T14.2).
+    // modifiers, not folded into the letter (T14.2). On every script,
+    // through `Key::fold_char`: ASCII only until M94/T94.22
+    // (R-h-close-30), so Shift+С was a second key.
     if let WKey::Character(s) = k {
         let mut it = s.chars();
         return match (it.next(), it.next()) {
-            (Some(c), None) => Some(Key::Char(c.to_ascii_lowercase())),
+            (Some(c), None) => Some(Key::Char(Key::fold_char(c))),
             // A multi-character key label is a dead-key or IME artefact,
             // not a shortcut. T14.8 is where those get an answer.
             _ => None,

@@ -54,8 +54,9 @@ pub enum Key {
     /// both fire the shortcut and type a "c" — a bug invisible until a
     /// text field has focus.
     ///
-    /// Lower-cased by the windowing layer, so a shortcut table needs one
-    /// entry rather than two: Shift is reported in the modifiers.
+    /// Lower-cased by the windowing layer ([`Key::fold_char`], on every
+    /// script since M94/T94.22), so a shortcut table needs one entry
+    /// rather than two: Shift is reported in the modifiers.
     ///
     /// **Latin under a shortcut modifier** (M94/T94.9): with Ctrl, Alt or
     /// Super held on a non-Latin layout, the winit window reports the
@@ -73,6 +74,22 @@ pub enum Key {
     /// a press nothing consumed as a request goes on as a key. The
     /// windowing layer maps the platform's `ContextMenu` key to it.
     Menu,
+}
+
+impl Key {
+    /// A character key's name: `c` lower-cased, when its lower case is
+    /// one character, and `c` itself otherwise (U+0130 lowers to two).
+    /// [`Key::Char`] carries this, so Shift with a capital is the same
+    /// key as without it on any script, not only ASCII (M94/T94.22,
+    /// R-h-close-30). The window, the agent's `input.key` and the
+    /// accelerator's case-blind compare all fold through it.
+    pub fn fold_char(c: char) -> char {
+        let mut low = c.to_lowercase();
+        match (low.next(), low.next()) {
+            (Some(l), None) => l,
+            _ => c,
+        }
+    }
 }
 
 /// Which modifier keys are held — `docs/plan-desktop.md` T14.1.
