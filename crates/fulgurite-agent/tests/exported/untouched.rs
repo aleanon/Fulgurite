@@ -12,13 +12,13 @@ pub fn untouched() {
     let r = agent.dispatch_input(&mut host, &serde_json::json!({
         "jsonrpc": "2.0", "id": 1, "method": "input.click", "params": {"selector":"#inc"}
     }));
-    assert!(r.get("error").is_none(), "step 1 (`input.click`) failed: {r}");
-    assert_eq!(r["result"]["handled"], true, "step 1 (`input.click`): handled");
+    assert!(r.get("error").is_none(), "step 1 (`{}`) failed: {r}", "input.click");
+    assert_eq!(r["result"]["handled"], true, "step 1 (`{}`): handled", "input.click");
     let r = agent.dispatch_input(&mut host, &serde_json::json!({
         "jsonrpc": "2.0", "id": 2, "method": "input.click", "params": {"selector":"#inc"}
     }));
-    assert!(r.get("error").is_none(), "step 2 (`input.click`) failed: {r}");
-    assert_eq!(r["result"]["handled"], true, "step 2 (`input.click`): handled");
+    assert!(r.get("error").is_none(), "step 2 (`{}`) failed: {r}", "input.click");
+    assert_eq!(r["result"]["handled"], true, "step 2 (`{}`): handled", "input.click");
     let tree = agent.dispatch_input(&mut host, &serde_json::json!({"jsonrpc": "2.0", "id": 0, "method": "ui.getTree"}));
     assert_eq!(fulgurite_agent::session::digest(&tree["result"]), 0xf0db7b4e6768a3f4, "the final tree differs from the recorded one");
 }

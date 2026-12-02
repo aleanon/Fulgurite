@@ -194,10 +194,31 @@ fn recorded(missing: bool) -> (Recording, Value) {
     (rec, tree)
 }
 
+/// A recording whose params a JSON writer and a Rust lexer disagree on
+/// (M94/T94.24, R-h-close-37): typed text holding every C0 control --
+/// serde_json writes U+0008 as `\b`, U+000C as `\f` and the rest as
+/// `\u00XX`, none of which rustc accepts -- and a click carrying an
+/// integer past `i32` (`n`, which the agent ignores), which an untyped
+/// literal in `json!` overflows.
+fn recorded_controls() -> (Recording, Value) {
+    let agent = Agent::new();
+    let mut h = Host::new();
+    let mut rec = Recording::new(header());
+    let controls: String = (0u8..0x20).map(char::from).chain(['\u{7f}', '"', '\\', '{', '}']).collect();
+    let typed = drive(&mut h, &agent, &mut rec, "input.type", json!({ "text": format!("a{controls}b") }));
+    println!("input.type of every C0 control -> {typed}");
+    let far = drive(&mut h, &agent, &mut rec, "input.click", json!({ "selector": "#dec", "n": 3_000_000_000u64 }));
+    println!("input.click with n = 3e9 -> {far}");
+    drive(&mut h, &agent, &mut rec, "input.click", json!({ "selector": "#inc" }));
+    let tree = final_tree(&mut h, &agent);
+    (rec, tree)
+}
+
 mod exported {
     use super::Host;
     include!("exported/untouched.rs");
     include!("exported/missing_selector.rs");
+    include!("exported/controls.rs");
 }
 
 /// **The committed exports are the exporter's output**, regenerated and
@@ -206,8 +227,10 @@ mod exported {
 #[test]
 fn the_included_exports_are_what_the_exporter_writes() {
     let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/exported");
-    for (file, name, missing) in [("untouched.rs", "untouched", false), ("missing_selector.rs", "missing_selector", true)] {
-        let (rec, tree) = recorded(missing);
+    for (file, name, which) in
+        [("untouched.rs", "untouched", 0), ("missing_selector.rs", "missing_selector", 1), ("controls.rs", "controls", 2)]
+    {
+        let (rec, tree) = if which == 2 { recorded_controls() } else { recorded(which == 1) };
         let src = rec.export_fn(name, "Host::new()", PROPS, &tree);
         let path = dir.join(file);
         if std::env::var("FULGURITE_BLESS").is_ok_and(|v| v == "1") {
@@ -222,6 +245,18 @@ fn the_included_exports_are_what_the_exporter_writes() {
 #[test]
 fn an_untouched_export_passes() {
     exported::untouched();
+}
+
+/// Accept, and the compile claim (R-h-close-37): an export of typed
+/// control characters and an integer past `i32` compiles -- it is
+/// `include!`d above, so a JSON escape in it fails this file's build --
+/// and replays.
+#[test]
+fn an_export_of_control_characters_and_a_wide_integer_compiles_and_replays() {
+    let (rec, _) = recorded_controls();
+    let src = rec.export_fn("controls", "Host::new()", PROPS, &Value::Null);
+    println!("{src}");
+    exported::controls();
 }
 
 /// An export whose recording clicked a selector that no longer exists

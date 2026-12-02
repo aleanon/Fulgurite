@@ -281,6 +281,11 @@ impl Recording {
 
     /// The body of [`Recording::export_test`] as a plain `fn` — so a test
     /// can include an export and run it where it must panic.
+    ///
+    /// Every recorded value is written as a Rust literal, not as JSON
+    /// text, so any recorded string or number compiles (R-h-close-37;
+    /// `tests/session_replay_fails.rs` includes an export of every C0
+    /// control and an integer past `i32`).
     pub fn export_fn(&self, fn_name: &str, host_expr: &str, host_props: &str, final_tree: &Value) -> String {
         let h = &self.header;
         let mut out = String::new();
@@ -304,16 +309,21 @@ impl Recording {
         for (k, (method, params)) in self.calls.iter().enumerate() {
             let step = k + 1;
             let o = self.outcomes.get(k).copied().unwrap_or_default();
+            let mut p = String::new();
+            rust_json(params, &mut p);
             out.push_str(&format!(
                 "    let r = agent.dispatch_input(&mut host, &serde_json::json!({{\n        \
-                 \"jsonrpc\": \"2.0\", \"id\": {step}, \"method\": {method:?}, \"params\": {params}\n    }}));\n"
+                 \"jsonrpc\": \"2.0\", \"id\": {step}, \"method\": {method:?}, \"params\": {p}\n    }}));\n"
             ));
+            // The method is an argument, not part of the format string: a
+            // recorded name holding `{` or `"` must not become format
+            // syntax or end the literal.
             out.push_str(&format!(
-                "    assert!(r.get(\"error\").is_none(), \"step {step} (`{method}`) failed: {{r}}\");\n"
+                "    assert!(r.get(\"error\").is_none(), \"step {step} (`{{}}`) failed: {{r}}\", {method:?});\n"
             ));
             if let Some(hd) = o.handled {
                 out.push_str(&format!(
-                    "    assert_eq!(r[\"result\"][\"handled\"], {hd}, \"step {step} (`{method}`): handled\");\n"
+                    "    assert_eq!(r[\"result\"][\"handled\"], {hd}, \"step {step} (`{{}}`): handled\", {method:?});\n"
                 ));
             }
         }
@@ -328,5 +338,60 @@ impl Recording {
         ));
         out.push_str("}\n");
         out
+    }
+}
+
+/// `v` as tokens `serde_json::json!` reads back as `v` (M94/T94.24,
+/// R-h-close-37). JSON's own text is not that: serde_json writes U+0008 as
+/// `\b`, U+000C as `\f` and other C0 controls as `\u00XX`, which rustc
+/// refuses, and an integer past `i32` is an untyped literal `json!`
+/// overflows. So every string is a Rust literal (`{:?}` of the `str`), an
+/// integer outside `i32` carries its type's suffix, and a float is written
+/// by its `Debug`, which always reads as an `f64` literal (`199.0`, `1e300`). A value inside `i32`
+/// and a string with nothing to escape read exactly as compact JSON.
+fn rust_json(v: &Value, out: &mut String) {
+    use core::fmt::Write;
+    match v {
+        Value::Null => out.push_str("null"),
+        Value::Bool(b) => {
+            let _ = write!(out, "{b}");
+        }
+        Value::Number(n) => {
+            if let Some(i) = n.as_i64() {
+                if i32::try_from(i).is_ok() {
+                    let _ = write!(out, "{i}");
+                } else {
+                    let _ = write!(out, "{i}i64");
+                }
+            } else if let Some(u) = n.as_u64() {
+                let _ = write!(out, "{u}u64");
+            } else {
+                let _ = write!(out, "{:?}", n.as_f64().unwrap_or(0.0));
+            }
+        }
+        Value::String(t) => {
+            let _ = write!(out, "{t:?}");
+        }
+        Value::Array(a) => {
+            out.push('[');
+            for (i, e) in a.iter().enumerate() {
+                if i > 0 {
+                    out.push(',');
+                }
+                rust_json(e, out);
+            }
+            out.push(']');
+        }
+        Value::Object(m) => {
+            out.push('{');
+            for (i, (k, e)) in m.iter().enumerate() {
+                if i > 0 {
+                    out.push(',');
+                }
+                let _ = write!(out, "{k:?}:");
+                rust_json(e, out);
+            }
+            out.push('}');
+        }
     }
 }
