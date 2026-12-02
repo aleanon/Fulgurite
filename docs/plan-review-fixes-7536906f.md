@@ -14,7 +14,11 @@
 > `e4c5315b`..`0ef12425`): eight findings fixed, three more filed and
 > fixed (R-i-close-4 to -6), and M94's two decided leftovers shipped.
 > **M95a DONE 2026-12-02: `just ci-verify 0307f2d0` green** (38 steps, 0
-> failed, 0 skipped), on its first run.
+> failed, 0 skipped), on its first run. **T95.12–T95.16 are built**
+> (2026-12-03, `0f5b1717`..`8773e825`): eight findings fixed and
+> R-i-gates-6 split (its requirements fixed, its display half not
+> reproduced, its zero-test half open). M95c's other tasks, T95.17–T95.20,
+> are not built.
 
 ## 0. Where it stands
 
@@ -359,6 +363,50 @@ honouring its styled size — each recommended as built). R-g-close-55
   prints the figure and `just stack` judges it too, against the row's own
   24,576.
 
+- **T95.12: the base is a marker, not inferred.** Q4 names the queue
+  entry, so M95's entry in AGENT.md carries `**Base: `7536906f`**` (the
+  review's commit) and `check_default_crates.sh` reads the nearest such
+  marker HEAD descends from; a milestone without one is compared with an
+  older base, never a newer one, and none at all refuses. The previous
+  close's cited SHA was the alternative: it needs no marker, but it is
+  inferred from prose that cites SHAs for other reasons. With no `main`
+  at all (the selftest copy) the base is HEAD, printed.
+- **T95.13: cleared, not refused.** The run is then the full gate set
+  whatever the shell held, and the record's `cleared_env` says what that
+  was. The inventory is mechanical: `check_ci_env.sh` finds 138 knobs
+  (variables read with a default) in 1,039 files, so a new knob is
+  cleared, kept with a reason, or red. It also clears RUSTFLAGS,
+  RUSTUP_TOOLCHAIN and CARGO_PROFILE_*, which change what every build
+  is, not only which legs run.
+- **T95.14: a decimal comma read every build as 0 ms.** The first CPU-time
+  recipe printed "0 ms of CPU": mawk parses `0.49` as 0 under the
+  reference machine's nb_NO numeric locale, so the recipe sets `LC_ALL=C`
+  (M16/T16.3's locale shape, in a new place). Under sixteen busy loops
+  pinned to two cores the old recipe read "stopped at 6033 ms" and the
+  new one 950 ms of CPU, against 600 quiet.
+- **T95.15 (R-i-gates-4): the skip record now names each gate.** A
+  genuine no-adapter run (Vulkan's ICD files and EGL's vendor files at
+  nothing) records "live/shader-drive: ... no usable GPU adapter —
+  falling back to the software canvas"; before it the line was "live: 1
+  live gate(s)".
+- **T95.15 (R-i-gates-6): one half did not reproduce, one is not in
+  scope.** agent_transport has `required-features = ["agent"]`, so
+  `test-crates` never builds it alone: no crate-alone test reads
+  FULGURITE_REQUIRE_DISPLAY, and setting it would record a skip under
+  FULGURITE_ALLOW_SKIP that skipped nothing. The font requirement is the
+  sibling that was red: with /usr/share/fonts hidden, `fulgurite-widgets`'
+  `append_matches_full_parse` passed. **Open, for the owner:** counting
+  zero-test binaries per crate alone. `check_test_counts.sh -p
+  fulgurite-shell` lists 25 of 191 binaries empty alone, each by a
+  `#![cfg(feature)]` the default build leaves off; gating that needs an
+  allow list of its own, which T95.15 did not scope.
+- **T95.16: the partial model is fitted at one depth.** Only the
+  device tree (depth 3) runs a partial update, so
+  `PARTIAL_STACK_EXTRA_BYTES` (1,096 B) is an intercept over the cold
+  model with the cold slope assumed. The timer session (1,488 B, another
+  tree's whole session) and the band walk (1,288 B) stay judged by the
+  budget alone.
+
 ## Appendix — every finding, its task and its status
 
 <!-- ledger:start -->
@@ -402,16 +450,16 @@ honouring its styled size — each recommended as built). R-g-close-55
 | R-i-agent-3 | S3 | T95.18 | open | |
 | R-i-agent-4 | S3 | T95.18 | open | reopens R-h-agent-2 in part |
 | R-i-agent-5 | S4 | T95.7 | fixed | `6bd12c3c` |
-| R-i-gates-1 | S3 | T95.12 | open | Q4 |
-| R-i-gates-2 | S3 | T95.13 | open | |
-| R-i-gates-3 | S3 | T95.14 | open | Q5 |
-| R-i-gates-4 | S3 | T95.15 | open | plausible |
-| R-i-gates-5 | S3 | T95.15 | open | |
-| R-i-gates-6 | S4 | T95.15 | open | plausible |
-| R-i-embedded-1 | S3 | T95.16 | open | Q3 |
-| R-i-embedded-2 | S3 | T95.16 | open | Q2 |
+| R-i-gates-1 | S3 | T95.12 | fixed | Q4; `0f5b1717`; M95's base `7536906f` is a `**Base:**` marker in its queue entry |
+| R-i-gates-2 | S3 | T95.13 | fixed | `d49585ac`; cleared, not refused, and recorded |
+| R-i-gates-3 | S3 | T95.14 | fixed | Q5; `5f67c9b3` |
+| R-i-gates-4 | S3 | T95.15 | fixed | `c9e6fb84`; shown on `:73` with a boot panic; gpu-parity and tasks-drive fixed with it |
+| R-i-gates-5 | S3 | T95.15 | fixed | `b72312fd` |
+| R-i-gates-6 | S4 | T95.15 | split | the GPU and font requirements fixed `c628d6a4`; the display half not-reproduced, agent_transport is not built alone; zero-test binaries alone open, outside T95.15's scope (§6) |
+| R-i-embedded-1 | S3 | T95.16 | fixed | Q3; `5b87eaf9` |
+| R-i-embedded-2 | S3 | T95.16 | fixed | Q2; `8773e825` |
 | R-i-embedded-3 | S4 | T95.19 | open | |
-| R-i-embedded-4 | S3 | T95.14 | open | Q5 |
+| R-i-embedded-4 | S3 | T95.14 | fixed | Q5; `c2d18bbd`; CPU time |
 | R-i-embedded-5 | S4 | T95.19 | open | |
 | R-i-critic-1 | S2 | T95.4 | fixed | not seen by a skeptic; `4180addb` |
 | R-i-close-1 | S3 | T95.4 | fixed | `f1e21512`; R-i-critic-1's sibling |
