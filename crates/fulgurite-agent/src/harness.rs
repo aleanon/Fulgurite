@@ -312,16 +312,41 @@ impl<'h, H: AgentHost> TestApp<'h, H> {
     /// The accepting direction for every locator above: without it a
     /// harness whose resolution silently matched the root would pass
     /// every `expect_text` against the wrong node.
+    ///
+    /// **It passes on `NOT_FOUND` (-32001) alone** — M94/T94.11
+    /// (R-h-agent-1). Any error used to count as absence, so a selector
+    /// matching two nodes (`AMBIGUOUS`, -32002) and one that does not
+    /// parse (`INVALID_PARAMS`, -32602) both passed: a test that a control
+    /// is gone passed with the control present twice, or with its
+    /// selector mistyped. Every other answer fails, naming the code and
+    /// the agent's message.
     pub fn expect_absent(&mut self, selector: &str) -> Expect {
         let req = json!({"jsonrpc": "2.0", "id": 1, "method": "ui.resolve",
                          "params": {"selector": selector}});
         let r = self.agent.dispatch_input(self.host, &req);
-        if r.get("error").is_none() {
+        let Some(err) = r.get("error") else {
             return Err(self.fail(
                 format!("expect_absent {selector}"),
                 format!("it resolved to {}", r.get("result").cloned().unwrap_or(Value::Null)),
                 // Nothing to explain: the node is there, which is the failure.
                 None,
+            ));
+        };
+        let code = err.get("code").and_then(Value::as_i64);
+        if code != Some(crate::NOT_FOUND) {
+            let name = match code {
+                Some(crate::AMBIGUOUS) => "AMBIGUOUS",
+                Some(crate::INVALID_PARAMS) => "INVALID_PARAMS",
+                _ => "an error other than NOT_FOUND",
+            };
+            let message = err.get("message").and_then(Value::as_str).unwrap_or("");
+            let code = code.map_or_else(|| "no code".to_owned(), |c| c.to_string());
+            return Err(self.fail(
+                format!("expect_absent {selector}"),
+                format!("the agent answered {name} ({code}), not NOT_FOUND (-32001): {message}"),
+                // An ambiguous selector is worth explaining: it names the
+                // nodes it matched.
+                Some(selector),
             ));
         }
         self.steps.push(format!("expect_absent {selector}"));

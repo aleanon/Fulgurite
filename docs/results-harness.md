@@ -70,6 +70,13 @@ drive2: expect_absent #reset: it resolved to
 Without this, a resolver that silently matched the root would pass every
 `expect_text` in the session against the wrong node.
 
+**It passes on NOT_FOUND alone** (M94/T94.11, R-h-agent-1, 2026-12-02).
+Until then any error counted as absence: with `#save` on two nodes,
+`expect_absent("#save")`, `("~save")`, `("#head >")` and `("%x")` all
+returned `Ok` (4 of 7 cases wrong in `tests/expect_absent.rs`). Now an
+AMBIGUOUS or INVALID_PARAMS answer fails, naming its code and the
+agent's message; an absent id or text still passes (0 of 7 wrong).
+
 ### No auto-wait, and the API says so
 
 Every method is synchronous: it pumps, and by the time it returns the
