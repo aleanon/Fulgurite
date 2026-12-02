@@ -1028,6 +1028,15 @@ impl Node for MenuBar {
             out.rounded_rect(r, s.bg, s.radius);
             fulgurite::ops::border(st, i, out);
             let tint = |a: u8| Color(s.fg.0, s.fg.1, s.fg.2, a);
+            // **Clipped to the bar** (R-h-widgets-6). The titles are
+            // measured at an unbounded width and the bar is clamped to its
+            // offer, so in a narrow window the titles past its box were
+            // drawn outside its rect and its damage, over its siblings,
+            // and refused by `hit`. Clipped, what is seen of a title is
+            // what can be pressed; one past the edge is still reached by
+            // the keyboard's roving title, and its menu opens clamped to
+            // the window like every popup.
+            out.push_clip(r);
             for (k, sec) in self.sections.iter().enumerate() {
                 let Some(&(a, b)) = self.spans.get(k) else { break };
                 let cell = [r[0] + a, r[1] + s.pad.1, r[0] + b, r[3] - s.pad.3];
@@ -1043,6 +1052,7 @@ impl Node for MenuBar {
                 let y = (cell[1] + cell[3]) / 2.0 - s.font_size * 0.6;
                 out.text_weighted([cell[0] + TITLE_PAD, y, cell[2], cell[3]], sec.title, s.font_size, s.font_weight, s.fg);
             }
+            out.pop_clip();
         }
         // Defers itself into the overlay phase.
         fulgurite::ops::paint_child(&self.menu, st, i + Self::POPUP, out);
