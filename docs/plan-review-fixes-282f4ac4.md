@@ -25,8 +25,16 @@
 > tree held 39. The full table showed 27 widget types' masks wrong:
 > R-h-widgets-1's four, and R-h-close-2..24. The full sweep showed two
 > kinds not inert: R-h-close-25 and -26. All of them are fixed, one
-> commit each. T94.13–T94.16 and T94.18 are not built, and M94b has no
-> `just ci-verify` yet. M94c and M94d are not built.
+> commit each.
+>
+> **M94b's second batch, T94.13–T94.16 and T94.18, built 2026-12-02**
+> (`6c393dbe`..`2d07955e`). **M94b is built and awaits its `just
+> ci-verify`.** Five findings fixed, and two found on the way:
+> R-h-close-27 (`just firmware-delta` never sized `firmware_data`) and
+> R-h-close-28 (cargo-nextest never ran `agent_transport`, since
+> 2026-10-09). T94.18's kill rule held, so its fix ships. Three new
+> static checks (`check_skip_records.sh`, `check_filtered_tests.sh`) and
+> three build plants hold the gates. M94c and M94d are not built.
 
 ## 0. Where it stands
 
@@ -468,6 +476,41 @@ Each task records here where the plan was wrong.
   `layout`, and wrote the probe's box into their own arena, where paint
   reads it (R-h-close-25, -26). Each now answers from the rows the frame
   laid out, as `Repeat` has since M27/T27.10.
+- **T94.13: the gate the finding named had not run at all.** Making
+  `dev-shape` require `agent_transport`'s display could not be shown red
+  through the recipe: cargo-nextest lists a binary a second time with
+  `--ignored`, and the `harness = false` main answered both lists with its
+  test, so nextest counted it ignored and never invoked it, display or
+  not, from `f8fcd626` on (R-h-close-28). The finding's "exits 0" was true
+  of the binary alone. `test-crates` never built it (`agent` is not a
+  default feature), contrary to the finding. **Whether it still passes
+  after eight weeks unrun is not known here**: no window was opened on
+  purpose, and the one run that did open one (by mistake, with the
+  desktop's DISPLAY) was not captured. The next `just ci`'s `dev-shape` is
+  its first real run.
+- **T94.13 and T94.14 change what a display-less `dev-shape` is.** With
+  neither DISPLAY nor WAYLAND_DISPLAY it now fails unless
+  FULGURITE_ALLOW_SKIP=1, which records `dev-shape: agent_transport's
+  window` as a skip. Under an allow-skip `just ci`, `selftest-build` is
+  recorded as a skip as well when the checks it runs drop a requirement;
+  that is what it ran.
+- **T94.14: masking the fonts does not make shell-debug-assertions a
+  skip, it makes it fail.** Three tests need a system face whatever
+  FULGURITE_REQUIRE_FONTS says (`partial_text_edge` twice and
+  `paste_measurer`), so the red was shown unmasked: the requirement
+  dropped, the record `pass`.
+- **T94.18: the kill rule's first reading was a path length.** The base
+  binary ran from a path one character longer and read 6.7 instructions a
+  frame lower on every run; a byte-identical control at the fix's path
+  length read what the fix did (`docs/results-allocation.md`, "A running
+  subscription").
+- **T94.15's wrapper broke a caller no check of its own ran.**
+  `fonts_masked.sh` fails a leg on any line containing "skip", and
+  `tests_ran.sh`'s count line repeats the command's `--skip` arguments;
+  `just dev-shape` found it (`2d07955e`).
+- **The extra item reproduced.** `firmware_data` was sized by nothing:
+  a planted `RangeSlider::paint` growth read +0 on all six gated lines,
+  and +156 B on its own once printed (R-h-close-27).
 
 ## Appendix — every finding, its task and its status
 
@@ -498,7 +541,7 @@ Each task records here where the plan was wrong.
 | R-h-shell-2 | S1 | T94.0 | fixed | `cd72e86d`; D1 |
 | R-h-shell-3 | S2 | T94.8 | fixed | `950eee2c`; the Space accelerator too (§6) |
 | R-h-shell-4 | S2 | T94.6 | fixed | `a7e94972`; the witness is the core's (§6) |
-| R-h-shell-5 | S3 | T94.18 | open | kill rule |
+| R-h-shell-5 | S3 | T94.18 | fixed | `ded3c20b`; kill rule held: the arm 1.00 -> 0.00 allocs a pump, the idle floor +0.01 instructions a frame, inside its 0.07 spread (§6) |
 | R-h-platform-1 | S2 | T94.9 | fixed | `8096bb7f`; D2, `translate::shortcut_key` (§6) |
 | R-h-platform-2 | S3 | T94.22 | open | plausible; needs a Mac |
 | R-h-platform-3 | S3 | T94.22 | open | plausible; Xephyr first |
@@ -509,11 +552,11 @@ Each task records here where the plan was wrong.
 | R-h-agent-2 | S3 | T94.21 | open | |
 | R-h-agent-3 | S3 | T94.21 | open | |
 | R-h-agent-4 | S4 | T94.21 | open | |
-| R-h-gates-1 | S3 | T94.13 | open | |
-| R-h-gates-2 | S3 | T94.14 | open | |
-| R-h-gates-3 | S3 | T94.15 | open | |
+| R-h-gates-1 | S3 | T94.13 | fixed | `82463956`; after R-h-close-28's `de9b5a53`, without which nextest never ran the binary (§6) |
+| R-h-gates-2 | S3 | T94.14 | fixed | `6c393dbe`; `scripts/requirement.sh` and a skip record per step, held by `check_skip_records.sh` |
+| R-h-gates-3 | S3 | T94.15 | fixed | `92a74ce0`, and `2d07955e` for the one caller that grepped the wrapper's own line; 13 lines, held by `check_filtered_tests.sh` |
 | R-h-gates-4 | S4 | T94.1 | fixed | `4761ead1`; pinned by a `NumberInput`'s blur commit (§6) |
-| R-h-gates-5 | S4 | T94.16 | open | |
+| R-h-gates-5 | S4 | T94.16 | fixed | `5e9e55c1`; absent entries too |
 | R-h-embedded-1 | S3 | T94.23 | open | plausible; D3 |
 | R-h-embedded-2 | S3 | T94.23 | open | D4 |
 | R-h-embedded-3 | S3 | T94.23 | open | |
@@ -545,6 +588,6 @@ Each task records here where the plan was wrong.
 | R-h-close-24 | S3 | T94.12 | fixed | `20bdcade`; found by T94.12's full table, filed in `8385ff48` |
 | R-h-close-25 | S3 | T94.17 | fixed | `f5d17efd`; found by T94.17's extended sweep, filed in `50d64044`; measured from the frame's rows, nothing written |
 | R-h-close-26 | S3 | T94.17 | fixed | `fe8aa5fa`; found by T94.17's extended sweep, filed in `50d64044`; measured from the frame's rows, nothing written |
-| R-h-close-27 | S3 | T94.15 | open | found by M94b's second batch |
-| R-h-close-28 | S3 | T94.13 | open | found by T94.13 |
+| R-h-close-27 | S3 | T94.15 | fixed | `dba6dbda`; found by M94b's second batch, filed in `b0d96b11` |
+| R-h-close-28 | S3 | T94.13 | fixed | `de9b5a53`; found by T94.13, filed in `b0d96b11`; held by `check_test_counts.sh` |
 <!-- ledger:end -->
