@@ -95,7 +95,12 @@ jobs:
       # Not DejaVu alone: a Markdown bullet's drop is tuned to Noto Sans's
       # metrics and sits 1.5 px off on DejaVu (docs/results-ci-time.md,
       # "Tier 1"), so the test would judge a face the reference never uses.
-      - run: sudo apt-get install -y --no-install-recommends fonts-noto-core fonts-dejavu-core
+      # Xvfb too (M94/T94.13): `agent_transport` opens a window, and
+      # `test-fast` requires the display rather than letting it exit 0.
+      - run: >
+          sudo apt-get install -y --no-install-recommends
+          fonts-noto-core fonts-dejavu-core xvfb xauth libxkbcommon-x11-0
+          libxcursor1 libxi6 libxrandr2
       - uses: Swatinem/rust-cache@v2
         with:
           key: test
@@ -104,7 +109,7 @@ jobs:
         with:
           tool: cargo-nextest
       - name: Tests (nextest) and doctests, default workspace
-        run: just test-fast
+        run: xvfb-run -a -s "-screen 0 1920x1200x24" just test-fast
 
   live:
     if: github.event_name != 'schedule'

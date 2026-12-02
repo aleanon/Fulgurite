@@ -11,7 +11,10 @@
 //! `harness = false`, because winit wants the main thread and a display.
 //! **Without a display it prints a line and exits 0** — a plain
 //! `cargo test` may skip — unless `FULGURITE_REQUIRE_DISPLAY=1`, where a
-//! missing display is a failure (M43 §2.2's skip policy).
+//! missing display is a failure (M43 §2.2's skip policy). `dev-shape` and
+//! `test-fast` set it, through `scripts/requirement.sh`, unless
+//! `FULGURITE_ALLOW_SKIP=1` (M94/T94.13, R-h-gates-1): until then nothing
+//! did, and the skip was the recipes' pass.
 //!
 //! # Cases
 //!
@@ -854,7 +857,11 @@ fn main() {
     let event_loop = match EventLoop::<UserEvent>::with_user_event().build() {
         Ok(el) => el,
         Err(e) => {
-            println!("agent_transport: no display ({e}), skipped");
+            if require {
+                println!("agent_transport: no display ({e}), and FULGURITE_REQUIRE_DISPLAY=1: FAIL, a skip is not a pass");
+            } else {
+                println!("agent_transport: no display ({e}), skipped");
+            }
             std::process::exit(if require { 1 } else { 0 });
         }
     };

@@ -110,10 +110,11 @@ dev-shape:
     # 1,715 `cargo test --workspace` ran. `.config/nextest.toml` kills a
     # test that hangs.
     @command -v cargo-nextest >/dev/null || { echo "dev-shape: FAIL -- cargo-nextest is a prerequisite: cargo binstall cargo-nextest (or cargo install cargo-nextest --locked)" >&2; exit 1; }
-    # M91/T91.1: a system-face test fails here rather than skipping;
-    # under FULGURITE_ALLOW_SKIP=1 `requirement.sh` drops it and records the
-    # skip for `just ci` (M94/T94.14).
-    FULGURITE_REQUIRE_FONTS=$(./scripts/requirement.sh dev-shape "the system-face tests") cargo nextest run --workspace --exclude fulgurite-wgpu
+    # M91/T91.1: a system-face test fails here rather than skipping; and
+    # M94/T94.13 (R-h-gates-1): `agent_transport` fails with no display
+    # rather than exiting 0. Under FULGURITE_ALLOW_SKIP=1 `requirement.sh`
+    # drops both and records the skip for `just ci` (M94/T94.14).
+    FULGURITE_REQUIRE_FONTS=$(./scripts/requirement.sh dev-shape "the system-face tests") FULGURITE_REQUIRE_DISPLAY=$(./scripts/requirement.sh dev-shape "agent_transport's window") cargo nextest run --workspace --exclude fulgurite-wgpu
     cargo test --doc --workspace --exclude fulgurite-wgpu
     # M34/T34.1: the shadow oracle is a feature, so its test needs it on.
     cargo test -p fulgurite-shell --features shadow-oracle --test shadow
@@ -494,7 +495,9 @@ test-fast:
     # Not under FULGURITE_REQUIRE_FONTS, unlike `dev-shape` (M91/T91.1):
     # the runner installs Noto and DejaVu but no CJK face, which
     # `font_fallback` requires. The local `just ci` holds the requirement.
-    cargo nextest run --workspace --exclude fulgurite-wgpu
+    # The display is required (M94/T94.13, R-h-gates-1): `agent_transport`
+    # opens a window, and the workflow runs this step under xvfb-run.
+    FULGURITE_REQUIRE_DISPLAY=$(./scripts/requirement.sh test-fast "agent_transport's window") cargo nextest run --workspace --exclude fulgurite-wgpu
     cargo test --doc --workspace --exclude fulgurite-wgpu
 
 # Tier 1's live smoke. Needs a display (Xvfb on the runner); like every
