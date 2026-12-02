@@ -322,10 +322,10 @@ pub mod abi {
                 .filter_map(|(k, _)| k.strip_prefix("source fulgurite"))
                 .map(|rest| format!("fulgurite{}::", rest.replace('-', "_")))
                 .collect();
-            let mut paths: Vec<String> =
-                fulgurite::reload::crossing_types().iter().map(|c| c.path.to_string()).collect();
+            let paths = fulgurite::reload::crossing_types().into_iter().map(|c| c.path.to_string());
             #[cfg(feature = "window")]
-            paths.push(core::any::type_name::<Box<dyn fulgurite_shell::session::Session>>().to_string());
+            let paths = paths.chain([core::any::type_name::<Box<dyn fulgurite_shell::session::Session>>().to_string()]);
+            let paths: Vec<String> = paths.collect();
             println!("hashed crates: {hashed:?}");
             for p in &paths {
                 let ok = hashed.iter().any(|h| p.contains(h.as_str()));

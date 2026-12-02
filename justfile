@@ -210,6 +210,10 @@ dev-shape:
     cargo check -q --workspace --all-targets --features fulgurite/shader
     cargo clippy --workspace --all-targets --exclude fulgurite-wgpu -- -D warnings
     cargo clippy --workspace --all-targets --exclude fulgurite-wgpu --features fulgurite/shader -- -D warnings
+    # M94/T94.24 (R-h-close-58): `fulgurite-reload` without `window`, which
+    # both lines above unify on (`fulgurite-macros` takes it with `window`
+    # as a dev-dependency); its two feature sets are none and `window`.
+    cargo clippy -q -p fulgurite-reload --all-targets -- -D warnings
     # M83/T83.4: the shell's and the window's own `shader` (the table's
     # contents, `Program::shaders`, `Host::set_shaders`), which neither line
     # above turns on.
