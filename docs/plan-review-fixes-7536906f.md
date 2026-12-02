@@ -6,7 +6,8 @@
 > M91's scale), 6 S2, 33 S3, 10 S4. This plan fixes all of them in four
 > groups, each closing on its own `just ci-verify`. **Its §4 questions were
 > answered 2026-12-02, all as recommended.** **T95.0 is built**
-> (`056bc2a3`, alone, per Q1) and awaits its own `just ci-verify`.
+> (`056bc2a3`, alone, per Q1) and **landed on `just ci-verify deadec0e`
+> green** (38 steps, 0 failed, 0 skipped), 2026-12-02.
 
 ## 0. Where it stands
 

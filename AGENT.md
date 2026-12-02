@@ -1326,8 +1326,8 @@ found" section rather than silently replacing itself.
   - **Q1–Q8 DECIDED 2026-12-02, all as recommended**, with M94's pending
     ones (D6 and D7 kept; R-h-close-35 ships as T95.28; R-h-embedded-1 is
     judged on a 100-node tree, T95.29).
-    `python3 scripts/check_review_ledger.py m95` holds its ledger. Nothing
-    is built.
+    `python3 scripts/check_review_ledger.py m95` holds its ledger. **T95.0
+    (the S0) landed alone on `just ci-verify deadec0e` green**, per Q1.
 
 Unsequenced: ~~`docs/plan-harness.md`.~~ — **M12 DONE 2026-09-20.**
 T12.3 and T12.4 landed 2026-09-04; T12.1 (a locator and expectation API,
