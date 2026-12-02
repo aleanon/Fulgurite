@@ -199,11 +199,12 @@ T13.0's: a Cortex-M4F (`thumbv7em-none-eabihf`) with 128 KB of RAM,
   time (`fixtures/bake-font`) and lives in flash.
 - **What it supplies, shown under qemu:** the tree, layout and events
   with no allocator, bindings, retention over a fixed array, and a
-  partial update that sends only what changed: a label change sends 209
-  of the panel's 76,800 pixels, with 9,440 bytes of RAM for the tree,
-  the retention and the line buffer (`docs/results-embedded.md`,
-  "Partial update, assembled"). A caret appearing still sends the whole
-  panel, which that section explains.
+  partial update that sends only what changed: a label change sends a
+  fraction of a percent of the panel and a caret appearing about a tenth
+  of it, within the RAM row's budget for the tree, the retention and the
+  line buffer. `docs/results-embedded.md`, "Partial update, assembled",
+  owns the pixels and the bytes, and `just stack` prints them beside
+  their bounds; this chapter quoted them once and went stale twice.
 - **One other framework has been measured beside it, on the same
   emulated device.** LVGL draws the same scene in the same face, and
   `docs/results-competitive.md` §9 has flash, RAM, stack and pixels sent
