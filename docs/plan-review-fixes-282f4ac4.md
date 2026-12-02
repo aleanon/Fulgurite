@@ -637,4 +637,5 @@ Each task records here where the plan was wrong.
 | R-h-close-27 | S3 | T94.15 | fixed | `dba6dbda`; found by M94b's second batch, filed in `b0d96b11` |
 | R-h-close-28 | S3 | T94.13 | fixed | `de9b5a53`; found by T94.13, filed in `b0d96b11`; held by `check_test_counts.sh` |
 | R-h-close-29 | S4 | T94.19 | fixed | `67e52aa1`; found by M94c's first batch, filed in `58b44d37`; with 994cfc8e's padding read on a menu row (§6) |
+| R-h-close-30 | S4 | T94.22 | open | found by M94c's second batch, from T94.9's §6 note |
 <!-- ledger:end -->
