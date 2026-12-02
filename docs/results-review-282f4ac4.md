@@ -532,7 +532,7 @@ Defects found while building or closing M94 are filed here as
 **R-h-close-2 to R-h-close-24: twenty-three more seed masks the full `style_reads` table shows wrong.** S3 each, confirmed, shown by a test. Filed by T94.12, which held `crates/fulgurite-widgets/tests/style_reads.rs` to every kind read from the source (`6954edf6`, `b7b7bcbc`, `14011c9d`); R-h-widgets-1 named four masks, and these are the rest.
 
 - **Claim.** A kind's `Seed::reads` is what `W1010` judges a rule by. A field declared and not read makes the lint silent on a rule that does nothing; a field read and not declared makes it fire on a rule that works. Most of the second kind are one omission: every node whose hit lands on itself has its background shaded by `record_painted` (`pressed_dim`, `hover_dim`, and so `transition`), and its cursor shown by the host, and kinds written after M25's masks did not declare them.
-- **Showing.** `style_reads.rs`: take the kind off `MASK_PENDING` (or `LIMIT_PENDING`) and run `every_kind_declares_exactly_the_fields_its_output_reads` (or `every_kind_that_reads_its_size_honours_its_size_limits`). It names the kind and the fields, as quoted below.
+- **Showing.** `style_reads.rs`, `every_kind_declares_exactly_the_fields_its_output_reads` (or `every_kind_that_reads_its_size_honours_its_size_limits`) at the commit before each fix, with the kind taken off the test's pending list (T94.12 kept one while its fixes landed, and removed it with the last). It names the kind and the fields, as quoted below.
 - **Evidence.** At `14011c9d`, each table row's measured line; "dims" is `pressed_dim, hover_dim, transition`.
 
 | finding | kinds | seed | measured at `14011c9d` |

@@ -218,6 +218,12 @@ impl Widget for SeekTrack {
         Fields::COLOR,
         Fields::BACKGROUND,
         Fields::RADIUS,
+        // `Slider`'s dims, measured (M94/T94.12, R-h-close-24,
+        // `tests/style_reads.rs`): the track is its own hit, and
+        // `record_painted` shades it by them.
+        Fields::PRESSED_DIM,
+        Fields::HOVER_DIM,
+        Fields::TRANSITION,
     ]))];
 }
 

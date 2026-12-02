@@ -812,32 +812,9 @@ fn limits_honoured<R: Widget + Node + Default>(setups: &[fn(&mut R)], wrong: &mu
 #[test]
 fn every_kind_that_reads_its_size_honours_its_size_limits() {
     let (probed, wrong) = all_limits();
-    let (wrong, pending) = split_pending(wrong, LIMIT_PENDING);
-    for w in &pending {
-        println!("pending: {w}");
-    }
-    println!("{probed} declared axes probed under a limit; {} ignore it (bound 0), {} pending", wrong.len(), pending.len());
+    println!("{probed} declared axes probed under a limit; {} ignore it (bound 0)", wrong.len());
     assert!(probed > 40, "setup: only {probed} axes were probed");
     assert!(wrong.is_empty(), "a kind ignores its size limits:\n{}", wrong.join("\n"));
-    let stale: Vec<&&str> = LIMIT_PENDING.iter().filter(|k| !pending.iter().any(|w| w.starts_with(&format!("{k}:")))).collect();
-    assert!(stale.is_empty(), "a pending kind honours its limits now; take it off `LIMIT_PENDING`: {stale:?}");
-}
-
-/// **The masks the full table showed wrong, until each is fixed** —
-/// M94/T94.12. Measuring all 81 kinds found these disagreeing; each is
-/// taken off by the commit that fixes its widget, which is how that commit
-/// shows its own red. A kind on the list that agrees fails the test too, so
-/// the list cannot outlive its fixes. Empty when T94.12 is done.
-const MASK_PENDING: &[&str] = &[
-    "videotrack",
-];
-
-/// The same for [`every_kind_that_reads_its_size_honours_its_size_limits`].
-const LIMIT_PENDING: &[&str] = &[];
-
-/// `wrong`'s lines split into those of kinds not pending and those pending.
-fn split_pending(wrong: Vec<String>, pending: &[&str]) -> (Vec<String>, Vec<String>) {
-    wrong.into_iter().partition(|w| !pending.iter().any(|k| w.starts_with(&format!("{k}:"))))
 }
 
 fn names(f: Fields) -> String {
@@ -860,14 +837,8 @@ fn every_kind_declares_exactly_the_fields_its_output_reads() {
             ));
         }
     }
-    let (wrong, pending) = split_pending(wrong, MASK_PENDING);
-    for w in &pending {
-        println!("pending: {w}");
-    }
-    println!("{} kinds measured; {} disagree (bound 0), {} pending", rows.len(), wrong.len(), pending.len());
+    println!("{} kinds measured; {} disagree (bound 0)", rows.len(), wrong.len());
     assert!(wrong.is_empty(), "Seed::reads disagrees with the output:\n{}", wrong.join("\n"));
-    let stale: Vec<&&str> = MASK_PENDING.iter().filter(|k| !pending.iter().any(|w| w.starts_with(&format!("{k}:")))).collect();
-    assert!(stale.is_empty(), "a pending kind's mask agrees now; take it off `MASK_PENDING`: {stale:?}");
 }
 
 #[path = "support/kinds.rs"]
