@@ -794,11 +794,16 @@ impl<S: 'static, T: TextStorage, const ROW: bool> Widget for Button<S, T, ROW> {
         }
     }
 
+    /// **A menu row reads no `padding`** (measured, `tests/style_reads.rs`,
+    /// M94/T94.12, R-h-close-2): it fills its row on both axes and centres
+    /// its label in the box, so the inset moves nothing, and a
+    /// `selectrow { padding: .. }` rule is reported by `W1010`. A button
+    /// shrinks to its label plus its padding, so it reads it.
     const SEEDS: &'static [Seed] =
         &[Seed::new(Self::KIND, Self::type_defaults, fulgurite::style::Fields::of(&[
             fulgurite::style::Fields::WIDTH,
             fulgurite::style::Fields::HEIGHT,
-            fulgurite::style::Fields::PADDING,
+            if ROW { fulgurite::style::Fields::NONE } else { fulgurite::style::Fields::PADDING },
             fulgurite::style::Fields::CURSOR,
             fulgurite::style::Fields::FOCUS_RING,
             fulgurite::style::Fields::VISIBLE,
