@@ -146,13 +146,17 @@ fn work_spawned_after_a_cancel_arrives() {
 /// at send time, a long-running job would quietly rejoin the current
 /// epoch and deliver a result the application asked to be rid of —
 /// which is the failure the whole mechanism is for.
+///
+/// A job's sender, as a host's spawner is handed one
+/// (`Inbox::tracked_sender`). It was `Host::sender` until the owner's D6
+/// (pending): a sender the application holds itself is not cancelled.
 #[test]
 fn a_sender_minted_before_the_cancel_stays_cancelled() {
     let mut h = host();
-    let old = h.sender();
+    let (old, _old_job) = h.inbox.tracked_sender();
 
     h.inbox.cancel();
-    let fresh = h.sender();
+    let (fresh, _fresh_job) = h.inbox.tracked_sender();
 
     old.send(10).expect("capacity");
     fresh.send(20).expect("capacity");
@@ -329,4 +333,48 @@ fn an_application_cancel_ends_jobs_and_leaves_subscriptions_running() {
     assert!(!h.app.landed.contains(&999), "the cancelled task's result reached the app");
     assert_eq!(dropped, 1, "only the cancelled task's result is stale");
     assert_eq!(h.subscription_counts(), (1, 0), "the subscription was neither stopped nor restarted");
+}
+
+/// **A sender the application holds itself survives a cancel** — the
+/// owner's recommended answer to T94.0's question (D6,
+/// `docs/plan-review-fixes-282f4ac4.md` §4; no finding id). `Host::sender`
+/// is neither a job nor a subscription: an application keeps it as long
+/// as it likes, as `examples/wake-gate` does for a worker it started
+/// itself. Minted at the epoch, it went silent for good the first time
+/// the application cancelled some unrelated task, with nothing to restart
+/// it. Counted, not timed: the test is the worker, and sends in an order
+/// it sets up.
+///
+/// Both directions in one session: the held sender delivers every message
+/// it sends after the cancel, and a job spawned before the cancel is still
+/// dropped.
+#[test]
+fn an_application_held_sender_survives_a_cancel() {
+    const N: u64 = 5;
+    let k: Kept = Arc::default();
+    let mut h: Host<Subscribed, Rebuild> = Host::new(Subscribed::default(), 100, 50);
+    h.set_spawner(Box::new(Keep(k.clone())));
+    h.app.outbox.push(Descriptor::new(KIND, 0));
+    h.pump();
+    let held = h.sender();
+    let task = kept(&k, KIND);
+
+    held.send(1).expect("capacity");
+    h.pump();
+    assert_eq!(h.app.landed, vec![1], "setup: the held sender delivers before the cancel");
+
+    h.app.cancel = true;
+    h.pump();
+    let (at, stale0) = (h.app.landed.len(), h.inbox.stale());
+    for n in 0..N {
+        held.send(100 + n).expect("capacity");
+    }
+    task.send(999).expect("capacity");
+    h.pump();
+    let applied = h.app.landed.len() - at;
+    let dropped = h.inbox.stale() - stale0;
+    println!("after cancel: {N} sent on Host::sender, {applied} applied, {dropped} dropped as stale (want {N}, 1)");
+    assert_eq!(applied as u64, N, "a cancel silenced an application-held sender: {N} sent, {applied} applied");
+    assert!(!h.app.landed.contains(&999), "the cancelled task's result reached the app");
+    assert_eq!(dropped, 1, "only the cancelled task's result is stale");
 }

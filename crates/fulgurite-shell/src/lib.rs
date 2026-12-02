@@ -2095,6 +2095,11 @@ impl<A: App, R: Retention, I: Invalidation> Host<A, R, I> {
     /// The one way an application gets one, so a sender minted before
     /// the waker was installed — which `inbox.rs` documents and
     /// `tests/inbox_wake.rs` pins — cannot happen by accident here.
+    ///
+    /// **A cancel does not silence it** (`Inbox::sender`; D6 in
+    /// `docs/plan-review-fixes-282f4ac4.md`, pending the owner): the
+    /// application holds it, so it is neither a job a cancel ends nor a
+    /// subscription a declaration ends.
     pub fn sender(&self) -> fulgurite::inbox::Sender<A::Msg> {
         self.inbox.sender()
     }

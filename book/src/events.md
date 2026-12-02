@@ -305,7 +305,7 @@ There is no batch *type*: a batch is several descriptors pushed
 together. It promises that all of them run and **nothing about the order
 their results arrive in**.
 
-Cancellation is an **epoch**. Every sender is minted at one, and a
+Cancellation is an **epoch**. Every job's sender is minted at one, and a
 result carrying any other is dropped at the drain and counted. What that
 honestly means: the result is dropped, *the work is not stopped* — a
 thread already running runs to completion and its output is discarded.
@@ -318,7 +318,10 @@ still declares is not restarted, so its sender is minted at an epoch no
 cancel reaches; before that, cancelling one search silenced every clock
 and video stream for good while the host still reported them running
 (R-h-shell-2, `docs/results-review-282f4ac4.md`). A subscription ends
-when it is no longer declared, below.
+when it is no longer declared, below. Nor does a cancel silence a sender the application
+holds itself (`Host::sender`): it is neither a job nor a subscription,
+and it delivers until the application drops it (D6, the owner's
+recommended answer, built pending confirmation).
 
 A subscription's identity is `(kind, key)` — values, diffed each frame
 against what is already running. iced hashes a recipe; hashing code

@@ -85,8 +85,8 @@ pub struct Inbox<M> {
     /// Shared with every [`Sender`] for the reason `refused` is: the
     /// failure happens on a worker and the question is asked on the frame.
     unmodelled: Arc<AtomicUsize>,
-    /// The epoch senders are minted at, and the one a result must carry
-    /// to be applied — M28/T28.8.
+    /// The epoch a job's sender is minted at, and the one a result must
+    /// carry to be applied (or [`Inbox::LIVE`]) — M28/T28.8.
     epoch: u64,
     /// Results dropped for carrying a stale epoch.
     ///
@@ -120,8 +120,10 @@ impl<M> Inbox<M> {
 
     /// **The epoch no cancel reaches** — M94/T94.0, R-h-shell-2
     /// (`docs/results-review-282f4ac4.md`). A subscription's sender is
-    /// minted at it ([`Inbox::subscription_sender`]), and the drain
-    /// applies a result carrying it whatever the current epoch is.
+    /// minted at it ([`Inbox::subscription_sender`]), and so is a sender
+    /// the application holds itself ([`Inbox::sender`], D6, pending the
+    /// owner); the drain applies a result carrying it whatever the
+    /// current epoch is.
     ///
     /// A cancel ends jobs, not subscriptions (`docs/plan-review-fixes-282f4ac4.md`
     /// D1): a subscription is still declared after the application
@@ -525,6 +527,9 @@ impl<M> Inbox<M> {
     ///
     /// **A subscription's sender is not cancelled** (M94/T94.0, D1): it
     /// carries [`Inbox::LIVE`], which the drain accepts at every epoch.
+    /// Nor is an application-held [`Inbox::sender`] (D6, pending the
+    /// owner): a cancel ends the jobs a host spawned, through their
+    /// tracked senders.
     pub fn cancel(&mut self) -> u64 {
         // Past `LIVE - 1` the next epoch would be `LIVE`; wrapping to 0
         // keeps every job epoch distinct from it (2^64 cancels apart).
@@ -533,12 +538,14 @@ impl<M> Inbox<M> {
     }
 
     /// Whether a result stamped `e` is current: minted at this epoch, or
-    /// a subscription's ([`Inbox::LIVE`]). The one test both drains ask.
+    /// at [`Inbox::LIVE`] (a subscription's, or an application-held
+    /// sender's). The one test both drains ask.
     fn current(&self, e: u64) -> bool {
         e == self.epoch || e == Self::LIVE
     }
 
-    /// The epoch new senders are minted at.
+    /// The epoch a new job's sender is minted at
+    /// ([`Inbox::tracked_sender`]).
     pub fn epoch(&self) -> u64 {
         self.epoch
     }
@@ -617,7 +624,23 @@ impl<M> Inbox<M> {
 
     /// A sender for deferred work. Nothing about it references code that
     /// a reload could unload.
+    ///
+    /// **An application holds it, so a cancel does not reach it** — the
+    /// owner's recommended answer, built pending confirmation (M94, D6 in
+    /// `docs/plan-review-fixes-282f4ac4.md` §4). It is minted at
+    /// [`Inbox::LIVE`]: neither a job, which [`Inbox::tracked_sender`]
+    /// mints at the current epoch so [`Inbox::cancel`] ends it, nor a
+    /// subscription, which ends when it is no longer declared. Until then
+    /// it carried the epoch too, so the first time an application
+    /// cancelled any task a worker it had started itself (`Host::sender`,
+    /// as `examples/wake-gate` uses one) went silent for good, with
+    /// nothing to restart it. Every job a host spawns is handed a tracked
+    /// sender, never this one.
     pub fn sender(&self) -> Sender<M> {
+        self.sender_at(Self::LIVE)
+    }
+
+    fn sender_at(&self, epoch: u64) -> Sender<M> {
         Sender {
             tx: self.tx.clone(),
             waker: self.waker.clone(),
@@ -625,7 +648,7 @@ impl<M> Inbox<M> {
             refused: self.refused.clone(),
             coalesced: self.coalesced.clone(),
             unmodelled: self.unmodelled.clone(),
-            epoch: self.epoch,
+            epoch,
             track: None,
             owns: false,
         }
@@ -660,8 +683,7 @@ impl<M> Inbox<M> {
 
     fn tracked_at(&self, epoch: u64) -> (Sender<M>, Arc<JobTrack<M>>) {
         let track = Arc::new(JobTrack::new(epoch));
-        let mut tx = self.sender();
-        tx.epoch = epoch;
+        let mut tx = self.sender_at(epoch);
         tx.track = Some(track.clone());
         tx.owns = true;
         (tx, track)

@@ -225,7 +225,9 @@ fn one_drain_takes_at_most_per_frame_even_when_it_drops_them() {
 
     let mut h = settled();
     let per = Inbox::<u32>::PER_FRAME;
-    let stale_tx = h.sender();
+    // A job's sender: an application-held `Host::sender` is not
+    // cancelled (D6, pending the owner).
+    let (stale_tx, _stale_job) = h.inbox.tracked_sender();
     for i in 0..(2 * per) {
         stale_tx.send(i as u32).expect("setup: within capacity");
     }
