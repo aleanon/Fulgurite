@@ -1174,7 +1174,8 @@ selected, both), resolved when the arena is cascaded by one-node walks of
 the root with the row state held, which `Repeat::layout` writes into the
 lit row's own `NodeState` by ring slot in place of its tint. Any other
 declaration in such a rule is a build error; `:selected` is a row's state
-only. No struct grows, and it is behind `rich-style`. The agent's journal
+only, and since M94/T94.4 the main table's matcher refuses it rather than
+counting it met (`StateSet::MAIN`, R-h-style-1). No struct grows, and it is behind `rich-style`. The agent's journal
 signs a repeater's rows apart, so a row's change damages the row
 (`docs/lss-selectors-decision.md` §7; `docs/results-lss-parity.md` §19).
 **DECIDED 2026-12-01 (M64, `docs/plan-lss-parity.md` §6–§7): what the

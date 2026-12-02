@@ -815,7 +815,18 @@ Names that do not exist yet are in plain words (the header's rule).*
    reason in its message when that is what failed. The run-time reader
    cannot know which names are rows; a `:hovered` row rule with a
    non-colour declaration that only the tree reveals is `W1010`'s
-   (decision 9).
+   (decision 9). **Amended 2026-12-02 (M94/T94.4, R-h-style-1):** a
+   `:selected` rule whose subject names no id or class (a kind, or `*`)
+   had nothing for the tree check to look up, and the main table's
+   matcher (`Interaction::holds`) counted any bit it did not test as met,
+   so `label:selected` styled every main-table label from all three
+   readers. The matcher now refuses a state no main-table node can carry
+   (`StateSet::MAIN`), so the run-time reader is covered without knowing
+   the tree; `include_lss!` refuses such a rule in a tree with no row
+   template at all (`ArenaNames::any_template`); and `W1010` reports it
+   unmatched where no row meets it. A kind is still not checked against
+   the template's root, and a `List`'s template counts as a `Repeat`'s,
+   as for `contains_root`.
 9. **The lint** visits an arena's root once more, with both row states
    held, for an arena that has looks; a rule that matches only there is
    a match, and reads only the three colours the root itself reads, so a

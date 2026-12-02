@@ -2617,11 +2617,22 @@ impl StateSet {
     /// a `Repeat` (its `current`). Held only on an arena's template root,
     /// in the walks that resolve the arena's row looks
     /// (`arena::RowLooks`, with `alloc`), so a rule naming it styles no
-    /// main-table node and no row's style; it gives the row its look.
+    /// main-table node and no row's style; it gives the row its look. The
+    /// main table's matcher refuses it as outside [`StateSet::MAIN`]
+    /// (M94/T94.4: it used to count it met).
     pub const SELECTED: StateSet = StateSet(1024);
     /// The row states, `:hovered` and `:selected`: what a rule on a row
     /// template's root may name (M64/T64.15).
     pub const ROW: StateSet = StateSet(1 | 1024);
+    /// **The states a main-table node can carry** (M94/T94.4): the input
+    /// states, and with `alloc` the widget states and `:disabled`. Not
+    /// `:selected`, which only a row-look walk holds on a template's root;
+    /// a set naming a state outside this holds on no main-table node.
+    pub const MAIN: StateSet = if cfg!(feature = "alloc") {
+        StateSet(StateSet::INPUT.0 | StateSet::WIDGET.0 | StateSet::DISABLED.0)
+    } else {
+        StateSet::INPUT
+    };
     /// **The dynamic classes** — M64/T64.8 (`docs/plan-lss-parity.md`):
     /// bit `12 + k` is the `k`-th class a node declares dynamic
     /// (`#[widget_class("value", dynamic("pos", "neg"))]`), on while the
@@ -2647,6 +2658,10 @@ impl StateSet {
     /// The states in both.
     pub const fn and(self, other: StateSet) -> StateSet {
         StateSet(self.0 & other.0)
+    }
+    /// The states in `self` and not in `other`.
+    pub const fn minus(self, other: StateSet) -> StateSet {
+        StateSet(self.0 & !other.0)
     }
     /// [`StateSet::CHECKED`] or [`StateSet::UNCHECKED`], as `on` says.
     pub const fn checked(on: bool) -> StateSet {
@@ -2993,7 +3008,18 @@ impl<'a> Interaction<'a> {
     /// when it is the hit node or an ancestor of it. A table is in
     /// pre-order, so a parent's index is below its child's, and the walk
     /// stops once it passes under `i`.
+    ///
+    /// **A state a main-table node cannot carry never holds** (M94/T94.4,
+    /// R-h-style-1): `:selected`, a row's state alone, and below `alloc`
+    /// every widget state and `:disabled` (no snapshot and no second
+    /// phase). Checked before the lint's every-state-holds, so `W1010`
+    /// reports a `label:selected` that only main-table labels could meet.
+    /// Every bit used to be met unless a test below refused it, so
+    /// `label:selected` styled every main-table label.
     fn holds(&self, set: StateSet, table: &[NodeDesc], i: usize) -> bool {
+        if !set.minus(StateSet::MAIN).is_empty() {
+            return false;
+        }
         if self.all {
             return true;
         }
@@ -3019,12 +3045,11 @@ impl<'a> Interaction<'a> {
             }
         }
         // Without `alloc` no snapshot can be lent (`Interaction::with_widgets`
-        // is `alloc`-only), so the list is always empty and the search is
-        // not linked into a firmware (M62, `scripts/check_text.sh`).
+        // is `alloc`-only), so the search is not linked into a firmware (M62,
+        // `scripts/check_text.sh`): `StateSet::MAIN` holds no widget state
+        // there, so a set naming one was refused above.
         #[cfg(not(feature = "alloc"))]
-        if !widget.is_empty() {
-            return false;
-        }
+        let _ = widget;
         if set.intersects(StateSet::HOVERED) {
             let mut k = self.hovered as usize;
             if k >= table.len() {
@@ -5336,6 +5361,9 @@ pub struct SheetFinding {
 /// does depends on where the pointer will be, and **holds on no arena
 /// node**, as in the arena cascade (M62/T62.7a): a state rule that matches
 /// only inside a row template styles nothing, and is reported unmatched.
+/// **Except a state no main-table node can carry** (`StateSet::MAIN`,
+/// M94/T94.4): `:selected` holds on no main-table node here either, so a
+/// `label:selected` with no row to meet it is reported unmatched.
 ///
 /// O(rules × nodes), with no allocation. Not per frame: a host runs it
 /// when a sheet is set.

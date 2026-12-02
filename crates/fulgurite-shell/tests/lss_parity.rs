@@ -172,6 +172,21 @@ mod row_states {
     }
 }
 
+/// The tree `pass_selected_kind.lss` names (M94/T94.4): a `Repeat` whose
+/// template's root is a label.
+mod selected_kind {
+    use fulgurite::prelude::Repeat;
+    use fulgurite::StaticTree;
+    use fulgurite_widgets::ops::Label;
+
+    #[derive(StaticTree, Default)]
+    #[widget(column, spacing = 0.0)]
+    pub struct Ui {
+        title: Label,
+        rows: Repeat<Label, ()>,
+    }
+}
+
 fn root(rel: &str) -> String {
     format!("{}/../../{rel}", env!("CARGO_MANIFEST_DIR"))
 }
@@ -196,7 +211,12 @@ fn same(what: &str, compiled: &[Rule], read: &[Rule]) -> Vec<String> {
 fn include_lss_and_load_agree_on_every_sheet_here() {
     // Each sheet's path is on a line of its own, beside the `include_lss!`
     // of it: `scripts/check_lss_coverage.sh` reads this file for both.
-    let cases: [(&str, &[Rule], Option<&str>); 18] = [
+    let cases: [(&str, &[Rule], Option<&str>); 19] = [
+        (
+            "crates/fulgurite-macros/tests/ui-lss/pass_selected_kind.lss",
+            include_lss!(selected_kind::Ui, "../../fulgurite-macros/tests/ui-lss/pass_selected_kind.lss"),
+            None,
+        ),
         (
             "crates/fulgurite-macros/tests/ui-lss/pass_row_states.lss",
             include_lss!(row_states::Ui, "../../fulgurite-macros/tests/ui-lss/pass_row_states.lss"),

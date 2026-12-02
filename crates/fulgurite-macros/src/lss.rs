@@ -532,7 +532,30 @@ fn tree_checks<'r>(tree: &Type, rules: impl Iterator<Item = &'r Rule>, written: 
     // (is an id, the name, how it is checked): one assertion each.
     let mut seen: Vec<(bool, &str, Check)> = Vec::new();
     let mut out = Vec::new();
+    let mut rowless_checked = false;
     for r in rules {
+        // **A `:selected` rule whose subject names no id or class** (a kind,
+        // or `*`) has no name to check against a template's root (M94/T94.4,
+        // R-h-style-1): the tree must have a row template at all, since no
+        // main-table node is ever selected. One assertion per file.
+        if !rowless_checked
+            && r.selector.names_selected()
+            && !r.selector.subject.iter().any(|p| matches!(p, Part::Id(_) | Part::Class(_)))
+        {
+            rowless_checked = true;
+            let at = format!("{written}:{}:{}", r.span.line, r.span.col);
+            let msg = format!(
+                "{at}: `{}` is a `:selected` rule, and `{tree_name}` has no row template -- `:selected` is a \
+                 row's state, never a main-table node's (docs/lss-selectors-decision.md §7)",
+                r.selector
+            )
+            .replace('{', "{{")
+            .replace('}', "}}");
+            let arena = quote_spanned!(span=> <#tree as ::fulgurite::widget::Widget>::ARENA_NAMES);
+            out.push(quote_spanned! {span=>
+                const _: () = ::core::assert!(#arena.any_template(), #msg);
+            });
+        }
         // **A state rule's names must be on the main table** (M62/T62.7a,
         // `docs/lss-selectors-decision.md` §3.3): a row template's style is
         // every row's, so the arena cascade meets no state, and a state rule

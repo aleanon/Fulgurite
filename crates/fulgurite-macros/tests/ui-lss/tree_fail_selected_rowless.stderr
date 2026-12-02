@@ -1,0 +1,5 @@
+error[E0080]: evaluation panicked: $DIR/tests/ui-lss/tree_fail_selected_rowless.lss:3:1: `label:selected` is a `:selected` rule, and `Ui` has no row template -- `:selected` is a row's state, never a main-table node's (docs/lss-selectors-decision.md §7)
+  --> tests/ui-lss/tree_fail_selected_rowless.rs:17:52
+   |
+17 | const SHEET: &[fulgurite::Rule] = include_lss!(Ui, "tree_fail_selected_rowless.lss");
+   |                                                    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ evaluation of `SHEET::_` failed here

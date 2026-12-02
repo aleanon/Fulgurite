@@ -893,6 +893,28 @@ impl ArenaNames {
         ArenaNames { template: &[], inner: children }
     }
 
+    /// Whether there is any row template below at all — M94/T94.4
+    /// (R-h-style-1): `include_lss!` refuses a `:selected` rule whose
+    /// subject names no id or class (a kind, or `*`) in a tree that has
+    /// none, since no main-table node is ever selected. A kind is not
+    /// checked against the template (`NodeDesc` carries none), and a
+    /// `List`'s template counts as a `Repeat`'s does, as in
+    /// [`Self::contains_root`]; `W1010` reports what this lets through.
+    /// `const`, for `include_lss!`.
+    pub const fn any_template(&self) -> bool {
+        if !self.template.is_empty() {
+            return true;
+        }
+        let mut k = 0;
+        while k < self.inner.len() {
+            if self.inner[k].any_template() {
+                return true;
+            }
+            k += 1;
+        }
+        false
+    }
+
     /// Whether some template below carries `name` **on its root**, as an
     /// author id when `id` and as a style class otherwise — M64/T64.15:
     /// where a rule on a row's state (`:hovered`, `:selected`) may name a
