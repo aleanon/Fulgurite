@@ -278,6 +278,15 @@ impl Widget for CommandList {
                 Fields::RADIUS,
                 Fields::SHADOW,
                 Fields::VISIBLE,
+                // `OptionList`'s, measured (M94/T94.12, R-h-close-8,
+                // `tests/style_reads.rs`): a row is the list's own hit, so
+                // its cursor shows and the dims shade it; the rows are
+                // drawn at its weight.
+                Fields::CURSOR,
+                Fields::FONT_WEIGHT,
+                Fields::PRESSED_DIM,
+                Fields::HOVER_DIM,
+                Fields::TRANSITION,
             ]),).with_roles(fulgurite::style::SeedRoles::NONE.color(fulgurite::style::Role::Text).background(fulgurite::style::Role::Raised))];
 
     /// `OptionList`'s look: a raised panel with a shadow.
