@@ -98,3 +98,34 @@ fn r_retries_on_a_non_latin_layout() {
     let up = seen_key(&WKey::Character("\u{43a}".into()), PhysicalKey::Code(KeyCode::KeyR), false);
     assert_eq!(while_failed(up), WhileFailed::Swallow, "a released R retried");
 }
+
+/// **M95/T95.1 (R-i-platform-1): occlusion and the desktop's theme are
+/// window state too.** T91.37 passed modifiers and scale through and
+/// left these two swallowed; M94/T94.22 then gated every present on
+/// `visible`, which only `Occluded(false)` sets back. So a window
+/// covered when its panic screen went up never presented again — not
+/// the screen, and after R not the application either (live on Xephyr,
+/// presents stuck at 2 while the timer's ticks ran 18 → 35).
+#[test]
+fn occlusion_and_theme_are_not_swallowed() {
+    use winit::window::Theme;
+    for covered in [true, false] {
+        let ev = WindowEvent::Occluded(covered);
+        let got = while_failed(seen(&ev));
+        println!("while failed: Occluded({covered}) -> {got:?} (want Pass)");
+        assert_eq!(got, WhileFailed::Pass, "Occluded({covered}) under the panic screen was swallowed");
+    }
+    // The theme is the application's to hear and a failed session
+    // refuses it, so the window holds it for the retry; the digest
+    // carries which theme, so the window can.
+    for (theme, dark) in [(Theme::Dark, true), (Theme::Light, false)] {
+        let s = seen(&WindowEvent::ThemeChanged(theme));
+        assert_eq!(s, Seen::ThemeChanged { dark }, "setup: the digest");
+        let got = while_failed(s);
+        println!("while failed: ThemeChanged({theme:?}) -> {got:?} (want Hold)");
+        assert_eq!(got, WhileFailed::Hold, "ThemeChanged({theme:?}) under the panic screen was swallowed");
+    }
+    // The other direction: input the window does not keep is still
+    // swallowed, so nothing piles up to replay on retry.
+    assert_eq!(while_failed(seen(&WindowEvent::Focused(false))), WhileFailed::Swallow, "a focus change passed");
+}

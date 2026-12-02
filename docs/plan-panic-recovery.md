@@ -157,7 +157,12 @@ and prints the measured quantity beside its bound.*
   handler, a tray entry chosen or a screen reader's action, is refused
   by a failed session (`Session::post`, `Session::a11y_action`), and
   `Host::retry` empties the queue: both were queued and ran on the
-  first frame after R.)* *(Amended 2026-10-15, M91/T91.86: while the
+  first frame after R.)* *(Amended 2026-12-02, M95/T95.1,
+  R-i-platform-1: an occlusion change passes too, since every present
+  is gated on whether the window is seen (M94/T94.22) and swallowed, a
+  window covered when the screen went up never presented again. A theme
+  change is held and posted when the retry's first frame runs, by R or
+  by `app.retry`.)* *(Amended 2026-10-15, M91/T91.86: while the
   screen is up a screen reader is told the screen, not the application.
   `Session::a11y_tree` answers `recover::failure_tree`, a window holding
   the screen's lines as labels, and the window sends it on the frame that

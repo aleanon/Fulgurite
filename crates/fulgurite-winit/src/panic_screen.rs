@@ -5,13 +5,18 @@
 //! The screen draws the report and runs no application code, so the
 //! loop's failed branch lets only a few events through: a close closes,
 //! a resize or a redraw draws the screen again, and **R** retries. **A
-//! modifier or scale change passes** to the ordinary handler (M91/T91.37):
-//! it is the window's state. The modifier change updates the modifiers
-//! the window holds (a failed session refuses the post, and its retry
-//! empties the queue), and R hands the host those as
-//! `Event::Modifiers`, which runs no handler. Everything else is
-//! swallowed, so no input piles up in the queue to replay into the
-//! application on retry.
+//! modifier, scale or occlusion change passes** to the ordinary handler
+//! (M91/T91.37, M95/T95.1): it is the window's state. The modifier change
+//! updates the modifiers the window holds (a failed session refuses the
+//! post, and its retry empties the queue), and R hands the host those as
+//! `Event::Modifiers`, which runs no handler. An occlusion change sets
+//! whether the window is seen, which every present is gated on
+//! (`pacing::present_needed`): swallowed, a window covered when the
+//! screen went up never presented again (R-i-platform-1). **A theme
+//! change is held** ([`WhileFailed::Hold`]): it is the application's to
+//! hear, and a failed session refuses it, so the window keeps it and
+//! posts it on retry. Everything else is swallowed, so no input piles up
+//! in the queue to replay into the application on retry.
 //!
 //! The loop digests a `WindowEvent` with [`seen`] and asks
 //! [`while_failed`]; the two are split because a `KeyEvent` cannot be
@@ -32,6 +37,13 @@ pub enum Seen {
     ModifiersChanged,
     /// The window's scale factor changed (a move to another monitor).
     ScaleFactorChanged,
+    /// The window was covered entirely, or seen again (M95/T95.1).
+    Occluded,
+    /// The desktop's theme changed; `true` is dark (M95/T95.1).
+    ThemeChanged {
+        /// The theme is dark.
+        dark: bool,
+    },
     /// A key went down or up, translated as the loop translates it.
     Key {
         /// Pressed, not released.
@@ -56,6 +68,12 @@ pub enum WhileFailed {
     Swallow,
     /// Handle it as an unfailed window would.
     Pass,
+    /// **Keep it for the application, and tell it on retry** — M95/T95.1
+    /// (R-i-platform-1). The desktop's theme is state the application
+    /// hears as `Event::Theme`, and a failed session refuses every post;
+    /// swallowed, a theme switched while the screen was up was never
+    /// seen. Only the last change is kept.
+    Hold,
 }
 
 /// Digest a window event for [`while_failed`].
@@ -66,6 +84,8 @@ pub fn seen(event: &WindowEvent) -> Seen {
         WindowEvent::RedrawRequested => Seen::RedrawRequested,
         WindowEvent::ModifiersChanged(_) => Seen::ModifiersChanged,
         WindowEvent::ScaleFactorChanged { .. } => Seen::ScaleFactorChanged,
+        WindowEvent::Occluded(_) => Seen::Occluded,
+        WindowEvent::ThemeChanged(t) => Seen::ThemeChanged { dark: *t == winit::window::Theme::Dark },
         // A press X11 synthesises on focus-in is not R pressed (M94/T94.22).
         e @ WindowEvent::KeyboardInput { .. } if crate::translate::is_synthetic_press(e) => Seen::Other,
         WindowEvent::KeyboardInput { event, .. } => {
@@ -99,7 +119,12 @@ pub fn while_failed(seen: Seen) -> WhileFailed {
         // R-shell-host-2 / R-winit-2). Nothing re-reads either on retry:
         // swallowed, a Ctrl released under the screen stayed held after
         // R, and a move to another monitor kept the old scale.
-        Seen::ModifiersChanged | Seen::ScaleFactorChanged => WhileFailed::Pass,
+        //
+        // **And whether it is seen** (M95/T95.1, R-i-platform-1): every
+        // present is gated on it since M94/T94.22, and only an
+        // `Occluded(false)` sets it back.
+        Seen::ModifiersChanged | Seen::ScaleFactorChanged | Seen::Occluded => WhileFailed::Pass,
+        Seen::ThemeChanged { .. } => WhileFailed::Hold,
         Seen::Key { .. } | Seen::Other => WhileFailed::Swallow,
     }
 }

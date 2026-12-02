@@ -1324,6 +1324,13 @@ impl Win {
         let failed = slot.session.failed();
         if core::mem::replace(&mut slot.was_failed, failed) && !failed {
             backend.invalidate_images();
+            // **The desktop's theme, if it changed under the screen**
+            // (M95/T95.1, R-i-platform-1): held, since the failed session
+            // refused it, and told here so a retry by R and one by
+            // `app.retry` alike carry it.
+            if let Some(dark) = slot.theme_held.take() {
+                slot.session.post(fulgurite::Event::Theme { dark });
+            }
         }
 
         let start = Instant::now();
@@ -3354,10 +3361,15 @@ impl Win {
                     slot.ask_redraw();
                 }
                 WhileFailed::Swallow => {}
-                // The window's own state — modifiers, scale — is kept
-                // current under the screen (M91/T91.37): handled below
-                // as ever, and neither queues anything for the
-                // application.
+                WhileFailed::Hold => {
+                    if let panic_screen::Seen::ThemeChanged { dark } = panic_screen::seen(&event) {
+                        self.slots[i].theme_held = Some(dark);
+                    }
+                }
+                // The window's own state — modifiers, scale, whether it
+                // is seen — is kept current under the screen (M91/T91.37,
+                // M95/T95.1): handled below as ever, and none of them
+                // queues anything for the application.
                 WhileFailed::Pass => return self.window_event_unfailed(event_loop, i, event),
             }
             return;

@@ -112,6 +112,10 @@ pub struct WindowSlot {
     pub(crate) clicks: translate::ClickCounter,
     /// Modifiers as of this window's last `ModifiersChanged` (T14.2).
     pub(crate) mods: fulgurite::Mods,
+    /// **A theme change that arrived while M36's panic screen was up**,
+    /// posted on retry (M95/T95.1, R-i-platform-1,
+    /// [`crate::panic_screen::WhileFailed::Hold`]); `true` is dark.
+    pub(crate) theme_held: Option<bool>,
     /// The cursor the window is showing, so an unchanged frame does not
     /// ask the platform again.
     pub(crate) cursor_shown: fulgurite::style::Cursor,
@@ -225,6 +229,7 @@ impl WindowSlot {
             cursor: Cursor::default(),
             clicks: Default::default(),
             mods: fulgurite::Mods::NONE,
+            theme_held: None,
             cursor_shown: fulgurite::style::Cursor::Default,
             title_shown: String::new(),
             last_frame: None,
