@@ -702,6 +702,19 @@ Each task records here where the plan was wrong.
   `target/review-probes/m94d-retain/fix-r-h-close-35.patch`. **For the
   owner:** ship it at +0.33% of a full `grid` frame, or keep the S2 open
   as measured.
+  **Shipped in M95/T95.28 (2026-12-02), on the owner's word over the kill
+  rule**, re-measured against a placement control (M95's Q8): the base
+  with the same `see` indirection and no clip context. Seven interleaved
+  runs each, `setarch -R taskset -c 2 perf stat -e instructions:u`:
+  `retain` base 57,546,050,022 (spread 4,351), control 57,354,223,351
+  (3,238; the placement alone read -0.33%), fix 58,756,155,358 (6,435):
+  **+2.44% against the control**, +2.10% against the bare base. `grid`
+  (`GRID_LOOP=3000`) base 5,675,247,533 (755), control 5,675,315,844
+  (778), fix 5,693,631,627 (667): **+18.3M, +0.32% against the
+  control**. The patch applied to `crates/fulgurite/src/retain.rs`
+  unchanged; its test was merged into `tests/retain_property.rs`, which
+  T94.24 (R-h-close-36) had since committed with clips off, and gained a
+  glass-and-clips sweep (8 and 91 of 2,000 sessions red before, 0 after).
 - **T94.24 (R-h-close-51): the root-free step cost the desktop 3.6% to
   5.6%.** Three forms of a step decided on the squared distance were
   measured on `raster_rows cards` (120 shadowed cards; base spread 64

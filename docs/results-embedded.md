@@ -623,6 +623,16 @@ than its slots a length change still answers `Damage::All`, because
 nothing past the array was kept. Pinned in
 `crates/fulgurite/tests/retain_align.rs` (`streaming_*`).
 
+**The clip context — M95/T95.28 (R-h-close-35), 2026-12-02.** Every
+recorded command is now signed with the clips it is drawn under, so a
+clip that appears at another slot damages the unchanged command it now
+clips. `firmware_partial` grew **+380 B** of `.text` on `size` (38,170 →
+38,550, `just firmware-delta 6bd12c3c`; the other six +0), and the
+update's stack +24 B each, 2,240 / 2,360 → **2,264 / 2,384 B** (bound
+4,096): `Recording` carries a `ClipContext`, one `u64` per clip depth the
+rasterisers keep. Shipped on the owner's word over its kill rule; the
+instruction counts are `docs/plan-review-fixes-282f4ac4.md` §6, T94.24.
+
 **Flash.** `firmware_partial` was **36,978 B** of `.text` on `size` at
 T92.43, under the 47,104 B ceiling with 10,126 B left, and 63,744 B on
 `release` (the binaries table above has the current figure; T92.96 has

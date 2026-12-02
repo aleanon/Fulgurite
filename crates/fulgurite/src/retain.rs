@@ -967,11 +967,77 @@ impl<const N: usize> Retention for Streaming<N> {
 pub struct Recording<'a, R: Retention> {
     inner: &'a mut dyn Painter,
     ret: &'a mut R,
+    /// The clips the next command is drawn under, folded: 0 under none
+    /// ([`ClipContext`], M95/T95.28, R-h-close-35).
+    clips: ClipContext,
 }
 
 impl<'a, R: Retention> Recording<'a, R> {
     pub fn new(inner: &'a mut dyn Painter, ret: &'a mut R) -> Self {
-        Recording { inner, ret }
+        Recording { inner, ret, clips: ClipContext::default() }
+    }
+
+    /// Hand one command to retention, **signed with the clips it is drawn
+    /// under** (M95/T95.28, R-h-close-35). A command's own hash says what it
+    /// draws, and a clip decides where: retention compares slot by slot
+    /// (`Incremental` at equal lengths, `Streaming` always), so a clip
+    /// that appeared at another slot around an unchanged command left
+    /// that command's slot equal and its pixels outside the new clip on
+    /// screen. Under no clip the context is 0 and the hash is the one it
+    /// always was.
+    #[inline]
+    fn see(&mut self, hash: u64, ink: Rect) {
+        self.ret.observe(hash ^ self.clips.ctx, ink);
+    }
+}
+
+/// Scopes whose context is kept exactly; deeper ones fold the whole
+/// frame's clip history in ([`ClipContext::pop`]). The rasterisers' own
+/// depth ([`crate::raster::MAX_CLIPS`]).
+const CLIP_SLOTS: usize = crate::raster::MAX_CLIPS;
+
+/// The open clip scopes of a recorded frame, as one hash per depth.
+///
+/// `ctx` is what a command is signed with: 0 at the top, and at depth `d`
+/// a fold of every open push's hash, outermost first, so two frames agree
+/// on it exactly when the same clips enclose the command. A push or pop
+/// costs a fold; a command, one `xor` ([`Recording::see`]).
+#[derive(Clone, Copy, Debug, Default)]
+struct ClipContext {
+    ctx: u64,
+    depth: usize,
+    /// `stack[d]` is the context at depth `d`, for `d < CLIP_SLOTS`.
+    stack: [u64; CLIP_SLOTS],
+    /// Every push and pop past the kept depth so far, folded.
+    history: u64,
+}
+
+impl ClipContext {
+    #[inline]
+    fn push(&mut self, hash: u64) {
+        // Never 0, which is "under no clip".
+        self.ctx = fold(self.ctx, hash) | 1;
+        self.depth += 1;
+        if self.depth < CLIP_SLOTS {
+            self.stack[self.depth] = self.ctx;
+        } else {
+            self.history = fold(self.history, hash);
+        }
+    }
+
+    /// Back to the enclosing scope's context. Past [`CLIP_SLOTS`] it was
+    /// not kept, and the context is the deepest kept one folded with every
+    /// push and pop past it so far: it changes whenever any of those clips
+    /// does, which over-damages a tree that deep and never misses.
+    #[inline]
+    fn pop(&mut self) {
+        self.depth = self.depth.saturating_sub(1);
+        self.ctx = if self.depth < CLIP_SLOTS {
+            self.stack[self.depth]
+        } else {
+            self.history = fold(self.history, 6);
+            fold(self.stack[CLIP_SLOTS - 1], self.history) | 1
+        };
     }
 }
 
@@ -989,7 +1055,7 @@ fn h_color(h: u64, c: Color) -> u64 {
 
 impl<R: Retention> Painter for Recording<'_, R> {
     fn rect(&mut self, rect: Rect, color: Color) {
-        self.ret.observe(h_color(h_rect(fold(0, 1), rect), color), rect);
+        self.see(h_color(h_rect(fold(0, 1), rect), color), rect);
         self.inner.rect(rect, color);
     }
 
@@ -1029,7 +1095,7 @@ impl<R: Retention> Painter for Recording<'_, R> {
         h = fold(h, line_height as u64 | (look.bits() as u64) << 8);
         h = h_color(h, color);
         h = fold(h, hash_bytes(s.as_bytes()));
-        self.ret.observe(h, rect);
+        self.see(h, rect);
         self.inner.text_run(rect, s, size, weight, line_height, look, color);
     }
 
@@ -1037,7 +1103,7 @@ impl<R: Retention> Painter for Recording<'_, R> {
         let mut h = h_rect(fold(0, 3), rect);
         h = h_color(h, color);
         h = fold(h, radius.to_bits() as u64);
-        self.ret.observe(h, rect);
+        self.see(h, rect);
         self.inner.rounded_rect(rect, color, radius);
     }
 
@@ -1047,7 +1113,7 @@ impl<R: Retention> Painter for Recording<'_, R> {
         h = h_color(h, color);
         h = fold(h, radius.to_bits() as u64);
         h = fold(h, width.to_bits() as u64);
-        self.ret.observe(h, rect);
+        self.see(h, rect);
         self.inner.stroked_rect(rect, color, radius, width);
     }
 
@@ -1069,7 +1135,7 @@ impl<R: Retention> Painter for Recording<'_, R> {
         }
         // The drop or the offset included — M57/A14, M63/T63.6
         // (`crate::display::shadow_ink`).
-        self.ret.observe(h, crate::display::shadow_ink(rect, spread, offset));
+        self.see(h, crate::display::shadow_ink(rect, spread, offset));
         self.inner.shadow(rect, radius, spread, offset, color);
     }
 
@@ -1091,7 +1157,7 @@ impl<R: Retention> Painter for Recording<'_, R> {
         // one at `width / 2` left a sub-pixel line's feather (M94d,
         // R-h-close-52; `raster::line_box`).
         let ink = crate::raster::line_box(a, b, width);
-        self.ret.observe(h, ink);
+        self.see(h, ink);
         self.inner.line(a, b, width, color);
     }
 
@@ -1117,7 +1183,7 @@ impl<R: Retention> Painter for Recording<'_, R> {
             h = fold(h, stops.at[k] as u64);
             h = h_color(h, stops.color[k]);
         }
-        self.ret.observe(h, rect);
+        self.see(h, rect);
         self.inner.gradient(rect, stops, shape, corner);
     }
 
@@ -1131,7 +1197,7 @@ impl<R: Retention> Painter for Recording<'_, R> {
         h = fold(h, id.0 as u64);
         h = h_color(h, tint);
         h = fold(h, frame as u64);
-        self.ret.observe(h, rect);
+        self.see(h, rect);
         self.inner.image(rect, id, tint, frame);
         // ANCHOR_END: recording_image
     }
@@ -1166,20 +1232,26 @@ impl<R: Retention> Painter for Recording<'_, R> {
         );
         h = h_color(h, material.tint_over_light);
         h = fold(h, ((material.morph_x as u16 as u64) << 16) | material.morph_y as u16 as u64);
-        self.ret.observe(h, rect);
+        self.see(h, rect);
         self.ret.observe_dep(crate::display::glass_source(rect, &material));
         self.inner.glass(rect, radius, material);
     }
 
+    /// Signed under the scopes around it, then opens its own: every
+    /// command until the matching pop is signed with it (M95/T95.28,
+    /// R-h-close-35).
     fn push_clip(&mut self, rect: Rect) {
-        self.ret.observe(h_rect(fold(0, 5), rect), rect);
+        let h = h_rect(fold(0, 5), rect);
+        self.see(h, rect);
+        self.clips.push(h);
         self.inner.push_clip(rect);
     }
 
     /// A pop has no geometry of its own. It can only differ when a push
     /// did, and that push is what carries the region.
     fn pop_clip(&mut self) {
-        self.ret.observe(fold(0, 6), [0.0; 4]);
+        self.see(fold(0, 6), [0.0; 4]);
+        self.clips.pop();
         self.inner.pop_clip();
     }
 
@@ -1230,7 +1302,7 @@ impl<R: Retention> Painter for Recording<'_, R> {
             }
             None => [0.0; 4],
         };
-        self.ret.observe(h, ink);
+        self.see(h, ink);
         self.inner.path(els, xf, paint);
     }
 
@@ -1245,14 +1317,18 @@ impl<R: Retention> Painter for Recording<'_, R> {
         let mut h = h_rect(fold(0, 13), rect);
         h = fold(h, id.0 as u64);
         h = fold(h, hash_bytes(uniforms));
-        self.ret.observe(h, rect);
+        self.see(h, rect);
+        // A bracket clips its fallback as a scope does (the rasterisers
+        // push its rect), so what it holds is signed under it.
+        self.clips.push(h);
         self.inner.shader(rect, id, uniforms);
     }
 
     /// An end has no geometry of its own, as [`Recording`]'s `pop_clip`.
     #[cfg(feature = "shader")]
     fn shader_end(&mut self) {
-        self.ret.observe(fold(0, 14), [0.0; 4]);
+        self.see(fold(0, 14), [0.0; 4]);
+        self.clips.pop();
         self.inner.shader_end();
     }
 }

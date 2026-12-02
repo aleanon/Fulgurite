@@ -1,5 +1,7 @@
 //! **Retention's damage against a full repaint, on the real canvas** --
-//! M94d's review round (R-h-close-36), its probe ported.
+//! M94d's review round (R-h-close-35, R-h-close-36), its probe ported.
+//! R-h-close-35's fix shipped in M95/T95.28, on the owner's word over its
+//! kill rule.
 //!
 //! Each session draws a random scene through `Recording` into a display
 //! list, mutates it for twelve frames, and presents each frame onto one
@@ -58,10 +60,7 @@ struct Mix {
     /// Glass panels among the items, a third of them blur-0,
     /// refraction-0 and adaptive (R-h-close-36's material).
     glass: bool,
-    /// Wrap a range in a clip, and move a clip. Off in every sweep here:
-    /// a clip that appears at another slot around an unchanged command is
-    /// R-h-close-35, recorded as measured (`docs/plan-review-fixes-282f4ac4.md`
-    /// §6), and its sessions would differ for that reason.
+    /// Wrap a range in a clip, and move a clip (R-h-close-35).
     clips: bool,
 }
 
@@ -255,8 +254,82 @@ fn two_frames<R: Retention>(f0: &dyn Fn(&mut dyn Painter), f1: &dyn Fn(&mut dyn 
 
 const SESSIONS: u64 = 2_000;
 
+/// **A clip that appears at another slot clips an unchanged command**
+/// (R-h-close-35). Frame 0 is three rects; frame 1 puts a clip where the
+/// first was and its pop where the last was, around the unchanged middle
+/// rect X. Every slot but the two holding the clip compares equal by its
+/// own hash, so X was not damaged, and its pixels outside the new clip
+/// stayed on screen. Equal lengths, so `Incremental` compares slot by
+/// slot; `Streaming` always does. The second pair changes the length
+/// (`Streaming` positions realign; `Incremental` aligns, which was
+/// already right and is the control).
+#[test]
+fn a_clip_inserted_at_another_slot_damages_what_it_clips() {
+    let x: Rect = [10.0, 10.0, 60.0, 40.0];
+    let green = Color(40, 200, 90, 255);
+    let f0 = |p: &mut dyn Painter| {
+        p.rect([0.0, 0.0, 4.0, 4.0], Color(200, 0, 0, 255));
+        p.rect(x, green);
+        p.rect([0.0, 60.0, 4.0, 64.0], Color(0, 0, 200, 255));
+    };
+    let f1 = |p: &mut dyn Painter| {
+        p.push_clip([10.0, 10.0, 20.0, 20.0]);
+        p.rect(x, green);
+        p.pop_clip();
+    };
+    let g0 = |p: &mut dyn Painter| {
+        p.rect([0.0, 0.0, 4.0, 4.0], Color(200, 0, 0, 255));
+        p.rect([0.0, 60.0, 4.0, 64.0], Color(0, 0, 200, 255));
+        p.rect(x, green);
+    };
+    let g1 = |p: &mut dyn Painter| {
+        p.push_clip([10.0, 10.0, 20.0, 20.0]);
+        p.rect([0.0, 60.0, 4.0, 64.0], Color(0, 0, 200, 255));
+        p.rect(x, green);
+        p.pop_clip();
+    };
+    let cases: [(&str, (usize, Vec<Rect>)); 4] = [
+        ("Incremental, equal lengths", two_frames::<Incremental>(&f0, &f1)),
+        ("Streaming<16>, equal lengths", two_frames::<Streaming<16>>(&f0, &f1)),
+        ("Streaming<16>, length 3 -> 4", two_frames::<Streaming<16>>(&g0, &g1)),
+        ("Incremental, length 3 -> 4 (aligned; the control)", two_frames::<Incremental>(&g0, &g1)),
+    ];
+    let mut bad = Vec::new();
+    for (what, (n, regions)) in &cases {
+        println!("clip/{what}: damage {regions:?}; {n} px differ from a full render (bound 0)");
+        if *n > 0 {
+            bad.push((what, n));
+        }
+    }
+    assert!(bad.is_empty(), "a clip at another slot left an unchanged command's pixels: {bad:?}");
+}
+
+/// The property, clips on and glass off: `SESSIONS` random sessions.
+#[test]
+fn random_sessions_with_clips_repaint_like_a_full_frame() {
+    let [(inc, inc_first), (st, st_first)] = sweep(Mix { glass: false, clips: true }, SESSIONS);
+    println!("clips: {SESSIONS} sessions; Incremental {inc} differ, Streaming<64> {st} differ (bound 0)");
+    for f in [&inc_first, &st_first].into_iter().flatten() {
+        println!("  first: {f}");
+    }
+    assert_eq!((inc, st), (0, 0), "a partial render differs from a full one: {inc_first:?} / {st_first:?}");
+}
+
+/// Both at once: glass read through a clip that moves. Neither sweep
+/// alone puts a panel under a clip that appeared at another slot.
+#[test]
+fn random_sessions_with_glass_and_clips_repaint_like_a_full_frame() {
+    let [(inc, inc_first), (st, st_first)] = sweep(Mix { glass: true, clips: true }, SESSIONS);
+    println!("glass and clips: {SESSIONS} sessions; Incremental {inc} differ, Streaming<64> {st} differ (bound 0)");
+    for f in [&inc_first, &st_first].into_iter().flatten() {
+        println!("  first: {f}");
+    }
+    assert_eq!((inc, st), (0, 0), "a partial render differs from a full one: {inc_first:?} / {st_first:?}");
+}
+
 /// The control: no clips and no glass, which nothing found wrong. A
-/// sweep that differs here is measuring something other than glass.
+/// sweep that differs here is measuring something other than glass or
+/// clips.
 #[test]
 fn random_sessions_without_clips_or_glass_repaint_like_a_full_frame() {
     let [(inc, inc_first), (st, st_first)] = sweep(Mix { glass: false, clips: false }, SESSIONS);
