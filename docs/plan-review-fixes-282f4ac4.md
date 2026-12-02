@@ -69,6 +69,16 @@ clip context signed into every recorded command costs `retain` 2.10% of
 its instructions), so it waits on the owner (§6). Two defects outside the
 batch were seen and are reported, not filed (§6).
 
+**M94d's second batch, the wire, spawn and derive findings, built
+2026-12-02** (`6f00ddcd`..`fb896a25`, on `review-26ff183`). R-h-close-37
+to -43 fixed, one commit each, each red first, and the two the first
+batch reported filed and fixed: R-h-close-55 (R1-F8's gate could not
+fail; it is a glyph under a fractional `PushClip` now) and R-h-close-56
+(`num::sqrt` on subnormals). Each filing is its own commit before its
+fix. R-h-close-40 is fixed by not counting a subscription that cannot
+deliver, not by retrying it; whether to retry is the owner's (§6). Batch
+three (the reload-session findings, R-h-close-44 to -49) is not built.
+
 ## 0. Where it stands
 
 - **The review built nothing.** Its probes are under `target/review-probes/`
@@ -673,7 +683,8 @@ Each task records here where the plan was wrong.
   first form, snapping every panel's source in `Recording::glass`, was
   green the same and was not kept: a blurred panel's source reaches 4 px
   past its rect and needs no snap.
-- **Seen, not filed** (for the next round; neither is in this batch):
+- **Seen, not filed** (for the next round; neither is in this batch).
+  *Both filed and fixed by M94d's second batch: R-h-close-55 and -56.*
   - `partial_text_edge.rs::a_fractional_far_edge_is_redrawn_through_its_last_row`
     cannot fire on R1-F8: with `blit_glyph`'s `ceil` on both far edges
     replaced by a truncation (`software.rs`, `blit_glyph`), the file reads
@@ -684,6 +695,61 @@ Each task records here where the plan was wrong.
     exponent, and `sqrt_is_accurate_enough_to_measure_with` sweeps from
     `f32::MIN_POSITIVE` up. Show it with `num::sqrt(f32::from_bits(1))`
     against `f32::sqrt`. `sqrt_rounded` scales subnormals first.
+
+- **T94.24 (R-h-close-43): an address and a size cannot tell a
+  single-field parent from its only child.** The finding's fix shape --
+  pass the size and answer the outermost node of the exact span -- is
+  right for the enum and the struct, and would have moved
+  `bind_index.rs`'s "single-field parent" case (`ui.solo.only`) from the
+  label to its parent: the two share address and size. Marking the
+  parent is safe (its subtree holds the label) but coarser, so the derive
+  also passes the target's node count when it is a widget, through an
+  autoref `Probe`, and an ancestor always has more nodes. A non-widget
+  target (a popup's `open`) keeps count 0 and the outermost answer. The
+  static-vs-vtable sweep now asks 109,056 targets (every offset at every
+  node's size and count), all agreeing. `List`, `Repeat` and `Dyn` keep
+  their children off the inline memory, so they named themselves before
+  and after.
+- **T94.24 (R-h-close-40): not retried, and why.** The finding allowed
+  "retried or not reported running"; the fix does the second.
+  `subscriptions_running` now counts a listed subscription only while
+  the ledger holds a job for it that may still deliver
+  (`JobTrack::is_running`), which also drops a stream whose body
+  returned or panicked. Retrying inside the diff would report
+  `NotStarted` every frame while the cap is full, and restart a finished
+  stream for ever; the application hears `NotStarted` through `failed`
+  and can un-declare for a frame. **For the owner:** if a refused
+  subscription should start by itself once a slot frees, that needs a
+  spawner that says *why* a job ended (refused or returned), which
+  `Spawner::spawn` does not today.
+- **T94.24 (R-h-close-41): no spawner is retried, no job is not.** A
+  subscription refused for want of a spawner is taken back by
+  `set_spawner` and starts on the next frame; one whose kind `job_for`
+  does not know stays declared and unstarted, since asking again
+  answers the same. Neither is counted started, running or stopped.
+- **T94.24 (R-h-close-39): a dropped host stops every job, not only
+  subscriptions.** `Ledger::stop_all` tells one-shot jobs and chain steps
+  too: their inbox is gone with the host, and a swap re-issues them from
+  `Host::reissuable`, read before the drop. book/src/events.md and
+  `Host::reissuable` said the old worker "is not stopped"; both now say
+  it is told to.
+- **T94.24 (R-h-close-37): the method name was the same defect.** The
+  exporter wrote each recorded method into the assert's format string,
+  so a name holding `{` or `"` would have become format syntax; it is an
+  argument now, and that is the only change the two committed exports
+  carry.
+- **T94.24 (R-h-close-56): the obvious range check cost 15%.** On a probe
+  timing `num::sqrt` over normals (no bench arm runs the device's
+  `Soft`), `!(x >= MIN_POSITIVE && x < INFINITY)` read 46.0 instructions
+  a call against the base's 40.0, and an unsigned compare on the bits
+  (one subtract, one compare) read 40.0, the same as the base and as a
+  placement control. The latter shipped.
+- **T94.24 (R-h-close-55): the damage-edge test is held by two
+  mechanisms.** With only the blit's `ceil` truncated it is green, with
+  only `Surface::render`'s snap removed it is green, and with both it
+  fails at 107 px. It stays as the end-to-end case; R1-F8's gate is the
+  new clip test, which fires at 107 px in row 173 and 4 in column 100
+  under the blit's injection alone.
 
 ## Appendix — every finding, its task and its status
 
@@ -771,13 +837,13 @@ Each task records here where the plan was wrong.
 | R-h-close-34 | S3 | T94.20 | fixed | `d708505c`; found by M94c's second batch, filed in `342846a6` |
 | R-h-close-35 | S2 | T94.24 | measured | M94d b1; the fix is built and green (the clip context signed into every recorded command, 0 of 2,000 sessions on both strategies, from 7 and 141) and fires the kill rule: `retain` +2.10% and `grid` +0.33% of instructions against spreads of 5,003 and 23,194; not committed, kept as `target/review-probes/m94d-retain/fix-r-h-close-35.patch`; owner to decide (§6) |
 | R-h-close-36 | S3 | T94.24 | fixed | `7af004dd`; M94d b1; the bare-rect source grown to whole pixels; 13 and 15 of 2,000 sessions to 0 (§6) |
-| R-h-close-37 | S3 | T94.24 | open | M94d b2; wire |
-| R-h-close-38 | S4 | T94.24 | open | M94d b2; wire |
-| R-h-close-39 | S2 | T94.24 | open | M94d b2; spawn |
-| R-h-close-40 | S3 | T94.24 | open | M94d b2; spawn |
-| R-h-close-41 | S3 | T94.24 | open | M94d b2; spawn |
-| R-h-close-42 | S4 | T94.24 | open | M94d b2; spawn |
-| R-h-close-43 | S2 | T94.24 | open | M94d b2; derive |
+| R-h-close-37 | S3 | T94.24 | fixed | `7572c082`; M94d b2; strings, integers and the method name as Rust literals; an export of every C0 control and a u64 compiled and replayed |
+| R-h-close-38 | S4 | T94.24 | fixed | `6f00ddcd`; M94d b2; the uniform section's empty count too |
+| R-h-close-39 | S2 | T94.24 | fixed | `9e0f965f`; M94d b2; `Host`'s `Drop` stops every ledger job; shown by count, no clock |
+| R-h-close-40 | S3 | T94.24 | fixed | `ec077299`; M94d b2; counted only while its job may deliver; not retried, owner to decide (§6) |
+| R-h-close-41 | S3 | T94.24 | fixed | `3a3d46a3`; M94d b2; no spawner retried by `set_spawner`, no job left unstarted (§6) |
+| R-h-close-42 | S4 | T94.24 | fixed | `48ff87a2`; M94d b2; `App::subscriptions` said the same |
+| R-h-close-43 | S2 | T94.24 | fixed | `570c937c`; M94d b2; `bind::Target` (span and node count); enum and struct fixed, `List`/`Repeat`/`Dyn`/leaf held; +64 B (§6) |
 | R-h-close-44 | S3 | T94.24 | open | M94d b3; reload-session |
 | R-h-close-45 | S3 | T94.24 | open | M94d b3; reload-session |
 | R-h-close-46 | S3 | T94.24 | open | M94d b3; reload-session |
@@ -789,6 +855,6 @@ Each task records here where the plan was wrong.
 | R-h-close-52 | S3 | T94.24 | fixed | `7414cc61`; M94d b1; the core's damage ink too, on every backend (GPU shown) |
 | R-h-close-53 | S3 | T94.24 | fixed | `ab2cace9`; M94d b1; the committed face and a glyphs-drawn assertion; the R1-F8 claim corrected (§6) |
 | R-h-close-54 | S3 | T94.24 | fixed | `44d10590`; M94d b1 |
-| R-h-close-55 | S3 | T94.24 | open | M94d b2; raster-device; filed from M94d b1's §6 note on R-h-close-53 |
-| R-h-close-56 | S4 | T94.24 | open | M94d b2; raster-device; seen by M94d b1 building `sqrt_rounded` |
+| R-h-close-55 | S3 | T94.24 | fixed | `795e99dd`; M94d b2; filed in `355e7a1e`; a glyph under a fractional `PushClip` (§6) |
+| R-h-close-56 | S4 | T94.24 | fixed | `fb896a25`; M94d b2; filed in `db8266ab`; one unsigned compare, 40.0 instructions a call as before (§6) |
 <!-- ledger:end -->
