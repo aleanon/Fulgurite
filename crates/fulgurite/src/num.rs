@@ -155,14 +155,28 @@ pub fn clamp(x: f32, lo: f32, hi: f32) -> f32 {
 ///
 /// Domain: negatives and NaN give NaN, `+inf` gives `+inf`, and both
 /// zeroes give themselves — matching `f32::sqrt` on every one.
+///
+/// **Subnormals are scaled first** (M94/T94.24, R-h-close-56): the seed
+/// halves the bit pattern about the exponent bias, which assumes a normal
+/// float, and for the smallest subnormal it was 266x the root (1.0e-20
+/// for 3.7e-23). One range check sends every value that is not a
+/// positive normal to the cold path, so a normal pays what it did.
 pub fn sqrt(x: f32) -> f32 {
-    if x.is_nan() || x < 0.0 {
-        return f32::NAN;
-    }
-    if x == 0.0 || !x.is_finite() {
-        // Both zeroes keep their sign, as IEEE says, and +inf is its
-        // own root.
-        return x;
+    // A positive normal's bits are `0x0080_0000..0x7f80_0000`: one
+    // unsigned compare after a wrapping subtract sends everything else --
+    // NaN, a negative, a zero, a subnormal, +inf -- to the cold path.
+    if x.to_bits().wrapping_sub(0x0080_0000) >= 0x7f00_0000 {
+        if x.is_nan() || x < 0.0 {
+            return f32::NAN;
+        }
+        if x == 0.0 || x == f32::INFINITY {
+            // Both zeroes keep their sign, as IEEE says, and +inf is its
+            // own root.
+            return x;
+        }
+        // A subnormal: scaled by 2^24 into the normal range and its root
+        // by 2^-12 back, both exact.
+        return sqrt(x * 16_777_216.0) * (1.0 / 4096.0);
     }
     // Halve the exponent by halving the bit pattern about the bias —
     // an initial guess within a factor of about 1.03.
@@ -336,7 +350,7 @@ mod tests {
     #[test]
     fn sqrt_is_accurate_enough_to_measure_with() {
         let mut worst = 0.0f32;
-        // A wide sample: subnormals, the ordinary range, and the top.
+        // A wide sample: the ordinary range and the top.
         let mut x = f32::MIN_POSITIVE;
         while x < 1e30 {
             let got = sqrt(x);
@@ -345,7 +359,28 @@ mod tests {
             worst = worst.max(rel);
             x *= 1.0009;
         }
+        // **And the subnormals** (M94/T94.24, R-h-close-56): the sweep
+        // above said it covered them and started at `MIN_POSITIVE`, the
+        // smallest *normal*. Every 997th bit pattern below it, and the
+        // smallest and largest subnormal.
+        let mut sub_worst = 0.0f32;
+        let mut worst_at = 0.0f32;
+        let mut bits = 1u32;
+        while bits < 0x0080_0000 {
+            let x = f32::from_bits(bits);
+            let rel = ((sqrt(x) - x.sqrt()) / x.sqrt()).abs();
+            if rel > sub_worst {
+                (sub_worst, worst_at) = (rel, x);
+            }
+            bits = if bits == 0x007f_ffff { 0x0080_0000 } else { (bits + 997).min(0x007f_ffff) };
+        }
+        std::println!(
+            "sqrt: worst relative error {worst:e} over the normals, {sub_worst:e} over the subnormals (at {worst_at:e}: {:e} for {:e}); bound 1e-6",
+            sqrt(worst_at),
+            worst_at.sqrt()
+        );
         assert!(worst < 1e-6, "relative error {worst:e} over the range");
+        assert!(sub_worst < 1e-6, "relative error {sub_worst:e} at the subnormal {worst_at:e}");
 
         for (x, want) in [(0.0f32, 0.0f32), (1.0, 1.0), (4.0, 2.0), (2.25, 1.5)] {
             assert!((sqrt(x) - want).abs() < 1e-6, "sqrt({x})");
