@@ -152,6 +152,18 @@ impl<A: Widget, B: Widget, const V: bool> SplitTable<A, B, V> {
             Fields::COLOR,
             Fields::CURSOR,
             Fields::VISIBLE,
+            // Measured (`tests/style_reads.rs`, M94/T94.12): the host's
+            // ring around the focused pane takes `focus_ring` and
+            // `radius`, the background is drawn at `radius`, and
+            // `record_painted` shades it by the dims.
+            Fields::FOCUS_RING,
+            Fields::RADIUS,
+            Fields::PRESSED_DIM,
+            Fields::HOVER_DIM,
+            Fields::TRANSITION,
+            // Painted under the background, as every bordered kind's is
+            // (`scripts/check_fill_paint.sh`).
+            Fields::BACKGROUND_FILL,
         ])).with_roles(fulgurite::style::SeedRoles::NONE.color(fulgurite::style::Role::Border));
         fulgurite::widget::splice_seeds(&mut s, 1, A::SEEDS);
         fulgurite::widget::splice_seeds(&mut s, 1 + A::NODE_COUNT, B::SEEDS);
@@ -252,6 +264,7 @@ impl<A: Widget, B: Widget, const V: bool> Node for SplitPane<A, B, V> {
         if r[2] <= r[0] || r[3] <= r[1] {
             return;
         }
+        fulgurite::ops::fill(st, i, out);
         out.rounded_rect(r, s.bg, s.radius);
         fulgurite::ops::paint_child(&self.first, st, i + Self::FIRST, out);
         fulgurite::ops::paint_child(&self.second, st, i + Self::SECOND, out);
@@ -263,6 +276,10 @@ impl<A: Widget, B: Widget, const V: bool> Node for SplitPane<A, B, V> {
             [r[0] + b, r[1], r[0] + b + Self::BAR, r[3]]
         };
         out.rect(bar, s.fg);
+        // **The border over both panes, last** (M94/T94.12): the panes
+        // fill the box edge to edge, so a frame drawn before them would be
+        // covered. The seed declared `BORDER` and nothing drew one.
+        fulgurite::ops::border(st, i, out);
     }
 
     fn hit(&self, st: &[NodeState], i: usize, x: f32, y: f32) -> Option<fulgurite::Hit> {
