@@ -109,7 +109,7 @@ fn expect_absent_passes_only_on_a_selector_that_names_nothing() {
     // failure must name)
     let cases: [(&str, &str, bool, &str); 7] = [
         ("#nope", "an id no node carries", true, ""),
-        ("~nosuchtext", "a text no node shows", true, ""),
+        (r#"~"no such text""#, "a text no node shows, quoted (M95/T95.18)", true, ""),
         ("#save", "an id on two nodes", false, "-32002"),
         ("~save", "a text on two nodes", false, "-32002"),
         ("#head >", "malformed: a step with no right side", false, "-32602"),

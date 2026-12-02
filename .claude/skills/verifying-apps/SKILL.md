@@ -194,7 +194,9 @@ background, so a darker button in a screenshot resolves to "pressed"
 rather than to a guess about the stylesheet.
 
 **Selectors:** `#id`, a kind name (`label`, `button`), `~text`
-(contains), `~=text` (exact), `@file.rs:42`, a table index, `%k` (row k
+(contains), `~=text` (exact), either quoted for a text with spaces
+(`~="Save file"`; unquoted, the rest would be kind terms, and a kind no
+node carries is refused), `@file.rs:42`, a table index, `%k` (row k
 of a repeater, written with its owner: `#menu > %3`), and `#a > #b` (the
 `#b` inside `#a`). Not-found replies carry nearest misses; ambiguity
 carries the candidates — read the error before retrying. A repeater's

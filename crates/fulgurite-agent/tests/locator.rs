@@ -221,3 +221,50 @@ fn a_kind_no_node_carries_is_refused() {
     println!("wrong {wrong} / {} (bound 0)", cases.len());
     assert_eq!(wrong, 0);
 }
+
+/// **R-i-agent-3: a text with a space has a quoted form.** `~=text` ran
+/// to the next whitespace, so `~=an overlay that covers save` was `~=an`
+/// AND three kinds, and the button that shows exactly that text could not
+/// be named. A quote runs to the next unescaped `"`.
+#[test]
+fn a_quoted_text_term_holds_spaces() {
+    let mut h = host();
+    // (selector, the wid it must resolve to, or the error code it must
+    // answer)
+    let cases: [(&str, Result<&str, i64>); 9] = [
+        (r#"~="an overlay that covers save""#, Ok("cover")),
+        (r#"~"overlay that""#, Ok("cover")),
+        (r#"#panel_none ~="save""#, Err(-32001)),
+        (r#"~="save" button"#, Ok("save")),
+        (r#"~="an \"escaped\" quote""#, Err(-32001)),
+        (r#"~="unclosed"#, Err(-32602)),
+        (r#"~=x"y""#, Err(-32602)),
+        (r#"#cover > ~="nothing > here""#, Err(-32001)),
+        // Unquoted stays a word: the rest is kinds, which this tree lacks.
+        ("~=an overlay that covers save", Err(-32602)),
+    ];
+    let mut wrong = 0;
+    for (sel, want) in cases {
+        let r = rpc(&mut h, "ui.resolve", json!({ "selector": sel }));
+        let got: Result<String, i64> = match r.get("error") {
+            Some(e) => Err(e["code"].as_i64().unwrap()),
+            None => Ok(r["result"]["wid"].as_str().unwrap_or("").to_owned()),
+        };
+        let ok = match (&got, want) {
+            (Ok(w), Ok(v)) => w == v,
+            (Err(c), Err(d)) => *c == d,
+            _ => false,
+        };
+        println!("ui.resolve {sel:?} -> {got:?} (want {want:?}){}", if ok { "" } else { "  WRONG" });
+        wrong += !ok as usize;
+    }
+    // The harness's half: present with its spaces, so not absent.
+    let r = TestApp::new(&mut h).expect_absent(r#"~="an overlay that covers save""#);
+    println!("expect_absent(~=\"an overlay that covers save\") -> {:?}", r.as_ref().err().map(|e| e.why.lines().next().unwrap_or("").to_owned()));
+    wrong += r.is_ok() as usize;
+    TestApp::new(&mut h).expect_absent(r#"~="no such label here""#).expect("a quoted text no node shows is absent");
+    TestApp::new(&mut h).click(r#"~="an overlay that covers save""#).expect("a click by quoted text");
+    assert_eq!(h.app.covers, 1);
+    println!("wrong {wrong} / 10 (bound 0)");
+    assert_eq!(wrong, 0);
+}

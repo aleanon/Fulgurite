@@ -20,6 +20,10 @@
 //! - `label`        widget kind name; one no node in the tree carries is
 //!   `-32602`, naming the kinds there are (M95/T95.18)
 //! - `~text`        the text it shows contains "text" (value *or* label)
+//! - `~=text`       the text it shows is "text", trimmed
+//! - `~"a b"`, `~="a b"` the same, for a text holding spaces: a quote
+//!   runs to the next unescaped `"`, with `\"` and `\\` inside
+//!   (M95/T95.18)
 //! - `#a > #b`     the `#b` **inside** `#a`; a part id need only be
 //!   unique within its owner (M27/T27.0). **Both sides are required**:
 //!   `#a >` and `> #b` are `-32602` (M39/T39.6)
@@ -2786,7 +2790,7 @@ enum Term<'s> {
     /// it. Both are "the text the user sees"; one term for both is the
     /// honest reading, and is why this is no longer called
     /// `ValueContains`.
-    TextContains(&'s str),
+    TextContains(std::borrow::Cow<'s, str>),
     /// `~=text` — the text is the *whole* label or value, trimmed.
     ///
     /// **Because one name can be a prefix of another** (M27/T27.12).
@@ -2796,7 +2800,7 @@ enum Term<'s> {
     /// driving the same window. Contains stays the default because it
     /// is what a person reaching for a selector means; this is the
     /// escape hatch for when it is not.
-    TextIs(&'s str),
+    TextIs(std::borrow::Cow<'s, str>),
     /// `%k` — row *k* of the repeater this is inside (M24/T24.4).
     ///
     /// **The one thing a part id cannot reach.** An arena row is a
@@ -2819,9 +2823,79 @@ enum Term<'s> {
     TableIndex(usize),
 }
 
+/// The words of one step: split on whitespace **outside** a quoted text
+/// (M95/T95.18, R-i-agent-3). A `"` opens a quote and the next unescaped
+/// `"` closes it; inside one, `\"` is a quote and `\\` a backslash.
+fn words(sel: &str) -> Result<Vec<&str>, String> {
+    let mut out = Vec::new();
+    let (mut start, mut quoted, mut escaped) = (None, false, false);
+    for (i, c) in sel.char_indices() {
+        if quoted {
+            match (escaped, c) {
+                (true, _) => escaped = false,
+                (false, '\\') => escaped = true,
+                (false, '"') => quoted = false,
+                _ => {}
+            }
+            continue;
+        }
+        if c.is_whitespace() {
+            if let Some(b) = start.take() {
+                out.push(&sel[b..i]);
+            }
+            continue;
+        }
+        start.get_or_insert(i);
+        if c == '"' {
+            quoted = true;
+        }
+    }
+    if quoted {
+        return Err(format!("an unclosed `\"` in `{sel}`"));
+    }
+    if let Some(b) = start {
+        out.push(&sel[b..]);
+    }
+    Ok(out)
+}
+
+/// A text term's text: as written, or unquoted when it is `"..."`.
+///
+/// **The quoted form is how a text holds a space** (M95/T95.18,
+/// R-i-agent-3): `~=Save file` is `~=Save` AND a kind `file`, and since
+/// T95.18's R-i-agent-2 a refusal; `~="Save file"` is the label "Save
+/// file". A quote anywhere but at the start of a text term is refused,
+/// so a stray one is never read as text.
+fn text_of<'s>(raw: &'s str, text: &'s str) -> Result<std::borrow::Cow<'s, str>, String> {
+    let Some(body) = text.strip_prefix('"') else {
+        if text.contains('"') {
+            return Err(format!("`{raw}`: a quote opens a text term's whole text, as in `~=\"Save file\"`"));
+        }
+        return Ok(std::borrow::Cow::Borrowed(text));
+    };
+    let mut out = String::with_capacity(body.len());
+    let mut chars = body.chars();
+    while let Some(c) = chars.next() {
+        match c {
+            '\\' => match chars.next() {
+                Some(e @ ('"' | '\\')) => out.push(e),
+                _ => return Err(format!("`{raw}`: inside quotes `\\` escapes only `\"` and `\\`")),
+            },
+            '"' => {
+                if chars.next().is_some() {
+                    return Err(format!("`{raw}`: text after the closing quote"));
+                }
+                return Ok(std::borrow::Cow::Owned(out));
+            }
+            c => out.push(c),
+        }
+    }
+    Err(format!("an unclosed `\"` in `{raw}`"))
+}
+
 fn parse_selector(sel: &str) -> Result<Vec<Term<'_>>, String> {
     let mut terms = Vec::new();
-    for raw in sel.split_whitespace() {
+    for raw in words(sel)? {
         let term = if let Some(id) = raw.strip_prefix('#') {
             Term::Wid(id)
         } else if let Some(k) = raw.strip_prefix('%') {
@@ -2829,9 +2903,11 @@ fn parse_selector(sel: &str) -> Result<Vec<Term<'_>>, String> {
                 k.parse().map_err(|_| format!("`{raw}`: a row is a number, as in `%3`"))?,
             )
         } else if let Some(text) = raw.strip_prefix("~=") {
-            Term::TextIs(text)
+            Term::TextIs(text_of(raw, text)?)
         } else if let Some(text) = raw.strip_prefix('~') {
-            Term::TextContains(text)
+            Term::TextContains(text_of(raw, text)?)
+        } else if raw.contains('"') {
+            return Err(format!("`{raw}`: a quote opens only a text term, as in `~=\"Save file\"`"));
         } else if let Some(loc) = raw.strip_prefix('@') {
             match loc.rsplit_once(':') {
                 Some((file, line)) if line.chars().all(|c| c.is_ascii_digit()) => Term::Src {
@@ -2856,15 +2932,15 @@ fn parse_selector(sel: &str) -> Result<Vec<Term<'_>>, String> {
 fn matches(tree: &TreeRef, e: &Entry, term: &Term) -> bool {
     match term {
         Term::TextContains(t) => {
-            e.node.value().is_some_and(|v| v.contains(t))
-                || e.node.label().is_some_and(|v| v.contains(t))
+            e.node.value().is_some_and(|v| v.contains(t.as_ref()))
+                || e.node.label().is_some_and(|v| v.contains(t.as_ref()))
         }
         // Trimmed on the node's side only: a caller writing `~=Switch`
         // means the row that says "Switch", and the showcase's menu
         // indents its rows with spaces.
         Term::TextIs(t) => {
-            e.node.value().is_some_and(|v| v.trim() == *t)
-                || e.node.label().is_some_and(|v| v.trim() == *t)
+            e.node.value().is_some_and(|v| v.trim() == t.as_ref())
+                || e.node.label().is_some_and(|v| v.trim() == t.as_ref())
         }
         Term::TableIndex(i) => e.idx == Some(*i),
         // The row's **root** only: template node 0 (`instance_id`'s low
@@ -3132,13 +3208,26 @@ fn is_descendant(tree: &TreeRef, i: usize, j: usize) -> bool {
 }
 
 /// The first descendant step in `selector`: a `>` that is not inside a
-/// text term (`~text` or `~=text`, which run to the next whitespace).
-/// A `>` that starts a word, or follows a step, is a step whatever comes
-/// after it, so `#a>~=x>0` is `#a` stepping into `~=x>0`.
+/// text term (`~text` or `~=text`, which run to the next whitespace) nor
+/// inside a quote (`~="a > b"`, which runs to its closing quote,
+/// M95/T95.18). A `>` that starts a word, or follows a step, is a step
+/// whatever comes after it, so `#a>~=x>0` is `#a` stepping into `~=x>0`.
 fn step_split(selector: &str) -> Option<(&str, &str)> {
-    let (mut word_start, mut in_text) = (true, false);
+    let (mut word_start, mut in_text, mut quoted, mut escaped) = (true, false, false, false);
     for (i, c) in selector.char_indices() {
-        if c.is_whitespace() {
+        if quoted {
+            match (escaped, c) {
+                (true, _) => escaped = false,
+                (false, '\\') => escaped = true,
+                (false, '"') => quoted = false,
+                _ => {}
+            }
+            continue;
+        }
+        if c == '"' {
+            quoted = true;
+            word_start = false;
+        } else if c.is_whitespace() {
             (word_start, in_text) = (true, false);
         } else if c == '>' && !in_text {
             return Some((&selector[..i], &selector[i + 1..]));

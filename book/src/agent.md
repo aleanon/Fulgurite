@@ -272,6 +272,7 @@ Space-separated terms, all of which must match:
 | `label` | widget kind name — one no node of the tree carries is refused (`-32602`) with the kinds there are |
 | `~text` | the text it **shows** contains "text" — a value or a label |
 | `~=text` | the text it shows **is** "text", trimmed — a value or a label |
+| `~="Save file"` | either text term, quoted, for a text holding spaces; `\"` and `\\` inside (M95/T95.18) |
 | `%3` | row 3 of a repeater, counted from 0 — written with its owner, `#menu > %3` |
 | `@app.rs:42` | source provenance — file suffix, optional line |
 | `7` | table index |
@@ -284,7 +285,11 @@ part only has to be unique within its owner, and the owner is named by
 the `#[widget_id]` the application gave its own field. `W1011` reports
 only what a step cannot separate — two copies under the *same* owner.
 A `>` inside a `~` term is part of its text, so `~=x>0` is the label
-that shows "x>0"; a step is a `>` outside one (M94/T94.21).
+that shows "x>0"; a step is a `>` outside one (M94/T94.21). An unquoted
+text term runs to the next space, so `~=Save file` is `~=Save` and a kind
+`file` — refused, since no node is of that kind — and the label is
+`~="Save file"`; a quote anywhere but at the start of a text term is
+refused (M95/T95.18).
 
 Three terms reach inside a virtualized list, and the others cannot.
 `#id`, a kind name, `@file:line` and a table index are matched against
