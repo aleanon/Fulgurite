@@ -196,3 +196,19 @@ fn a_button_lets_page_down_scroll_the_page() {
     println!("Button, PageDown: page scroll {START} -> {s}");
     assert!(s > START, "PageDown on a focused button no longer scrolls the page: {s}");
 }
+
+/// R-i-close-1 (M95/T95.4's sibling sweep): `NumberInput`'s PageUp and
+/// PageDown step its value, and at its bound they stepped nothing and
+/// bubbled.
+#[test]
+fn a_number_input_at_its_bound_keeps_its_paging_keys() {
+    let num = idx("num");
+    let to_min = |t: &mut T| {
+        t.h.app.ui.content.num.set_value(0.0);
+    };
+    let bad = moved_page(&[
+        ("NumberInput, PageUp at its maximum", num, &none, Key::PageUp),
+        ("NumberInput, PageDown at its minimum", num, &to_min, Key::PageDown),
+    ]);
+    assert!(bad.is_empty(), "a number input's own key scrolled the page: {bad:#?}");
+}

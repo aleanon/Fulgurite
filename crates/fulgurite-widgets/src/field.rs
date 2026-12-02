@@ -319,8 +319,17 @@ impl Node for NumberInput {
             }
             Event::Key { key: Key::Up, down: true } => self.nudge(self.step),
             Event::Key { key: Key::Down, down: true } => self.nudge(-self.step),
-            Event::Key { key: Key::PageUp, down: true } => self.nudge(self.step * 10.0),
-            Event::Key { key: Key::PageDown, down: true } => self.nudge(self.step * -10.0),
+            // **Consumed at the bound too** (M95/T95.4, R-i-close-1): a
+            // page that stepped nothing bubbled to an enclosing
+            // `ScrollView` and scrolled the page.
+            Event::Key { key: Key::PageUp, down: true } => {
+                self.nudge(self.step * 10.0);
+                true
+            }
+            Event::Key { key: Key::PageDown, down: true } => {
+                self.nudge(self.step * -10.0);
+                true
+            }
             Event::Key { key: Key::Enter, down: true } => self.commit(),
             // A screen reader's step and set (M54/T54.4), as the arrow
             // keys and a typed number do.
