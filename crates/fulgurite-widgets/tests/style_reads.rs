@@ -826,7 +826,7 @@ fn every_kind_that_reads_its_size_honours_its_size_limits() {
 const MASK_PENDING: &[&str] = &[
     "selectrow", "selectable", "labelled", "numberinput", "searchfield", "optionlist",
     "commandlist", "contextmenu", "menubar", "colorpad", "datepad", "timepad", "filepad",
-    "collapsible", "panegrid", "tabs", "bottomnav", "navigationrail", "pulltorefresh", "card",
+    "collapsible", "tabs", "bottomnav", "navigationrail", "pulltorefresh", "card",
     "toast", "tooltip", "modal", "sheet", "drawer", "pagination", "tree", "datagrid", "markdown", "paintbox", "video",
     "videotrack",
 ];

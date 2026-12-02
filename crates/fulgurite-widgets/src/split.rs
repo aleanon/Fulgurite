@@ -959,6 +959,17 @@ impl<A: Widget, B: Widget, C: Widget, D: Widget> PaneTable<A, B, C, D> {
             Fields::COLOR,
             Fields::RADIUS,
             Fields::VISIBLE,
+            // Measured (`tests/style_reads.rs`, M94/T94.12), as
+            // `SplitPane`'s: the divider's grab area is this node's own
+            // hit, so its cursor shows; the host's ring takes
+            // `focus_ring`; `record_painted` shades the background by the
+            // dims; and the fill goes under it, as every bordered kind's.
+            Fields::CURSOR,
+            Fields::FOCUS_RING,
+            Fields::PRESSED_DIM,
+            Fields::HOVER_DIM,
+            Fields::TRANSITION,
+            Fields::BACKGROUND_FILL,
         ])).with_roles(fulgurite::style::SeedRoles::NONE.color(fulgurite::style::Role::Border).background(fulgurite::style::Role::Raised));
         fulgurite::widget::splice_seeds(&mut s, 1, A::SEEDS);
         fulgurite::widget::splice_seeds(&mut s, 1 + A::NODE_COUNT, B::SEEDS);
@@ -1100,6 +1111,7 @@ where
         if r[2] <= r[0] || r[3] <= r[1] {
             return;
         }
+        fulgurite::ops::fill(st, i, out);
         out.rounded_rect(r, s.bg, s.radius);
         fulgurite::ops::paint_child(&self.top_left, st, i + Self::TL, out);
         fulgurite::ops::paint_child(&self.top_right, st, i + Self::TR, out);
@@ -1115,6 +1127,9 @@ where
         out.rect([r[0], ly, vx, ly + Self::BAR], s.fg);
         let ry = r[1] + (h - Self::BAR) * self.right;
         out.rect([vx + Self::BAR, ry, r[2], ry + Self::BAR], s.fg);
+        // The border over the panes and dividers, last, as `SplitPane`'s
+        // (M94/T94.12): declared, and never drawn before.
+        fulgurite::ops::border(st, i, out);
     }
 
     fn hit(&self, st: &[NodeState], i: usize, x: f32, y: f32) -> Option<fulgurite::Hit> {
