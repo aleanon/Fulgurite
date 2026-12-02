@@ -1847,7 +1847,11 @@ impl<A: App, R: Retention, I: Invalidation> Host<A, R, I> {
     /// Subscriptions started and stopped since this host was made. A
     /// start is a job handed to a spawner, so one with no job or no
     /// spawner counts neither a start nor, when un-declared, a stop
-    /// (R-h-close-41).
+    /// (R-h-close-41). **One the spawner then refuses counts both**
+    /// ([`Threads`](fulgurite::spawn::Threads) at its `long_cap`): the
+    /// host hears that refusal only through the application's `failed`,
+    /// as `NotStarted`, so this counts what was handed, not what ran.
+    /// What delivers is [`Host::subscriptions_running`] (R-h-close-40).
     pub fn subscription_counts(&self) -> (usize, usize) {
         (self.sub_started, self.sub_stopped)
     }
