@@ -120,6 +120,13 @@ impl NumberInput {
     }
 
     /// Clamp, store, and rewrite the text to match.
+    ///
+    /// **The value keeps its digits; the text shows `decimals` of them**
+    /// (M95/T95.5, R-i-text-2). Reading the text back is left to an edit:
+    /// [`NumberInput::commit`] and a step take the stored value while the
+    /// text is still the one written here, so focus passing through a
+    /// field holding 1.234 leaves 1.234, where it used to commit the shown
+    /// 1.23.
     pub fn set_value(&mut self, v: f32) -> bool {
         let v = clamp_finite(v, self.min, self.max, self.value);
         let text = format_fixed(v, self.decimals);
@@ -139,10 +146,20 @@ impl NumberInput {
     /// had before they started editing, which is the one thing they
     /// cannot retype from the screen.
     pub fn commit(&mut self) -> bool {
-        match parse_decimal(self.field.as_str()) {
+        match self.typed() {
             Some(v) => self.set_value(v),
             None => self.set_value(self.value),
         }
+    }
+
+    /// The number the field holds: the stored value while the text is the
+    /// one [`NumberInput::set_value`] wrote (nothing was typed), else what
+    /// the text parses to.
+    fn typed(&self) -> Option<f32> {
+        if self.field.as_str() == format_fixed(self.value, self.decimals) {
+            return Some(self.value);
+        }
+        parse_decimal(self.field.as_str())
     }
 
     /// Step by `by` **from what the field shows** — M57/B24. This added to
@@ -151,7 +168,7 @@ impl NumberInput {
     /// 3.50 (`docs/widget-audit.md`, NumberInput). Text that does not parse
     /// steps from the committed value, as before.
     fn nudge(&mut self, by: f32) -> bool {
-        let base = parse_decimal(self.field.as_str()).unwrap_or(self.value);
+        let base = self.typed().unwrap_or(self.value);
         self.set_value(base + by)
     }
 }
