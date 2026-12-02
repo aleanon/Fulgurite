@@ -238,7 +238,9 @@ pub fn encode(list: &DisplayList, out: &mut Vec<u8>) {
 /// Decode what [`encode`] wrote, into `list` (cleared first, so its
 /// allocations are reused frame to frame). `None` for a buffer of
 /// another version, a truncated one, an unknown tag, text that is not
-/// UTF-8, or a text range outside the text.
+/// UTF-8, a text range outside the text, or bytes past what `encode`
+/// writes -- an empty trailing section among them, so a buffer that
+/// decodes is the one `encode` writes for its result (R-h-close-38).
 pub fn decode_into(bytes: &[u8], list: &mut DisplayList) -> Option<()> {
     list.cmds.clear();
     list.text.clear();
@@ -356,6 +358,14 @@ pub fn decode_into(bytes: &[u8], list: &mut DisplayList) -> Option<()> {
         if pn > r.0.len() {
             return None;
         }
+        // An empty section is written only when the uniform section
+        // follows it, so an empty one with nothing after it is four
+        // trailing bytes the encoder never writes (M94/T94.24,
+        // R-h-close-38): refused, so a buffer that decodes is the one
+        // `encode` writes for what it decoded to.
+        if pn == 0 && r.0.is_empty() {
+            return None;
+        }
         list.paths.reserve(pn);
         for _ in 0..pn {
             let e = match r.u8()? {
@@ -373,6 +383,10 @@ pub fn decode_into(bytes: &[u8], list: &mut DisplayList) -> Option<()> {
     #[cfg(feature = "shader")]
     if !r.0.is_empty() {
         let un = r.u32()? as usize;
+        // Written only when there are uniforms (R-h-close-38).
+        if un == 0 {
+            return None;
+        }
         let ub = r.take(un)?;
         list.uniforms.extend_from_slice(ub);
     }
@@ -789,6 +803,39 @@ mod tests {
         println!("wire::VERSION = {VERSION} (want past 4)");
         const { assert!(VERSION > 4, "tag 7 gained a frame (M84/T84.2); VERSION must be past 4") };
         assert!(old.is_none(), "a version-4 buffer decoded under version {VERSION}");
+    }
+
+    /// A buffer `decode` accepts is the one `encode` writes, byte for byte
+    /// (M94/T94.24, R-h-close-38): an empty trailing section -- four zero
+    /// bytes for the element count, eight under `shader` for an empty
+    /// uniform section too -- is a trailing byte run the encoder never
+    /// writes, and is refused like any other. Every zero run from 1 to 8
+    /// bytes, after a list with no paths, a list with paths, and (under
+    /// `shader`) a list with uniforms.
+    #[test]
+    fn an_empty_trailing_section_is_refused_as_trailing_bytes() {
+        let mut lists = vec![("empty", DisplayList::new()), ("every command", every_command())];
+        let mut no_paths = DisplayList::new();
+        no_paths.rect([1.0, 2.0, 3.0, 4.0], Color(1, 2, 3, 4));
+        lists.push(("no paths", no_paths));
+        for (name, l) in &lists {
+            let mut b = Vec::new();
+            encode(l, &mut b);
+            assert!(decode(&b).is_some(), "setup: {name} decodes");
+            let mut accepted = 0;
+            for k in 1..=8 {
+                let mut t = b.clone();
+                t.extend(core::iter::repeat_n(0u8, k));
+                if let Some(d) = decode(&t) {
+                    let mut re = Vec::new();
+                    encode(&d, &mut re);
+                    println!("{name} + {k} zero bytes: decodes, re-encodes to {} bytes of {}", re.len(), t.len());
+                    accepted += 1;
+                }
+            }
+            println!("{name}: {accepted} of 8 zero runs decoded (want 0)");
+            assert_eq!(accepted, 0, "{name}: a trailing zero run decoded");
+        }
     }
 
     #[test]
