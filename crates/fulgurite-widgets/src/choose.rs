@@ -353,6 +353,15 @@ impl<const N: usize, S: TextStorage> Widget for OptionList<N, S> {
                 Fields::RADIUS,
                 Fields::SHADOW,
                 Fields::VISIBLE,
+                // Measured (M94/T94.12, R-h-close-7, `tests/style_reads.rs`):
+                // a row is the list's own hit, so the host shows its
+                // cursor; the rows are drawn at its weight; and
+                // `record_painted` shades its background by the dims.
+                Fields::CURSOR,
+                Fields::FONT_WEIGHT,
+                Fields::PRESSED_DIM,
+                Fields::HOVER_DIM,
+                Fields::TRANSITION,
             ]),).with_roles(fulgurite::style::SeedRoles::NONE.color(fulgurite::style::Role::Text).background(fulgurite::style::Role::Raised))];
 
     fn type_defaults() -> Style {
