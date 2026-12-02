@@ -492,4 +492,6 @@ Each task records here where the plan was wrong.
 | R-h-close-22 | S3 | T94.12 | open | found by T94.12's full table |
 | R-h-close-23 | S3 | T94.12 | open | found by T94.12's full table |
 | R-h-close-24 | S3 | T94.12 | open | found by T94.12's full table |
+| R-h-close-25 | S3 | T94.17 | open | found by T94.17's extended sweep |
+| R-h-close-26 | S3 | T94.17 | open | found by T94.17's extended sweep |
 <!-- ledger:end -->
