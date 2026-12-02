@@ -226,7 +226,11 @@ impl<const KIND: u8, const N: usize, S: TextStorage> Widget for Strip<KIND, N, S
         &[Seed::new(<Self as Widget>::KIND, <Self as Widget>::type_defaults, Fields::of(&[
                 Fields::WIDTH,
                 Fields::HEIGHT,
-                Fields::PADDING,
+                // No `PADDING` (M94/T94.12, R-h-close-13, measured by
+                // `tests/style_reads.rs`): the items divide the strip's own
+                // box and nothing here reads an inset, so `W1010` reports a
+                // padding rule. The dims are read: an item is the strip's
+                // own hit, and `record_painted` shades the background.
                 Fields::BACKGROUND,
                 Fields::BORDER,
                 Fields::BACKGROUND_FILL,
@@ -237,6 +241,9 @@ impl<const KIND: u8, const N: usize, S: TextStorage> Widget for Strip<KIND, N, S
                 Fields::FOCUS_RING,
                 Fields::CURSOR,
                 Fields::VISIBLE,
+                Fields::PRESSED_DIM,
+                Fields::HOVER_DIM,
+                Fields::TRANSITION,
             ])).with_roles(match KIND { TABS => fulgurite::style::SeedRoles::NONE.color(fulgurite::style::Role::Muted).border(fulgurite::style::Role::Accent), _ => fulgurite::style::SeedRoles::NONE.color(fulgurite::style::Role::Text).background(fulgurite::style::Role::Surface) })];
 
     fn type_defaults() -> Style {
