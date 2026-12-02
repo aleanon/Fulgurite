@@ -1294,7 +1294,17 @@ found" section rather than silently replacing itself.
     (1.15% off); one M94 commit moved it, `994cfc8e`, +48 B, re-recorded
     with the attribution. R-h-embedded-1 is `measured` on an owner
     decision; D7 (the panic screen's R on any layout, `b39d04b3`) is built
-    on the recommended answer. M94d is next.
+    on the recommended answer.
+    **M94d DONE 2026-12-02: `just ci-verify 1a873d9f` green** (38 steps, 0
+    failed, 0 skipped), **which closes M94.** Its second review round over
+    the unread code filed R-h-close-35..58 (damage under clips and
+    fractional edges, a dropped `Host` leaking subscriptions, an enum bind
+    marking the old variant, two hot windows clobbering each other's
+    copies, the ABI stamp hashing by name); every one is fixed but
+    R-h-close-35, `measured` (its fix costs +0.33% of a `grid` frame; the
+    owner decides). The run at `06883efb` failed two stale pins. Ledger: 99
+    fixed, 2 measured, 1 not reproduced, 1 open (R-h-platform-2, no Mac).
+    Owner questions pending: D6, D7, R-h-close-35, R-h-embedded-1.
 
 Unsequenced: ~~`docs/plan-harness.md`.~~ — **M12 DONE 2026-09-20.**
 T12.3 and T12.4 landed 2026-09-04; T12.1 (a locator and expectation API,

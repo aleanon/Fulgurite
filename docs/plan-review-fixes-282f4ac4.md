@@ -7,6 +7,15 @@
 > own `just ci-verify`. The owner's five decisions (§4) were taken the same
 > day, each as recommended.
 >
+> **M94 DONE 2026-12-02. M94d: `just ci-verify 1a873d9f` green** (38
+> steps, 0 failed, 0 skipped). Its round filed R-h-close-35..58; all are
+> fixed but R-h-close-35 (`measured`: the clip-context fix fired its kill
+> rule, +0.33% of a `grid` frame; the patch is kept for the owner). The
+> run before, at `06883efb`, failed `thumb` (the device parity pin, 11 to
+> 12 tests) and `selftest` (the m94 heading plant's expectation), both
+> stale expectations, fixed one commit each. The ledger: 103 rows, 99
+> fixed, 2 measured, 1 not reproduced, 1 open (R-h-platform-2, no Mac).
+>
 > **M94a DONE 2026-12-02: `just ci-verify aa1634ff` green (38 steps, 0
 > failed, 0 skipped), on its first run.** M94a (T94.0–T94.11) was built
 > on `review-26ff183`, one finding per commit
