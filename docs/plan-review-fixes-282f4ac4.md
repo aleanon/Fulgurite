@@ -18,6 +18,10 @@
 > (`d4acbae3`, its own commit so it can be reverted alone) and waits for
 > the owner's word. §6 records where the plan was wrong.
 >
+> **M94b DONE 2026-12-02: `just ci-verify 983dfee1` green (38 steps, 0
+> failed, 0 skipped), on its first run**, `agent_transport` among its
+> tests for the first time since 2026-10-09 (R-h-close-28): PASS.
+>
 > **M94b's first batch, T94.12 and T94.17, built 2026-12-02**
 > (`6954edf6`..`fe8aa5fa`, on `review-26ff183`). `style_reads` and
 > `audit_is_inert`'s sweep are each held to the 81 kind strings read from

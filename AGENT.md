@@ -1275,7 +1275,14 @@ found" section rather than silently replacing itself.
     application-held sender survives a cancel) is built on the recommended
     answer in its own commit, `d4acbae3`, for the owner to confirm. API
     breaks: `TextInput::placeholder` behind a setter, the window crate's
-    `keyboard`/`deliver_key` take the physical key. M94b is next.
+    `keyboard`/`deliver_key` take the physical key.
+    **M94b DONE 2026-12-02: `just ci-verify 983dfee1` green** (38 steps, 0
+    failed, 0 skipped) on its first run. `style_reads` and the audit's sweep
+    now hold every widget kind (33 and 39 of 81 before), which found 25 more
+    defects (R-h-close-2..26, fixed); skips are recorded from a skip file;
+    name-filtered gate lines and stale zero-test allowances fail; and
+    `agent_transport` had never run under nextest since 2026-10-09
+    (R-h-close-28) and passes now. M94c is next.
 
 Unsequenced: ~~`docs/plan-harness.md`.~~ — **M12 DONE 2026-09-20.**
 T12.3 and T12.4 landed 2026-09-04; T12.1 (a locator and expectation API,
