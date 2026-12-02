@@ -468,4 +468,5 @@ honouring its styled size — each recommended as built). R-g-close-55
 | R-i-close-4 | S3 | T95.5 | fixed | `febc6050`; found building T95.5 |
 | R-i-close-5 | S3 | T95.5 | fixed | `01b51c24`; seen building T95.4 (§6) |
 | R-i-close-6 | S3 | T95.5 | fixed | `e1af98e1`; seen building T95.1 (§6) |
+| R-i-close-7 | S4 | T95.19 | open | R-i-shell-4's sibling, found by its sweep |
 <!-- ledger:end -->
