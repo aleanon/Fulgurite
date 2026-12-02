@@ -660,7 +660,7 @@ Each task records here where the plan was wrong.
 | R-h-gates-3 | S3 | T94.15 | fixed | `92a74ce0`, and `2d07955e` for the one caller that grepped the wrapper's own line; 13 lines, held by `check_filtered_tests.sh` |
 | R-h-gates-4 | S4 | T94.1 | fixed | `4761ead1`; pinned by a `NumberInput`'s blur commit (§6) |
 | R-h-gates-5 | S4 | T94.16 | fixed | `5e9e55c1`; absent entries too |
-| R-h-embedded-1 | S3 | T94.23 | open | D3's gate is red on the fixture's own tree, 3,384 B against 2,703 B scaled (125%), and the plan names no fix: an owner decision (§6) |
+| R-h-embedded-1 | S3 | T94.23 | measured | not gated, owner to decide; D3's gate would be red on the fixture's own tree, 3,384 B against 2,703 B scaled (125%), and the plan names no fix: an owner decision (§6) |
 | R-h-embedded-2 | S3 | T94.23 | fixed | `4eb556b8`; D4, `fulgurite::assert_stack_budget!` |
 | R-h-embedded-3 | S3 | T94.23 | fixed | `e8c40cec`; the book cites, no gate (§6) |
 | R-h-embedded-4 | S3 | T94.23 | fixed | `27d5d417`; held by `check_book_tiers.sh` |
