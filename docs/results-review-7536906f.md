@@ -596,3 +596,9 @@ Defects found while building or closing M95 are filed here as
 - **Claim.** Home and End returned `set_low(0)`/`set_high(1)`'s "moved", and the page keys `nudge`'s, so with the active handle at its end each bubbled to an enclosing `ScrollView`.
 - **Showing.** `own_keys_in_scroll.rs`, `a_range_slider_at_its_ends_keeps_its_keys`.
 - **Evidence.** At `026c85b1`: Home with the low handle at 0, 350 -> 0; End with the high handle at 1, 350 -> 885.625; PageDown with the low handle at 0, 350 -> 530; PageUp with the high handle active at 1, 350 -> 170.
+
+**R-i-close-4: A bounded field that refuses an edit over a selection deletes the selection anyway, and reports no change.** S3, confirmed, shown by a test. `crates/fulgurite-widgets/src/input.rs`, `textarea.rs`. Found while building T95.5 (the extra items of M95a's second batch).
+
+- **Claim.** `insert` runs `delete_selection` before `insert_str` can refuse, and `compose` deletes the selection before it calls `insert`, so on a full `InlineText<N>` an edit that does not fit removes the selected text and then answers "nothing changed". `paste`'s rustdoc promises all or nothing ("a bounded storage takes all or nothing"). Every editor and every replacing path: a composition (preedit and commit), a paste, a typed key; `TextInput` and `TextArea`.
+- **Showing.** `crates/fulgurite-shell/tests/bounded_replace.rs`, `a_refused_edit_keeps_the_selection`.
+- **Evidence.** At `ce6eb35e`, "abcdef" in an `InlineText<6>` with "bc" selected: `Preedit("wxyz")` answered false and left "adef", selection None; `Commit("wxyz")` false, "adef"; `paste("wxyz")` 0, "adef"; with "b" selected, a typed 'é' left "acdef". The same eight in `TextArea`.
