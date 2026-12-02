@@ -417,8 +417,12 @@ impl Surface<'_> {
     /// scale is not whole. This took the far edge with a bare `as i64`,
     /// which truncates: a region ending at 173.2 was cleared through row
     /// 173 and the glyphs were redrawn through row 172, leaving row 173
-    /// blank until something damaged it again (R1-F8, M40/T40.2;
-    /// `tests/partial_text_edge.rs`). Neither end can leave the glyph: its
+    /// blank until something damaged it again (R1-F8, M40/T40.2). Since
+    /// M57/D6 a damage region is snapped before it gets here, so the
+    /// edge this decides is a `PushClip`'s, which is not snapped
+    /// (`tests/partial_text_edge.rs`,
+    /// `a_glyph_clipped_at_a_fractional_edge_inks_through_its_last_pixel`,
+    /// R-h-close-55). Neither end can leave the glyph: its
     /// rect is integer, so `ceil` of a clip inside it stays inside it —
     /// and the loop is bounded by the coverage's own size as well, so a
     /// placement whose box disagrees with its bitmap cannot index past it.

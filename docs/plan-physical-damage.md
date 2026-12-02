@@ -303,6 +303,12 @@ outward in `Retention::finish` is not done**: after T40.1 the regions are
 the drawn rects, and one convention in the rasteriser is enough (§2.1).
 
 **Gate:** `partial_text_edge.rs` from T40.0, with its `ignore` removed.
+*(Corrected by M94/T94.24, R-h-close-55: since M57/D6 the surface snaps a
+damage region outward before the blit sees it, and this injection left
+the damage-edge test green. The gate for the blit is now the same file's
+`a_glyph_clipped_at_a_fractional_edge_inks_through_its_last_pixel`, a
+glyph under a fractional `PushClip`, which is not snapped; under the
+injection it fires at 107 px in row 173 and 4 in column 100.)*
 
 **Injection:** restore the truncating cast. The gate must fire on the one
 row at the edge, with a bounding box one pixel tall at y = 173.

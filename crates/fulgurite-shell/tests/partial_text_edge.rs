@@ -1,5 +1,5 @@
-//! M40/T40.0, R1-F8: a glyph redrawn inside a damage region whose far
-//! edge is fractional reaches that edge.
+//! M40/T40.0, R1-F8: a glyph clipped at a fractional far edge inks
+//! through that edge's last pixel.
 //!
 //! Every command in the software rasteriser covers `floor(x0)..ceil(x1)`
 //! of its clipped rect, and `clear_within` rounds outward to match —
@@ -9,6 +9,16 @@
 //! something damaged it again. Once damage is physical (T40.1), a
 //! fractional edge is the ordinary case: every edge of a layout at 1.25
 //! or 1.5 lands between pixels.
+//!
+//! **Which test owns R1-F8 moved** (M94/T94.24, R-h-close-55). Since
+//! M57/D6 `Surface::render` snaps a damage region outward to whole pixels
+//! before any command sees it, so on the damage path the blit's far edge
+//! is always whole and its `ceil` decides nothing: R1-F8's own injection
+//! left the damage test below green. A clip from the list itself
+//! (`PushClip`) is not snapped, and there the blit's `ceil` is the only
+//! guard -- `a_glyph_clipped_at_a_fractional_edge_inks_through_its_last_pixel`
+//! is R1-F8's gate. The damage test stays as the end-to-end case, held
+//! by the snap and the blit together.
 //!
 //! Pinned to DejaVu Sans rather than `FontStack::system()`, so the row
 //! the glyphs cross is the same row on every machine that runs it --
@@ -106,6 +116,10 @@ fn an_integer_edged_region_redraws_exactly() {
     assert_eq!(n, 0, "an integer-edged region differs from a full render");
 }
 
+/// The damage path end to end. **Held by two mechanisms**, the surface's
+/// snap (M57/D6) and the blit's `ceil` (R1-F8): either alone keeps it
+/// green, so it is not R1-F8's gate (R-h-close-55). With both injected it
+/// fails: "px differing 107 / bound 0; bbox Some([14, 173, 325, 174])".
 #[test]
 fn a_fractional_far_edge_is_redrawn_through_its_last_row() {
     let edge_ink = ink_in_row(173);
@@ -116,6 +130,52 @@ fn a_fractional_far_edge_is_redrawn_through_its_last_row() {
     );
     assert!(edge_ink > 0, "setup: the glyphs must cross row 173, or no truncation can show");
     assert_eq!(n, 0, "the glyph redraw stopped short of the region's far edge: bbox {bb:?}");
+}
+
+/// A full render of `frame("Hamburgefonts")` under one `PushClip`.
+fn clipped(clip: [f32; 4]) -> Vec<u8> {
+    let font = face();
+    let mut l = DisplayList::new();
+    l.push_clip(clip);
+    l.text_weighted([10.0, 140.0, 350.0, 200.0], "Hamburgefonts", 44.0, 400.0, FG);
+    l.pop_clip();
+    let mut c = Canvas::with_font(W, H, &font);
+    c.clear(BG);
+    c.render_scene(Scene::whole(&l, W, H));
+    c.pixels
+}
+
+/// **R1-F8's gate** (R-h-close-55): a glyph clipped by the list's own
+/// `PushClip`, whose far edge is fractional, inks through that edge's
+/// pixel -- `floor..ceil`, as every other command covers its clipped rect.
+/// A clip is not snapped (only damage is, M57/D6), so the blit's `ceil` is
+/// the only thing that decides it. Each axis is compared with the clip
+/// ending on the next whole pixel, which covers the same pixels by that
+/// convention; the setup checks the glyphs ink the edge's pixel line.
+#[test]
+fn a_glyph_clipped_at_a_fractional_edge_inks_through_its_last_pixel() {
+    let open = clipped([0.0, 0.0, W as f32, H as f32]);
+    let inked = |x: u32, y: u32| {
+        let i = ((y * W + x) * 4) as usize;
+        open[i..i + 4] != [BG.0, BG.1, BG.2, BG.3]
+    };
+    // A column the glyphs ink, past the first glyph.
+    let col = (100..W).find(|&x| (0..H).any(|y| inked(x, y))).expect("setup: no inked column past x = 100");
+    let row = 173u32;
+    let row_ink = (0..W).filter(|&x| inked(x, row)).count();
+    let col_ink = (0..H).filter(|&y| inked(col, y)).count();
+    let differ = |a: &[u8], b: &[u8]| a.chunks_exact(4).zip(b.chunks_exact(4)).filter(|(p, q)| p != q).count();
+    let y = differ(&clipped([0.0, 0.0, W as f32, row as f32 + 0.2]), &clipped([0.0, 0.0, W as f32, row as f32 + 1.0]));
+    let x = differ(&clipped([0.0, 0.0, col as f32 + 0.2, H as f32]), &clipped([0.0, 0.0, col as f32 + 1.0, H as f32]));
+    println!(
+        "clip ending at y = {row}.2: {row_ink} px inked in row {row}, {y} px differ from a clip ending at {} (bound 0); \
+         clip ending at x = {col}.2: {col_ink} px inked in column {col}, {x} px differ from one ending at {} (bound 0)",
+        row + 1,
+        col + 1
+    );
+    assert!(row_ink > 0 && col_ink > 0, "setup: the glyphs must ink the edge's row and column");
+    assert_eq!(y, 0, "a glyph clipped at y = {row}.2 stopped short of row {row}");
+    assert_eq!(x, 0, "a glyph clipped at x = {col}.2 stopped short of column {col}");
 }
 
 /// **A run that ends in the pixel a region starts in is redrawn** --

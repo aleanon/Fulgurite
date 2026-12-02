@@ -318,7 +318,8 @@ fn block_glyphs_a_partial_redraw_at_device_scales_matches_a_full_one() {
 /// edge), which the first version of this comment said it did: each
 /// step's region covers its whole node, so no region edge crosses glyph
 /// ink, and the surface snaps a region outward before the blit sees it.
-/// `partial_text_edge.rs` owns R1-F8.
+/// `partial_text_edge.rs` owns R1-F8, with a glyph under a fractional
+/// `PushClip`, which is not snapped (R-h-close-55).
 ///
 /// Each run asserts it blitted glyphs (`glyphs_drawn`), so a face that
 /// silently became the block stand-in fails here rather than passing on
