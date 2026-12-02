@@ -61,7 +61,7 @@ impl PassCounts {
 /// | field | what runs inside it |
 /// |---|---|
 /// | `input` | dispatch, the cancel, subscriptions, the outbox drain, the pointer-state marks, the deferred-result drain and the bindings |
-/// | `cascade` | `cascade_arenas_marked` over the marked nodes, when an arena is owed one and a sheet is set; 0 otherwise |
+/// | `cascade` | `cascade_arenas_marked` over the marked nodes, when an arena is owed one and a sheet is set or the palette is not LIGHT (M94/T94.5); 0 otherwise |
 /// | `layout` | `layout` on the root |
 /// | `place` | `place` on the root |
 /// | `paint` | clearing the list and painting through `Scaled(Recording(list))` |

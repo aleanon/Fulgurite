@@ -215,6 +215,10 @@ impl Arena {
     /// The cascade runs *before* the first layout, so the row must exist
     /// by then; `ensure` sizes it alongside the instances, which is too
     /// late. Separated because the cascade has no instance count to give.
+    ///
+    /// Seeded under `Palette::LIGHT`, having no palette to hand: the arena
+    /// cascade puts the host's in, and the pump runs it for an empty sheet
+    /// too under any other palette (M94/T94.5, R-h-style-2).
     pub fn ensure_style(&mut self, seeds: &'static [Seed]) {
         if self.style.len() != self.node_count {
             self.style.clear();

@@ -1165,13 +1165,20 @@ impl<R: Retention, I: Invalidation, O: OverlaySink, Q: AsRef<[Event]> + AsMut<[E
         }
 
         // 11. The arenas, if any are owed, before layout; only the
-        // marked nodes are asked (M53/T53.2).
+        // marked nodes are asked (M53/T53.2). **An empty sheet is still
+        // cascaded under a palette other than LIGHT** (M94/T94.5,
+        // R-h-style-2): a new arena's style row is seeded under LIGHT
+        // (`Arena::ensure_style`), and this cascade is the only thing that
+        // puts the host's palette into its roles, so a `List` filled after
+        // `set_palette(DARK)` in an application with no stylesheet painted
+        // LIGHT's text on a dark page. Under LIGHT with no rule the cascade
+        // would write the seed it starts from, so it is skipped there.
         self.last_arenas_owed = self.arenas_dirty;
         let mut styled = false;
         if self.arenas_dirty {
             self.arenas_dirty = false;
             let sheet = h.sheet();
-            if !sheet.is_empty() {
+            if !sheet.is_empty() || *p.palette != crate::style::Palette::LIGHT {
                 styled = crate::style::cascade_arenas_marked(p.app.tree_mut(), sheet, p.palette, self.invalidation.view())
                     > 0;
             }
