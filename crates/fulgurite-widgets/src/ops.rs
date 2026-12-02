@@ -717,6 +717,13 @@ pub struct Button<S: 'static, T: TextStorage = &'static str, const ROW: bool = f
     /// **Its dynamic classes** — M64/T64.8, as `Label`'s.
     #[cfg(feature = "std")]
     pub classes: fulgurite::style::Classes,
+    /// **A name that is not the text it shows** (M94/T94.20,
+    /// R-h-close-34): a `Select`'s trigger shows the chosen option, and a
+    /// reader must hear what is being chosen. Empty by default, when the
+    /// label is the name; set, it is the name and the label is the value.
+    /// Zero-sized without the core's `a11y`; written by
+    /// [`Button::set_name`].
+    name: fulgurite::widget::SpokenName,
 }
 
 impl<S, T: TextStorage, const ROW: bool> Default for Button<S, T, ROW> {
@@ -727,6 +734,7 @@ impl<S, T: TextStorage, const ROW: bool> Default for Button<S, T, ROW> {
             measured: fulgurite::text::FoldedText::new(),
             #[cfg(feature = "std")]
             classes: fulgurite::style::Classes::NONE,
+            name: fulgurite::widget::SpokenName::NONE,
         }
     }
 }
@@ -740,6 +748,14 @@ impl<S: TextStorage> fulgurite::style::HasClasses for Label<S> {}
 impl<S: 'static, T: TextStorage, const ROW: bool> fulgurite::style::HasClasses for Button<S, T, ROW> {}
 
 impl<S: 'static, T: TextStorage, const ROW: bool> Button<S, T, ROW> {
+    /// Name this button for a screen reader when the text it shows is
+    /// not its name (M94/T94.20, R-h-close-34): the name is announced and
+    /// the text published as the value. A no-op in a build without
+    /// `a11y`, which carries no name.
+    pub fn set_name(&mut self, name: &'static str) {
+        self.name = fulgurite::widget::SpokenName::new(name);
+    }
+
     /// The width a label is measured in: the box less its padding
     /// ([`text_room`], R-h-widgets-4), or for a menu row, which reads no
     /// padding (`SEEDS`, R-h-close-2), the whole box. Measured less a
@@ -940,7 +956,14 @@ impl<S: 'static, T: TextStorage, const ROW: bool> Node for Button<S, T, ROW> {
         _extra: &mut fulgurite::observe::ObsVec<(fulgurite::observe::accesskit::NodeId, fulgurite::observe::accesskit::Node)>,
     ) {
         node.set_role(fulgurite::observe::accesskit::Role::Button);
-        node.set_label(self.label.as_ref());
+        // A name of its own, and the text it shows as the value (a
+        // `Select`'s trigger, M94/T94.20); otherwise the text is the name.
+        if self.name.get().is_empty() {
+            node.set_label(self.label.as_ref());
+        } else {
+            node.set_label(self.name.get());
+            node.set_value(self.label.as_ref());
+        }
         // Only a wired button can be clicked (M92/T92.99): one with no
         // handler announces no action it would then ignore, as a `Chip`
         // with no `on_click` never did.

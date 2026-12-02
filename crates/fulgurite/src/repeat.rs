@@ -207,6 +207,11 @@ pub struct Repeat<T: Widget + Default + 'static, S: 'static> {
     /// The most rows this repeater materializes: [`Repeat::MAX_WINDOW`]
     /// unless the consumer lowered it ([`Repeat::with_window_cap`]).
     window_cap: usize,
+    /// What a screen reader announces the list as (M94/T94.20,
+    /// R-h-close-34): a list that takes focus is the node a reader lands
+    /// on, and its rows speak for themselves but not for it. Zero-sized
+    /// without the core's `a11y`; written by [`Repeat::set_label`].
+    name: crate::widget::SpokenName,
 }
 
 impl<T: Widget + Default, S: 'static> Default for Repeat<T, S> {
@@ -259,7 +264,16 @@ impl<T: Widget + Default, S: 'static> Repeat<T, S> {
             hot: None,
             selected_now: false,
             window_cap: Self::MAX_WINDOW,
+            name: crate::widget::SpokenName::NONE,
         }
+    }
+
+    /// Name this list for a screen reader (M94/T94.20, R-h-close-34). A
+    /// no-op in a build without `a11y`, which carries no name. A `Select`
+    /// names its menu with its own name, since the menu is the node that
+    /// takes focus while it is open.
+    pub fn set_label(&mut self, label: &'static str) {
+        self.name = crate::widget::SpokenName::new(label);
     }
 
     /// **The consumer's window cap** — M93/T93.3 (R-g-close-53): this
@@ -1178,6 +1192,9 @@ impl<T: Widget + Default + 'static, S: 'static> Node for Repeat<T, S> {
     ) {
         node.set_role(accesskit::Role::List);
         node.set_size_of_set(self.count);
+        if !self.name.get().is_empty() {
+            node.set_label(self.name.get());
+        }
         // Only rows that intersect the viewport are announced.
         //
         // The window deliberately overruns its viewport in both

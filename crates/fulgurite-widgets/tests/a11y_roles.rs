@@ -306,13 +306,6 @@ fn every_widget_publishes_its_role_name_and_state() {
     assert!(bad.is_empty(), "{} row(s) wrong:\n  {}", bad.len(), bad.join("\n  "));
 }
 
-/// Focusable lists inside named controls that publish no name of their
-/// own: a `Select`'s menu (a `Repeat`, the core crate's) and a `Menu`'s
-/// option list. Their rows speak, and naming a list is not R-h-text-7's
-/// fix; each pair can leave only by being named (the test fails while a
-/// listed node carries a name).
-const UNNAMED_LISTS: &[(&str, &str)] = &[("Select", "select-menu"), ("Menu", "chooser-list")];
-
 /// **The node a reader lands on carries the name** — M94/T94.20,
 /// R-h-text-7. The check above reads the row's own node, and a composite
 /// whose focus goes to a part inside it passed with the name on a node
@@ -334,6 +327,7 @@ fn the_focusable_node_of_a_named_control_carries_the_name() {
     let (mut bad, mut checked) = (Vec::new(), 0);
     for r in ROWS.iter().filter(|r| r.named) {
         let i = fulgurite::style::index_of_wid(table, r.wid).unwrap_or_else(|| panic!("setup: no #{}", r.wid));
+        let control = by_id.get(&(i as u64 + 1)).and_then(|n| n.label().map(str::to_string));
         for k in fulgurite::style::subtree_range(table, i) {
             if table[k].flags & fulgurite::NodeDesc::FOCUSABLE == 0 {
                 continue;
@@ -343,16 +337,30 @@ fn the_focusable_node_of_a_named_control_carries_the_name() {
             if k != i {
                 println!("{:<15} focus at part {k} ({:?}): label {label:?}", r.wid, table[k].wid);
             }
-            let known = UNNAMED_LISTS.contains(&(r.wid, table[k].wid));
-            if label.is_none() && !known {
+            if label.is_none() {
                 bad.push(format!("{}: its focusable node {k} ({:?}) has no name", r.wid, table[k].wid));
             }
-            if label.is_some() && known {
-                bad.push(format!("{}: {:?} is named now; take it off UNNAMED_LISTS", r.wid, table[k].wid));
+            // **A combo box's parts take the control's name, not what they
+            // show** (M94/T94.20, R-h-close-34): a `Select`'s trigger
+            // published its chosen option as its name. (A video's play
+            // button and track are named for what they do, and are not
+            // held to the control's.)
+            if r.role == Role::ComboBox && k != i && label != control {
+                bad.push(format!(
+                    "{}: its focusable node {k} ({:?}) is named {label:?}, not the control's {control:?}",
+                    r.wid, table[k].wid
+                ));
             }
         }
     }
-    println!("focusable nodes checked under named rows: {checked}; known unnamed lists: {UNNAMED_LISTS:?}");
+    println!("focusable nodes checked under named rows: {checked}");
+    // What the trigger shows is still published, as its value.
+    let t = fulgurite::style::index_of_wid(table, "select-trigger").expect("setup: a Select's trigger");
+    let trigger = &by_id[&(t as u64 + 1)];
+    println!("select-trigger: label {:?}, value {:?}", trigger.label(), trigger.value());
+    if trigger.value() != Some("option 0") {
+        bad.push(format!("select-trigger: value {:?}, want the option it shows, \"option 0\"", trigger.value()));
+    }
     assert!(checked > 20, "setup: only {checked} focusable nodes found under named rows");
     assert!(bad.is_empty(), "{} focusable node(s) unnamed:\n  {}", bad.len(), bad.join("\n  "));
 }

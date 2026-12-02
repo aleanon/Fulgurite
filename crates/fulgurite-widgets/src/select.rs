@@ -454,8 +454,15 @@ impl<S: 'static, D: 'static> fulgurite::event::Handlers<S> for Select<S, D> {
 impl<S: 'static, D: 'static> Select<S, D> {
     /// Name this control for a screen reader (M54/T54.3). A no-op in a build without `a11y`, which
     /// carries no name.
+    ///
+    /// **Its focusable parts take the name too** (M94/T94.20,
+    /// R-h-close-34): the trigger, whose text is the chosen option and is
+    /// published as its value, and the menu, the list that takes focus
+    /// while it is open. Both were announced without the control's name.
     pub fn set_label(&mut self, label: &'static str) {
         self.label = fulgurite::widget::SpokenName::new(label);
+        self.trigger.set_name(label);
+        self.menu.content.set_label(label);
     }
 
     /// The name [`set_label`](Self::set_label) wrote. Empty when

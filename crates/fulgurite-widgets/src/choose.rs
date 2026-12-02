@@ -90,6 +90,11 @@ pub struct OptionList<const N: usize, S: TextStorage = &'static str> {
     /// literal 6 px stood here until M91 (R-widgets-other-2), and with
     /// `padding-top: 12px` a release near a row's foot chose the next.
     pad_top: f32,
+    /// What a screen reader announces the list as (M94/T94.20,
+    /// R-h-close-34): a `Menu`'s list takes focus, so it is the node a
+    /// reader lands on. Written by the chooser's `set_label`; zero-sized
+    /// without the core's `a11y`.
+    name: fulgurite::widget::SpokenName,
 }
 
 impl<const N: usize, S: TextStorage> Default for OptionList<N, S> {
@@ -109,6 +114,7 @@ impl<const N: usize, S: TextStorage> Default for OptionList<N, S> {
             content_h: 0.0,
             pad_top: 0.0,
             row_h: ROW_H,
+            name: fulgurite::widget::SpokenName::NONE,
         }
     }
 }
@@ -572,6 +578,9 @@ impl<const N: usize, S: TextStorage> Node for OptionList<N, S> {
     ) {
         node.set_role(fulgurite::observe::accesskit::Role::ListBox);
         node.set_size_of_set(self.shown_count);
+        if !self.name.get().is_empty() {
+            node.set_label(self.name.get());
+        }
         // The visible options, so a drive can assert a filter worked
         // without reading pixels.
         let mut v = fulgurite::observe::alloc::string::String::new();
@@ -1196,9 +1205,13 @@ impl<const KIND: u8, const N: usize, S: TextStorage> Chooser<KIND, N, S> {
     /// **The trigger takes the name too** (R-h-text-7's sibling): focus
     /// goes to the trigger field, the node a reader announces, and it was
     /// left unnamed while the chooser's own node carried the name.
+    ///
+    /// **And the list** (M94/T94.20, R-h-close-34): a `Menu` has no
+    /// trigger, and its list is what takes focus.
     pub fn set_label(&mut self, label: &'static str) {
         self.label = fulgurite::widget::SpokenName::new(label);
         self.trigger.set_label(label);
+        self.list.content.name = fulgurite::widget::SpokenName::new(label);
     }
 
     /// The name [`set_label`](Self::set_label) wrote. Empty when
