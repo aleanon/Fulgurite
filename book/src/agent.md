@@ -235,10 +235,16 @@ seen, since they are off the table and wired by their bind (M92/T92.99).
 `ui.lastChange` answers which nodes moved or repainted since a frame;
 `ui.lastDamage` answers what that costs in pixels.
 
-**A `since` past the current frame answers `reset: true`.** A hot swap
-boots a new session whose agent counts frames from 0 again, so a cursor a
-client kept from before it names frames this journal never recorded.
-`app.logs` and `app.perf { since }` flag it the same way (M94/T94.21).
+**A cursor carries its session.** A hot swap boots a new session whose
+agent counts frames from 0 again, so a frame number alone cannot say whose
+journal it indexes: a cursor kept from before the swap names frames this
+journal never recorded and, once the new session has run past it, frames
+it did. Every reply that names a `frame` names its `session` (16 hex
+digits) as well, and `ui.lastChange`, `ui.lastDamage`, `app.logs` and
+`app.perf { since }` take it back as `session`: another session's cursor
+is answered from the oldest frame held, `reset: true` (M95/T95.18). A
+`since` past the current frame without a `session` is flagged `reset`
+too (M94/T94.21), the one foreign cursor a number can show.
 
 **The two damages are different quantities.** `ui.lastDamage` is which
 nodes the journal saw change, in logical pixels; `app.perf { since }`

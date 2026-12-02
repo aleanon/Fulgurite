@@ -222,7 +222,10 @@ correctly rejects.
 **Actions do not auto-wait.** The reply's `frame` is **the first
 journal frame that includes this input; ask with `since = frame - 1`**
 (M48/T48.1) — `ui.lastChange` and `ui.lastDamage` answer from that frame
-once the window has drawn it. `host_frame` is the host's own counter, for
+once the window has drawn it. Pass the reply's `session` back with `since`
+(M95/T95.18): after a hot swap the frame count restarts, and a cursor
+from another session is then answered from the start with `reset: true`
+rather than read as "nothing changed". `host_frame` is the host's own counter, for
 debugging only: it moves twice per input and means nothing to `since`.
 Re-query (`layout`, `tree`, `screenshot`) after acting. **`ui.waitSettled`
 answers from the host** (M48/T48.2): `settled` is false while the last

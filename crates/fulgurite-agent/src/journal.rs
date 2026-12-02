@@ -629,7 +629,10 @@ impl Journal {
         // client's, held across a hot swap, whose new session's agent
         // counts from 0 again. The interval it names was never recorded
         // here, so it is a reset, not "nothing changed" (M94/T94.21,
-        // R-h-agent-2).
+        // R-h-agent-2). Only while the new session is behind the cursor:
+        // once it runs past, the number reads as one of its own, which is
+        // why the agent carries a session beside it (`Agent::cursor`,
+        // M95/T95.18, R-i-agent-4).
         let mut reset = self.seeded && since > self.records.back().map_or(0, |r| r.frame);
 
         let mut at = 0;

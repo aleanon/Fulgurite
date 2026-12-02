@@ -302,6 +302,13 @@ impl<'a> TreeMut<'a> {
 /// change journal (P2), all fed by the host at each frame boundary.
 pub struct Agent {
     pub frame: u64,
+    /// **This agent's session**, drawn at random by [`Agent::new`] —
+    /// M95/T95.18 (R-i-agent-4). Every reply that names a journal frame
+    /// names it too (`session`, 16 hex digits), and a cursor handed back
+    /// with another session's is answered as a reset: frame numbers
+    /// restart with each session, so a number alone cannot say whose
+    /// journal it indexes.
+    session: u64,
     /// The last `PERF_RING` frames' timings, oldest overwritten. Sized
     /// once in `new`; `frame_done` never grows it.
     perf: Vec<FrameTiming>,
@@ -542,10 +549,23 @@ fn coord(v: f64, key: &str) -> Result<f32, (i64, String, Value)> {
 
 type RpcResult = Result<Value, (i64, String, Value)>;
 
+/// A session id no other agent is likely to hold: `std`'s random hash
+/// keys, which each `RandomState` draws afresh (seeded per thread from
+/// the OS, then stepped). Not a counter: a hot-reloaded library carries
+/// its own copy of every static, so a counter would restart with it and
+/// name the new session as the old one.
+fn new_session() -> u64 {
+    use std::hash::{BuildHasher, Hasher};
+    let mut h = std::collections::hash_map::RandomState::new().build_hasher();
+    h.write_u64(0x6a09_e667_f3bc_c908);
+    h.finish()
+}
+
 impl Agent {
     pub fn new() -> Self {
         Agent {
             frame: 0,
+            session: new_session(),
             perf: Vec::with_capacity(PERF_RING),
             perf_next: 0,
             journal: Journal::default(),
@@ -614,7 +634,7 @@ impl Agent {
     /// `atlas_give_ups`, the renderer's running count from the newest
     /// frame that carried one (M51/T51.1; see
     /// [`FrameTiming::atlas_give_ups`]).
-    fn perf(&self, params: &Value) -> Value {
+    fn perf(&self, params: &Value) -> RpcResult {
         // An empty window is `null`, not 0: a stage nothing measured
         // must not read as a stage that took no time (M48/T48.3).
         fn pct(sorted: &[u64], p: f64) -> Option<u64> {
@@ -661,7 +681,8 @@ impl Agent {
         // after it — M48/T48.4. The drive asks this of an action's frames
         // and prints it beside the journal's own (logical) damage, which
         // is a different quantity (M40 §2.1).
-        if let Some(since) = params.get("since").and_then(Value::as_u64) {
+        if params.get("since").and_then(Value::as_u64).is_some() {
+            let (since, foreign) = self.cursor(params)?;
             let n = self.frame.saturating_sub(since).min(self.perf.len() as u64) as usize;
             let len = self.perf.len();
             let (mut px, mut measured) = (0u64, 0usize);
@@ -685,7 +706,7 @@ impl Agent {
                 // A cursor past this agent's frame is from another one
                 // (a pre-swap session's): flagged, not read as "no
                 // frames since" (M94/T94.21, R-h-agent-2's sibling).
-                "reset": since > self.frame,
+                "reset": since > self.frame || foreign,
                 "damaged_px": if measured > 0 { json!(px) } else { Value::Null },
                 // M92/T92.67: the input latency of each of those frames
                 // that consumed input, so a drive can time one action's
@@ -693,7 +714,7 @@ impl Agent {
                 "input_latency_ns": latency,
             });
         }
-        out
+        Ok(out)
     }
 
     /// Record a completed frame: the host calls this after layout +
@@ -779,7 +800,7 @@ impl Agent {
         let params = req.get("params").cloned().unwrap_or_else(|| json!({}));
 
         match self.handle(tree, method, &params) {
-            Ok(result) => json!({ "jsonrpc": "2.0", "id": id, "result": result }),
+            Ok(result) => json!({ "jsonrpc": "2.0", "id": id, "result": self.stamped(result) }),
             Err((code, message, data)) => json!({
                 "jsonrpc": "2.0", "id": id,
                 "error": { "code": code, "message": message, "data": data }
@@ -819,6 +840,7 @@ impl Agent {
         if method == "ui.waitSettled" {
             if let Some(mut result) = host.settled() {
                 result["frame"] = self.frame.into();
+                result["session"] = self.session().into();
                 return json!({ "jsonrpc": "2.0", "id": id, "result": result });
             }
         }
@@ -905,7 +927,7 @@ impl Agent {
         }
         let params = req.get("params").cloned().unwrap_or_else(|| json!({}));
         match self.handle_input(host, method, &params) {
-            Ok(result) => json!({ "jsonrpc": "2.0", "id": id, "result": result }),
+            Ok(result) => json!({ "jsonrpc": "2.0", "id": id, "result": self.stamped(result) }),
             Err((code, message, data)) => json!({
                 "jsonrpc": "2.0", "id": id,
                 "error": { "code": code, "message": message, "data": data }
@@ -1591,9 +1613,9 @@ impl Agent {
             "ui.probe" => self.probe(tree, params),
             "ui.probeRegion" => self.probe_region(tree, params),
             "ui.lint" => Ok(self.lint(tree)),
-            "app.logs" => Ok(self.logs(params)),
-            "ui.lastChange" => Ok(self.last_change(tree, params)),
-            "ui.lastDamage" => Ok(self.last_damage(params)),
+            "app.logs" => self.logs(params),
+            "ui.lastChange" => self.last_change(tree, params),
+            "ui.lastDamage" => self.last_damage(params),
             "app.diagnostics" => Ok(self.diagnostics(tree)),
             // A tree alone cannot say whether anything is moving: that is
             // host state (`AgentHost::settled`), which `dispatch_input`
@@ -1604,7 +1626,7 @@ impl Agent {
                 "frame": self.frame,
                 "reason": "this host cannot say whether anything is still moving",
             })),
-            "app.perf" => Ok(self.perf(params)),
+            "app.perf" => self.perf(params),
             _ => Err((METHOD_NOT_FOUND, format!("unknown method `{method}`"), Value::Null)),
         }
     }
@@ -2076,8 +2098,8 @@ impl Agent {
     }
 
     /// P3's push half: transitions, paged like Lumen's `app.logs`.
-    fn logs(&self, params: &Value) -> Value {
-        let since = self.since_param(params);
+    fn logs(&self, params: &Value) -> RpcResult {
+        let (since, foreign) = self.cursor(params)?;
         let (entries, truncated) = self.auditor.log_since(since);
         let entries: Vec<Value> = entries
             .iter()
@@ -2093,13 +2115,13 @@ impl Agent {
             .collect();
         // `reset`: a cursor past this agent's frame, as `ui.lastChange`
         // flags it (M94/T94.21, R-h-agent-2's sibling).
-        json!({
+        Ok(json!({
             "frame": self.frame,
             "since": since,
             "entries": entries,
             "truncated": truncated,
-            "reset": since > self.frame,
-        })
+            "reset": since > self.frame || foreign,
+        }))
     }
 
     /// The identity block every node-bearing response carries: index,
@@ -2131,11 +2153,49 @@ impl Agent {
         params.get("since").and_then(Value::as_u64).unwrap_or_else(|| self.frame.saturating_sub(1))
     }
 
+    /// **A reply that names a journal frame names its session** —
+    /// M95/T95.18 (R-i-agent-4): any result object with a `frame` gains
+    /// `session`, so the client holding the frame as a cursor holds whose
+    /// it is.
+    fn stamped(&self, mut result: Value) -> Value {
+        if let Some(o) = result.as_object_mut() {
+            if o.contains_key("frame") {
+                o.insert("session".into(), self.session().into());
+            }
+        }
+        result
+    }
+
+    /// This agent's session as the wire carries it: 16 hex digits, a
+    /// string because a JSON number past 2^53 does not survive every
+    /// client.
+    pub fn session(&self) -> String {
+        format!("{:016x}", self.session)
+    }
+
+    /// The cursor a request names: `since` ([`Agent::since_param`]), and
+    /// whether its `session` is another agent's — M95/T95.18
+    /// (R-i-agent-4). A foreign cursor is read from the start, `since`
+    /// 0, and its answer is flagged `reset`; without `session` the cursor
+    /// is taken as this session's (the M94 rule, a cursor past the newest
+    /// frame, still flags the case it can see). A `session` that is not a
+    /// string is refused.
+    fn cursor(&self, params: &Value) -> Result<(u64, bool), (i64, String, Value)> {
+        let foreign = match params.get("session") {
+            None | Some(Value::Null) => false,
+            Some(Value::String(s)) => *s != self.session(),
+            Some(v) => {
+                return Err((INVALID_PARAMS, "`session` is the string a reply named".into(), v.clone()));
+            }
+        };
+        Ok(if foreign { (0, true) } else { (self.since_param(params), false) })
+    }
+
     /// P2: what changed since a frame, from the state diff — the
     /// agent-facing purpose of Lumen's dependency-graph queries, without
     /// a dependency graph.
-    fn last_change(&self, tree: &TreeRef, params: &Value) -> Value {
-        let since = self.since_param(params);
+    fn last_change(&self, tree: &TreeRef, params: &Value) -> RpcResult {
+        let (since, foreign) = self.cursor(params)?;
         let report = self.journal.since(since);
         let changed: Vec<Value> = report
             .changed
@@ -2154,14 +2214,14 @@ impl Agent {
                 Value::Object(o)
             })
             .collect();
-        json!({
+        Ok(json!({
             "frame": self.frame,
             "since": since,
             "changed": changed,
             "truncated": report.truncated,
-            "reset": report.reset,
+            "reset": report.reset || foreign,
             "oldest_frame": report.oldest_frame,
-        })
+        }))
     }
 
     /// The union of everything that changed — Lumen's `ui.lastDamage`,
@@ -2172,12 +2232,12 @@ impl Agent {
     /// retention's, in physical pixels (M40/T40.1), and it reaches the
     /// agent only as `app.perf`'s `damaged_px`. The two agree at a scale
     /// of 1.0 and nowhere else (`docs/damage-amplification-decision.md`).
-    fn last_damage(&self, params: &Value) -> Value {
-        let since = self.since_param(params);
+    fn last_damage(&self, params: &Value) -> RpcResult {
+        let (since, foreign) = self.cursor(params)?;
         let report = self.journal.since(since);
         let rect = journal::damage(&report.changed);
         let regions = journal::damage_regions(&report.changed);
-        json!({
+        Ok(json!({
             "frame": self.frame,
             "since": since,
             // **`rect` is the bounding box of `regions`, and is the
@@ -2191,8 +2251,8 @@ impl Agent {
                 .collect::<Vec<_>>(),
             "nodes": report.changed.len(),
             "truncated": report.truncated,
-            "reset": report.reset,
-        })
+            "reset": report.reset || foreign,
+        }))
     }
 
     /// `app.diagnostics`: the frame, node counts, repeaters and byte
