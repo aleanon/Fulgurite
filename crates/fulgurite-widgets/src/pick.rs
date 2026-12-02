@@ -595,6 +595,18 @@ impl<const KIND: u8, const N: usize, S: TextStorage> Widget for Pad<KIND, N, S> 
             Fields::FONT_SIZE,
             Fields::RADIUS,
             Fields::VISIBLE,
+            // Measured (M94/T94.12, R-h-close-11, `tests/style_reads.rs`):
+            // a cell is the pad's own hit, so its cursor shows and the dims
+            // shade the panel; the panel is drawn with its `shadow` (12 by
+            // default) and its border; and the day, hour and file cells are
+            // drawn at its weight. A colour pad's swatches carry no text.
+            Fields::CURSOR,
+            Fields::SHADOW,
+            Fields::BORDER,
+            if KIND == COLOR { Fields::NONE } else { Fields::FONT_WEIGHT },
+            Fields::PRESSED_DIM,
+            Fields::HOVER_DIM,
+            Fields::TRANSITION,
         ])).with_roles(fulgurite::style::SeedRoles::NONE.color(fulgurite::style::Role::Text).background(fulgurite::style::Role::Raised))];
 
     fn type_defaults() -> Style {
