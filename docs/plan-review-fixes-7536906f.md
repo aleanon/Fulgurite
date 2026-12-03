@@ -40,6 +40,12 @@
 > 4070 once its driver loaded: R-i-gpu-1 and -2 fixed, neither kill rule
 > fired, `KNOWN_RED` empty. **M95d is built and awaits its `just
 > ci-verify`.**
+> **Q11 and Q12 were decided 2026-12-03 (§4) and are built**
+> (`cebcb378`, `21315460`): T95.8's reveal request ships over K95.8c, and
+> T95.23 is judged against 1.00 presents per resize plus the lone
+> Exposes. R-i-frame-2, R-i-widgets-2 and R-i-platform-2 are `fixed`, and
+> no row is `measured` or `split`. **M95 is fully built and awaits its
+> `just ci-verify`.**
 
 ## 0. Where it stands
 
@@ -74,6 +80,16 @@ argue for:
    Every kill rule on instruction counts compares the fix with the base
    built with an inert change in the same function, not with the bare base.
    (This is also question Q8, since it changes how earlier kill rules read.)
+3. **Two placement controls, and the bound is the larger distance** (Q11,
+   2026-12-03). K95.8c found one inert control 24,669 instructions from
+   another and 147,144 from the base, more than the effect it judged. From
+   then on an instruction-count kill rule builds **two** placement
+   controls, each an inert change of a different shape in the same
+   functions, and takes as its bound the larger of the arms' spread and
+   the distance between the two controls; the fix fires the rule when its
+   median lies further above the controls than that. A count of the work
+   itself (rows, presents, allocations) needs no control.
+   `docs/results-costs-m95d.md` works this way (K95.21b).
 
 ## 2. The tasks
 
@@ -258,7 +274,7 @@ As in M94, `just dev-shape` and the GPU recipes run locally before a full
 reaches; a headline a group moves is re-recorded with per-commit
 attribution, or the bytes are recovered.
 
-## 4. Questions for the owner — all DECIDED 2026-12-02 as recommended
+## 4. Questions for the owner — all DECIDED (2026-12-02 and 2026-12-03) as recommended
 
 Asked 2026-12-02, each with a recommended answer; the owner answered "all
 as recommended" the same day, so each row's recommendation is the decision.
@@ -275,6 +291,8 @@ as recommended" the same day, so each row's recommendation is the decision.
 | Q8 | Judge every instruction-count kill rule against a placement control (§1)? | Yes, from M95 on; earlier readings stand as recorded |
 | Q9 | R-i-gates-6's zero-test half: count zero-test binaries per crate alone, against an allow list with reasons, both ways? | Yes (asked and DECIDED 2026-12-03, as recommended); built in M95c |
 | Q10 | Measure the partial-update stack model at a deeper tree, so its per-level slope is checked rather than assumed, and refit it if they disagree? | Yes (asked and DECIDED 2026-12-03, as recommended); built in M95c, no finding unless the model under-estimates |
+| Q11 | K95.8c fired by +103,179 instructions (+0.0005%) on a frame arm that sends no key, and a second inert control moved that arm by 147,144: ship the reveal request? | **DECIDED 2026-12-03, as recommended**: the request ships; `CommandList` and `Tree` keep their per-widget scroll; instruction-count kill rules take two placement controls and the larger of the spread and the controls' distance as their bound (§1, rule 3). Built at `cebcb378` (`docs/reveal-decision.md` §7) |
+| Q12 | T95.23's residue is Xephyr's Expose arriving after the resize, which winit 0.30 cannot tell from a real one: what is its bound? | **DECIDED 2026-12-03, as recommended**: 1.00 presents per resize plus the Exposes that arrive alone, counted from the proxy's event stream, one present allowed for each. Built at `21315460` (`docs/results-costs-m95d.md` T95.23) |
 
 **Decided with them, from M94** (`docs/plan-review-fixes-282f4ac4.md`): D6 (an
 application-held sender survives a cancel, `d4acbae3`); D7; R-h-close-35
@@ -514,7 +532,15 @@ honouring its styled size — each recommended as built). R-g-close-55
   owner:** whether a kill rule on instruction counts can be judged
   against one placement control when inert changes alone move the arm by
   more than the fix does (Q8's form, §1). R-i-frame-2 and the ScrollView
-  half of R-i-widgets-2 wait on it.
+  half of R-i-widgets-2 wait on it. **Decided (Q11) and built at
+  `cebcb378`:** the patch re-applied with one conflict (`Consumed`'s
+  rustdoc, where T95.10 had landed the same push count), and `Tree`
+  answers `reveal_rect` with its selected row, so a tree with no height
+  of its own in a `ScrollView` is revealed by the page (row 19 at 124..150
+  in a 0..150 page, where it sat at 502..528 unscrolled).
+  `firmware_interactive` +404 B (550), `Style` and `NodeState` unchanged.
+  Under §1's new rule K95.8c would still have fired (bound 24,669, the
+  fix 103,179 over): the request ships on the owner's word.
 - **T95.8's build found the firmware paints the focus ring**: the device
   fixture calls `driver::paint_focus_ring`, so a change to it is a
   firmware change.
@@ -556,6 +582,13 @@ honouring its styled size — each recommended as built). R-g-close-55
   split (1.00-1.25 through it, 1.40-1.55 direct), so `just resize-cost`
   runs a direct leg as well. **For the owner:** whether the bound should
   be "1.00 plus the Exposes that arrive alone"; the patch is kept.
+  **Decided (Q12) and built at `21315460`:** the proxy counts the Exposes
+  the server sent a window in a read with no ConfigureNotify for it, and
+  the patch passes (1.00 against 1.30, 1.20 against 1.55) where its
+  revert (2.00 against 1.25 and 1.35) and a draw-then-request injection
+  (2.00 against 1.60) fail. The direct leg cannot count lone Exposes, so
+  it prints its count (1.50) and is not judged. The panic screen's
+  synchronous `Resized` draw is unchanged, recorded as outside Q12.
 - **T95.24's sweep found its own regression (R-i-close-17).** The kept
   size was set in the `Resized` arm that the panic screen's branch
   returns before, so a window resized under M36's screen drew at its old
@@ -611,7 +644,7 @@ honouring its styled size — each recommended as built). R-g-close-55
 | finding | severity | task | status | note |
 |---|---|---|---|---|
 | R-i-frame-1 | S2 | T95.2 | fixed | `b0cbbc41` |
-| R-i-frame-2 | S2 | T95.9 | measured | T95.8's kill rule K95.8c fired: built at `974527a0`, reverted at `3787f263`; the frame arm +103,179 instructions over the placement control's maximum (+0.0005%), placement alone 25k-172k (`docs/reveal-decision.md` §6); the patch at `target/review-probes/m95b-k/fix-r-i-frame-2.patch`; for the owner |
+| R-i-frame-2 | S2 | T95.9 | fixed | `cebcb378`; Q11: shipped over K95.8c (+103,179 instructions on an arm that sends no key, placement alone 25k-172k, `docs/reveal-decision.md` §6-§7); built at `974527a0`, reverted at `3787f263`, re-applied |
 | R-i-frame-3 | S3 | T95.10 | fixed | `0347e054`; its sweep filed R-i-close-14 |
 | R-i-frame-4 | S3 | T95.10 | fixed | `23dc3071` |
 | R-i-frame-5 | S3 | T95.10 | fixed | `712be8f2`; its sweep filed R-i-close-15 |
@@ -626,7 +659,7 @@ honouring its styled size — each recommended as built). R-g-close-55
 | R-i-text-6 | S3 | T95.26 | fixed | `6825237d`; 1.00 -> 0 allocations a warmed call, `set_theme` with it; its sweep filed R-i-close-16 |
 | R-i-text-7 | S4 | T95.5 | fixed | `ce6eb35e`; its link twin fixed with it |
 | R-i-widgets-1 | S2 | T95.9 | fixed | `6543f5bd`; per widget, T95.8's fallback |
-| R-i-widgets-2 | S3 | T95.9 | split | fixed `6383a437`, a Tree with a height of its own scrolls and reveals (T95.8's fallback); measured, a Tree inside a ScrollView needs the request K95.8c stopped, with R-i-frame-2 |
+| R-i-widgets-2 | S3 | T95.9 | fixed | `6383a437`, a Tree with a height of its own scrolls and reveals; `cebcb378`, a Tree inside a ScrollView is revealed by it (Q11) |
 | R-i-widgets-3 | S3 | T95.22 | fixed | `c3fad564`; walk steps 16.01x -> 4.11x for 4x the rows (`docs/results-costs-m95d.md`); M95b's `Tree::reveal` on the walk too |
 | R-i-widgets-4 | S3 | T95.9 | fixed | `aaa83644`; its sweep filed R-i-close-13 |
 | R-i-widgets-5 | S3 | T95.11 | fixed | `3b1d53f7` |
@@ -637,7 +670,7 @@ honouring its styled size — each recommended as built). R-g-close-55
 | R-i-shell-3 | S3 | T95.25 | fixed | `1089c70e`; the spaces arm 670,000 -> 41,128 B; letters' resets 18 -> 16 (the probe's 106 -> 89), so the kill rule did not fire |
 | R-i-shell-4 | S4 | T95.19 | fixed | `ea886e48`; its sweep filed R-i-close-7 |
 | R-i-platform-1 | S2 | T95.1 | fixed | Q7; regression from T94.22; `d7a04727` |
-| R-i-platform-2 | S3 | T95.23 | measured | K95.23 fired: the fix (`target/review-probes/m95d-T95.23/fix-r-i-platform-2.patch`) took presents per resize 2.00 -> 1.40-1.55 on `:73` (1.00-1.25 through the proxy), not 1.00; the residue is an Expose in a read of its own (`f8b901b0`, `docs/results-costs-m95d.md`); for the owner; Wayland not tested |
+| R-i-platform-2 | S3 | T95.23 | fixed | `21315460`; Q12: judged against 1.00 presents per resize plus the lone Exposes; 1.00 and 1.20 against 1.30 and 1.55 through the proxy (the revert 2.00 against 1.25 and 1.35), the direct leg printed, 1.50 (`docs/results-costs-m95d.md` T95.23); Wayland not tested |
 | R-i-platform-3 | S3 | T95.20 | not-reproduced | plausible; :73 is X11, where winit 0.30.13 reports no theme (`x11/window.rs:1905`), and Wayland's `theme()` is the frame's own; the held-modifiers half was not driven live (§6) |
 | R-i-platform-4 | S4 | T95.24 | fixed | `4c132792`; GetGeometry 1.00 -> 0.00 a frame at scale 1 and 2 (`just resize-cost`); its regression R-i-close-17 fixed with it |
 | R-i-platform-5 | S4 | T95.19 | fixed | `34c35e6f`; `check_default_features_doc.sh` |
