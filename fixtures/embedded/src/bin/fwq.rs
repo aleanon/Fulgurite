@@ -279,13 +279,13 @@ fn run() -> ! {
     input.focus = Some(FIELD as u32);
     let mut typed = false;
     let key = measure(&mut || typed = pass::dispatch(&mut dev, &sty, &mut st, &mut input, &Event::Text { ch: 'q' }));
-    say(format_args!("stack: typed char {key} B / 4096 (model {model})"));
+    say(format_args!("stack: typed char {key} B / 4096 (budget only)"));
 
     dev.clicks = 7;
     inv.clear();
     let mut wrote = fulgurite::event::Wrote::Nothing;
     let bind = measure(&mut || wrote = dev.update_marked(&mut |r| inv.mark(r)));
-    say(format_args!("stack: bound update {bind} B / 4096 (model {model})"));
+    say(format_args!("stack: bound update {bind} B / 4096 (budget only)"));
 
     // The cascade over a chain (M62/T62.6): `DeviceUi * button`, two
     // descendant steps, which the matcher places by recursion.
@@ -293,7 +293,7 @@ fn run() -> ! {
     let chained = measure(&mut || {
         fulgurite::style::cascade_deep_with(&mut dev.ui, black_box(CHAIN_SHEET), &fulgurite::style::Palette::LIGHT, &fulgurite::style::Interaction::NONE, &mut csty)
     });
-    say(format_args!("stack: cascade, a chain sheet {chained} B / 4096 (model {model})"));
+    say(format_args!("stack: cascade, a chain sheet {chained} B / 4096 (budget only)"));
     let chain_hit = csty.iter().filter(|s| s.radius == CHAIN_RADIUS).count();
     // What it should reach: every `button` with a grandparent.
     let table = <DeviceUi as fulgurite::Widget>::SUB_TABLE;
@@ -323,7 +323,7 @@ fn run() -> ! {
     // A timer below std (M92/T92.31): the fixture's own session, on a
     // fake clock, with the period and the span opaque to the optimiser.
     let (ticks, timer_stack) = timer_session();
-    say(format_args!("stack: timer session {timer_stack} B / 4096 (model {model})"));
+    say(format_args!("stack: timer session {timer_stack} B / 4096 (budget only)"));
     say(format_args!("timer: handler ran {ticks} times over 3000 ms (bound 25)"));
 
     // What a capacity costs (M92/T92.36): the same application with one
@@ -367,7 +367,7 @@ fn run() -> ! {
     let bands = embedded::band_run();
     say(format_args!("{bands}"));
     let band_stack = band_walk_stack(&dev, &st);
-    say(format_args!("stack: band walk {band_stack} B / 4096 (model {model})"));
+    say(format_args!("stack: band walk {band_stack} B / 4096 (budget only)"));
 
     // A partial update (M92/T92.43): the device tree's session, step by
     // step, with what each step sent and a full repaint beside it. The

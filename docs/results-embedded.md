@@ -1362,10 +1362,19 @@ frame of one tree, larger than T95.16's 40 B headroom, which is why the
 refit keeps depth 3 at 2,424 B rather than fitting the sweep's lower
 reading.
 
-Not judged against a model: the timer session (1,488 B, printed beside
-the device tree's cold model but a whole session of a different tree,
-the clock application) and the band walk (1,288 B, one band's paint
-alone); each is held to the 4 KB budget.
+Not judged against a model, and since M95/T95.19 (R-i-close-8) not
+printed beside one: the typed character (820 B, a dispatch), the bound
+update (568 B), the chain cascade (632 B), the timer session (1,488 B, a
+whole session of another tree, the clock application) and the band walk
+(1,288 B, one band's paint alone). Each read `(model 1328)`, the device
+tree's cold model, and the timer session read above it with the gate
+green. They print `(budget only)` now and are held to the 4 KB budget;
+`just stack` refuses a line printed with a model it does not judge, and
+a frame or partial line printed without one (plants
+`build/stack-model-beside-session`, `build/stack-frame-budget-only`).
+Giving the timer session a model of its own was not done: it is a
+session of frames and ticks on another tree, and one measured point
+would fit any line.
 
 ## Wrapper tables — M92/T92.91 (2026-11-19)
 
