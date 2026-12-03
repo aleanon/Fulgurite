@@ -1025,6 +1025,26 @@ impl<const N: usize, S: TextStorage> Node for Tree<N, S> {
         true
     }
 
+    /// **The selected row, for the scroller around the tree** — M95/T95.8
+    /// (R-i-widgets-2, `docs/reveal-decision.md`). A tree with no height
+    /// of its own grows to its rows, so its own scroll has nothing to do
+    /// and a `ScrollView` round it must bring the row into view; a tree
+    /// with a height has already scrolled the row into its box
+    /// ([`Tree::reveal`]), and the rect is where it is drawn. From the
+    /// last layout's box, at the current scroll; clamped to the box, so a
+    /// row folded half out of it asks for no more than the tree shows.
+    /// No selection, or one folded out of sight, answers `None`: the
+    /// tree's box with its ring.
+    fn reveal_rect(&self, st: &[NodeState], i: usize) -> Option<fulgurite::display::Rect> {
+        let sel = self.selected.filter(|&s| s < self.count && self.is_visible(s))?;
+        let s = st.get(i)?;
+        let r = fulgurite::ops::rect_of(s);
+        let k = self.shown().take_while(|&x| x < sel).count();
+        let top = r[1] + s.pad.1 + self.row_h * k as f32 - self.scroll;
+        let y0 = top.clamp(r[1], r[3]);
+        Some([r[0], y0, r[2], (top + self.row_h).clamp(y0, r[3])])
+    }
+
     fulgurite::leaf_common!(Tree<N, S>, 0);
 
     fulgurite::observe_items! {

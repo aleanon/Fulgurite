@@ -329,7 +329,8 @@ pub fn dispatch_overlaid<S: crate::event::App, O: crate::overlay::OverlaySink>(
 ///
 /// **And who consumed last** — M95/T95.10 (R-i-frame-5). The set is
 /// de-duplicated, so a node that consumed twice in one pump appends once
-/// and the nodes appended since a point are not the consumers since it:
+/// and the nodes appended since a point are not the consumers since it
+/// (nor, for M95/T95.8's reveal, is the last node in it the last consumer):
 /// [`Consumed::mark`] and [`Consumed::taker_since`] count every push.
 #[derive(Clone, Copy, Debug, Default)]
 pub struct Consumed {
@@ -406,7 +407,9 @@ pub fn dispatch_overlaid_into<S: crate::event::App, O: crate::overlay::OverlaySi
     consumed: &mut Consumed,
 ) -> bool {
     let before = input.focus;
+    let mark = consumed.mark();
     let handled = overlaid(state, style, st, input, ov, ev, consumed);
+    reveal_owed(state, st, input, before, ev, mark, consumed);
     publish_focus(st, input);
     tell_focus(state, input, before, consumed);
     handled
@@ -881,6 +884,7 @@ pub fn dispatch<S: crate::event::App>(
     let before = input.focus;
     let mut consumed = Consumed::default();
     let handled = dispatch_at(state, style, st, input, ev, None, &mut consumed);
+    reveal_owed(state, st, input, before, ev, 0, &mut consumed);
     publish_focus(st, input);
     tell_focus(state, input, before, &mut consumed);
     handled
@@ -909,6 +913,84 @@ pub fn tell_focus<S: crate::event::App>(
         if let Some(n) = node {
             deliver(state, n, Event::Focus { gained }, input.mods, consumed);
         }
+    }
+}
+
+/// **Whether the event just dispatched owes a reveal, and if so make it**
+/// — M95/T95.8 (`docs/reveal-decision.md` §2).
+///
+/// Owed after a key-down or an action when keyboard focus moved (focus
+/// differs from `before` and the ring shows), or when the focused node
+/// itself consumed it — a row list's Down, a field typed into. A key the
+/// focused node declined and a scroller took (PageDown bubbling from a
+/// button) owes nothing: revealing then would undo the page it turned. A
+/// pointer press that moves focus hides the ring and owes nothing either.
+fn reveal_owed<S: crate::event::App>(
+    state: &mut S,
+    st: &[NodeState],
+    input: &crate::event::InputState,
+    before: Option<u32>,
+    ev: &crate::event::Event,
+    mark: u32,
+    consumed: &mut Consumed,
+) {
+    use crate::event::Event;
+    if !matches!(ev, Event::Key { down: true, .. } | Event::Action { .. }) {
+        return;
+    }
+    let Some(f) = input.focus else { return };
+    let moved = before != input.focus && input.focus_visible;
+    if moved || consumed.taker_since(mark) == Some(f) {
+        reveal(state, st, f, input.mods, consumed);
+    }
+}
+
+/// **Ask every scroller around `node` to show its
+/// [`Node::reveal_rect`](crate::widget::Node::reveal_rect)** — M95/T95.8
+/// (`docs/reveal-decision.md` §1).
+///
+/// [`Event::Reveal`](crate::event::Event::Reveal) is offered to `node`
+/// and then to each ancestor, with `ctx.local` the rect's top-left from
+/// the receiving node. The walk does not stop at a consumer: one that
+/// scrolled has put the rect inside its own box, so the rect is moved
+/// there by the least distance and the walk goes on with it. Each
+/// consumer is recorded, so the host lays it out. Answers whether any
+/// scroller moved.
+pub fn reveal<S: crate::event::App>(
+    state: &mut S,
+    st: &[NodeState],
+    node: u32,
+    mods: crate::event::Mods,
+    consumed: &mut Consumed,
+) -> bool {
+    use crate::event::Event;
+    let table = <S::Tree as crate::widget::Widget>::SUB_TABLE;
+    let n = node as usize;
+    if n >= table.len() || n >= st.len() {
+        return false;
+    }
+    let mut r = state.tree().node(n).reveal_rect(st, n).unwrap_or_else(|| crate::ops::ring_rect(&st[n]));
+    let mut any = false;
+    let mut i = n;
+    loop {
+        let s = &st[i];
+        let ev = Event::Reveal { w: r[2] - r[0], h: r[3] - r[1] };
+        let mut ctx = crate::event::EventCtx::for_event_with(node, ev, mods);
+        ctx.node = i as u32;
+        ctx.pos = Point { x: r[0], y: r[1] };
+        ctx.local = Point { x: r[0] - s.pos.x, y: r[1] - s.pos.y };
+        if state.tree_mut().node_mut(i).on_event(&ev, &ctx) {
+            consumed.push(i);
+            any = true;
+            let b = crate::ops::rect_of(s);
+            let dx = crate::ops::reveal_by(r[0], r[2], b[0], b[2]);
+            let dy = crate::ops::reveal_by(r[1], r[3], b[1], b[3]);
+            r = [r[0] - dx, r[1] - dy, r[2] - dx, r[3] - dy];
+        }
+        if table[i].parent == crate::desc::NO_PARENT {
+            return any;
+        }
+        i = table[i].parent as usize;
     }
 }
 

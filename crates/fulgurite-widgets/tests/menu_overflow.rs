@@ -8,8 +8,10 @@
 //! wheel was declined; and the rows past the box could not be pressed.
 //! This is the defect M91 fixed in `OptionList` (R-widgets-other-5) and
 //! M57/A18 gave it a wheel for, not carried to the other row list. The
-//! fix is that one, per widget: T95.8's framework request was measured
-//! and not shipped (`docs/reveal-decision.md` §6).
+//! fix is that one, per widget, and the list keeps it now that T95.8's
+//! framework request ships too (the owner's Q11,
+//! `docs/reveal-decision.md` §7): a popup is out of flow, so no scroller
+//! outside it can reveal its rows.
 //!
 //! Driven through a `Host` (a context menu opened at a point, its list
 //! focused as the host's overlay focus leaves it), under both

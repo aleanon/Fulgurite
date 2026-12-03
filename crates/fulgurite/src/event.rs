@@ -385,6 +385,20 @@ pub enum Event {
     /// keeps this one, as it keeps [`Event::ScrollEnd`]'s. Never enqueued
     /// by a host's input path.
     Linger,
+    /// **Show a `w` by `h` rect whose top-left is `ctx.local`** — the
+    /// reveal request, M95/T95.8 (`docs/reveal-decision.md`).
+    ///
+    /// Offered by the pass to the node keyboard focus reached, or that
+    /// took a key while focused, and then to each ancestor, with
+    /// `ctx.local` re-derived at every node as a pointer event's is and
+    /// `ctx.target` naming the node being revealed. The rect is that
+    /// node's [`Node::reveal_rect`](crate::widget::Node::reveal_rect). A
+    /// node that scrolls answers it by the least scroll along its own axis
+    /// that shows the rect (`ops::reveal_by`), and consumes it only when
+    /// its offset moved; anything else declines. The walk goes on past a
+    /// consumer, so nested scrollers each reveal. Never enqueued by a
+    /// host's input path; `Event` stays 16 B.
+    Reveal { w: f32, h: f32 },
     /// One finger, at one moment — `docs/plan-capabilities.md` T15.5.
     ///
     /// **`id` is a `u32`, and that was measured rather than chosen.**
@@ -613,6 +627,7 @@ impl Event {
             | Event::PointerLeft
             | Event::ScrollEnd
             | Event::Linger
+            | Event::Reveal { .. }
             | Event::Visibility { .. }
             | Event::Menu { .. }
             | Event::Theme { .. } => None,

@@ -492,6 +492,27 @@ pub trait Node {
         None
     }
 
+    /// **What of this node a keyboard user must see**, in window
+    /// coordinates — M95/T95.8 (`docs/reveal-decision.md`).
+    ///
+    /// Asked by the pass when keyboard focus reaches this node, or when it
+    /// takes a key or an action while focused; the answer is offered as
+    /// [`Event::Reveal`](crate::event::Event::Reveal) to this node and then
+    /// to every ancestor, so each scroller around it brings it into view.
+    /// `None`, the provided answer, means the node's box with its focus
+    /// ring ([`crate::ops::ring_rect`]). A row list answers its keyboard
+    /// row, from the last layout and the row its key just moved to.
+    ///
+    /// `None` rather than the box as the provided body because a provided
+    /// method that reads the state array is copied into every implementing
+    /// type of a firmware ([`crate::ops::clips_at`]). Asked at the
+    /// focused index, so **a wrapper that shares its child's index and
+    /// whose child answers must forward it**, as [`Node::caret_rect`].
+    fn reveal_rect(&self, st: &[NodeState], i: usize) -> Option<crate::display::Rect> {
+        let _ = (st, i);
+        None
+    }
+
     /// Whether this node derives how much of its content to materialize
     /// from the constraints it is given.
     ///

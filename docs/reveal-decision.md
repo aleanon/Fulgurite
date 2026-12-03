@@ -8,6 +8,8 @@
 > keyboard's, and `OptionList`'s own (M91, R-widgets-other-5). This file
 > is the design and the kill rule; the rule was committed before the
 > mechanism, and the verdict is appended below it with its figures.
+> **Superseded in part on 2026-12-03 by the owner's Q11 (§7)**: K95.8c
+> fired, and the request ships over it.
 
 ## 1. The request
 
@@ -31,6 +33,11 @@ bring that rect into view:
   (where the scroll just put it) and the walk goes on, so a field in an
   inner scroller that is itself below a page's fold is revealed in both.
   Each consumer is recorded in `Consumed`, so `Boundaries` lays it out.
+- **The rect is from the last layout.** A scroller that moved since its
+  content was placed (a wheel or a key earlier in the same pump) takes
+  that movement out of the rect before it answers, so a reveal after a
+  page turn in one pump is judged where the content now is (`ScrollView`
+  keeps the offset it last placed at).
 - **The walk starts at the node itself**, so a row list that scrolls its
   own rows (`CommandList`, a `Tree` with a fixed height) answers its own
   request with the same arm a `ScrollView` uses for a child's, and one
@@ -158,9 +165,42 @@ scripts and every count beside it.
   question about the rule's form, **for the owner**: the rule was not
   re-read after the fact.
 
-**The fallback, as written in §5:** `CommandList` and `Tree` scroll and
+**The fallback, as written in §5** (taken at `3787f263`, and kept in
+part by §7): `CommandList` and `Tree` scroll and
 reveal their own keyboard row, as `OptionList` does; focus traversal
 keeps no reveal and the ring stays unclipped, so R-i-frame-2 stays open
 with these figures; and a `Tree` with no height of its own inside a
 `ScrollView` (R-i-widgets-2's second half) cannot ask its scroller, which
 is the same open item.
+
+## 7. The owner's decision — the request ships (Q11, 2026-12-03)
+
+`docs/plan-review-fixes-7536906f.md` §4 Q11, decided as recommended:
+
+- **The reveal request ships** over K95.8c's firing. The rule fired by
+  +103,179 instructions (+0.0005%) on an arm that sends no key, so the
+  mechanism never ran while it was measured, and a second inert control
+  moved the same arm by 147,144: the arm cannot tell placement from
+  work. §1–§4 describe what ships; K95.8a, b and d held, and are
+  re-checked on the commit that re-applies it.
+- **`CommandList` and `Tree` keep their own scroll** (the fallback's
+  `6543f5bd` and `6383a437`). A popup's list is out of flow, so no
+  scroller outside it can reveal its rows, and a tree with a height of
+  its own still has to keep its selection inside that height. A `Tree`
+  also answers [`Node::reveal_rect`] with its selected row, clamped to
+  its box, so a tree with no height of its own inside a `ScrollView` is
+  revealed by the scroller (R-i-widgets-2's second half,
+  `tests/tree_overflow.rs`).
+- **The rule's form changes from here on** (plan §1): an
+  instruction-count kill rule uses **two** placement controls and takes
+  as its bound the larger of the arms' spread and the distance between
+  the two controls. Read that way, K95.8c's bound would have been
+  24,669 (the controls' distance, over a 1,825 spread), and the fix's
+  103,179 over the control's maximum **would still fire it**: the form
+  does not rescue this measurement, and the request ships on the
+  owner's word because the arm never ran it, not because the rule held.
+  `docs/results-costs-m95d.md` already works this way.
+
+R-i-frame-2 and R-i-widgets-2 close `fixed` on the commit that re-applies
+`target/review-probes/m95b-k/fix-r-i-frame-2.patch` (it reverses
+`3787f263`), with the red and green figures in its body.

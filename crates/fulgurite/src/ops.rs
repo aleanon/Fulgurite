@@ -90,6 +90,38 @@ pub fn focus_ring(s: &crate::desc::NodeState, color: crate::display::Color, out:
 /// ring the colour of the control's body still reads as a ring.
 pub const FOCUS_GAP: f32 = 2.0;
 
+/// What a keyboard user must see of `s`: its box and its focus ring, the
+/// rect [`focus_ring`] strokes — M95/T95.8 (`docs/reveal-decision.md`).
+/// What the pass reveals for a node whose
+/// [`Node::reveal_rect`](crate::widget::Node::reveal_rect) is `None`.
+pub fn ring_rect(s: &crate::desc::NodeState) -> crate::display::Rect {
+    let r = rect_of(s);
+    if s.focus_ring == 0 {
+        return r;
+    }
+    let o = FOCUS_GAP + s.focus_ring as f32;
+    [r[0] - o, r[1] - o, r[2] + o, r[3] + o]
+}
+
+/// **How far to scroll so the span `lo..hi` shows in the viewport
+/// `v0..v1`** — the least distance, CSS's `"nearest"`; positive scrolls
+/// further on — M95/T95.8 (`docs/reveal-decision.md`).
+///
+/// Nothing when the span already shows or already covers the viewport.
+/// Otherwise its near edge goes to the viewport's near edge, or its far
+/// edge when it is the longer of the two, so a span taller than the
+/// viewport shows as much of itself as fits from the side it came from.
+/// A non-finite span compares false everywhere and moves nothing.
+pub fn reveal_by(lo: f32, hi: f32, v0: f32, v1: f32) -> f32 {
+    if lo < v0 && hi < v1 {
+        (lo - v0).max(hi - v1)
+    } else if hi > v1 && lo > v0 {
+        (hi - v1).min(lo - v0)
+    } else {
+        0.0
+    }
+}
+
 /// Draw `i`'s border, if it has one.
 ///
 /// One helper rather than a copy in every widget that fills, for the

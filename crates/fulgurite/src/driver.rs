@@ -482,7 +482,16 @@ fn promote_touch(primary: &mut Option<u32>, spent: &mut bool, ev: &Event) -> [Op
 /// (M57/A6). Only for keyboard focus, and not over an overlay focus is
 /// not inside: a trigger keeps focus while its menu is open, and a ring
 /// drawn after the overlays would cross the menu's edge.
+///
+/// **Clipped as the node is** — M95/T95.9 (R-i-frame-2). Drawn after the
+/// tree, the ring is under none of the clips the node was painted under,
+/// so a control scrolled out of a `ScrollView` had its ring drawn below
+/// the scroller, over whatever lay there. It is clipped to every ancestor
+/// that clips its children ([`crate::ops::clips_at`]), up to one that
+/// floats them (a popup's content is out of flow, and what holds the
+/// popup does not clip it), and not drawn when nothing of that is left.
 pub fn paint_focus_ring<A: App>(
+    tree: &A::Tree,
     input: &InputState,
     states: &[NodeState],
     overlays: &impl OverlaySink,
@@ -494,14 +503,39 @@ pub fn paint_focus_ring<A: App>(
     }
     let Some(f) = input.focus else { return };
     let Some(s) = states.get(f as usize) else { return };
+    let table = <A::Tree as Widget>::SUB_TABLE;
     if !overlays.is_empty() {
-        let table = <A::Tree as Widget>::SUB_TABLE;
         let top = overlays.at(overlays.len() - 1) as usize;
         if !subtree_range(table, top).contains(&(f as usize)) {
             return;
         }
     }
-    crate::ops::focus_ring(s, palette.focus, out);
+    let mut clip: Option<crate::display::Rect> = None;
+    let mut i = f as usize;
+    while i < table.len() && table[i].parent != crate::desc::NO_PARENT {
+        i = table[i].parent as usize;
+        let Some(p) = states.get(i) else { break };
+        let n = tree.node(i);
+        if n.floats_children() {
+            break;
+        }
+        if crate::ops::clips_at(n, p) {
+            let b = crate::ops::rect_of(p);
+            clip = Some(match clip {
+                None => b,
+                Some(c) => [c[0].max(b[0]), c[1].max(b[1]), c[2].min(b[2]), c[3].min(b[3])],
+            });
+        }
+    }
+    match clip {
+        None => crate::ops::focus_ring(s, palette.focus, out),
+        Some(c) if c[2] > c[0] && c[3] > c[1] => {
+            out.push_clip(c);
+            crate::ops::focus_ring(s, palette.focus, out);
+            out.pop_clip();
+        }
+        Some(_) => {}
+    }
 }
 
 /// Reborrow a [`Parts`] and the driver's marks as a hook's [`Cx`].
@@ -1322,11 +1356,11 @@ impl<R: Retention, I: Invalidation, O: OverlaySink, Q: AsRef<[Event]> + AsMut<[E
             let mut rec = crate::Recording::new(sink, &mut self.retain);
             let mut out = crate::Scaled::new(&mut rec, p.scale);
             pass::paint_overlaid(p.app.tree(), p.states, &mut out, &mut self.overlays);
-            paint_focus_ring::<A>(p.input, p.states, &self.overlays, p.palette, &mut out);
+            paint_focus_ring::<A>(p.app.tree(), p.input, p.states, &self.overlays, p.palette, &mut out);
         } else {
             let mut out = crate::Scaled::new(sink, p.scale);
             pass::paint_overlaid(p.app.tree(), p.states, &mut out, &mut self.overlays);
-            paint_focus_ring::<A>(p.input, p.states, &self.overlays, p.palette, &mut out);
+            paint_focus_ring::<A>(p.app.tree(), p.input, p.states, &self.overlays, p.palette, &mut out);
         }
     }
 
