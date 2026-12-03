@@ -68,3 +68,26 @@ the finding. `parent`/`parent_of` walk back once per key, linear. The
 crate's `step_rows` (`OptionList`, `CommandList`, `Select`) asks its
 predicate once per row per step, linear in the rows. No other widget
 walks back per row.
+
+## T95.26 — R-i-text-6: `Markdown::set_images` allocates
+
+**The claim.** `set_images` (and `set_theme`) takes the source out of the
+span store with `core::mem::take` and re-parses it through `set_str`,
+whose `parse` pushes it back into the emptied `String`: one allocation and
+one free the size of the document on every call that changes the refs,
+against the rustdoc's "allocates nothing after the first".
+
+**The arm.** `crates/fulgurite-shell/tests/alloc_gate.rs`, the per-thread
+counting allocator: parse a document holding an image, warm with two
+calls naming different ids, then count allocations and frees across five
+further calls that each name a new id. The same for `set_theme`,
+alternating two themes.
+
+**The bound.** **0 allocations and 0 frees per warmed call**, printed
+beside the bound. A count, so no placement control. The setup asserts
+each call resolved the image to the id it named, so a call that changed
+nothing cannot pass.
+
+**The kill rule.** Fires if the fix needs a second document-sized buffer
+kept per `Markdown` (a scratch copy of the source), which would double
+what a large document holds.
