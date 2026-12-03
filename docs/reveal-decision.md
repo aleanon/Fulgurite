@@ -1,0 +1,121 @@
+# Revealing a node inside its scroller — M95/T95.8
+
+> **Written 2026-12-03, before any of it was built**, from
+> `docs/plan-review-fixes-7536906f.md` T95.8 and the review's theme 2
+> (`docs/results-review-7536906f.md` §3): the framework had no way to
+> reveal something inside a scroller. The only into-view logic was a
+> caret's, a grid's active row (`Repeat::scroll_into_view`), the mobile
+> keyboard's, and `OptionList`'s own (M91, R-widgets-other-5). This file
+> is the design and the kill rule; the rule was committed before the
+> mechanism, and the verdict is appended below it with its figures.
+
+## 1. The request
+
+**One event, offered from the node outward.** A widget does not call
+anything: it answers [`Node::reveal_rect`] — *what of me must a keyboard
+user see* — and the pass asks the node's ancestors, nearest first, to
+bring that rect into view:
+
+- `Event::Reveal { w, h }` carries the rect's size; `ctx.local` is its
+  top-left relative to the receiving node, re-derived at each node as a
+  pointer event's is, and `ctx.target` names the node being revealed.
+  `Event` stays 16 B.
+- A node that scrolls answers it by scrolling the least distance that
+  shows the rect along its own axis (CSS's `block: "nearest"`): nothing
+  when the rect is already inside its viewport or already covers it; its
+  near edge to the viewport's near edge otherwise, or its far edge when
+  it is larger than the viewport. It consumes the event only when its
+  offset moved. A node that does not scroll declines, as today.
+- **The walk does not stop at a consumer.** After one scrolls, the rect
+  is moved by the least distance that puts it inside the consumer's box
+  (where the scroll just put it) and the walk goes on, so a field in an
+  inner scroller that is itself below a page's fold is revealed in both.
+  Each consumer is recorded in `Consumed`, so `Boundaries` lays it out.
+- **The walk starts at the node itself**, so a row list that scrolls its
+  own rows (`CommandList`, a `Tree` with a fixed height) answers its own
+  request with the same arm a `ScrollView` uses for a child's, and one
+  that does not overflow declines it to the scroller around it.
+
+`Node::reveal_rect` is provided, answering `None`, and the pass then uses
+the node's box with its focus ring (`ops::ring_rect`). A row list answers
+its keyboard row. `None` and not the box as the provided body, because a
+provided method that reads the state array is copied into every
+implementing type of a firmware (`ops::clips_at`'s rustdoc, K64.3).
+
+## 2. Who asks, and when
+
+The pass asks after an event, in the two public entry points
+(`pass::dispatch`, `pass::dispatch_overlaid_into`), when either holds:
+
+1. **Keyboard focus moved**: focus differs from before the event and
+   `focus_visible` is set (Tab, Shift+Tab, an arrow through a group, an
+   assistive technology's `Focus`, Escape handing focus back). A pointer
+   press moves focus with the ring hidden and reveals nothing: what was
+   clicked is on screen.
+2. **The focused node consumed a key or an action**: the node that took
+   the event is the focused one. That is what makes a row list's Down,
+   End or Home reveal its row, and a field typed into after the page was
+   scrolled away come back. A key the focused node declined and a
+   scroller took (PageDown bubbling from a button) reveals nothing, or it
+   would undo the page it just turned.
+
+The second needs to know **who** consumed the event, and `Consumed::push`
+de-duplicates, so a node that consumed twice in one pump appends once:
+the last node appended is not the last consumer (the shape of
+R-i-frame-5). `Consumed` gains a count of pushes and the last pushed
+index, recorded whether or not the push appended.
+
+## 3. The focus ring
+
+`driver::paint_focus_ring` draws after the tree at clip depth 0. It now
+takes the tree, walks the focused node's ancestors, and clips the ring to
+the intersection of every ancestor that clips its children
+(`ops::clips_at`), stopping at an ancestor that floats its children (a
+popup's content is out of flow and is not clipped by what holds the
+popup). A ring whose clip is empty is not drawn.
+
+## 4. What is not in it
+
+- **No per-node field.** `NodeState` and `Style` do not change; the
+  scroller keeps what it needs (its padding) on the widget, as it keeps
+  `box_size`.
+- **Pointer focus does not reveal**, nor does a wheel or a hover.
+- `Repeat` does not answer: no focusable node lives in an arena row.
+- A scroller's offset is clamped in `layout` (A6), so a reveal written in
+  dispatch is laid out on the frame it belongs to.
+
+## 5. The kill rule — written before building
+
+Measured on the commit that adds the mechanism (R-i-frame-2's fix),
+against its parent:
+
+- **K95.8a — firmware.** `just firmware-delta <parent>`:
+  `firmware_interactive` grows at most K4's **550 B** on the size
+  profile.
+- **K95.8b — per-node RAM.** `size_of::<NodeState>()` and
+  `size_of::<Style>()` do not change (host and target); both printed.
+  Any growth fires, whatever D4's 24 KB per 100 nodes would allow.
+- **K95.8c — frame cost.** The idle and grid frame arms stay inside
+  their spread, on instruction counts, against a placement control
+  (plan §1, Q8): three builds — the parent, the parent with an inert
+  change in the same functions (a `core::hint::black_box` in each of
+  `dispatch`, `dispatch_overlaid_into`, `paint_focus_ring` and
+  `ScrollView::on_event`), and the fix — each run **eight times,
+  interleaved**, under `setarch -R taskset -c 2 perf stat -e
+  instructions:u`. Arms: `benches-competitive`'s `fulgurite-frame`
+  (which holds the `idle (floor)` row; the whole binary is counted) and
+  `GRID_LOOP=3000 benches --bin grid`. **Fires** when the fix's median
+  lies above the control's maximum (one-sided: a faster median is not a
+  firing, K82c's ruling). The base is printed beside them, so the
+  placement's own movement is visible.
+- **K95.8d — storage.** If the request needs a per-node field, stop and
+  record it.
+
+**If any fires**, the mechanism is not shipped: the fallback is a
+per-widget reveal inside `CommandList` and `Tree`, as `OptionList` does
+today, and focus traversal keeps no reveal (R-i-frame-2 stays open with
+its figures, for the owner).
+
+## 6. Verdict
+
+Not yet measured.
