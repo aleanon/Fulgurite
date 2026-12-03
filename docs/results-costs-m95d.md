@@ -339,3 +339,28 @@ after 120 such draws and re-grows it (one texture and one upload) when
 the photo's region is next drawn. That is the memory the finding asks
 back, paid for with one re-upload; a slideshow of large images never
 shrinks, since every draw needs the edge.
+
+**Verdict: fixed, no kill rule fired.** Built as written above
+(`IMAGE_QUIET` = 120 draws, `Gpu::settle_image_atlas` at the head of each
+draw, `AtlasStats::image_shrinks`). On llvmpipe (Vulkan):
+
+| | image atlas | shrinks | uploads |
+|---|---|---|---|
+| the showing, before (`bdc1f7ba`) | 4096² (64 MiB) after 200 quiet frames | n/a | n/a |
+| the showing, after | **1024² (4 MiB)** | 1 | 3 (the large image, the small one, the small one again after the shrink) |
+| K95.27a, 300 frames of the large image | 4096² | **0** | **1** |
+| K95.27b, the large image after a shrink | 4096², one growth, no give-up | 1 | n/a |
+
+K95.27b's four probes agree with the software canvas. K95.27c: `just gpu`
+green on llvmpipe, every binary with an adapter required (the one skip is
+the recipe's own allowed one). An injection that counted every draw as
+quiet turned all three tests red (K95.27a: 3 uploads and 2 shrinks where
+1 and 0 were wanted). **The RTX 4070 leg is owed** with T95.21's: the
+NVIDIA driver and kernel module disagree until a reboot.
+
+**Siblings.** The glyph and path atlases grow by doubling and never
+shrink either. They are R8 (one byte a texel, a quarter of the image
+atlas's cost at one edge), grow only when one frame's glyphs or path
+tiles do not fit an empty atlas, and were not shown to keep a transient
+peak; not filed. The software canvas's `ImageStore` keeps decoded images
+by id, which is the application's set, not a peak.

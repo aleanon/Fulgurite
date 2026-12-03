@@ -585,3 +585,112 @@ fn a_path_overflow_followed_by_an_image_one_still_grows_the_path_atlas() {
     }
     assert_eq!(missing, 0, "a path atlas overflow erased by a later image overflow left {missing} tile probes undrawn");
 }
+
+/// **A transient large image does not keep the image atlas at its peak**
+/// — M95/T95.27 (`docs/results-costs-m95d.md`). The atlas grows to hold
+/// one image (M91/T91.66) and, until T95.27, never shrank within a
+/// renderer's life: one 300 × 2100 image drawn once left a 4096² RGBA
+/// texture, 64 MiB, behind every frame after it. Here it is drawn once at
+/// full damage, then 200 frames draw only a 40 × 40 image; the atlas's
+/// edge is read after them.
+#[test]
+fn a_transient_large_image_does_not_keep_the_atlas_at_its_peak() {
+    const W: u32 = 400;
+    const H: u32 = 300;
+    let Some(mut g) = gpu(W, H) else { return };
+    g.set_images(Box::new(Flat::new(&[(2, 300, 2100, GREEN), (3, 40, 40, RED)])));
+    let full = [0.0, 0.0, W as f32, H as f32];
+    let mut big = DisplayList::new();
+    big.image([0.0, 0.0, 300.0, 2100.0], ImageId(2), WHITE, 0);
+    g.draw(&big, None, Some((PAGE, full)));
+    let peak = g.atlas_stats().image_size;
+    assert_eq!(peak, 4096, "setup: the 2100 px image did not grow the atlas to 4096² ({:?})", g.atlas_stats());
+    let mut small = DisplayList::new();
+    small.image([10.0, 10.0, 50.0, 50.0], ImageId(3), WHITE, 0);
+    for _ in 0..200 {
+        g.draw(&small, None, Some((PAGE, full)));
+    }
+    let shown = px(&g.read_rgba(), W, 30, 30);
+    let s = g.atlas_stats();
+    let mib = |edge: u32| edge as f64 * edge as f64 * 4.0 / (1 << 20) as f64;
+    println!(
+        "image atlas {peak}² ({:.0} MiB) after the large image; {}² ({:.0} MiB) after 200 frames of a 40 px one \
+         (bound 1024², {:.0} MiB); the small image drawn {shown:?} (want {RED:?}); {s:?}",
+        mib(peak),
+        s.image_size,
+        mib(s.image_size),
+        mib(1024)
+    );
+    assert_eq!(shown, RED, "setup: the small image was not drawn");
+    assert!(s.image_size <= 1024, "the image atlas kept its peak: {}² after 200 frames that need 1024²", s.image_size);
+}
+
+/// **K95.27a: no churn while the large image stays** (M95/T95.27,
+/// `docs/results-costs-m95d.md`). The atlas gives back its edge only after
+/// draws that do not need it; a large image drawn on every frame needs it
+/// every time, so 300 frames upload it once and never shrink the atlas.
+#[test]
+fn a_large_image_drawn_every_frame_keeps_its_atlas() {
+    const W: u32 = 400;
+    const H: u32 = 300;
+    let Some(mut g) = gpu(W, H) else { return };
+    g.set_images(Box::new(Flat::new(&[(2, 300, 2100, GREEN)])));
+    let full = [0.0, 0.0, W as f32, H as f32];
+    let mut big = DisplayList::new();
+    big.image([0.0, 0.0, 300.0, 2100.0], ImageId(2), WHITE, 0);
+    for _ in 0..300 {
+        g.draw(&big, None, Some((PAGE, full)));
+    }
+    let s = g.atlas_stats();
+    println!(
+        "300 frames of a 2100 px image: image atlas {}² (want 4096²), image_uploads {} (want 1), image_shrinks {} (want 0)",
+        s.image_size, s.image_uploads, s.image_shrinks
+    );
+    assert_eq!(px(&g.read_rgba(), W, 150, 150), GREEN, "setup: the large image was not drawn");
+    assert_eq!((s.image_size, s.image_uploads, s.image_shrinks), (4096, 1, 0), "the atlas churned under an image it needs: {s:?}");
+}
+
+/// **K95.27b: a shrunk atlas grows again and draws right** (M95/T95.27).
+/// The large image, the quiet draws that shrink the atlas, then the large
+/// image again: drawn as the software canvas draws it, with one more
+/// growth.
+#[test]
+fn a_shrunk_image_atlas_grows_again_and_draws_right() {
+    const W: u32 = 400;
+    const H: u32 = 300;
+    let Some(mut g) = gpu(W, H) else { return };
+    let src = || Flat::new(&[(2, 300, 2100, GREEN), (3, 40, 40, RED)]);
+    g.set_images(Box::new(src()));
+    let full = [0.0, 0.0, W as f32, H as f32];
+    let mut big = DisplayList::new();
+    big.image([0.0, 0.0, 300.0, 2100.0], ImageId(2), WHITE, 0);
+    big.image([320.0, 10.0, 360.0, 50.0], ImageId(3), WHITE, 0);
+    let mut small = DisplayList::new();
+    small.image([320.0, 10.0, 360.0, 50.0], ImageId(3), WHITE, 0);
+    g.draw(&big, None, Some((PAGE, full)));
+    for _ in 0..200 {
+        g.draw(&small, None, Some((PAGE, full)));
+    }
+    let shrunk = g.atlas_stats();
+    assert_eq!((shrunk.image_size, shrunk.image_shrinks), (1024, 1), "setup: the atlas did not shrink: {shrunk:?}");
+    g.draw(&big, None, Some((PAGE, full)));
+    let img = g.read_rgba();
+    let s = g.atlas_stats();
+    let mut c = Canvas::new(W, H);
+    c.images = Some(Box::new(src()));
+    c.clear(PAGE);
+    Renderer::render_scene(&mut c, Scene::whole(&big, W, H));
+    let probes = [(150u32, 150u32), (5, 295), (295, 5), (340, 30)];
+    let bad: Vec<_> = probes
+        .iter()
+        .map(|&(x, y)| (x, y, px(&c.pixels, W, x, y), px(&img, W, x, y)))
+        .filter(|(_, _, a, b)| a != b)
+        .collect();
+    println!(
+        "after the shrink, the large image again: image atlas {}² (want 4096²), growths {} -> {} (want +1), \
+         give_ups {}; probes differing from the canvas {bad:?}",
+        s.image_size, shrunk.growths, s.growths, s.give_ups
+    );
+    assert!(bad.is_empty(), "the re-grown atlas drew otherwise than the canvas: {bad:?}");
+    assert_eq!((s.image_size, s.growths - shrunk.growths, s.give_ups), (4096, 1, 0), "{s:?}");
+}

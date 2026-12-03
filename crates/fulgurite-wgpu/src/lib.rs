@@ -206,6 +206,20 @@ pub const GLYPH_ATLAS: u32 = 1024;
 /// the software canvas, which has no limit, draws it.
 const IMAGE_ATLAS: u32 = 1024;
 
+/// **Draws an image atlas larger than it needs is kept for** — M95/T95.27
+/// (R-i-close-18, `docs/results-costs-m95d.md`). The atlas grows to hold
+/// one image and, until T95.27, never shrank: one 300 × 2100 image drawn
+/// once left a 4096² RGBA texture, 64 MiB, behind every frame after it.
+/// A draw whose images all fit a smaller edge is quiet; after this many
+/// in a row the atlas is remade at the edge the quiet draws' largest
+/// image needs ([`IMAGE_ATLAS`] at least), and the next draw uploads what
+/// it draws again. A count of draws, not a time: a still window draws
+/// nothing and keeps its atlas until it draws again. A draw under partial
+/// damage that does not reach a large image still on screen is quiet too,
+/// so the atlas re-grows (one texture, one upload) when that image's
+/// region is next drawn: the memory back for one re-upload.
+const IMAGE_QUIET: u32 = 120;
+
 /// The target texture's format, and the readback's.
 ///
 /// **Deliberately not sRGB.** An `*Srgb` surface blends in linear space,
@@ -419,6 +433,12 @@ pub struct Gpu {
     /// same set again and overflow again, so the frame gives up at once
     /// instead of re-uploading every image each frame.
     image_gave_up: bool,
+    /// The largest side of any image the draw in progress asked the image
+    /// atlas for ([`Gpu::settle_image_atlas`], M95/T95.27).
+    image_side_seen: u32,
+    /// Quiet draws in a row ([`IMAGE_QUIET`]), and the largest side any of
+    /// them asked for.
+    image_quiet: (u32, u32),
     /// Rebuild [`Gpu::bind`] before the next draw — a texture or the
     /// gradient buffer was reallocated and the old group names a
     /// resource that no longer exists.
@@ -527,10 +547,13 @@ pub struct AtlasStats {
     /// renderer's life.
     pub glyph_size: u32,
     /// The image atlas's edge, in texels, now: 0 until the first image,
-    /// then 1,024 or the next power of two that holds
-    /// the largest image drawn so far, at most the device's limit. It
-    /// never shrinks within a renderer's life (M91/T91.66).
+    /// then 1,024 or the next power of two that holds the largest image
+    /// drawn, at most the device's limit (M91/T91.66). **It shrinks** after
+    /// 120 draws in a row whose images fit a smaller edge (`IMAGE_QUIET`,
+    /// M95/T95.27, R-i-close-18); it never shrank until then.
     pub image_size: u32,
+    /// Times the image atlas was remade smaller (M95/T95.27).
+    pub image_shrinks: u64,
     /// Path-mask tiles rasterised since this renderer was made — one per
     /// miss, so an idle frame adds 0 and a changed path adds one per tile
     /// per paint (M82/T82.6).
@@ -1686,6 +1709,8 @@ impl Gpu {
             image_drawn: HashMap::new(),
             image_used: HashSet::new(),
             image_gave_up: false,
+            image_side_seen: 0,
+            image_quiet: (0, 0),
             bind_dirty: false,
             paint: None,
             paint_generation: 0,
@@ -1824,6 +1849,29 @@ impl Gpu {
     /// (`fulgurite::ImageSource::image`'s contract).
     pub fn invalidate_images(&mut self) {
         self.reset_images();
+    }
+
+    /// **Give back an image atlas larger than the draws need** — M95/T95.27
+    /// (R-i-close-18): the last draw's largest image is tallied against the
+    /// atlas's edge, and after [`IMAGE_QUIET`] draws in a row that fit a
+    /// smaller one the atlas is remade at the edge their largest image
+    /// needs. One that needs the current edge ends the quiet period; an
+    /// atlas at [`IMAGE_ATLAS`] or below, or none yet, has nothing to give.
+    fn settle_image_atlas(&mut self) {
+        let side = std::mem::take(&mut self.image_side_seen);
+        let edge = self.image_atlas.size();
+        if edge <= IMAGE_ATLAS || image_edge(side, self.max_atlas) >= edge {
+            self.image_quiet = (0, 0);
+            return;
+        }
+        let (n, widest) = self.image_quiet;
+        self.image_quiet = (n + 1, widest.max(side));
+        if self.image_quiet.0 >= IMAGE_QUIET {
+            let to = image_edge(self.image_quiet.1, self.max_atlas);
+            self.image_quiet = (0, 0);
+            self.make_image_atlas(to);
+            self.atlas_stats.image_shrinks += 1;
+        }
     }
 
     /// Empty the image atlas and forget which frame any slot held: a slot
@@ -2040,6 +2088,9 @@ impl Gpu {
         // The last frame's commands before this one's uploads (`pending`).
         self.flush();
         self.runs.begin_frame();
+        // The last draw's images decide whether the image atlas is kept at
+        // its edge (M95/T95.27): settled before this draw asks for any.
+        self.settle_image_atlas();
         // An atlas that fills is reset and the frame is built again from
         // an empty one; a glyph set that does not fit an empty glyph
         // atlas grows it and is built again, once per doubling, up to the
@@ -2839,6 +2890,8 @@ impl Gpu {
         frame: u32,
         (iw, ih, px): (u32, u32, &[u8]),
     ) -> Result<Option<[f32; 4]>, Overflow> {
+        // What this draw needs of the atlas's edge (M95/T95.27).
+        self.image_side_seen = self.image_side_seen.max(iw.max(ih));
         let key = match self.image_drawn.get(&id) {
             Some(&f) if f != frame => ImageSlot::Alt(id, frame),
             _ => ImageSlot::Current(id),
