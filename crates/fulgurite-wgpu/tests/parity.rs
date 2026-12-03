@@ -2273,3 +2273,141 @@ fn a_target_past_the_texture_limit_is_refused_or_clamped() {
     assert_eq!(size, (lim, 6), "a resize past the device's limit was not clamped to it");
     assert_eq!(first.as_deref(), Some(&[200u8, 60, 60, 255][..]), "the clamped target does not draw");
 }
+
+// ---- images and a shadow at fractional rects (M95/T95.17) -----------------
+
+/// **Which fractional-rect cases are known to disagree, on which adapter**
+/// — M95/T95.17. The corpus below can see R-i-gpu-1 and -2
+/// (`docs/results-review-7536906f.md`); their fix is M95/T95.21, which
+/// the plan holds back until this corpus can see the defect (§5). Until
+/// it lands, a case listed here for the adapter that ran is reported and
+/// **not** held to zero, so `just gpu` stays the gate it was; a listed
+/// case that reads zero is refused as a stale allowance, so T95.21 must
+/// empty this list rather than leave it behind. Every case not listed is
+/// held to zero.
+///
+/// `class` is the adapter's device type as `baseline_for` reads it:
+/// `"discrete"` (the RTX 4070), `"cpu"` (llvmpipe/lavapipe), or `"any"`.
+const KNOWN_RED: &[(&str, &str, &str)] = &[
+    // R-i-gpu-1: the edge column of an image in a slot not at atlas x 0
+    // is read from the gutter on NVIDIA (the review's s39 probe).
+    ("an image's edge column in its second slot", "R-i-gpu-1", "discrete"),
+    // R-i-gpu-2's image half: an interpolated position a hair past .5
+    // moves a nearest-sampled image a whole texel (the review's img
+    // probe: 128 px on the RTX 4070, 8 px on llvmpipe).
+    ("a ramp at x 10.5005", "R-i-gpu-2", "any"),
+    // R-i-gpu-2: a shadow's d < -1 threshold flipped by the interpolated
+    // position (the review's shadow2 probe: 14 px on the RTX 4070).
+    ("a shadow at y 40.49924", "R-i-gpu-2", "discrete"),
+];
+
+/// A 16x8 ramp with three frames, each its own colour in blue and alpha:
+/// the review's s39 source.
+struct Ramp3(Vec<u8>);
+impl Ramp3 {
+    fn new() -> Self {
+        let mut v = Vec::new();
+        for f in 0..3u8 {
+            for y in 0..8u8 {
+                for x in 0..16u8 {
+                    // Wrapping, as the probe's release build computed them.
+                    v.extend_from_slice(&[x * 16, 255 - x * 16, (y * 30).wrapping_add(f * 70), 128u8.wrapping_add(f * 60)]);
+                }
+            }
+        }
+        Ramp3(v)
+    }
+}
+impl fulgurite::display::ImageSource for Ramp3 {
+    fn image(&self, _: ImageId, f: u32) -> Option<(u32, u32, &[u8])> {
+        let n = 16 * 8 * 4;
+        Some((16, 8, &self.0[f as usize * n..(f as usize + 1) * n]))
+    }
+}
+
+/// Pixels of `a` and `b` whose channels differ by more than `soft`, and
+/// the worst difference.
+fn over_soft(a: &[u8], b: &[u8], soft: u8) -> (usize, u8) {
+    let (mut n, mut worst) = (0, 0u8);
+    for (p, q) in a.chunks_exact(4).zip(b.chunks_exact(4)) {
+        let d = (0..3).map(|k| p[k].abs_diff(q[k])).max().unwrap();
+        worst = worst.max(d);
+        if d > soft {
+            n += 1;
+        }
+    }
+    (n, worst)
+}
+
+/// One case: a list drawn on a fresh GPU and on the canvas, at `(w, h)`
+/// over a dark page, compared at `soft`.
+fn fractional_case(w: u32, h: u32, l: &DisplayList, soft: u8) -> Option<(String, usize, u8)> {
+    let page = Color(18, 22, 32, 255);
+    let mut g = gpu_sized(w, h)?;
+    g.set_images(Box::new(Ramp3::new()));
+    g.render_scene(Scene { damage: fulgurite::retain::Damage::All, page: Some(page), ..Scene::whole(l, w, h) });
+    let gp = g.read_rgba();
+    let src = Ramp3::new();
+    let mut c = Canvas::new(w, h);
+    c.clear(page);
+    c.render_scene(Scene { images: Some(&src), ..Scene::whole(l, w, h) });
+    let (n, worst) = over_soft(&gp, &c.pixels, soft);
+    Some((g.adapter().to_string(), n, worst))
+}
+
+/// **Images and a shadow at fractional rects agree across the backends**
+/// — M95/T95.17, test work for R-i-gpu-1 and -2. Until this, the image
+/// corpus drew only at integer rects (`images_agree_across_the_backends`,
+/// `image_frames.rs`), so neither finding could be seen by any gate.
+///
+/// Three cases, each the review's probe at its geometry:
+///
+/// - **an image's edge column in its second slot** (s39): frame 0 at
+///   `[48, 58.5, 53, 74.5]`, then frame 1 at `[70.5, 4, 84.5, 18.5]`,
+///   which takes the id's side slot, so its left column is not at atlas
+///   x 0; 96x64, held at 2 levels;
+/// - **a ramp at x 10.5005** (img): the 16x8 ramp at `[10.5005, 4,
+///   26.5005, 12]`, 64x32, at 2 levels;
+/// - **a shadow at y 40.49924** (shadow2): a raw `Cmd::Shadow` at `[22,
+///   40.49924, 40, 45.49924]`, radius 2.5, spread 1.4264, whose first
+///   interior row's exact distance is -1.00076, 64x56, at 2 levels.
+///
+/// Each prints its count beside its bound and whether `KNOWN_RED` lists
+/// it for the adapter that ran.
+#[test]
+fn images_and_shadows_at_fractional_rects_agree_across_the_backends() {
+    let mut s39 = DisplayList::new();
+    s39.image([48.0, 58.5, 53.0, 74.5], ImageId(1), Color(255, 255, 255, 255), 0);
+    s39.image([70.5, 4.0, 84.5, 18.5], ImageId(1), Color(255, 255, 255, 255), 1);
+    let mut ramp = DisplayList::new();
+    ramp.image([10.5005, 4.0, 26.5005, 12.0], ImageId(1), Color(255, 255, 255, 255), 0);
+    let mut shadow = DisplayList::new();
+    let y0 = 40.49924f32;
+    shadow.cmds.push(Cmd::Shadow { rect: [22.0, y0, 40.0, y0 + 5.0], color: Color(153, 174, 225, 100), radius: 2.5, spread: 1.4264 });
+    let cases: [(&str, u32, u32, &DisplayList); 3] = [
+        ("an image's edge column in its second slot", 96, 64, &s39),
+        ("a ramp at x 10.5005", 64, 32, &ramp),
+        ("a shadow at y 40.49924", 64, 56, &shadow),
+    ];
+    let mut wrong = Vec::new();
+    for (name, w, h, l) in cases {
+        let Some((adapter, n, worst)) = fractional_case(w, h, l, 2) else { return };
+        let (class, _) = baseline_for(&adapter);
+        let listed = KNOWN_RED.iter().find(|(c, _, k)| *c == name && (*k == "any" || *k == class));
+        match listed {
+            Some((_, finding, _)) => {
+                println!("{name}: {n} px differ by > 2, worst {worst} (KNOWN RED on {class}: {finding}, M95/T95.21; not held to 0)");
+                if n == 0 {
+                    wrong.push(format!("{name} reads 0 px on {class} but KNOWN_RED lists it ({finding}): remove the entry"));
+                }
+            }
+            None => {
+                println!("{name}: {n} px differ by > 2, worst {worst} (bound 0 on {class})");
+                if n != 0 {
+                    wrong.push(format!("{name}: {n} px differ by more than 2 levels, worst {worst}, on {class}"));
+                }
+            }
+        }
+    }
+    assert!(wrong.is_empty(), "{}", wrong.join("; "));
+}
