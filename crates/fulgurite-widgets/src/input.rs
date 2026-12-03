@@ -698,12 +698,29 @@ impl<S: TextBuffer, K: InputKind> TextInput<S, K> {
     /// left-to-right paragraph (M57/B15: the last cluster's *start* put
     /// the caret before the last glyph), its left end for a right-to-left
     /// one. With no clusters at all (the `BlockMetrics` stand-in) the end
-    /// is the run's width (`shaped_size`), not the box's.
+    /// is the run's width (`shaped_size`), not the box's, and an offset
+    /// inside it is its column at the run's advance a byte (M95/T95.19,
+    /// R-i-close-10: it was the run's end for every offset but 0, so a
+    /// caret moved left from the end stayed drawn there). The stand-in
+    /// measures a byte at half the font size and the block canvas draws a
+    /// character at that advance, so the column counts characters.
     fn x_of(&self, at: usize) -> f32 {
         let run_w = self.shaped_size.0;
         let cl = self.clusters.as_slice();
         if cl.is_empty() {
-            return if at == 0 { 0.0 } else { run_w };
+            let text = self.text.as_ref();
+            if at == 0 || text.is_empty() {
+                return 0.0;
+            }
+            if at >= text.len() {
+                return run_w;
+            }
+            let advance = run_w / text.len() as f32;
+            // Characters before `at`: the bytes that start one (not a
+            // UTF-8 continuation byte), which costs the firmware less
+            // than a `chars()` walk.
+            let col = text.as_bytes()[..at].iter().filter(|&&b| (b as i8) >= -0x40).count();
+            return col as f32 * advance;
         }
         crate::caret::at(cl, at).map_or(run_w, |c| c.x)
     }
