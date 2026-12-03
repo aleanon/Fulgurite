@@ -500,6 +500,42 @@ fn a_warmed_set_images_or_set_theme_allocates_nothing() {
     assert_eq!((a, f), (0.0, 0.0), "set_theme touched the allocator: {a:.2} allocs/call, {f:.2} frees/call");
 }
 
+/// **A `RichTextEditor`'s preview re-sync copies nothing** — M95/T95.26's
+/// sweep, R-i-close-16. `sync` kept a copy of the text it last parsed in
+/// a `String` of its own and replaced it with `to_string()` on every
+/// change: a document-sized allocation and a free per edit, beside the
+/// copy the preview already holds. Each counted call is a real change
+/// (the setup asserts `sync` answered true and the preview's first word
+/// moved); the edit itself is outside the count.
+#[test]
+fn a_rich_text_editor_resync_allocates_nothing() {
+    use fulgurite_widgets::RichTextEditor;
+    let mut body = String::new();
+    while body.len() < 4096 {
+        body.push_str("Some **bold** words and `code`, then more.\n");
+    }
+    let texts = [format!("alpha {body}"), format!("omega {body}")];
+    let mut e = RichTextEditor::new(&texts[0]);
+    for k in 1..5 {
+        e.input.set_str(&texts[k % 2]);
+        assert!(e.sync(), "setup: a warming sync saw no change");
+    }
+    let (mut a, mut f, mut moved) = (0usize, 0usize, 0usize);
+    for k in 5..11 {
+        e.input.set_str(&texts[k % 2]);
+        let before = counters();
+        let changed = e.sync();
+        let after = counters();
+        (a, f) = (a + after.0 - before.0, f + after.1 - before.1);
+        assert!(changed, "setup: sync {k} saw no change");
+        let first = e.preview.rich().span_str(0);
+        moved += usize::from(first == &texts[k % 2][..5]);
+    }
+    println!("RichTextEditor::sync, 6 changes over {} B: {a} allocs, {f} frees (bound 0)", texts[0].len());
+    assert_eq!(moved, 6, "setup: the preview did not follow the text");
+    assert_eq!((a, f), (0, 0), "sync touched the allocator: {a} allocs, {f} frees over 6 calls");
+}
+
 /// **An open picker paints without the allocator** — M92/T92.72
 /// (R-g-widgets-6). A picker's paint formatted its trigger and, open, its
 /// month title and every day into a `String` each: about thirty

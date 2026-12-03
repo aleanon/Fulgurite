@@ -1890,9 +1890,6 @@ pub const MAX_EDITOR_NODES: usize = 3;
 pub struct RichTextEditor {
     pub input: crate::textarea::TextArea,
     pub preview: Markdown,
-    /// What the preview was last built from, so a re-parse happens when
-    /// the text changes and not on every frame.
-    seen: String,
 }
 
 impl RichTextEditor {
@@ -1921,12 +1918,18 @@ impl RichTextEditor {
     }
 
     /// Re-parse the preview if the text changed. Answers whether it did.
+    ///
+    /// **Compared with the preview's own source**, which `Markdown::parse`
+    /// keeps byte for byte, so a re-parse happens when the text changes and
+    /// not on every frame. A copy of its own (`seen`) was replaced with
+    /// `to_string()` on every edit: one document-sized allocation and a
+    /// free each (M95/T95.26's sweep, R-i-close-16,
+    /// `tests/alloc_gate.rs` in the shell).
     pub fn sync(&mut self) -> bool {
-        if self.seen == self.input.as_str() {
+        if self.preview.inner.text == self.input.as_str() {
             return false;
         }
-        self.seen = self.input.as_str().to_string();
-        self.preview.set_str(&self.seen);
+        self.preview.set_str(self.input.as_str());
         true
     }
 
