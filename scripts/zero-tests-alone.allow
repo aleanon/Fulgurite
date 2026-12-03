@@ -1,0 +1,44 @@
+# Integration-test binaries allowed to list ZERO tests when their crate is
+# built ALONE (`cargo test -p CRATE`, what `just test-crates` runs), each
+# with why -- M95/T95.19 (R-i-gates-6, the owner's Q9). Checked by
+# `scripts/check_test_counts.sh --alone CRATE`, which test_crates.sh runs
+# for every crate.
+#
+# Format: `package/test: reason`, the reason being the `#![cfg(...)]` the
+# crate's default build leaves off. An entry whose binary lists tests
+# alone, or that names no binary the crate builds alone, is stale and
+# fails, as scripts/zero-tests.allow's do (M94/T94.16).
+fulgurite/reload_hostile: `cfg(feature = "reload")`, off in the crate's default build
+fulgurite-shell/area_end_caret: `cfg(feature = "fonts")`, off in the crate's default build
+fulgurite-shell/avatar_centre: `cfg(feature = "fonts")`, off in the crate's default build
+fulgurite-shell/basic_placements: `cfg(feature = "fonts")`, off in the crate's default build
+fulgurite-shell/boot_jobs_wake: `cfg(feature = "fonts")`, off in the crate's default build
+fulgurite-shell/ellipsis_graphemes: `cfg(feature = "fonts")`, off in the crate's default build
+fulgurite-shell/fit_cost: `cfg(feature = "fonts")`, off in the crate's default build
+fulgurite-shell/font_discovery: `cfg(feature = "fonts")`, off in the crate's default build
+fulgurite-shell/font_fallback: `cfg(feature = "fonts")`, off in the crate's default build
+fulgurite-shell/font_heap: `cfg(feature = "fonts")`, off in the crate's default build
+fulgurite-shell/glyph_placement: `cfg(feature = "fonts")`, off in the crate's default build
+fulgurite-shell/ime_area: `cfg(feature = "fonts")`, off in the crate's default build
+fulgurite-shell/line_height: `cfg(feature = "fonts")`, off in the crate's default build
+fulgurite-shell/markdown_bullet: `cfg(feature = "fonts")`, off in the crate's default build
+fulgurite-shell/measure_negative_size: `cfg(feature = "fonts")`, off in the crate's default build
+fulgurite-shell/measurer_generation: `cfg(feature = "fonts")`, off in the crate's default build
+fulgurite-shell/partial_text_edge: `cfg(feature = "fonts")`, off in the crate's default build
+fulgurite-shell/scaled_popup_damage: `cfg(feature = "fonts")`, off in the crate's default build
+fulgurite-shell/selection_behind_text: `cfg(feature = "fonts")`, off in the crate's default build
+fulgurite-shell/shaping: `cfg(feature = "fonts")`, off in the crate's default build
+fulgurite-shell/subpixel_phase: `cfg(all(feature = "fonts", feature = "shaping"))`, off in the crate's default build
+fulgurite-shell/text_align: `cfg(feature = "fonts")`, off in the crate's default build
+fulgurite-shell/text_containment: `cfg(feature = "fonts")`, off in the crate's default build
+fulgurite-shell/text_decoration: `cfg(feature = "fonts")`, off in the crate's default build
+fulgurite-shell/textarea_scale: `cfg(feature = "fonts")`, off in the crate's default build
+fulgurite-shell/textarea_visible: `cfg(feature = "fonts")`, off in the crate's default build
+fulgurite-shell/textarea_wheel: `cfg(feature = "fonts")`, off in the crate's default build
+fulgurite-shell/trailing_newline_caret: `cfg(feature = "fonts")`, off in the crate's default build
+fulgurite-wgpu/shader: `cfg(feature = "shader")`, off in the crate's default build
+fulgurite-widgets/a11y_roles: `cfg(feature = "a11y")`, off in the crate's default build
+fulgurite-widgets/observe_every_leaf: `cfg(feature = "observe")`, off in the crate's default build
+fulgurite-widgets/observe_walk: `cfg(feature = "observe")`, off in the crate's default build
+fulgurite-widgets/style_state_agrees: `cfg(feature = "a11y")`, off in the crate's default build
+fulgurite-winit/a11y_tree: `cfg(feature = "a11y")`, off in the crate's default build

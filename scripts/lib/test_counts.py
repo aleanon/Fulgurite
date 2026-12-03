@@ -1,6 +1,7 @@
 """The body of scripts/check_test_counts.sh: cargo's JSON on stdin, the
 allow file as argv[1], and `--judge-absent` as argv[2] when the selection
-is the one the allow file is written for (dev-shape's). See that script's
+is the one the allow file is written for (dev-shape's), or `--alone PKG`
+when it is one crate built alone (M95/T95.19, Q9). See that script's
 header."""
 import json, os, re, subprocess, sys
 
@@ -79,6 +80,13 @@ for key, exe in sorted(bins):
 # written for, since another one builds other binaries).
 present = {k for k, _ in bins}
 judge_absent = len(sys.argv) > 2 and sys.argv[2] == "--judge-absent"
+# `--alone PKG` (M95/T95.19, R-i-gates-6, the owner's Q9): the selection
+# is one crate built alone, and the allow file lists every crate's
+# entries; only PKG's are judged, absent ones included.
+alone = sys.argv[3] if len(sys.argv) > 3 and sys.argv[2] == "--alone" else None
+if alone:
+    allow = {k: v for k, v in allow.items() if k.split("/", 1)[0] == alone}
+    judge_absent = True
 stale = 0
 for key in sorted(allow):
     if key in present and key not in zero:

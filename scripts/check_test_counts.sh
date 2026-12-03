@@ -26,14 +26,30 @@
 # answer names, so such a binary is counted and never run. A `harness =
 # false` main that ignores the flag is the case (agent_transport was).
 #
-#   check_test_counts.sh           the dev-shape selection
-#   check_test_counts.sh ARGS...   another cargo selection
+# **Alone, too** (M95/T95.19, R-i-gates-6, the owner's Q9): `--alone
+# CRATE` counts one library built alone, as `just test-crates` builds it,
+# against scripts/zero-tests-alone.allow, whose entries need a reason (the
+# `#![cfg(feature)]` the crate's default build leaves off) and are judged
+# both ways for that crate: an unlisted zero-test binary fails, and so
+# does an entry whose binary lists tests alone or is not built alone.
+# Before it `test-crates` counted passes and failures only, and 25 of
+# fulgurite-shell's 191 binaries listed zero tests there unremarked.
+#
+#   check_test_counts.sh               the dev-shape selection
+#   check_test_counts.sh --alone CRATE one crate alone (test-crates)
+#   check_test_counts.sh ARGS...       another cargo selection
 set -uo pipefail
 cd "$(cd "$(dirname "$0")/.." && pwd)"
 
 ALLOW=scripts/zero-tests.allow
 sel=("$@")
 judge=""
+if [ "${1:-}" = --alone ]; then
+    [ -n "${2:-}" ] || { echo "test-counts: --alone needs a crate" >&2; exit 2; }
+    ALLOW=scripts/zero-tests-alone.allow
+    sel=(-p "$2")
+    judge="--alone $2"
+fi
 [ "${#sel[@]}" -gt 0 ] || { sel=(--workspace --exclude fulgurite-wgpu); judge=--judge-absent; }
 
 # cargo's stderr is kept, and its tail printed on failure: CI at 89e3f7d

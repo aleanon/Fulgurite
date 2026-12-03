@@ -29,9 +29,15 @@
 # fulgurite-winit's agent_transport, has `required-features = ["agent"]`
 # and is not built alone; dev-shape runs it under the requirement.
 #
-# Not judged here: a test binary a crate-alone build empties (a
-# `#![cfg(feature)]` file); check_test_counts.sh judges the dev-shape
-# selection only (docs/plan-review-fixes-7536906f.md §6, T95.15).
+# **And each crate's zero-test binaries, alone** (M95/T95.19,
+# R-i-gates-6's second half, the owner's Q9): after a crate's tests,
+# `check_test_counts.sh --alone CRATE` lists every test binary it built
+# with `--list`, and a binary listing zero tests must be in
+# scripts/zero-tests-alone.allow with its reason (a `#![cfg(feature)]` the
+# default build leaves off), or the crate is red; an entry whose binary
+# lists tests alone, or that the crate does not build alone, is stale and
+# red too. T95.15 had left this unjudged: fulgurite-shell built alone
+# listed 25 of 191 binaries empty, and nothing said so.
 set -uo pipefail
 cd "$(cd "$(dirname "$0")/.." && pwd)"
 
@@ -76,8 +82,18 @@ for c in "${crates[@]}"; do
         note=" -- cargo exited $rc with no failed test (did not build?)"
         grep -m3 -E '^error' "$log" | sed 's/^/    /'
     fi
+    # Zero-test binaries alone (Q9): free after the tests above, which
+    # built the same selection.
+    zc=$(./scripts/check_test_counts.sh --alone "$c" 2>"$log.zero" | grep '^zero-test binaries:')
+    zrc=${PIPESTATUS[0]}
+    if [ "$zrc" -ne 0 ]; then
+        note="$note -- ${zc:-no zero-test count}"
+        grep '^test-counts:' "$log.zero" | sed 's/^/    /'
+        rc=1
+    fi
+    rm -f "$log.zero"
     [ "$rc" -ne 0 ] && bad=$((bad + 1))
-    echo "$c: $np passed, $nf failed$note ($(( $(date +%s) - s )) s)"
+    echo "$c: $np passed, $nf failed, ${zc#zero-test binaries: }$note ($(( $(date +%s) - s )) s)"
     if [ "$nf" -gt 0 ]; then
         grep -E '^    [a-z_0-9:]+$|^test .* FAILED$' "$log" | head -5 | sed 's/^/    /'
     fi
