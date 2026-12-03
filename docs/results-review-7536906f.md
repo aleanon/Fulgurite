@@ -651,3 +651,9 @@ Defects found while building or closing M95 are filed here as
 - **Showing.** `crates/fulgurite-shell/tests/measure_negative_size.rs`, `a_size_no_face_can_lay_out_measures_as_nothing`: every `TextMeasure` method of `FontMetrics` under the pinned face at -12, -0.5, 0, NaN, +inf and -inf; 12 measures, the other direction.
 - **Evidence.** At `877f19f2`: -12 -> measure and shape 1.8446744e19 x 1.8446744e19, 4 clusters, line height -13.97; -0.5 -> line height -0.58; NaN -> line height NaN; +inf -> measure inf x inf; -inf -> line height -inf: 5 of 6 wrong (0 answered zero, with 4 clusters). Size 12 measured 23 x 14.
 
+
+**R-i-close-13: A `Select` opened with its current option past the fold opens at the top.** S3, confirmed, shown by a test. `crates/fulgurite-widgets/src/select.rs`. Found by T95.9's sibling sweep of R-i-widgets-4.
+
+- **Claim.** A `Select` marks its `current` option when the menu opens (M57/B21), but nothing scrolls the menu's repeater to it, and the keyboard's row starts at nothing: a 40-row menu with option 35 current opens at the top, the mark off-screen, as a `PickList` opened by focus did before R-i-widgets-4.
+- **Showing.** `crates/fulgurite-shell/tests/select_opens_at_choice.rs`, `a_select_opens_on_its_current_option`: 40 rows of 30 px, `current = Some(35)`, the menu opened in a 400x300 window.
+- **Evidence.** At `aaa83644`: the repeater at 0..300 with scroll 0, row 35 drawn at 1050.

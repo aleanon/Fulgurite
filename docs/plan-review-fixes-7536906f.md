@@ -554,4 +554,5 @@ honouring its styled size — each recommended as built). R-g-close-55
 | R-i-close-10 | S3 | T95.19 | fixed | `9f951676`; R-i-close-9's sibling; +56 B on the field firmwares |
 | R-i-close-11 | S3 | T95.19 | fixed | `877f19f2`; the coordinator's extra item 2 |
 | R-i-close-12 | S3 | T95.19 | fixed | `7675d970`; the coordinator's extra item 3; R-i-style-1's sibling |
+| R-i-close-13 | S3 | T95.9 | open | R-i-widgets-4's sibling, found by its sweep |
 <!-- ledger:end -->
