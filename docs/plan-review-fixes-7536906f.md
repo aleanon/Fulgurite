@@ -604,4 +604,5 @@ honouring its styled size — each recommended as built). R-g-close-55
 | R-i-close-14 | S3 | T95.10 | fixed | `1856c7c3`; R-i-frame-3's sibling, found by its sweep |
 | R-i-close-15 | S4 | T95.10 | fixed | `97c641c2`; R-i-frame-5's sibling, found by its sweep |
 | R-i-close-16 | S4 | T95.26 | open | R-i-text-6's sibling, found by its sweep |
+| R-i-close-17 | S3 | T95.24 | open | a regression from T95.24, found by T95.23's sweep |
 <!-- ledger:end -->
