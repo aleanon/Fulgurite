@@ -2471,13 +2471,26 @@ impl FontMetrics {
     }
 }
 
+/// **Whether a face can lay text out at `size`** — M95/T95.19
+/// (R-i-close-12, R-i-style-1's sibling): finite and above zero. At -12
+/// px fontdue's layout answered about 1.8e19 px for a three-letter run, a
+/// finite, positive width that `Finite` (M92/T92.96), the wrapper every
+/// layout pass measures through, passes as an answer; at infinity it
+/// answered infinity. So the measurer refuses the size itself: nothing to
+/// measure, nothing to shape, no line height. The cascade repairs a
+/// negative `font-size` before it gets here (R-i-style-1); this is the
+/// measurer's own floor, for a caller that reaches it another way.
+fn layable(size: f32) -> bool {
+    size.is_finite() && size > 0.0
+}
+
 impl TextMeasure for FontMetrics {
     fn measure(&mut self, text: &str, size: f32, max_w: f32) -> Size {
         self.measure_weighted(text, size, 400.0, max_w)
     }
 
     fn measure_weighted(&mut self, text: &str, size: f32, weight: f32, max_w: f32) -> Size {
-        if text.is_empty() {
+        if text.is_empty() || !layable(size * self.scale) {
             return Size { w: 0.0, h: 0.0 };
         }
         let k = self.scale;
@@ -2500,6 +2513,11 @@ impl TextMeasure for FontMetrics {
             sink.cluster(Cluster { byte: 0, x: 0.0, line: 0, rtl: false });
             return Size { w: 0.0, h: self.line_height(size) };
         }
+        // No clusters either (R-i-close-12): a caret then has no shaped
+        // place to stand, and the widgets fall back to their text's own.
+        if !layable(size * self.scale) {
+            return Size { w: 0.0, h: 0.0 };
+        }
         // Clusters are reported in logical x, because a caret is placed
         // by `layout` and `paint`, both of which speak logical.
         let k = self.scale;
@@ -2521,6 +2539,9 @@ impl TextMeasure for FontMetrics {
     #[cfg(feature = "vector-text")]
     fn outline(&mut self, text: &str, size: f32, weight: f32, sink: &mut dyn fulgurite::cx::PathSink) -> bool {
         let k = self.scale;
+        if !layable(size * k) {
+            return false;
+        }
         let mut logical = LogicalPath { inner: sink, inv: 1.0 / k };
         self.stack.outline_into(&mut self.scratch, text, size * k, weight, &mut logical)
     }
@@ -2543,6 +2564,9 @@ impl TextMeasure for FontMetrics {
 
     fn line_height(&mut self, size: f32) -> f32 {
         let k = self.scale;
+        if !layable(size * k) {
+            return 0.0;
+        }
         self.stack
             .regular
             .horizontal_line_metrics(size * k)
