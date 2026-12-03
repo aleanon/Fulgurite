@@ -541,6 +541,13 @@ pub struct Tree<const N: usize, S: TextStorage = &'static str> {
     /// [`TREE_ROW_H`] at the host's density, a line of the face at least),
     /// so the hit test agrees with what `paint` drew (M92/T92.56).
     row_h: f32,
+    /// How far the rows are scrolled — M95/T95.9 (R-i-widgets-2). A tree
+    /// with a height of its own clips its rows (M27/T27.11), so the
+    /// selection had to be able to scroll into the box, and the rows past
+    /// it to be reached at all. Clamped in `layout`, as `OptionList`'s is.
+    scroll: f32,
+    /// The rows' height with the padding, from the last layout.
+    content_h: f32,
 }
 
 /// A tree row's height on a desktop: the base [`crate::row_extent`] scales.
@@ -561,6 +568,8 @@ impl<const N: usize, S: TextStorage> Default for Tree<N, S> {
             height: 0.0,
             pad: Edges::all(8.0),
             row_h: TREE_ROW_H,
+            scroll: 0.0,
+            content_h: 0.0,
         }
     }
 }
@@ -587,6 +596,7 @@ impl<const N: usize, S: TextStorage> Tree<N, S> {
         (self.count, self.dropped) = crate::fill_capped(&mut self.rows, rows);
         self.open = [true; N];
         (self.hot, self.selected, self.chosen) = (None, None, false);
+        self.scroll = 0.0;
     }
 
     pub fn count(&self) -> usize {
@@ -676,11 +686,34 @@ impl<const N: usize, S: TextStorage> Tree<N, S> {
         self.hot
     }
 
+    /// How far the rows are scrolled, in px — M95/T95.9 (R-i-widgets-2).
+    pub fn scroll(&self) -> f32 {
+        self.scroll
+    }
+
+    /// Scroll the selection into the box — M95/T95.9 (R-i-widgets-2),
+    /// `OptionList::reveal`'s rule: clear of the padding at either end,
+    /// as a scroll of zero is. From the last layout's box; a tree never
+    /// laid out, or one whose rows fit, has nothing to scroll.
+    fn reveal(&mut self) {
+        let Some(sel) = self.selected.filter(|&s| s < self.count && self.is_visible(s)) else { return };
+        if self.height <= 0.0 {
+            return;
+        }
+        let k = (0..sel).filter(|&i| self.is_visible(i)).count();
+        let top = self.pad.top + k as f32 * self.row_h;
+        let lo = top + self.row_h + self.pad.bottom - self.height;
+        let hi = top - self.pad.top;
+        let max = (self.content_h - self.height).max(0.0);
+        self.scroll = self.scroll.max(lo).min(hi).clamp(0.0, max);
+    }
+
     fn row_at(&self, y: f32) -> Option<usize> {
         if self.height <= 0.0 || y < 0.0 {
             return None;
         }
-        let k = (y / self.row_h) as usize;
+        // In the scrolled rows' coordinates (M95/T95.9).
+        let k = ((y + self.scroll) / self.row_h) as usize;
         (0..self.count).filter(|&i| self.is_visible(i)).nth(k)
     }
 
@@ -715,13 +748,18 @@ impl<const N: usize, S: TextStorage> Tree<N, S> {
             self.hot = Some(s);
         }
         let moved = self.key_walk(key);
-        match self.hot {
+        let moved = match self.hot {
             Some(h) if h < self.count && self.selected != Some(h) => {
                 self.selected = Some(h);
                 true
             }
             _ => moved,
+        };
+        // The selection the key moved is drawn (M95/T95.9).
+        if moved {
+            self.reveal();
         }
+        moved
     }
 
     fn key_walk(&mut self, key: Key) -> bool {
@@ -856,6 +894,8 @@ impl<const N: usize, S: TextStorage> Node for Tree<N, S> {
         let s = fulgurite::ops::resolve_self(limits, &me, content);
         self.height = s.h;
         self.pad = me.padding;
+        self.content_h = content.h;
+        self.scroll = self.scroll.clamp(0.0, (self.content_h - self.height).max(0.0));
         fulgurite::ops::record_painted(st, i, limits, s, &me)
     }
 
@@ -886,7 +926,7 @@ impl<const N: usize, S: TextStorage> Node for Tree<N, S> {
             if !self.is_visible(idx) {
                 continue;
             }
-            let y = r[1] + p.1 + rh * k as f32;
+            let y = r[1] + p.1 + rh * k as f32 - self.scroll;
             let x = r[0] + p.0 + INDENT * self.rows[idx].depth as f32;
             // **Selection is the strong fill, hover a tint** — M57/B50:
             // the hover *was* the strong fill, and there was no selection.
@@ -938,6 +978,18 @@ impl<const N: usize, S: TextStorage> Node for Tree<N, S> {
             // that way (M27/T27.11, finding 3).
             // The pointer left: no row is hot (M57/B50).
             Event::Leave => self.hot.take().is_some(),
+            // A wheel scrolls a tree whose rows do not fit its box
+            // (M95/T95.9, `OptionList`'s M57/A18); one that fits, or one
+            // at an end, declines it to what is behind.
+            Event::Scroll { dy, .. } => {
+                let max = (self.content_h - self.height).max(0.0);
+                let want = (self.scroll - dy).clamp(0.0, max);
+                if want == self.scroll {
+                    return false;
+                }
+                self.scroll = want;
+                true
+            }
             Event::Hover { .. } => {
                 let was = self.hot;
                 self.hot = self.row_at(cx.local.y - self.pad.top);
@@ -972,6 +1024,24 @@ impl<const N: usize, S: TextStorage> Node for Tree<N, S> {
     fn stats(&self, out: &mut fulgurite::desc::NodeStats) {
         out.dropped = Some(self.dropped);
         out.capacity = Some(N as u32);
+    }
+
+    /// `layout` with the scroll kept — `OptionList::probe`'s reason
+    /// (M91, R-widgets-other-1): the audit probes at 1e6 px, where every
+    /// row fits, and the clamp would pin the scroll to zero after every
+    /// agent frame (M95/T95.9).
+    fn probe(
+        &mut self,
+        cx: &mut LayoutCx,
+        limits: Constraints,
+        style: &[Style],
+        st: &mut [NodeState],
+        i: usize,
+    ) -> Size {
+        let kept = (self.scroll, self.height, self.content_h);
+        let size = self.layout(cx, limits, style, st, i);
+        (self.scroll, self.height, self.content_h) = kept;
+        size
     }
     }
 
