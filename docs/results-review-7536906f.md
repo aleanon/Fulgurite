@@ -657,3 +657,9 @@ Defects found while building or closing M95 are filed here as
 - **Claim.** A `Select` marks its `current` option when the menu opens (M57/B21), but nothing scrolls the menu's repeater to it, and the keyboard's row starts at nothing: a 40-row menu with option 35 current opens at the top, the mark off-screen, as a `PickList` opened by focus did before R-i-widgets-4.
 - **Showing.** `crates/fulgurite-shell/tests/select_opens_at_choice.rs`, `a_select_opens_on_its_current_option`: 40 rows of 30 px, `current = Some(35)`, the menu opened in a 400x300 window.
 - **Evidence.** At `aaa83644`: the repeater at 0..300 with scroll 0, row 35 drawn at 1050.
+
+**R-i-close-14: A row list's lit row scrolls away with its data under its own wheel.** S3, confirmed, shown by a test. `crates/fulgurite-widgets/src/choose.rs` (`OptionList`), `menu.rs` (`CommandList`), `data.rs` (`Tree`). Found by T95.10's sibling sweep of R-i-frame-3.
+
+- **Claim.** A list that scrolls its own rows lights the row under the pointer from `Event::Hover`, by index, and its wheel arm moves the scroll and not the index: the lit row moves with its data while a still pointer rests over another row. `OptionList` has done this since its wheel (M57/A18); `CommandList` and `Tree` since T95.9 gave them one. The host's re-hover (R-i-frame-3) cannot see it: under the pointer is the same list, with no virtualizer row.
+- **Showing.** `crates/fulgurite-widgets/tests/own_wheel_hover.rs`: each list lights row 1, turns the wheel by two rows, and asks which row is lit.
+- **Evidence.** At `0347e054`: `Tree` lit Some(1) -> Some(1) (scroll 52), `OptionList` Some(1) -> Some(1), `CommandList` Some(1) -> Some(1) (scroll 60); wanted Some(3).
