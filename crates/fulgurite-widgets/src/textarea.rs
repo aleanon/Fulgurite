@@ -693,7 +693,22 @@ impl<S: TextBuffer> TextArea<S> {
     /// Caret position within the run, in logical px: `cluster_at`'s x,
     /// so over a right-to-left line the caret after a letter is at the
     /// letter's left (M81/T81.5).
-    fn caret_at(&self) -> (f32, f32) {
+    ///
+    /// **With no clusters, the text's own lines** (M95/T95.19,
+    /// R-i-close-9): the block stand-in shapes nothing, and this answered
+    /// `(0, 0)` on every line. It is the logical line the caret is on, at
+    /// `line_h` a line, and the stand-in's advance (`BlockMetrics`: half
+    /// of `size` a character) along it, which is where [`paint_lines`]
+    /// puts each line's blocks.
+    ///
+    /// [`paint_lines`]: TextArea::paint_lines
+    fn caret_at(&self, size: f32) -> (f32, f32) {
+        if self.clusters.as_slice().is_empty() {
+            let head = &self.text.as_ref()[..self.caret.min(self.text.as_ref().len())];
+            let line = head.matches('\n').count();
+            let col = head.rsplit('\n').next().map_or(0, |l| l.chars().count());
+            return (col as f32 * size * 0.5, line as f32 * self.line_h);
+        }
         match self.cluster_at(self.caret) {
             Some(c) => (c.x, c.line as f32 * self.line_h),
             None => (0.0, 0.0),
@@ -717,11 +732,37 @@ impl<S: TextBuffer> TextArea<S> {
     /// paragraph there. A line's trailing newline is left out.
     ///
     /// With no clusters (the `BlockMetrics` stand-in reports none) there
-    /// are no line starts to use, and the value is one run as before.
+    /// are no line starts to use, so each of the text's own lines is one
+    /// run at its index times `line_h` (M95/T95.19, R-i-close-9: it was
+    /// the whole value as one run, which the block canvas drew as one row
+    /// with a block for each newline, while [`TextArea::caret_at`] put the
+    /// caret at the box's origin). With no line height either, the value
+    /// is one run as before.
     fn paint_lines(&self, inner: [f32; 4], s: &NodeState, out: &mut dyn Painter) {
         let text = self.text.as_ref();
         let cl = self.clusters.as_slice();
         let lh = self.line_h;
+        if cl.is_empty() && lh > 0.0 {
+            for (k, line) in text.split('\n').enumerate() {
+                let y = inner[1] + k as f32 * lh - self.scroll;
+                if y >= inner[3] {
+                    break;
+                }
+                if y + lh <= inner[1] || line.is_empty() {
+                    continue;
+                }
+                out.text_run(
+                    [inner[0], y, inner[2], y + lh],
+                    line,
+                    s.font_size,
+                    s.font_weight,
+                    s.line_height,
+                    fulgurite::style::TextLook::START,
+                    s.fg,
+                );
+            }
+            return;
+        }
         if cl.is_empty() || lh <= 0.0 {
             let y = inner[1] - self.scroll;
             out.text_run(
@@ -1059,7 +1100,7 @@ impl<S: TextBuffer> Node for TextArea<S> {
         // put it until the caret or the text next moves.
         let inner_h = (size.h - me.padding.vertical()).max(0.0);
         if !self.wheeled {
-            let (_, cy) = self.caret_at();
+            let (_, cy) = self.caret_at(px);
             if cy + self.line_h - self.scroll > inner_h {
                 self.scroll = cy + self.line_h - inner_h;
             }
@@ -1168,7 +1209,7 @@ impl<S: TextBuffer> Node for TextArea<S> {
             });
         }
         if s.focused {
-            let (cx, cy) = self.caret_at();
+            let (cx, cy) = self.caret_at(s.font_size);
             // With less right padding than the caret is wide, the end
             // caret is drawn against the box's edge rather than past it.
             let x = (inner[0] + cx).min(r[2] - caret_w).max(inner[0]);
@@ -1357,7 +1398,7 @@ impl<S: TextBuffer> Node for TextArea<S> {
     fn caret_rect(&self, st: &[NodeState], i: usize) -> Option<fulgurite::display::Rect> {
         let s = st.get(i)?;
         let (pl, pt, _, _) = s.pad;
-        let (cx, cy) = self.caret_at();
+        let (cx, cy) = self.caret_at(s.font_size);
         // Where `paint` draws it, held against the box's right edge the
         // same way (M95/T95.5).
         let w = crate::input::CARET_W;
