@@ -141,10 +141,17 @@ struct VsOut {
 @vertex
 fn vs(@builtin(vertex_index) vi: u32, inst: Instance) -> VsOut {
     // A one-pixel skirt, so an antialiased edge has somewhere to ramp.
-    // Not for glyphs and images: their quad *is* their uv mapping, and
-    // growing it would smear the atlas lookup by a pixel.
+    // Not for glyphs: their quad *is* their uv mapping, on whole pixels
+    // at one texel a pixel. **An image has one** (M95/T95.21, R-i-gpu-1):
+    // its rect is fractional wherever it is scaled, and the rasteriser
+    // snaps the quad's corners to its sub-pixel grid, so a pixel whose
+    // centre lies inside the rect by less than the snap was never run (a
+    // right edge through a centre excludes it). The skirt makes the GPU
+    // run every pixel the canvas visits, and `fs`'s image arm decides
+    // which it draws, by the texel index the canvas computes.
     var pad = 0.0;
-    if (inst.kind <= KIND_GRADIENT || inst.kind == KIND_GLASS || inst.kind == KIND_STROKE) {
+    if (inst.kind <= KIND_GRADIENT || inst.kind == KIND_GLASS || inst.kind == KIND_STROKE
+        || inst.kind == KIND_IMAGE) {
         pad = 1.0;
     }
     let lo = inst.rect.xy - vec2(pad);
@@ -376,10 +383,28 @@ fn fs(in: VsOut) -> @location(0) vec4<f32> {
             cov = textureSampleLevel(path_tex, samp, uv, 0.0).r;
         }
         case KIND_IMAGE: {
-            let uv = mix(in.uv.xy, in.uv.zw, (p - in.rect.xy) / (in.rect.zw - in.rect.xy));
+            // **The canvas's texel, read by index** (M95/T95.21,
+            // R-i-gpu-1): `software::Canvas::blit_image` takes texel
+            // `floor((centre - x0) / w * iw)` and draws nothing where that
+            // is outside `0..iw`. Until T95.21 this sampled a uv
+            // interpolated across the quad with the `Nearest` sampler and
+            // no clamp, so an edge pixel's uv could fall just outside the
+            // slot and read the atlas's gutter (transparent on a fresh
+            // texture), unless the slot sat at atlas x 0 where the
+            // sampler's clamp-to-edge saved it: the same image at the same
+            // rect drew its edge column or not by where its slot was. The
+            // slot's origin and size come back from its uv as whole
+            // texels, so the load can never leave the slot.
+            let dims = vec2<f32>(textureDimensions(image_tex));
+            let o = round(in.uv.xy * dims);
+            let n = round((in.uv.zw - in.uv.xy) * dims);
+            let t = floor((p - in.rect.xy) / (in.rect.zw - in.rect.xy) * n);
+            if (t.x < 0.0 || t.y < 0.0 || t.x >= n.x || t.y >= n.y) {
+                discard;
+            }
             // Tint multiplies, so white is untinted and one monochrome
             // asset can serve several colours.
-            col = textureSampleLevel(image_tex, samp, uv, 0.0) * in.color;
+            col = textureLoad(image_tex, vec2<i32>(o + t), 0) * in.color;
         }
         case KIND_BLUR: {
             // One box pass — `software::box_rows` / `box_cols`,

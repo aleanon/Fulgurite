@@ -2278,24 +2278,16 @@ fn a_target_past_the_texture_limit_is_refused_or_clamped() {
 
 /// **Which fractional-rect cases are known to disagree, on which adapter**
 /// — M95/T95.17. The corpus below can see R-i-gpu-1 and -2
-/// (`docs/results-review-7536906f.md`); their fix is M95/T95.21, which
-/// the plan holds back until this corpus can see the defect (§5). Until
-/// it lands, a case listed here for the adapter that ran is reported and
-/// **not** held to zero, so `just gpu` stays the gate it was; a listed
-/// case that reads zero is refused as a stale allowance, so T95.21 must
-/// empty this list rather than leave it behind. Every case not listed is
-/// held to zero.
+/// (`docs/results-review-7536906f.md`). A case listed here for the
+/// adapter that ran is reported and **not** held to zero; a listed case
+/// that reads zero is refused as a stale allowance; every case not listed
+/// is held to zero. **Empty since M95/T95.21**, which fixed both findings
+/// on the RTX 4070 and on llvmpipe; it stays so a later known defect has
+/// the same rule.
 ///
 /// `class` is the adapter's device type as `baseline_for` reads it:
 /// `"discrete"` (the RTX 4070), `"cpu"` (llvmpipe/lavapipe), or `"any"`.
 const KNOWN_RED: &[(&str, &str, &str)] = &[
-    // R-i-gpu-1: an image's edge column. Column 26's centre, 26.5, lies
-    // inside the rect (to 26.5005), so the canvas draws texel 15 there;
-    // the rasteriser snaps the quad's corner onto the centre, and a right
-    // edge through a centre excludes it, so the GPU draws nothing: 8 px,
-    // the whole column, on the RTX 4070 and on llvmpipe since R-i-gpu-2's
-    // fix (the shader reads the pixel centre from its position builtin).
-    ("a ramp at x 10.5005", "R-i-gpu-1", "any"),
 ];
 
 /// A 16x8 ramp with three frames, each its own colour in blue and alpha:
@@ -2376,13 +2368,21 @@ fn images_and_shadows_at_fractional_rects_agree_across_the_backends() {
     let mut s39 = DisplayList::new();
     s39.image([48.0, 58.5, 53.0, 74.5], ImageId(1), Color(255, 255, 255, 255), 0);
     s39.image([70.5, 4.0, 84.5, 18.5], ImageId(1), Color(255, 255, 255, 255), 1);
+    // M95/T95.21: frame 1 at a quarter of its size in the side slot, at
+    // x 70.99, so the first column's centre (70.5) is 0.49 px left of the
+    // rect and its texel index is -2: past the one-texel gutter, into the
+    // slot beside it. Only the image arm's discard keeps it out.
+    let mut quarter = DisplayList::new();
+    quarter.image([48.0, 58.5, 53.0, 74.5], ImageId(1), Color(255, 255, 255, 255), 0);
+    quarter.image([70.99, 4.0, 74.99, 6.0], ImageId(1), Color(255, 255, 255, 255), 1);
     let mut ramp = DisplayList::new();
     ramp.image([10.5005, 4.0, 26.5005, 12.0], ImageId(1), Color(255, 255, 255, 255), 0);
     let mut shadow = DisplayList::new();
     let y0 = 40.49924f32;
     shadow.cmds.push(Cmd::Shadow { rect: [22.0, y0, 40.0, y0 + 5.0], color: Color(153, 174, 225, 100), radius: 2.5, spread: 1.4264 });
-    let cases: [(&str, u32, u32, &DisplayList); 3] = [
+    let cases: [(&str, u32, u32, &DisplayList); 4] = [
         ("an image's edge column in its second slot", 96, 64, &s39),
+        ("a quarter-size image at x 70.99 in its second slot", 96, 64, &quarter),
         ("a ramp at x 10.5005", 64, 32, &ramp),
         ("a shadow at y 40.49924", 64, 56, &shadow),
     ];
