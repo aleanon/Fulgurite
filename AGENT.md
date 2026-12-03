@@ -1349,6 +1349,26 @@ found" section rather than silently replacing itself.
     GPU now evaluates every shape at the pixel centre (T95.21). The run at
     `9e6dc3c7` failed two siblings T95.21 and T95.23 missed.
 
+- **M96 — `docs/plan-review-fixes-c2108d4e.md`** (T96.0–T96.18): the
+  fixes for **`docs/results-review-c2108d4e.md`** ("R5"), the fifth
+  whole-repository review, run at M95's close (2026-12-03; ten reviewers
+  who could probe, a skeptic each, a critic). **37 findings: no S0 or S1,
+  10 S2, 17 S3, 10 S4**, 25 shown by a probe. One is a regression from
+  T95.10's re-hover; about 15 are siblings an M94 or M95 fix missed.
+  - **The lesson it adds:** M95's sibling sweep was a hand-written list per
+    task and stopped short every time; M94b's catalogue-wide `style_reads`
+    found 25 defects at once. So M96's protocol makes a sibling sweep an
+    assertion that enumerates its family mechanically, shown red on a
+    planted member.
+  - **Groups:** M96b the top of the gate chain first (`ci-verify` passing a
+    truncated `--allow-skip` run; `PYTHONOPTIMIZE` silencing 137 drive
+    asserts); M96a user-facing defects closed by catalogue-wide gates
+    (overlays, wrappers, boundary keys, `PointerCancel`); M96c resources
+    and costs with kill rules; M96d text, agent, GPU and embedded truth.
+  - **Base: `c2108d4e`**, the review's commit (K2's milestone base).
+  - **Questions Q1–Q8 are open** (§4). `python3
+    scripts/check_review_ledger.py m96` holds its ledger. Nothing is built.
+
 Unsequenced: ~~`docs/plan-harness.md`.~~ — **M12 DONE 2026-09-20.**
 T12.3 and T12.4 landed 2026-09-04; T12.1 (a locator and expectation API,
 `fulgurite_agent::harness::TestApp`) and T12.2 (golden images with a

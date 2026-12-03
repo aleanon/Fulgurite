@@ -106,6 +106,16 @@ PAIRS = {
         "subsections": (),
         "floor": 50,
     },
+    # M96: the review at c2108d4e ("R5"). `## 4. Findings by area` (35, as
+    # `R-j-<area>-<n>`), `## 5. The critic` (R-j-critic-1 and -2), and `## 7.
+    # Found while closing` (`R-j-close-n`).
+    "m96": {
+        "plan": "docs/plan-review-fixes-c2108d4e.md",
+        "results": "docs/results-review-c2108d4e.md",
+        "sections": ("Findings by area", "The critic", "Found while closing"),
+        "subsections": (),
+        "floor": 37,
+    },
 }
 STATUSES = {
     "open", "fixed", "fixed-unshown", "not-reproduced",

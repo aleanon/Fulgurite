@@ -1,0 +1,246 @@
+# M96 — fixing the review at `c2108d4e`
+
+> **Written 2026-12-03, on the owner's word** ("run a new full review after
+> M95 … and then plan the next milestone from the review"). The review is
+> `docs/results-review-c2108d4e.md` ("R5"): 37 findings, no S0 or S1, 10 S2,
+> 17 S3, 10 S4. This plan fixes all of them in four groups, each closing on
+> its own `just ci-verify`. **Its §4 questions are open**; no task that
+> depends on one starts before it is answered. Nothing is built.
+
+## 0. Where it stands
+
+- **The review built nothing.** Its probes are under
+  `target/review-probes/r5-*` and are not committed.
+- **The appendix is the ledger**, held by
+  `python3 scripts/check_review_ledger.py m96` in `just static`.
+- **What R5 says about M95:** its fixes held, but one regressed (R-j-frame-1,
+  from T95.10) and about 15 findings are siblings a fix did not reach.
+  M95's sibling sweep was a hand-written list in each task, and hand-written
+  lists stop short. M94b's catalogue-wide `style_reads` found 25 defects at
+  once; that is the shape this plan adopts.
+- **Groups (§3):** M96a user-facing defects closed by catalogue-wide
+  contract gates; M96b the top of the gate chain, beside M96a; M96c
+  resources and costs, each with a kill rule; M96d text, agent, GPU and
+  embedded truth.
+
+## 1. The protocol every task follows
+
+M95's §1, unchanged (red first, one finding per commit, both directions, no
+wall-clock dependence, docs current in the same commit, two placement
+controls for any instruction-count kill rule), with one change R5 argues
+for:
+
+1. **A sibling sweep is an assertion, not a list.** Where a contract
+   applies to a family of widgets or paths, the task writes a gate that
+   enumerates the family mechanically (from the showcase catalogue, the
+   widget kinds `style_reads` reads, or a grep held by a static check),
+   shows it red on a planted member, and fixes every member it finds red.
+   A member found this way and not already a finding is filed as
+   `R-j-close-<n>`. A hand-written sibling list is still written, but it is
+   no longer the evidence.
+2. **A vacuous test a finding exposes is repaired in the fix's commit and
+   added to AGENT.md's table** of tests found proving nothing.
+
+## 2. The tasks
+
+### M96a — user-facing defects, closed by catalogue-wide gates
+
+**T96.0 — overlays: one "topmost non-passive overlay" rule.**
+R-j-frame-2 (a control inside a `Tooltip` draws no focus ring) and
+R-j-frame-3 (a passive overlay inside a modal disables the Tab trap) both
+look at the topmost overlay, not the topmost non-passive one. One helper,
+used by `paint_focus_ring`, `overlaid()`'s Tab rule and every overlay query
+a grep finds. **Gate:** every overlay rule passes with a passive tip open,
+over every overlay query site.
+
+**T96.1 — consumed events are marked: R-j-frame-1, R-j-frame-4.** T95.10's
+re-hover discards `dispatch_now`'s result, so `mark_handled` never runs and
+a repeater's `:hovered` row is stale under `Boundaries` — a regression.
+Fold its result into `handled`; use `taker_since` at `hooks.rs:625`
+(R-j-frame-4). **Gate:** every path that dispatches records its consumer,
+held by the shadow oracle under both strategies on a hover-under-scroll
+script.
+
+**T96.2 — wrappers: own-size layout and handler forwarding.**
+R-j-text-1 (`RichTextEditor` and `Labelled` lay children out across the
+offer) and R-j-widgets-1 (`PaneGrid` routes no handlers). **Gates**, over
+every wrapper in the catalogue: each lays its children inside its own box
+(M57/B26's rule, enumerated); each forwards handlers to a probe button
+placed in each slot.
+
+**T96.3 — boundary keys: R-j-widgets-2.** `Pagination`, `Tabs`/`BottomNav`/
+`Rail` and `Tree` let Home at the first item bubble and scroll the page
+(T95.4's shape). **Gate:** every focusable control in the catalogue,
+inside a `ScrollView`, consumes its own navigation keys at both ends; the
+gate decides `DataGrid`, `Picker` and `OptionList`, which R5 read but did
+not show.
+
+**T96.4 — `PointerCancel`: R-j-critic-1, R-j-critic-2.** `Drag` and
+`PullToRefresh` ignore it (a cancelled pull refreshes on the next tap).
+**Gate:** every widget that handles `PointerUp` handles `PointerCancel`,
+over the catalogue and the core's helpers; `DataGrid`'s thumb drag and
+`Video`'s seek are shown by it.
+
+**T96.5 — R-j-shell-1: a palette changed by its key never repaints the
+page.** `page_from_palette` on the `palette_by`/`on_theme` path.
+
+**T96.6 — R-j-platform-1: Ctrl+X on a selectable label presses
+Ctrl+Backspace** into the app's `on_key` and any binding. Cut posts nothing
+to a node that cannot delete. Repairs
+`clipboard_shortcut.rs::ctrl_x_on_a_selectable_copies_and_deletes_nothing`,
+which asserts the very condition that lets it leak.
+
+**Stop condition (Q4):** if M96a's catalogue gates file more than the
+owner's number of new `R-j-close` defects, M96a closes at its gates and the
+rest are queued as M96a′, as M94b did.
+
+### M96b — the top of the gate chain (beside M96a)
+
+**T96.7 — R-j-gates-1: `ci-verify --allow-skip` passes a truncated run.**
+`ci_verify.py` refuses a record with `green` false, a skip the run did not
+accept at run time, or a step set that does not match the closure at that
+SHA (**Q2**).
+
+**T96.8 — R-j-gates-2, R-j-gates-3: what `just ci` inherits.**
+`PYTHONOPTIMIZE` (137 drive asserts silenced), `NEXTEST_*`,
+`CARGO_TARGET_*_RUNNER`, `RUSTC_WRAPPER` cleared or refused, each with a
+`check_ci_env` plant; the record carries its driver's blob hash, so "the run
+takes its driver from the commit it tests" is checked, not remembered.
+
+**T96.9 — R-j-gpu-5: `gpu_skip.sh` files a failed pipeline as "no
+adapter".** Separate the two, with a canned self-test log of each.
+
+**T96.10 — R-j-shell-3: the shadow oracle compares part of `NodeState`.**
+It names every field (a static assertion against the struct's fields).
+
+### M96c — resources and costs, each with a kill rule
+
+Every task writes its arm, bound and kill rule before building, with a
+count where one captures the claim (M95d's practice).
+
+**T96.11 — R-j-gpu-2: the placed-run cache is bounded by count.** +164 MB
+for one changing 2,000-character label. Arm first: the cache's bytes
+printed beside a budget. Fix: a byte bound (**Q3**: the figure from the
+arm). Kill if the steady text frame's arm moves past its spread.
+
+**T96.12 — R-j-shell-2: every visibility change allocates.** An alloc-gate
+arm for that frame kind, held at 0; drain in place.
+
+**T96.13 — R-j-style-3: the showcase sheet is past `LOW_RULES`.** Arm
+first, with the showcase's real 76/54 split. Fix: raise, remove or
+restructure the rule-count cliff. Kill rules: K62.1 holds; the change
+recovers more than the arm's spread on the 76/54 arm; the cliff at rule 33
+is gone. `docs/results-frame-cost.md`'s "showcase-shaped" sheet is
+corrected.
+
+**T96.14 — R-j-style-2: an empty `List` hides its template from W1010.**
+
+### M96d — text, agent, GPU and embedded truth
+
+**T96.15 — text: R-j-text-2, -3, -4.** `TextArea`'s tint and IME underline
+at soft-wrapped line ends (`Selectable`'s `line_ends` twin); press-to-offset
+and tint under the block stand-in; `NumberInput` reopening R-i-text-2 when
+`decimals` changes, and capping it at 3.
+
+**T96.16 — agent and widgets: R-j-agent-1, -2, R-j-widgets-3, -4,
+R-j-platform-2.** `ui.probe`/`ui.explain` through the overlay-aware
+`hit_at` (closing the known `ui.explain` item); `Recording::replay` compares
+recorded error codes (**Q5**); `Tree` publishes selection, expansion and
+actions; `Toast::show` with zero or negative duration; a hot window's
+`OpenWindow{program:0}` refused (**Q7**).
+
+**T96.17 — GPU: R-j-gpu-1, R-j-gpu-4.** `blit_to` into an sRGB target
+(**Q8**); a fontless parity case so the block stand-in's edges are compared
+with the canvas, not with the GPU itself.
+
+**T96.18 — embedded and docs: R-j-embedded-1, -3, -4, -6, -7,
+R-j-style-4, -5.** The stack model's profile (**Q1**); `check_text.sh`
+extended to every row of the binaries table and the flash row; the partial
+session's RAM counting `InputState` and `Boundaries`, judged against its own
+row (**Q6**); "an empty .bss" and the stale 42.7%; stale arena rustdoc; the
+`StateSet::dynamic` shift overflow past four dynamic classes.
+
+## 3. Order and closes
+
+| Group | Tasks | Depends on | Closes on |
+|---|---|---|---|
+| M96b | T96.7–T96.10 | Q2; first, so the closes after it are trustworthy | `just ci-verify` |
+| M96a | T96.0–T96.6 | Q4 (its split point) | `just ci-verify` |
+| M96c | T96.11–T96.14 | M96b; Q3 | `just ci-verify` |
+| M96d | T96.15–T96.18 | Q1, Q5–Q8 | `just ci-verify` |
+
+M96b and M96a may run side by side; M96b's close should come first.
+Closes may share one record when each group's last commit is an ancestor of
+the green run's commit (M82a/M82b/M83a's, and M95's, precedent).
+
+## 4. Questions for the owner — OPEN
+
+Asked 2026-12-03, each with a recommended answer.
+
+| | Question | Recommended |
+|---|---|---|
+| Q1 | `stack_bytes`' model fails on `release` (1,344 B against 1,328): narrow the claim to the `size` profile, or gate `release` too? | Narrow the rustdoc and README to `size` (D15's shipping profile) and record `release` as measured |
+| Q2 | Should `ci-verify --allow-skip` also require that the run itself accepted skips and recorded the full step set? | Yes |
+| Q3 | The placed-run cache's byte budget? | Bound by bytes, the figure taken from T96.11's arm, not set beforehand |
+| Q4 | M96a's stop threshold: how many new defects from the catalogue gates before the milestone splits? | 10, as a split point, not a cap on fixing |
+| Q5 | `Recording::replay`: compare recorded error codes, so an identical refusal replays green? | Yes; it changes the documented rule |
+| Q6 | Partial-session RAM: its own row per tree size, instead of the 100-node tree's 24 KB? | A separate row, stated for the tree it measures |
+| Q7 | `OpenWindow{program:0}` in a hot window: refuse it, as the non-hot build does? | Refuse |
+| Q8 | `blit_to` into an sRGB target: refuse, or write through a non-sRGB view? | Write through a non-sRGB view where the format allows; otherwise refuse with a typed error |
+
+## 5. What this plan does not do
+
+- **No whole-repository review next.** R5 found mostly siblings of known
+  fixes; the catalogue gates address that more cheaply. A targeted round
+  over the critic's unread list (results §5) follows M96a.
+- **No cascade tuning before T96.13's showcase-shaped arm exists.**
+- **No moving the RAM row or the stack bound to make an embedded finding
+  pass**: the claims are corrected, or the profile they name is gated.
+
+## 6. What building found
+
+Nothing yet.
+
+## Appendix — every finding, its task and its status
+
+<!-- ledger:start -->
+| finding | severity | task | status | note |
+|---|---|---|---|---|
+| R-j-frame-1 | S2 | T96.1 | open | regression from T95.10 |
+| R-j-frame-2 | S2 | T96.0 | open | |
+| R-j-frame-3 | S2 | T96.0 | open | |
+| R-j-frame-4 | S4 | T96.1 | open | plausible |
+| R-j-style-2 | S3 | T96.14 | open | |
+| R-j-style-3 | S3 | T96.13 | open | kill rule |
+| R-j-style-4 | S4 | T96.18 | open | |
+| R-j-style-5 | S4 | T96.18 | open | plausible |
+| R-j-text-1 | S2 | T96.2 | open | |
+| R-j-text-2 | S3 | T96.15 | open | |
+| R-j-text-3 | S3 | T96.15 | open | |
+| R-j-text-4 | S3 | T96.15 | open | reopens R-i-text-2 in part |
+| R-j-widgets-1 | S2 | T96.2 | open | |
+| R-j-widgets-2 | S2 | T96.3 | open | |
+| R-j-widgets-3 | S3 | T96.16 | open | |
+| R-j-widgets-4 | S4 | T96.16 | open | |
+| R-j-shell-1 | S2 | T96.5 | open | |
+| R-j-shell-2 | S3 | T96.12 | open | |
+| R-j-shell-3 | S4 | T96.10 | open | |
+| R-j-platform-1 | S2 | T96.6 | open | |
+| R-j-platform-2 | S3 | T96.16 | open | Q7 |
+| R-j-gpu-1 | S3 | T96.17 | open | Q8 |
+| R-j-gpu-2 | S2 | T96.11 | open | Q3; kill rule |
+| R-j-gpu-4 | S4 | T96.17 | open | |
+| R-j-gpu-5 | S3 | T96.9 | open | |
+| R-j-agent-1 | S3 | T96.16 | open | |
+| R-j-agent-2 | S4 | T96.16 | open | Q5 |
+| R-j-gates-1 | S3 | T96.7 | open | Q2 |
+| R-j-gates-2 | S3 | T96.8 | open | |
+| R-j-gates-3 | S4 | T96.8 | open | plausible |
+| R-j-embedded-1 | S3 | T96.18 | open | Q1 |
+| R-j-embedded-3 | S3 | T96.18 | open | |
+| R-j-embedded-4 | S3 | T96.18 | open | Q6 |
+| R-j-embedded-6 | S4 | T96.18 | open | plausible; Q6 |
+| R-j-embedded-7 | S4 | T96.18 | open | |
+| R-j-critic-1 | S3 | T96.4 | open | not seen by a skeptic |
+| R-j-critic-2 | S2 | T96.4 | open | not seen by a skeptic |
+<!-- ledger:end -->
