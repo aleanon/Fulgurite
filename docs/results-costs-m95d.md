@@ -43,3 +43,28 @@ which would grow every tree's RAM. Paint culling stays decided against
 **Equivalence.** The new walk must agree with `is_visible` on every row
 of a family of generated trees (irregular depths, closed rows at every
 level), so a walk that skips wrongly is red there and not only slow.
+
+**Verdict: fixed, the kill rule did not fire.** `Tree::shown` walks the
+rows forward once and steps over a closed row's run of deeper rows; the
+six whole-tree walks (`visible`, `reveal`, `row_at`, `key_walk`, `paint`,
+`observe`) use it, and `is_visible` stays for one row's question. No
+per-row storage was added.
+
+| | n = 1,000 | n = 4,000 | ratio (bound 5) |
+|---|---|---|---|
+| before (HEAD `03cc1081`) | 2,497,500 | 39,990,000 | 16.01 |
+| after | 9,306 | 38,244 | 4.11 |
+
+`firmware_data`, the only firmware with a `Tree`, is 32 B smaller; every
+other firmware +0 (`just firmware-delta`), and `just stack` holds.
+`the_forward_walk_agrees_with_is_visible` (400 generated trees, about
+half irregular) went red under two injections into the walk: ignoring
+`open`, and stopping the skip at an equal depth (`>=` for `>`).
+
+**Siblings.** M95b's `Tree::reveal` counted the rows above the selection
+with `is_visible` (the plan's named twin) and is now on the walk; the
+key walk and the accessibility value were the other two not named by
+the finding. `parent`/`parent_of` walk back once per key, linear. The
+crate's `step_rows` (`OptionList`, `CommandList`, `Select`) asks its
+predicate once per row per step, linear in the rows. No other widget
+walks back per row.

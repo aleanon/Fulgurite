@@ -649,6 +649,7 @@ impl<const N: usize, S: TextStorage> Tree<N, S> {
         let mut k = i;
         while k > 0 && depth > 0 {
             k -= 1;
+            walk_step();
             if self.rows[k].depth < depth {
                 if !self.open[k] {
                     return false;
@@ -657,6 +658,16 @@ impl<const N: usize, S: TextStorage> Tree<N, S> {
             }
         }
         true
+    }
+
+    /// **The visible rows, in order, in one forward pass** — M95/T95.22
+    /// (R-i-widgets-3). A closed row's descendants are the run of deeper
+    /// rows after it, so the walk steps over that run instead of asking
+    /// [`is_visible`](Self::is_visible) about each row, which walked back
+    /// to the parent and made every whole-tree walk O(n²) for a folder of
+    /// n rows. Each row is examined once; nothing is stored per row.
+    fn shown(&self) -> Shown<'_, N, S> {
+        Shown { tree: self, at: 0 }
     }
 
     /// The row a press or Enter chose since the last call — and clears it.
@@ -677,7 +688,7 @@ impl<const N: usize, S: TextStorage> Tree<N, S> {
 
     /// How many rows are currently on screen.
     pub fn visible(&self) -> usize {
-        (0..self.count).filter(|&i| self.is_visible(i)).count()
+        self.shown().count()
     }
 
     /// The row the pointer is over, if any — published so a test can
@@ -700,7 +711,7 @@ impl<const N: usize, S: TextStorage> Tree<N, S> {
         if self.height <= 0.0 {
             return;
         }
-        let k = (0..sel).filter(|&i| self.is_visible(i)).count();
+        let k = self.shown().take_while(|&i| i < sel).count();
         let top = self.pad.top + k as f32 * self.row_h;
         let lo = top + self.row_h + self.pad.bottom - self.height;
         let hi = top - self.pad.top;
@@ -714,7 +725,7 @@ impl<const N: usize, S: TextStorage> Tree<N, S> {
         }
         // In the scrolled rows' coordinates (M95/T95.9).
         let k = ((y + self.scroll) / self.row_h) as usize;
-        (0..self.count).filter(|&i| self.is_visible(i)).nth(k)
+        self.shown().nth(k)
     }
 
     /// The row a row `i` sits under, if any: the last row above it with a
@@ -765,12 +776,8 @@ impl<const N: usize, S: TextStorage> Tree<N, S> {
     fn key_walk(&mut self, key: Key) -> bool {
         let shown: [Option<usize>; N] = {
             let mut a = [None; N];
-            let mut n = 0;
-            for i in 0..self.count {
-                if self.is_visible(i) {
-                    a[n] = Some(i);
-                    n += 1;
-                }
+            for (slot, i) in a.iter_mut().zip(self.shown()) {
+                *slot = Some(i);
             }
             a
         };
@@ -921,11 +928,7 @@ impl<const N: usize, S: TextStorage> Node for Tree<N, S> {
         out.push_clip(r);
         let p = s.pad;
         let rh = self.row_h;
-        let mut k = 0usize;
-        for idx in 0..self.count {
-            if !self.is_visible(idx) {
-                continue;
-            }
+        for (k, idx) in self.shown().enumerate() {
             let y = r[1] + p.1 + rh * k as f32 - self.scroll;
             let x = r[0] + p.0 + INDENT * self.rows[idx].depth as f32;
             // **Selection is the strong fill, hover a tint** — M57/B50:
@@ -959,7 +962,6 @@ impl<const N: usize, S: TextStorage> Node for Tree<N, S> {
                 s.font_weight,
                 col,
             );
-            k += 1;
         }
         out.pop_clip();
     }
@@ -1065,13 +1067,11 @@ impl<const N: usize, S: TextStorage> Node for Tree<N, S> {
         // The visible labels, so a drive can assert a collapse without
         // reading pixels.
         let mut v = fulgurite::observe::alloc::string::String::new();
-        for i in 0..self.count {
-            if self.is_visible(i) {
-                if !v.is_empty() {
-                    v.push(',');
-                }
-                v.push_str(self.rows[i].label.as_ref());
+        for i in self.shown() {
+            if !v.is_empty() {
+                v.push(',');
             }
+            v.push_str(self.rows[i].label.as_ref());
         }
         node.set_value(v);
     }
@@ -1084,5 +1084,131 @@ impl<const N: usize, T: TextStorage, S> fulgurite::event::Handlers<S> for Tree<N
         _sel: fulgurite::event::NodeSel,
     ) -> Option<fn(&mut S, &EventCtx)> {
         None
+    }
+}
+
+/// [`Tree::shown`]'s walk: the next row at or after `at` that no closed
+/// row hides.
+struct Shown<'a, const N: usize, S: TextStorage> {
+    tree: &'a Tree<N, S>,
+    at: usize,
+}
+
+impl<const N: usize, S: TextStorage> Iterator for Shown<'_, N, S> {
+    type Item = usize;
+
+    fn next(&mut self) -> Option<usize> {
+        let t = self.tree;
+        if self.at >= t.count {
+            return None;
+        }
+        let row = self.at;
+        self.at += 1;
+        walk_step();
+        // A closed row hides the run of deeper rows after it; a leaf's
+        // `open` flag hides nothing, since no deeper row follows it.
+        if !t.open[row] {
+            let d = t.rows[row].depth;
+            while self.at < t.count && t.rows[self.at].depth > d {
+                self.at += 1;
+                walk_step();
+            }
+        }
+        Some(row)
+    }
+}
+
+/// **Rows examined by a visibility walk** — M95/T95.22 (R-i-widgets-3),
+/// counted only in this crate's own tests, so the arm is a count of work
+/// and not a clock (`docs/results-costs-m95d.md`).
+#[cfg(test)]
+static WALK_STEPS: core::sync::atomic::AtomicUsize = core::sync::atomic::AtomicUsize::new(0);
+
+#[inline(always)]
+fn walk_step() {
+    #[cfg(test)]
+    WALK_STEPS.fetch_add(1, core::sync::atomic::Ordering::Relaxed);
+}
+
+#[cfg(all(test, feature = "std"))]
+mod tests {
+    use super::*;
+    use core::sync::atomic::Ordering;
+
+    /// One `visible()`, a `row_at` at the last row, a `key(End)` (the
+    /// walk and the reveal) and, with `alloc`, one paint: the rows a
+    /// visibility walk examined for one root and `n - 1` open children.
+    fn steps<const N: usize>(n: usize) -> usize {
+        let mut t: Tree<N> = Tree::new((0..n).map(|i| Branch::new("row", u8::from(i > 0))));
+        t.height = 600.0;
+        t.content_h = n as f32 * t.row_h;
+        t.selected = Some(0);
+        let before = WALK_STEPS.load(Ordering::Relaxed);
+        assert_eq!(t.visible(), n, "setup: every row is visible");
+        assert_eq!(t.row_at((n - 1) as f32 * t.row_h + 1.0), Some(n - 1), "setup: row_at reached the last row");
+        assert!(t.key(Key::End), "setup: End moved the selection");
+        assert_eq!(t.selected, Some(n - 1));
+        #[cfg(feature = "alloc")]
+        {
+            let mut st = [NodeState::default()];
+            st[0].size = Size { w: 260.0, h: 600.0 };
+            let mut out = fulgurite::display::DisplayList::new();
+            t.paint(&st, 0, &mut out);
+            assert!(out.cmds.len() > n, "setup: the paint drew every row ({} cmds)", out.cmds.len());
+        }
+        WALK_STEPS.load(Ordering::Relaxed) - before
+    }
+
+    /// **The walk is linear in the rows** — M95/T95.22 (R-i-widgets-3).
+    /// At HEAD before the fix every one of the four calls walked back
+    /// from each row to its parent, so a folder of n rows cost about
+    /// n²/2 steps each, and 4x the rows cost about 16x.
+    #[test]
+    fn the_visibility_walk_is_linear_in_the_rows() {
+        let a = steps::<1000>(1000);
+        let b = steps::<4000>(4000);
+        let ratio = b as f64 / a as f64;
+        std::println!("walk steps: n=1000 {a}, n=4000 {b}, ratio {ratio:.2} (bound 5)");
+        assert!(ratio <= 5.0, "the visibility walk is superlinear: {a} -> {b} steps, ratio {ratio:.2} > 5");
+    }
+
+    /// **The forward walk shows exactly the rows `is_visible` does** —
+    /// M95/T95.22. Generated trees, regular (a row at most one level
+    /// deeper than the one above) and irregular (depths that jump), with
+    /// closed rows at every level; a walk that skips one row too many or
+    /// too few is red here, not only slow.
+    #[test]
+    fn the_forward_walk_agrees_with_is_visible() {
+        let mut seed = 0x2545_f491_4f6c_dd1du64;
+        let mut next = |m: u64| {
+            seed ^= seed << 13;
+            seed ^= seed >> 7;
+            seed ^= seed << 17;
+            seed % m
+        };
+        let (mut hidden, mut shown) = (0usize, 0usize);
+        for case in 0..400 {
+            let n = 1 + next(60) as usize;
+            let irregular = case % 2 == 1;
+            let mut depth = 0u8;
+            let rows: std::vec::Vec<Branch> = (0..n)
+                .map(|_| {
+                    depth = if irregular { next(5) as u8 } else { (next(u64::from(depth) + 2) as u8).min(depth + 1) };
+                    Branch::new("r", depth)
+                })
+                .collect();
+            let mut t: Tree<64> = Tree::new(rows);
+            for i in 0..n {
+                t.open[i] = next(3) != 0;
+            }
+            let want: std::vec::Vec<usize> = (0..n).filter(|&i| t.is_visible(i)).collect();
+            let got: std::vec::Vec<usize> = t.shown().collect();
+            assert_eq!(got, want, "case {case}: depths {:?}, open {:?}",
+                (0..n).map(|i| t.rows[i].depth).collect::<std::vec::Vec<_>>(), &t.open[..n]);
+            shown += want.len();
+            hidden += n - want.len();
+        }
+        // The setup: closed rows did hide rows, and rows were shown.
+        assert!(hidden > 1000 && shown > 1000, "setup: {hidden} hidden, {shown} shown");
     }
 }
