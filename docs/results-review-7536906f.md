@@ -663,3 +663,9 @@ Defects found while building or closing M95 are filed here as
 - **Claim.** A list that scrolls its own rows lights the row under the pointer from `Event::Hover`, by index, and its wheel arm moves the scroll and not the index: the lit row moves with its data while a still pointer rests over another row. `OptionList` has done this since its wheel (M57/A18); `CommandList` and `Tree` since T95.9 gave them one. The host's re-hover (R-i-frame-3) cannot see it: under the pointer is the same list, with no virtualizer row.
 - **Showing.** `crates/fulgurite-widgets/tests/own_wheel_hover.rs`: each list lights row 1, turns the wheel by two rows, and asks which row is lit.
 - **Evidence.** At `0347e054`: `Tree` lit Some(1) -> Some(1) (scroll 52), `OptionList` Some(1) -> Some(1), `CommandList` Some(1) -> Some(1) (scroll 60); wanted Some(3).
+
+**R-i-close-15: A pointer leaving a node that already took an event in the same pump is answered unhandled.** S4, confirmed, shown by a test. `crates/fulgurite/src/pass.rs` (`dispatch_at`, the `PointerLeft` arm). Found by T95.10's sibling sweep of R-i-frame-5.
+
+- **Claim.** The `PointerLeft` arm answers "handled" by whether the leave appended a node to `Consumed`, and the set de-duplicates: a repeater (`hover_rows`) that took a move's `Hover` earlier in the pump takes the leave and appends nothing, so the pass answers false. R-i-frame-5's shape in the pass's own answer. What reads it is the host's `handled` and `AgentHost::pump`'s `(frame, handled)`; the node itself is marked, being in the set already.
+- **Showing.** `crates/fulgurite-shell/tests/scroll_end_after_hover.rs`, `a_leave_taken_by_a_node_that_already_took_answers_handled`: a move and a leave through `dispatch_overlaid_into` with one `Consumed`.
+- **Evidence.** At `712be8f2`: "move handled true, then the leave handled false; consumed [1]".
