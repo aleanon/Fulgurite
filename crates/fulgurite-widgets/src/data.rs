@@ -1030,7 +1030,7 @@ impl<const N: usize, S: TextStorage> Node for Tree<N, S> {
     /// of its own grows to its rows, so its own scroll has nothing to do
     /// and a `ScrollView` round it must bring the row into view; a tree
     /// with a height has already scrolled the row into its box
-    /// ([`Tree::reveal`]), and the rect is where it is drawn. From the
+    /// (`Tree::reveal`), and the rect is where it is drawn. From the
     /// last layout's box, at the current scroll; clamped to the box, so a
     /// row folded half out of it asks for no more than the tree shows.
     /// No selection, or one folded out of sight, answers `None`: the

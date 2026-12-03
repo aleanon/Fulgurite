@@ -946,7 +946,7 @@ fn reveal_owed<S: crate::event::App>(
 }
 
 /// **Ask every scroller around `node` to show its
-/// [`Node::reveal_rect`](crate::widget::Node::reveal_rect)** — M95/T95.8
+/// [`Node::reveal_rect`]** — M95/T95.8
 /// (`docs/reveal-decision.md` §1).
 ///
 /// [`Event::Reveal`](crate::event::Event::Reveal) is offered to `node`
