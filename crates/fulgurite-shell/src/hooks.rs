@@ -1002,7 +1002,7 @@ impl<A: App> HostHooks<'_, A> {
             let mut ov = fulgurite::overlay::Overlays::<16>::default();
             let mut out = fulgurite::Scaled::new(&mut sc.list, cx.scale);
             pass::paint_overlaid(cx.app.tree(), &scratch, &mut out, &mut ov);
-            fulgurite::driver::paint_focus_ring::<A>(cx.app.tree(), &*cx.input, &scratch, &ov, cx.palette, &mut out);
+            fulgurite::driver::paint_focus_ring::<A>(&*cx.input, &scratch, &ov, cx.palette, &mut out);
         }
         let lists_differ = sc.list.hash_from(0) != list.hash_from(0);
         self.shadow.compared += 1;

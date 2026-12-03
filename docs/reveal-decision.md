@@ -31,11 +31,6 @@ bring that rect into view:
   (where the scroll just put it) and the walk goes on, so a field in an
   inner scroller that is itself below a page's fold is revealed in both.
   Each consumer is recorded in `Consumed`, so `Boundaries` lays it out.
-- **The rect is from the last layout.** A scroller that moved since its
-  content was placed (a wheel or a key earlier in the same pump) takes
-  that movement out of the rect before it answers, so a reveal after a
-  page turn in one pump is judged where the content now is (`ScrollView`
-  keeps the offset it last placed at).
 - **The walk starts at the node itself**, so a row list that scrolls its
   own rows (`CommandList`, a `Tree` with a fixed height) answers its own
   request with the same arm a `ScrollView` uses for a child's, and one
@@ -121,6 +116,51 @@ per-widget reveal inside `CommandList` and `Tree`, as `OptionList` does
 today, and focus traversal keeps no reveal (R-i-frame-2 stays open with
 its figures, for the owner).
 
-## 6. Verdict
+## 6. Verdict — K95.8c fired; the fallback is taken
 
-Not yet measured.
+Built at `974527a0` (R-i-frame-2's fix, with the mechanism) and reverted
+in the next commit. The patch is kept at
+`target/review-probes/m95b-k/fix-r-i-frame-2.patch`, with the builds'
+scripts and every count beside it.
+
+- **K95.8a holds**: `firmware_interactive` `.text` +354 B, `.rodata`
+  +44 B (bound 550 B); every other firmware +0. Building it found the
+  device fixture calling `paint_focus_ring`, so the firmware does paint
+  the ring.
+- **K95.8b holds**: `Style` 108 B and `NodeState` 96 B, unchanged.
+- **K95.8d holds**: no per-node field; `ScrollView` kept its padding and
+  the offset it last placed at on the widget.
+- **K95.8c fires on the frame arm.** Eight interleaved runs a side,
+  `setarch -R taskset -c 2 perf stat -e instructions:u`, the whole
+  `fulgurite-frame` binary at its defaults:
+
+  | build | median | min–max spread |
+  |---|---|---|
+  | base `e55c9fa4` | 21,990,732,138 | 1,823 |
+  | placement control | 21,990,903,951 | 1,339 |
+  | fix `974527a0` | 21,991,008,324 | 1,665 |
+
+  The fix's median is 103,179 instructions above the control's maximum
+  (+0.0005% of the arm), so the rule fires as written. `GRID_LOOP=3000
+  benches --bin grid` holds: base 5,693,640,620, control 5,693,640,647,
+  fix 5,693,611,043 (30,360 below the control's minimum; spreads 731 to
+  783).
+
+  **What the figure is, as far as it was measured**: the arm sends no
+  key, so no reveal runs; what executes differently per frame is
+  `paint_focus_ring`'s extra argument and its early return, and
+  `Consumed`'s two more words. A second inert control (a `black_box` of
+  a different shape in the same four functions) read 21,990,879,282
+  (spread 1,825), 24,669 from the first control and 147,144 from the
+  base: inert changes alone move the arm by 25k–172k, and the fix sits
+  104k and 129k above the two controls. Eight runs resolve about 2k, so
+  the rule cannot tell placement of this size from work. That is a
+  question about the rule's form, **for the owner**: the rule was not
+  re-read after the fact.
+
+**The fallback, as written in §5:** `CommandList` and `Tree` scroll and
+reveal their own keyboard row, as `OptionList` does; focus traversal
+keeps no reveal and the ring stays unclipped, so R-i-frame-2 stays open
+with these figures; and a `Tree` with no height of its own inside a
+`ScrollView` (R-i-widgets-2's second half) cannot ask its scroller, which
+is the same open item.

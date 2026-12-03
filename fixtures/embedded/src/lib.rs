@@ -1000,7 +1000,7 @@ pub fn device_session_by_hand(
         {
             let mut scaled = Scaled::new(out, 1.0);
             pass::paint_overlaid(&dev.ui, st, &mut scaled, &mut NoOverlays);
-            fulgurite::driver::paint_focus_ring::<Device>(&dev.ui, input, st, &NoOverlays, palette, &mut scaled);
+            fulgurite::driver::paint_focus_ring::<Device>(input, st, &NoOverlays, palette, &mut scaled);
         }
         let marks = inv.marks();
         inv.clear();

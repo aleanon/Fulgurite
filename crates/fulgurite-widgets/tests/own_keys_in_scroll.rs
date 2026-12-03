@@ -17,13 +17,6 @@
 //! The other direction, in the same file: a control that does not own
 //! these keys (a `Button`) still lets PageDown scroll the page, so the
 //! fix is the controls', not the scroller's.
-//!
-//! **Each control is in view when its key is pressed** — M95/T95.9. A
-//! key the focused control takes now reveals it (`docs/reveal-decision.md`),
-//! so a control left below the fold brought the page to itself, which is
-//! right and is not the defect this file is about. The page starts where
-//! the control already shows ([`start_for`]), so a reveal moves nothing
-//! and any movement is a key that bubbled.
 
 use fulgurite::event::{Key, Mods};
 use fulgurite::{App as DeriveApp, Event, StaticTree, Widget};
@@ -64,16 +57,6 @@ struct App {
 mod pinned;
 
 const START: f32 = 350.0;
-
-/// Where the page starts for a case focusing `focus`: the control shown
-/// whole, 10 px below the top, or for one taller than the viewport (the
-/// text area) 10 px into it, covering the viewport. Either way a reveal
-/// of it moves nothing (M95/T95.9).
-fn start_for(t: &T, focus: usize) -> f32 {
-    let (s, page) = (t.h.states[focus], t.h.states[0]);
-    let top = s.pos.y - page.pos.y + t.h.app.ui.scroll;
-    if s.size.h > page.size.h - 20.0 { top + 10.0 } else { top - 10.0 }
-}
 
 /// A host and the measurer it pumps with.
 struct T {
@@ -123,18 +106,14 @@ fn host(focus: usize) -> T {
 }
 
 /// Press `k` with `focus` focused after `prep`; the page's scroll after.
-///
-/// Answers the page's scroll before and after the key.
-fn scroll_after(focus: usize, prep: impl FnOnce(&mut T), k: Key) -> (f32, f32) {
+fn scroll_after(focus: usize, prep: impl FnOnce(&mut T), k: Key) -> f32 {
     let mut t = host(focus);
     prep(&mut t);
-    let start = start_for(&t, focus);
-    t.h.app.ui.scroll = start;
+    t.h.app.ui.scroll = START;
     t.h.invalidate_all();
     t.pump();
-    assert_eq!(t.h.app.ui.scroll, start, "setup: the page is not at {start}");
     key(&mut t, k);
-    (start, t.h.app.ui.scroll)
+    t.h.app.ui.scroll
 }
 
 /// A case: its name, the node focused, what puts it at its boundary,
@@ -145,10 +124,10 @@ type Case<'a> = (&'a str, usize, &'a dyn Fn(&mut T), Key);
 fn moved_page(cases: &[Case<'_>]) -> Vec<String> {
     let mut bad = Vec::new();
     for &(name, focus, prep, k) in cases {
-        let (start, s) = scroll_after(focus, prep, k);
-        println!("{name}: page scroll {start} -> {s}");
-        if s != start {
-            bad.push(format!("{name}: {start} -> {s}"));
+        let s = scroll_after(focus, prep, k);
+        println!("{name}: page scroll {START} -> {s}");
+        if s != START {
+            bad.push(format!("{name}: {START} -> {s}"));
         }
     }
     bad
@@ -217,9 +196,9 @@ fn a_text_area_pages_its_caret() {
 /// keys still lets them scroll the page.
 #[test]
 fn a_button_lets_page_down_scroll_the_page() {
-    let (start, s) = scroll_after(idx("button"), |_| {}, Key::PageDown);
-    println!("Button, PageDown: page scroll {start} -> {s}");
-    assert!(s > start, "PageDown on a focused button no longer scrolls the page: {s}");
+    let s = scroll_after(idx("button"), |_| {}, Key::PageDown);
+    println!("Button, PageDown: page scroll {START} -> {s}");
+    assert!(s > START, "PageDown on a focused button no longer scrolls the page: {s}");
 }
 
 /// R-i-close-1 (M95/T95.4's sibling sweep): `NumberInput`'s PageUp and
