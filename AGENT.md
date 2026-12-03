@@ -1337,7 +1337,17 @@ found" section rather than silently replacing itself.
     found on the way), and M94's R-h-close-35 (the clip-context fix, +0.32%
     of a `grid` frame against a placement control) and R-h-embedded-1 (a
     100-node tree, 23,992 B of 24,576) closed. API breaks: `failure_frame`
-    takes a scale; `TextBuffer::room()` is required. M95c is next.
+    takes a scale; `TextBuffer::room()` is required.
+    **M95 DONE 2026-12-03: `just ci-verify 7ad66dff` green** (38 steps, 0
+    failed, 0 skipped), one record for M95b, M95c and M95d. Ledger: 67
+    fixed, 1 not reproduced (R-i-platform-3: X11 reports no theme). M95c
+    made the gates honest (K2's base from this entry's marker, the knobs
+    that narrow `just ci` cleared, no wall-clock gate left, per-crate
+    zero-test counts, a partial-path stack model fitted at depths 3-6).
+    M95b and M95d shipped a reveal request and a resize that asks for a
+    frame over their kill rules, on the owner's word (Q11, Q12), and the
+    GPU now evaluates every shape at the pixel centre (T95.21). The run at
+    `9e6dc3c7` failed two siblings T95.21 and T95.23 missed.
 
 Unsequenced: ~~`docs/plan-harness.md`.~~ — **M12 DONE 2026-09-20.**
 T12.3 and T12.4 landed 2026-09-04; T12.1 (a locator and expectation API,

@@ -44,8 +44,12 @@
 > (`cebcb378`, `21315460`): T95.8's reveal request ships over K95.8c, and
 > T95.23 is judged against 1.00 presents per resize plus the lone
 > Exposes. R-i-frame-2, R-i-widgets-2 and R-i-platform-2 are `fixed`, and
-> no row is `measured` or `split`. **M95 is fully built and awaits its
-> `just ci-verify`.**
+> no row is `measured` or `split`. **M95 DONE 2026-12-03: `just ci-verify
+> 7ad66dff` green** (38 steps, 0 failed, 0 skipped), one record for M95b,
+> M95c and M95d, whose closes are its ancestors. The run before, at
+> `9e6dc3c7`, failed `thumb` (the device canvas still truncated an image's
+> texel index after T95.21 floored the desktop's, `534cc6a4`) and `live`
+> (`resize_cost.sh` missing from `just live`'s list, `7ad66dff`).
 
 ## 0. Where it stands
 
