@@ -267,6 +267,12 @@ pub fn build() -> Ui {
     ui.number.set_label("Quantity");
     ui.range = RangeSlider::new(0.2, 0.8);
     ui.range.set_label("Price");
+    // Off the middle, so a reader's `SetValue(0.5)` moves them, and named
+    // (M95/T95.11, R-i-widgets-5).
+    ui.split.set_split(0.4);
+    ui.split.set_label("Sidebar");
+    ui.panes.set_divider(0, 0.4);
+    ui.panes.set_label("Workspace");
     ui.search = SearchField::new("query");
     ui.search.set_label("Search");
     ui.options = OptionList::new(["one", "two"]);

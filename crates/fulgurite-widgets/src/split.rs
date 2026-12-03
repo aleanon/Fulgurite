@@ -52,6 +52,11 @@ pub struct SplitPane<A: Widget, B: Widget, const VERTICAL: bool = false> {
     length: f32,
     /// Where on the bar the press landed, from its centre.
     grab: f32,
+    /// What a screen reader announces the divider as — M95/T95.11
+    /// (R-i-widgets-5), `Slider`'s M54/T54.3. Written through
+    /// [`set_label`](Self::set_label); zero-sized without the core's
+    /// `a11y`.
+    label: fulgurite::widget::SpokenName,
 }
 
 /// A split with its panes stacked, and a horizontal divider.
@@ -70,11 +75,23 @@ impl<A: Widget, B: Widget, const V: bool> SplitPane<A, B, V> {
     const BAR: f32 = 6.0;
 
     pub fn new(first: A, second: B) -> Self {
-        SplitPane { first, second, split: 0.5, min_px: 48.0, length: 0.0, grab: 0.0 }
+        SplitPane { first, second, split: 0.5, min_px: 48.0, length: 0.0, grab: 0.0, label: fulgurite::widget::SpokenName::NONE }
     }
 
     pub fn split(&self) -> f32 {
         self.split
+    }
+
+    /// Name the divider for a screen reader (M95/T95.11). A no-op in a
+    /// build without `a11y`, which carries no name.
+    pub fn set_label(&mut self, label: &'static str) {
+        self.label = fulgurite::widget::SpokenName::new(label);
+    }
+
+    /// The name [`set_label`](Self::set_label) wrote; empty when nothing
+    /// did, and in a build without the core's `a11y`.
+    pub fn label(&self) -> &'static str {
+        self.label.get()
     }
 
     /// The fractions `min_px` allows at the last laid-out length.
@@ -338,6 +355,12 @@ impl<A: Widget, B: Widget, const V: bool> Node for SplitPane<A, B, V> {
             }
             Event::Key { key, down: true } if *key == back => self.set_split(self.split - 0.05),
             Event::Key { key, down: true } if *key == fwd => self.set_split(self.split + 0.05),
+            // What a screen reader asks, the arrows' step, and published
+            // in `observe` — M95/T95.11 (R-i-widgets-5), `Slider`'s
+            // M54/T54.4. At an end each answers unhandled.
+            Event::Action { action: fulgurite::Action::Increment, .. } => self.set_split(self.split + 0.05),
+            Event::Action { action: fulgurite::Action::Decrement, .. } => self.set_split(self.split - 0.05),
+            Event::Action { action: fulgurite::Action::SetValue(v), .. } => self.set_split(*v),
             _ => false,
         }
     }
@@ -374,6 +397,19 @@ impl<A: Widget, B: Widget, const V: bool> Node for SplitPane<A, B, V> {
         // had to fix in T27.5, and this had the same gap.
         node.set_value(fulgurite::observe::alloc::format!("{:.2}", self.split));
         node.set_numeric_value(self.split as f64);
+        // The actions `on_event` takes, the range `set_split` keeps to,
+        // and the name (M95/T95.11, R-i-widgets-5).
+        use fulgurite::observe::accesskit::Action as Ak;
+        node.add_action(Ak::Increment);
+        node.add_action(Ak::Decrement);
+        node.add_action(Ak::SetValue);
+        let (lo, hi) = self.bounds();
+        node.set_min_numeric_value(lo as f64);
+        node.set_max_numeric_value(hi as f64);
+        node.set_numeric_value_step(0.05);
+        if !self.label.get().is_empty() {
+            node.set_label(self.label.get());
+        }
     }
     }
 }
@@ -807,6 +843,9 @@ pub struct PaneGrid<A: Widget, B: Widget, C: Widget, D: Widget> {
     /// `SplitPane::min_px`.
     pub min_px: f32,
     size: Size,
+    /// What a screen reader announces the grid as — M95/T95.11
+    /// (R-i-widgets-5); zero-sized without the core's `a11y`.
+    label: fulgurite::widget::SpokenName,
 }
 
 impl<A, B, C, D> Default for PaneGrid<A, B, C, D>
@@ -830,6 +869,7 @@ where
             grab: 0.0,
             min_px: 48.0,
             size: Size { w: 0.0, h: 0.0 },
+            label: fulgurite::widget::SpokenName::NONE,
         }
     }
 }
@@ -855,12 +895,42 @@ impl<A: Widget, B: Widget, C: Widget, D: Widget> PaneGrid<A, B, C, D> {
             grab: 0.0,
             min_px: 48.0,
             size: Size { w: 0.0, h: 0.0 },
+            label: fulgurite::widget::SpokenName::NONE,
         }
     }
 
     /// The vertical divider's fraction.
     pub fn vertical(&self) -> f32 {
         self.v
+    }
+
+    /// Name the grid for a screen reader (M95/T95.11). A no-op in a
+    /// build without `a11y`, which carries no name.
+    pub fn set_label(&mut self, label: &'static str) {
+        self.label = fulgurite::widget::SpokenName::new(label);
+    }
+
+    /// The name [`set_label`](Self::set_label) wrote; empty when nothing
+    /// did, and in a build without the core's `a11y`.
+    pub fn label(&self) -> &'static str {
+        self.label.get()
+    }
+
+    /// The fraction of divider `which` (0 vertical, 1 left, 2 right).
+    fn fraction(&self, which: u8) -> f32 {
+        match which {
+            0 => self.v,
+            1 => self.left,
+            _ => self.right,
+        }
+    }
+
+    /// The range [`set_divider`](Self::set_divider) keeps divider `which`
+    /// to, at the last laid-out size.
+    fn range(&self, which: u8) -> (f32, f32) {
+        let len = if which == 0 { self.size.w } else { self.size.h } - Self::BAR;
+        let m = if len > 0.0 { (self.min_px / len).min(0.5) } else { 0.08 };
+        (m, 1.0 - m)
     }
 
     /// A column's horizontal divider: 0 for the left, anything else the
@@ -879,11 +949,13 @@ impl<A: Widget, B: Widget, C: Widget, D: Widget> PaneGrid<A, B, C, D> {
     /// Clamped to leave each pane `min_px` (M57/B48; it was an 8% stop):
     /// a pane dragged to zero area cannot be clicked to get it back.
     pub fn set_divider(&mut self, which: u8, f: f32) -> bool {
-        let len = if which == 0 { self.size.w } else { self.size.h } - Self::BAR;
-        // Before a layout there is no size to take `min_px` from: keep the
-        // old 8% stop, so no divider can reach an edge even then.
-        let m = if len > 0.0 { (self.min_px / len).min(0.5) } else { 0.08 };
-        let f = fulgurite::num::clamp(f, m, 1.0 - m);
+        if !f.is_finite() {
+            return false;
+        }
+        // Before a layout there is no size to take `min_px` from: `range`
+        // keeps the old 8% stop, so no divider can reach an edge even then.
+        let (lo, hi) = self.range(which);
+        let f = fulgurite::num::clamp(f, lo, hi);
         let slot = match which {
             0 => &mut self.v,
             1 => &mut self.left,
@@ -1231,6 +1303,17 @@ where
                 let f = if self.kbd == 1 { self.left } else { self.right };
                 self.set_divider(self.kbd, f + d)
             }
+            // What a screen reader asks, on the divider the keyboard is
+            // on, the arrows' step — M95/T95.11 (R-i-widgets-5).
+            Event::Action { action: fulgurite::Action::Increment, .. } if cx.target == cx.node => {
+                self.set_divider(self.kbd, self.fraction(self.kbd) + 0.05)
+            }
+            Event::Action { action: fulgurite::Action::Decrement, .. } if cx.target == cx.node => {
+                self.set_divider(self.kbd, self.fraction(self.kbd) - 0.05)
+            }
+            Event::Action { action: fulgurite::Action::SetValue(v), .. } if cx.target == cx.node => {
+                self.set_divider(self.kbd, *v)
+            }
             _ => false,
         }
     }
@@ -1281,6 +1364,21 @@ where
             self.left,
             self.right
         ));
+        // The divider the keyboard and a reader's actions move: its
+        // fraction, its range, the actions, and the name (M95/T95.11,
+        // R-i-widgets-5).
+        use fulgurite::observe::accesskit::Action as Ak;
+        node.add_action(Ak::Increment);
+        node.add_action(Ak::Decrement);
+        node.add_action(Ak::SetValue);
+        let (lo, hi) = self.range(self.kbd);
+        node.set_numeric_value(self.fraction(self.kbd) as f64);
+        node.set_min_numeric_value(lo as f64);
+        node.set_max_numeric_value(hi as f64);
+        node.set_numeric_value_step(0.05);
+        if !self.label.get().is_empty() {
+            node.set_label(self.label.get());
+        }
     }
     }
 }
