@@ -31,6 +31,13 @@
 > closes `measured`, for the owner; eleven findings fixed, R-i-widgets-2
 > split, and three more filed and fixed (R-i-close-13 to -15). **M95b is
 > built and awaits its `just ci-verify`.**
+> **T95.22–T95.27 are built** (2026-12-03, `03cc1081`..`496195dc`): five
+> findings fixed, R-i-platform-2 closed `measured` on its kill rule (for
+> the owner), and three more filed and fixed (R-i-close-16 to -18, the
+> last T95.27's atlas peak). Every arm and kill rule is in
+> `docs/results-costs-m95d.md`, each committed before its fix. **M95d is
+> built except T95.21**, which waits for the reference GPU's driver; it
+> then awaits its `just ci-verify`.
 
 ## 0. Where it stands
 
@@ -533,6 +540,50 @@ honouring its styled size — each recommended as built). R-g-close-55
   was vacuous at the parent (its setup accepted a `SetValue` that did
   nothing) and asserts the setup now.
 
+- **T95.22: the walk needed no storage.** A closed row hides the run of
+  deeper rows after it, so a forward walk that steps over that run sees
+  each row once (`Tree::shown`); the six whole-tree walks moved onto it,
+  M95b's `reveal` among them. The count arm needs no placement control,
+  which is why every M95d arm is a count (K95.8c's lesson, §6 above).
+- **T95.23: the kill rule fired on the platform's own redraw.** Dropping
+  the synchronous draw halves the extra presents, but every resize on
+  Xephyr brings an Expose, and one that reaches the window in a read of
+  its own is a platform redraw, which M53's rule presents; winit 0.30
+  gives the window no serial to tell a stale Expose from a real one. The
+  proxy between the window and the display changes how often the two are
+  split (1.00-1.25 through it, 1.40-1.55 direct), so `just resize-cost`
+  runs a direct leg as well. **For the owner:** whether the bound should
+  be "1.00 plus the Exposes that arrive alone"; the patch is kept.
+- **T95.24's sweep found its own regression (R-i-close-17).** The kept
+  size was set in the `Resized` arm that the panic screen's branch
+  returns before, so a window resized under M36's screen drew at its old
+  size through the retry. Found by reading T95.23's sibling (that branch
+  also draws a resize synchronously), shown red on `:73` with
+  `panic-app`, and green at the commit before T95.24.
+- **T95.24 is gated on the X protocol, not on our own call.** A counter
+  of `inner_size` calls would go to zero by construction; `just
+  resize-cost` puts a pass-through proxy between the window and the
+  display and counts GetGeometry requests (and the server's events), so
+  the count is the server's. No xtrace or xscope on this machine.
+- **T95.25's floor in bytes was set twice.** At twice `FLOOR` placements
+  (the capacity first use reserves) the letters arm's resets fell 18 ->
+  10 and its peak rose to 65,626 B; at `FLOOR` they fell to 16 and the
+  peak is 41,058 B, near the old store's.
+- **T95.26's sweep: a third copy.** `RichTextEditor` kept the text it
+  last parsed in a field of its own, re-copied per edit (R-i-close-16);
+  the preview's own source was the copy it needed.
+- **T95.27 went red and was decided for the shrink**, not `measured`: 64
+  MiB held for a renderer's life after one image is the largest resource
+  cost in the group, and a count of quiet draws needs no per-image
+  storage. Its trade under partial damage (a large image off the damage
+  counts as quiet, and re-grows when drawn) is written in the results doc
+  before building. The glyph and path atlases (R8) never shrink either,
+  and were not shown to keep a transient peak.
+- **Seen and not filed:** `cargo test -p fulgurite-shell --all-features`
+  fails ten tests (`alloc_gate.rs` among them); the first four by name
+  fail the same way at T95.25's parent, so none is these commits'. No
+  recipe builds that feature set.
+
 ## Appendix — every finding, its task and its status
 
 <!-- ledger:start -->
@@ -551,23 +602,23 @@ honouring its styled size — each recommended as built). R-g-close-55
 | R-i-text-3 | S3 | T95.5 | fixed | `793b98f4` |
 | R-i-text-4 | S3 | T95.5 | fixed | Q6; `8d932296` |
 | R-i-text-5 | S3 | T95.5 | fixed | `6ef42f97` |
-| R-i-text-6 | S3 | T95.26 | open | kill rule |
+| R-i-text-6 | S3 | T95.26 | fixed | `6825237d`; 1.00 -> 0 allocations a warmed call, `set_theme` with it; its sweep filed R-i-close-16 |
 | R-i-text-7 | S4 | T95.5 | fixed | `ce6eb35e`; its link twin fixed with it |
 | R-i-widgets-1 | S2 | T95.9 | fixed | `6543f5bd`; per widget, T95.8's fallback |
 | R-i-widgets-2 | S3 | T95.9 | split | fixed `6383a437`, a Tree with a height of its own scrolls and reveals (T95.8's fallback); measured, a Tree inside a ScrollView needs the request K95.8c stopped, with R-i-frame-2 |
-| R-i-widgets-3 | S3 | T95.22 | open | kill rule |
+| R-i-widgets-3 | S3 | T95.22 | fixed | `c3fad564`; walk steps 16.01x -> 4.11x for 4x the rows (`docs/results-costs-m95d.md`); M95b's `Tree::reveal` on the walk too |
 | R-i-widgets-4 | S3 | T95.9 | fixed | `aaa83644`; its sweep filed R-i-close-13 |
 | R-i-widgets-5 | S3 | T95.11 | fixed | `3b1d53f7` |
 | R-i-widgets-6 | S3 | T95.11 | fixed | `f1d6541c` |
 | R-i-widgets-7 | S4 | T95.11 | fixed | `dc01926a` |
 | R-i-shell-1 | S2 | T95.3 | fixed | `97cad8e6` |
 | R-i-shell-2 | S3 | T95.1 | fixed | Q7; `9f009229` |
-| R-i-shell-3 | S3 | T95.25 | open | kill rule |
+| R-i-shell-3 | S3 | T95.25 | fixed | `1089c70e`; the spaces arm 670,000 -> 41,128 B; letters' resets 18 -> 16 (the probe's 106 -> 89), so the kill rule did not fire |
 | R-i-shell-4 | S4 | T95.19 | fixed | `ea886e48`; its sweep filed R-i-close-7 |
 | R-i-platform-1 | S2 | T95.1 | fixed | Q7; regression from T94.22; `d7a04727` |
-| R-i-platform-2 | S3 | T95.23 | open | kill rule |
+| R-i-platform-2 | S3 | T95.23 | measured | K95.23 fired: the fix (`target/review-probes/m95d-T95.23/fix-r-i-platform-2.patch`) took presents per resize 2.00 -> 1.40-1.55 on `:73` (1.00-1.25 through the proxy), not 1.00; the residue is an Expose in a read of its own (`f8b901b0`, `docs/results-costs-m95d.md`); for the owner; Wayland not tested |
 | R-i-platform-3 | S3 | T95.20 | not-reproduced | plausible; :73 is X11, where winit 0.30.13 reports no theme (`x11/window.rs:1905`), and Wayland's `theme()` is the frame's own; the held-modifiers half was not driven live (§6) |
-| R-i-platform-4 | S4 | T95.24 | open | kill rule |
+| R-i-platform-4 | S4 | T95.24 | fixed | `4c132792`; GetGeometry 1.00 -> 0.00 a frame at scale 1 and 2 (`just resize-cost`); its regression R-i-close-17 fixed with it |
 | R-i-platform-5 | S4 | T95.19 | fixed | `34c35e6f`; `check_default_features_doc.sh` |
 | R-i-gpu-1 | S3 | T95.21 | open | T95.17 `6d534699` lists it known-red on discrete; the RTX leg not run (driver mismatch); lavapipe reads 0 px |
 | R-i-gpu-2 | S3 | T95.21 | open | T95.17 `6d534699`: the ramp at x 10.5005 is red on lavapipe too, 8 px, worst 111; the shadow listed known-red on discrete, 0 px on lavapipe |
@@ -603,7 +654,7 @@ honouring its styled size — each recommended as built). R-g-close-55
 | R-i-close-13 | S3 | T95.9 | fixed | `5ec6f7e8`; R-i-widgets-4's sibling, found by its sweep |
 | R-i-close-14 | S3 | T95.10 | fixed | `1856c7c3`; R-i-frame-3's sibling, found by its sweep |
 | R-i-close-15 | S4 | T95.10 | fixed | `97c641c2`; R-i-frame-5's sibling, found by its sweep |
-| R-i-close-16 | S4 | T95.26 | open | R-i-text-6's sibling, found by its sweep |
-| R-i-close-17 | S3 | T95.24 | open | a regression from T95.24, found by T95.23's sweep |
-| R-i-close-18 | S3 | T95.27 | open | the atlas peak, shown by T95.27 |
+| R-i-close-16 | S4 | T95.26 | fixed | `48f22f30`; R-i-text-6's sibling, found by its sweep |
+| R-i-close-17 | S3 | T95.24 | fixed | `3bb917a7`; a regression from T95.24 (`4c132792`), found by T95.23's sweep; `just resize-cost`'s `panic` leg |
+| R-i-close-18 | S3 | T95.27 | fixed | `496195dc`; shown red first, then decided for a shrink after 120 quiet draws: 4096^2 -> 1024^2; the RTX leg owed with T95.21's |
 <!-- ledger:end -->
