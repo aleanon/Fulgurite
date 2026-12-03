@@ -633,3 +633,9 @@ Defects found while building or closing M95 are filed here as
 - **Showing.** `crates/fulgurite-shell/tests/area_stand_in_caret.rs`, `the_caret_and_the_text_are_on_their_lines_under_the_stand_in`: a no-face `Host`, "a\nb", focused; Up, then Down.
 - **Evidence.** At `dd4858f0`: Up moved the caret to 1 and Down to 3, and `caret_rect` read `[8, 6, 9, 25.2]` both times, the top moving 0 px for a 19.2 px line; a render with the block stand-in had 12 inked rows in the first line's row and 0 in the second's.
 
+**R-i-close-10: Under the block stand-in a `TextInput` paints a caret anywhere but the start at the run's end.** S3, confirmed, shown by a test. `crates/fulgurite-widgets/src/input.rs` (`x_of`). Found by R-i-close-9's sibling sweep.
+
+- **Claim.** With no clusters `TextInput::x_of` answers 0 for offset 0 and the run's width for every other offset, so a caret moved left from the end is painted at the end, `caret_rect` reports it there to an input method, and a selection's rect spans from 0 or to the end whatever it covers. Every window without fonts and every headless `Host` pumped without a face; the firmware's field is one.
+- **Showing.** `crates/fulgurite-shell/tests/input_stand_in_caret.rs`, `the_caret_is_at_its_column_under_the_stand_in`: a no-face `Host`, "abc", focused, End then Left.
+- **Evidence.** At `01a5e1a8`: End put the caret at 3, x 32; Left put it at 2, still x 32: moved 0 px for an 8 px column.
+
