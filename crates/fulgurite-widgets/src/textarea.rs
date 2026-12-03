@@ -1192,9 +1192,10 @@ impl<S: TextBuffer> Node for TextArea<S> {
         // that filled the line.
         let caret_w = crate::input::CARET_W;
         out.push_clip([inner[0], inner[1], (inner[2] + caret_w).min(r[2]), inner[3]]);
-        self.paint_lines(inner, s, out);
         // The selection, behind the run — same rule as `TextInput`: a
-        // highlight painted after the glyphs would hide them.
+        // highlight painted after the glyphs would hide them. It was
+        // painted after them until M95/T95.19 (R-i-close-11), under this
+        // same comment, and an opaque `selection_color` hid the text.
         if let Some(sel) = self.selection() {
             let tint = self.selection_color.unwrap_or(self.theme_selection);
             self.selection_runs(&sel, |x0, x1, line| {
@@ -1202,6 +1203,7 @@ impl<S: TextBuffer> Node for TextArea<S> {
                 out.rect([inner[0] + x0, top, inner[0] + x1, top + self.line_h], tint);
             });
         }
+        self.paint_lines(inner, s, out);
         if let Some(pre) = self.preedit.clone() {
             self.selection_runs(&pre, |x0, x1, line| {
                 let top = inner[1] + (line as f32 + 1.0) * self.line_h - self.scroll;
