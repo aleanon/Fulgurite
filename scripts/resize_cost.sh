@@ -14,6 +14,10 @@
 #   GetGeometry per frame N (bound 0.05)
 #   presents per resize N (bound 1.00)
 #
+# per leg: scale 1 and scale 2 through the proxy, and a third leg direct on
+# the display (presents only), since the proxy's hop changes how the
+# server's events are split across the window's reads.
+#
 # and fails past either bound, or when a resize was never presented at its
 # new size. A measurement, not in `just ci`: it opens a window. Skips (77)
 # with no display, or without python3-xlib.
@@ -48,4 +52,12 @@ for scale in 1 2; do
         --expect-strategy Boundaries --expect-features shaping --stop quit \
         -- python3 scripts/resize_cost.py drive {port} "$ctrl" "$scale" || status=1
 done
+# And the presents per resize with no proxy between the window and the
+# display: the extra hop changes how the server's events are split across
+# the window's reads, and so whether a resize's Expose folds into its frame
+# (docs/results-costs-m95d.md, T95.23). Requests are not counted here.
+FULGURITE_REAL_DISPLAY="$DISPLAY" $LAUNCH --leg direct --exe target/release/two-windows \
+    --env FULGURITE_BACKEND=software --env FULGURITE_SCALE=1 \
+    --expect-strategy Boundaries --expect-features shaping --stop quit \
+    -- python3 scripts/resize_cost.py drive {port} - 1 || status=1
 exit "$status"

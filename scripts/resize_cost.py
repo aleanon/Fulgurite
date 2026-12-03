@@ -26,9 +26,13 @@ Counts, not clocks: the settle period only decides when to read, and a
 late present can only raise the count. A measurement, not a gate in
 `just ci`: it runs a window, on the display given.
 
+The proxy also counts the server's events by type, so each resize's
+present count is printed beside the Expose events it brought.
+
 Usage:
   resize_cost.py proxy LISTEN_N TARGET_N CTRL_PATH
-  resize_cost.py drive PORT CTRL_PATH SCALE
+  resize_cost.py drive PORT CTRL_PATH SCALE   (CTRL_PATH `-`: no proxy,
+                                               presents only)
 """
 import json, os, select, socket, struct, sys, threading, time
 
@@ -36,9 +40,10 @@ import json, os, select, socket, struct, sys, threading, time
 def proxy(listen_n, target_n, ctrl):
     path = f"/tmp/.X11-unix/X{listen_n}"
     counts = {}  # opcode -> requests, every client connection summed
+    events = {}  # event type -> events the server sent, summed the same way
     lock = threading.Lock()
 
-    def pump_client(c, s):
+    def pump_client(c, s, shared):
         buf = b""
         order = None
         setup = True
@@ -56,6 +61,7 @@ def proxy(listen_n, target_n, ctrl):
                     if len(buf) < 12:
                         break
                     order = "<" if buf[0:1] == b"l" else ">"
+                    shared[0] = order
                     n_name, n_data = struct.unpack(order + "HH", buf[6:10])
                     need = 12 + (n_name + 3) // 4 * 4 + (n_data + 3) // 4 * 4
                     if len(buf) < need:
@@ -83,7 +89,11 @@ def proxy(listen_n, target_n, ctrl):
             except OSError:
                 pass
 
-    def pump_server(s, c):
+    def pump_server(s, c, order):
+        # Replies, errors and events, after the setup reply: an error is 32
+        # bytes, a reply and a GenericEvent 32 plus 4 x their length, every
+        # other event 32.
+        buf, setup = b"", True
         while True:
             try:
                 data = s.recv(65536)
@@ -95,12 +105,36 @@ def proxy(listen_n, target_n, ctrl):
                 c.sendall(data)
             except OSError:
                 break
+            buf += data
+            while True:
+                if setup:
+                    if len(buf) < 8 or not order[0]:
+                        break
+                    (n,) = struct.unpack(order[0] + "H", buf[6:8])
+                    if len(buf) < 8 + 4 * n:
+                        break
+                    buf, setup = buf[8 + 4 * n:], False
+                    continue
+                if len(buf) < 32:
+                    break
+                kind = buf[0] & 0x7F
+                size = 32
+                if kind == 1 or kind == 35:
+                    (n,) = struct.unpack(order[0] + "I", buf[4:8])
+                    size += 4 * n
+                if len(buf) < size:
+                    break
+                if kind > 1:
+                    with lock:
+                        events[kind] = events.get(kind, 0) + 1
+                buf = buf[size:]
 
     def serve(c):
         s = socket.socket(socket.AF_UNIX)
         s.connect(f"/tmp/.X11-unix/X{target_n}")
-        threading.Thread(target=pump_client, args=(c, s), daemon=True).start()
-        threading.Thread(target=pump_server, args=(s, c), daemon=True).start()
+        shared = [None]  # the byte order, from the client's setup
+        threading.Thread(target=pump_client, args=(c, s, shared), daemon=True).start()
+        threading.Thread(target=pump_server, args=(s, c, shared), daemon=True).start()
 
     for p in (path, ctrl):
         if os.path.exists(p):
@@ -121,7 +155,8 @@ def proxy(listen_n, target_n, ctrl):
             if lc in r:
                 c, _ = lc.accept()
                 with lock:
-                    c.sendall(json.dumps({str(k): v for k, v in counts.items()}).encode())
+                    c.sendall(json.dumps({"requests": {str(k): v for k, v in counts.items()},
+                                          "events": {str(k): v for k, v in events.items()}}).encode())
                 c.close()
     finally:
         for p in (path, ctrl):
@@ -150,7 +185,11 @@ def drive(port, ctrl, want_scale):
             sys.exit(f"resize-cost: {method} failed: {r}")
         return r["result"]
 
+    direct = ctrl == "-"
+
     def requests():
+        if direct:
+            return {}
         c = socket.socket(socket.AF_UNIX)
         c.connect(ctrl)
         data = b""
@@ -159,7 +198,21 @@ def drive(port, ctrl, want_scale):
             if not d:
                 break
             data += d
-        return {int(k): v for k, v in json.loads(data).items()}
+        got = json.loads(data)
+        return {int(k): v for k, v in got["requests"].items()}
+
+    def events():
+        if direct:
+            return {}
+        c = socket.socket(socket.AF_UNIX)
+        c.connect(ctrl)
+        data = b""
+        while True:
+            d = c.recv(65536)
+            if not d:
+                break
+            data += d
+        return {int(k): v for k, v in json.loads(data)["events"].items()}
 
     def frames():
         r = call("app.presents")
@@ -226,10 +279,13 @@ def drive(port, ctrl, want_scale):
     geo = q1.get(GET_GEOMETRY, 0) - q0.get(GET_GEOMETRY, 0)
     total = sum(q1.values()) - sum(q0.values())
     per = geo / ran if ran else float("inf")
-    print(f"resize-cost: GetGeometry per frame {per:.2f} (bound 0.05): {geo} GetGeometry, "
-          f"{total} requests in all, over {ran} frames ({f1[0] - f0[0]} presented, {f1[1] - f0[1]} not)", flush=True)
+    if not direct:
+        print(f"resize-cost: GetGeometry per frame {per:.2f} (bound 0.05): {geo} GetGeometry, "
+              f"{total} requests in all, over {ran} frames ({f1[0] - f0[0]} presented, {f1[1] - f0[1]} not)", flush=True)
     ok = True
-    if ran < 5:
+    if direct:
+        print("resize-cost: direct on the display, no proxy: requests and events not counted", flush=True)
+    elif ran < 5:
         print(f"resize-cost: FAIL -- setup: only {ran} frames for 200 motions; the motions did not reach the window")
         ok = False
     elif per > 0.05:
@@ -241,8 +297,11 @@ def drive(port, ctrl, want_scale):
     g = win.get_geometry()
     base = (g.width, g.height)
     p0 = settle()
-    short = []
+    short, each = [], []
+    EXPOSE, CONFIGURE = 12, 22
+    e0 = events()
     for k in range(N):
+        ev0 = events()
         size = (base[0] + 10 + (k % 2) * 20, base[1] + 10 + (k % 2) * 6)
         before = frames()
         win.configure(width=size[0], height=size[1])
@@ -258,12 +317,19 @@ def drive(port, ctrl, want_scale):
         # And the session's own canvas: what it laid out and drew at.
         canvas = call("ui.screenshot", {})
         drew = (canvas.get("width"), canvas.get("height"))
+        ev1 = events()
+        exposes = ev1.get(EXPOSE, 0) - ev0.get(EXPOSE, 0)
+        each.append(frames()[0] - before[0] if not exposes else f"{frames()[0] - before[0]}(+{exposes} expose)")
         if frames()[0] == before[0] or got != size or drew != size:
             short.append((k, size, got, drew, frames()[0] - before[0]))
     p1 = settle()
+    e1 = events()
+    if not direct:
+        print(f"resize-cost: over the resizes the server sent {e1.get(CONFIGURE, 0) - e0.get(CONFIGURE, 0)} ConfigureNotify "
+              f"and {e1.get(EXPOSE, 0) - e0.get(EXPOSE, 0)} Expose", flush=True)
     per = (p1[0] - p0[0]) / N
     print(f"resize-cost: presents per resize {per:.2f} (bound 1.00): {p1[0] - p0[0]} presents over {N} resizes, "
-          f"{p1[1] - p0[1]} redraws that presented nothing", flush=True)
+          f"{p1[1] - p0[1]} redraws that presented nothing; each {each}", flush=True)
     if short:
         print(f"resize-cost: FAIL -- {len(short)} resize(s) left the surface unpresented or at another size: {short[:4]}")
         ok = False

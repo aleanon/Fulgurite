@@ -244,3 +244,46 @@ above is the same forced scale on the same display.
 `inner_size` once each, which is right (a size before any `Resized`).
 On Android, `platform_insets` reads `inner_size` and `content_rect`
 every frame; neither is a server roundtrip there, so it holds.
+
+**T95.23's verdict: measured, the kill rule fired.** The fix was built:
+the `Resized` arm keeps the size and sets `must_present` and asks for a
+frame with `request_redraw`, where it drew and presented at once. No
+resize was left unpresented or presented at another size (the surface
+and the session's canvas were the configured size after every one of
+them, at scale 1 and 2), so the stale-frame half of the rule held. **The
+count did not fall to 1.00**, which is the other half:
+
+| presents per resize, 20 resizes a run | proxy, scale 1 | proxy, scale 2 | direct (no proxy) |
+|---|---|---|---|
+| before (`4c132792`) | 2.00 | 2.00 | 2.00, 2.00, 2.00 |
+| the fix | 1.00, 1.05, 1.15, 1.20 | 1.05, 1.25 | 1.55, 1.40, 1.50 |
+
+**What the residue is.** The proxy counts the server's events: every
+resize on `:73` brings one ConfigureNotify and one Expose. When the Expose
+reaches the window in the same read as the ConfigureNotify, winit folds
+its redraw into the one the arm asked for and the resize presents once;
+when it arrives in a later read, its `RedrawRequested` is the platform's,
+and `pacing::present_needed` presents any platform redraw (M53/T53.4:
+what was presented last may be what the server cleared). Every resize
+that presented twice had its Expose; the extra hop through the proxy
+changes how often the two are split, which is why the direct leg reads
+higher. At HEAD the arm's synchronous present was always followed by
+the Expose's, 2.00 exactly. An Expose the server generated for the
+resize, before the window's present reached it, is redundant; one
+generated after is not, and winit 0.30 hands the window neither the
+event's serial nor its region, so the window cannot tell them apart.
+
+The patch is kept at
+`target/review-probes/m95d-T95.23/fix-r-i-platform-2.patch` and the code
+is unchanged. **For the owner**: the patch takes the count from 2.00 to
+about 1.5 on `:73` with no stale frame seen, and what is left is the
+platform's own redraw; whether the bound should read "1.00 plus the
+Exposes that arrive in a read of their own" is a decision outside §4.
+Wayland was not tested (no Wayland display on this machine).
+
+**Siblings.** Under M36's panic screen a `Resized` draws synchronously
+too (`panic_screen::WhileFailed::Redraw`), the same shape on the screen's
+frames; the kept patch leaves it, and it goes with this decision.
+`Occluded`, `ScaleFactorChanged`, input and the agent's wakes ask for a
+frame. The sweep found that T95.24's kept size missed the same branch:
+R-i-close-17.
