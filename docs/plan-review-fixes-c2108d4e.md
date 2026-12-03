@@ -22,6 +22,8 @@
   contract gates; M96b the top of the gate chain, beside M96a; M96c
   resources and costs, each with a kill rule; M96d text, agent, GPU and
   embedded truth.
+- **Q1–Q8 decided 2026-12-04, all as recommended (§4).** Nothing is built
+  yet; M96b goes first.
 
 ## 1. The protocol every task follows
 
@@ -173,9 +175,10 @@ M96b and M96a may run side by side; M96b's close should come first.
 Closes may share one record when each group's last commit is an ancestor of
 the green run's commit (M82a/M82b/M83a's, and M95's, precedent).
 
-## 4. Questions for the owner — OPEN
+## 4. Questions for the owner — DECIDED
 
-Asked 2026-12-03, each with a recommended answer.
+Asked 2026-12-03, each with a recommended answer. **Decided 2026-12-04,
+all eight as recommended**; the tasks that cite them build that answer.
 
 | | Question | Recommended |
 |---|---|---|

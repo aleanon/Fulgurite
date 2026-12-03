@@ -1366,7 +1366,7 @@ found" section rather than silently replacing itself.
     (overlays, wrappers, boundary keys, `PointerCancel`); M96c resources
     and costs with kill rules; M96d text, agent, GPU and embedded truth.
   - **Base: `c2108d4e`**, the review's commit (K2's milestone base).
-  - **Questions Q1–Q8 are open** (§4). `python3
+  - **Questions Q1–Q8 DECIDED 2026-12-04, all as recommended** (§4). `python3
     scripts/check_review_ledger.py m96` holds its ledger. Nothing is built.
 
 Unsequenced: ~~`docs/plan-harness.md`.~~ — **M12 DONE 2026-09-20.**
