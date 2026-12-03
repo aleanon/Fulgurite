@@ -1273,15 +1273,17 @@ impl<S: 'static, const LINKS: bool> Markdown<S, LINKS> {
     /// is no frame (`tests/markdown_images.rs` in the shell). The same refs
     /// again are free, so a binding that runs on every update costs a
     /// comparison; the store keeps its capacity, so a change of id
-    /// allocates nothing after the first.
+    /// allocates nothing after the first. **The source is re-parsed where
+    /// it lies** (M95/T95.26, R-i-text-6): it was taken out of the store
+    /// and pushed back into the emptied `String`, one document-sized
+    /// allocation per call (`tests/alloc_gate.rs` in the shell).
     pub fn set_images(&mut self, refs: &[ImageRef]) {
         if self.refs[..] == *refs {
             return;
         }
         self.refs.clear();
         self.refs.extend_from_slice(refs);
-        let src = core::mem::take(&mut self.inner.text);
-        self.set_str(&src);
+        self.reparse();
     }
 
     /// The theme in force.
@@ -1298,8 +1300,8 @@ impl<S: 'static, const LINKS: bool> Markdown<S, LINKS> {
             return;
         }
         self.theme = theme;
-        let src = core::mem::take(&mut self.inner.text);
-        self.set_str(&src);
+        // Where it lies, as `set_images` does (M95/T95.26).
+        self.reparse();
     }
 
     /// Replace the source, and answer whether it changed (M92/T92.99: the
@@ -1321,6 +1323,13 @@ impl<S: 'static, const LINKS: bool> Markdown<S, LINKS> {
     fn parse(&mut self, src: &str) {
         self.inner.text.clear();
         self.inner.text.push_str(src);
+        self.reparse();
+    }
+
+    /// Re-parse the source the store already holds — `set_images` and
+    /// `set_theme` change what it means, not what it says, so copying it
+    /// in again would cost a document-sized buffer (M95/T95.26).
+    fn reparse(&mut self) {
         self.inner.clear();
         self.links.clear();
         self.images.clear();

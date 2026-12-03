@@ -443,6 +443,63 @@ fn a_markdown_hover_frame_allocates_nothing() {
     assert_eq!((a, f), (0.0, 0.0), "a Markdown frame touched the allocator: {a:.2} allocs/frame, {f:.2} frees/frame");
 }
 
+/// **A warmed `set_images` or `set_theme` touches no allocator** —
+/// M95/T95.26 (R-i-text-6, `docs/results-costs-m95d.md`). Both took the
+/// source out of the span store with `mem::take` and re-parsed it with
+/// `set_str`, whose parse pushed it back into the emptied `String`: one
+/// document-sized allocation and one free per call, against the rustdoc's
+/// "allocates nothing after the first". Each counted call changes what the
+/// image resolves to (or the theme), and the setup asserts it did.
+#[test]
+fn a_warmed_set_images_or_set_theme_allocates_nothing() {
+    use fulgurite::desc::Size;
+    use fulgurite::display::ImageId;
+    use fulgurite_widgets::{ImageRef, Markdown, MarkdownTheme};
+    let mut src = String::from("# Notes\n\n![a chart of the week](pic)\n\n");
+    while src.len() < 4096 {
+        src.push_str("Some **bold** words and `code`, then a [link](there).\n");
+    }
+    let mut m: Markdown = Markdown::default();
+    m.set_str(&src);
+    // Odd calls name the image's own name, even ones another: each call
+    // changes what it resolves to, so each one must re-parse.
+    let refs = |k: u32| {
+        [ImageRef { name: if k % 2 == 1 { "pic" } else { "elsewhere" }, id: ImageId(k), size: Size { w: 40.0, h: 30.0 } }]
+    };
+    for k in 0..4 {
+        m.set_images(&refs(k));
+    }
+    let before = counters();
+    let mut resolved = [false; 5];
+    for (k, r) in (4..9).zip(resolved.iter_mut()) {
+        m.set_images(&refs(k));
+        *r = m.image_resolved(0);
+    }
+    let after = counters();
+    let (a, f) = ((after.0 - before.0) as f64 / 5.0, (after.1 - before.1) as f64 / 5.0);
+    println!("set_images, 5 warmed calls over {} B: {a:.2} allocs/call, {f:.2} frees/call (bound 0)", src.len());
+    assert_eq!(resolved, [false, true, false, true, false], "setup: a call did not re-resolve the image");
+    assert_eq!((a, f), (0.0, 0.0), "set_images touched the allocator: {a:.2} allocs/call, {f:.2} frees/call");
+
+    // `set_theme`, the same shape: two themes alternated.
+    let big = MarkdownTheme { h1: (3.0, 900.0), ..MarkdownTheme::default() };
+    let themes = [MarkdownTheme::default(), big];
+    for k in 0..4 {
+        m.set_theme(themes[k % 2]);
+    }
+    let before = counters();
+    let mut h1 = [0.0f32; 5];
+    for (k, s) in (4..9).zip(h1.iter_mut()) {
+        m.set_theme(themes[k % 2]);
+        *s = m.rich().spans()[0].scale;
+    }
+    let after = counters();
+    let (a, f) = ((after.0 - before.0) as f64 / 5.0, (after.1 - before.1) as f64 / 5.0);
+    println!("set_theme, 5 warmed calls: {a:.2} allocs/call, {f:.2} frees/call (bound 0); heading scale {h1:?}");
+    assert!(h1[0] != h1[1], "setup: the theme change did not re-parse the heading: {h1:?}");
+    assert_eq!((a, f), (0.0, 0.0), "set_theme touched the allocator: {a:.2} allocs/call, {f:.2} frees/call");
+}
+
 /// **An open picker paints without the allocator** — M92/T92.72
 /// (R-g-widgets-6). A picker's paint formatted its trigger and, open, its
 /// month title and every day into a `String` each: about thirty

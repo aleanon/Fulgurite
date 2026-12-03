@@ -91,3 +91,22 @@ nothing cannot pass.
 **The kill rule.** Fires if the fix needs a second document-sized buffer
 kept per `Markdown` (a scratch copy of the source), which would double
 what a large document holds.
+
+**Verdict: fixed, the kill rule did not fire.** `set_images` and
+`set_theme` re-parse the source where the store holds it
+(`Markdown::reparse`); `set_str` still copies in a new source first. No
+buffer was added.
+
+| | allocs/call | frees/call |
+|---|---|---|
+| `set_images`, before (a 4,142 B document) | 1.00 | 1.00 |
+| `set_images`, after | 0.00 | 0.00 |
+| `set_theme`, the old shape restored alone | 1.00 | 1.00 |
+| `set_theme`, after | 0.00 | 0.00 |
+
+No firmware reaches `Markdown` (it is `alloc`'s).
+
+**Siblings.** `RichText::split_plain` takes its text and puts it back, so
+it allocates nothing. `RichTextEditor::sync` copies the editor's text into
+`seen` with `to_string()` on every change: filed as R-i-close-16 and fixed
+on its own.
