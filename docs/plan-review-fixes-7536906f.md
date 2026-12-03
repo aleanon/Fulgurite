@@ -470,4 +470,5 @@ honouring its styled size — each recommended as built). R-g-close-55
 | R-i-close-6 | S3 | T95.5 | fixed | `e1af98e1`; seen building T95.1 (§6) |
 | R-i-close-7 | S4 | T95.19 | open | R-i-shell-4's sibling, found by its sweep |
 | R-i-close-8 | S4 | T95.19 | open | the coordinator's extra item 6 |
+| R-i-close-9 | S3 | T95.19 | open | the coordinator's extra item 1; seen building T95.4 |
 <!-- ledger:end -->

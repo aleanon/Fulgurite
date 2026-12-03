@@ -627,3 +627,9 @@ Defects found while building or closing M95 are filed here as
 - **Showing.** `just stack` at `67af4d50`: "stack: timer session 1488 B / 4096 (model 1328)" and "stack: band walk 1288 B / 4096 (model 1328)", exit 0. A check that a line printed with a model is a line judged against it fails on five lines.
 - **Evidence.** check_stack.sh's `case $call in *frame) ... "partial update, "*|"partial sweep "*) ...` and no other arm; fwq.rs's `say(format_args!("stack: timer session {timer_stack} B / 4096 (model {model})"))`. Plan §6 (T95.16) already records that the timer session and band walk are judged by the budget alone.
 
+**R-i-close-9: Under the block stand-in a `TextArea` paints its caret at the box's origin on every line, and its text as one row.** S3, confirmed, shown by a test. `crates/fulgurite-widgets/src/textarea.rs` (`caret_at`, `paint_lines`). Seen while building T95.4 (plan §6, T95.5's note) and filed under T95.19 on the coordinator's word.
+
+- **Claim.** With no face, `BlockMetrics::shape` reports no clusters, and `TextArea::caret_at` answers `(0, 0)` when it finds no cluster: the caret is painted at the box's origin whatever line it is on, and `caret_rect`, which an input method is told, says the same. `paint_lines` paints the value as one run, and the block canvas draws a block for each newline in that row, so the text does not show its lines either. R-i-close-5 made Up and Down move the caret between lines under the stand-in; nothing showed where.
+- **Showing.** `crates/fulgurite-shell/tests/area_stand_in_caret.rs`, `the_caret_and_the_text_are_on_their_lines_under_the_stand_in`: a no-face `Host`, "a\nb", focused; Up, then Down.
+- **Evidence.** At `dd4858f0`: Up moved the caret to 1 and Down to 3, and `caret_rect` read `[8, 6, 9, 25.2]` both times, the top moving 0 px for a 19.2 px line; a render with the block stand-in had 12 inked rows in the first line's row and 0 in the second's.
+
