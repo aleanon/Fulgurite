@@ -611,7 +611,10 @@ impl<'a, P: Pixel, T: TextPaint> Band<'a, P, T> {
     }
 
     /// An image scaled into `dst` by nearest neighbour, written inside
-    /// `area`: the shell canvas's `blit_image`.
+    /// `area`: the shell canvas's `blit_image`, with its rule -- a pixel
+    /// draws texel `floor((centre - x0) / w * iw)` and nothing outside
+    /// `0..iw` (M95/T95.21, R-i-gpu-1). Truncating toward zero instead drew
+    /// texel 0 on a pixel up to a texel left of the image.
     #[cfg(feature = "image")]
     fn blit_image(&mut self, dst: Rect, area: Rect, iw: u32, ih: u32, src: &[u8], tint: Color) {
         let (dw, dh) = (dst[2] - dst[0], dst[3] - dst[1]);
@@ -621,12 +624,12 @@ impl<'a, P: Pixel, T: TextPaint> Band<'a, P, T> {
         let (x0, y0, x1, y1) = self.span_of(area);
         let m = |a: u8, b: u8| ((a as u32 * b as u32) / 255) as u8;
         for y in y0..y1 {
-            let v = ((y as f32 + 0.5 - dst[1]) / dh * ih as f32) as i64;
+            let v = fulgurite::num::floor((y as f32 + 0.5 - dst[1]) / dh * ih as f32) as i64;
             if v < 0 || v >= ih as i64 {
                 continue;
             }
             for x in x0..x1 {
-                let u = ((x as f32 + 0.5 - dst[0]) / dw * iw as f32) as i64;
+                let u = fulgurite::num::floor((x as f32 + 0.5 - dst[0]) / dw * iw as f32) as i64;
                 if u < 0 || u >= iw as i64 {
                     continue;
                 }
