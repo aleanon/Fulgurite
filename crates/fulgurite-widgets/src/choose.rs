@@ -90,6 +90,11 @@ pub struct OptionList<const N: usize, S: TextStorage = &'static str> {
     /// literal 6 px stood here until M91 (R-widgets-other-2), and with
     /// `padding-top: 12px` a release near a row's foot chose the next.
     pad_top: f32,
+    /// A [`set_highlight`](Self::set_highlight) whose reveal waits for a
+    /// layout — M95/T95.9 (R-i-widgets-4). A list opened by focus is
+    /// handed its row before it has been laid out open, when there is no
+    /// box to scroll inside; `layout` reveals it once the box is known.
+    reveal_owed: bool,
     /// What a screen reader announces the list as (M94/T94.20,
     /// R-h-close-34): a `Menu`'s list takes focus, so it is the node a
     /// reader lands on. Written by the chooser's `set_label`; zero-sized
@@ -114,6 +119,7 @@ impl<const N: usize, S: TextStorage> Default for OptionList<N, S> {
             content_h: 0.0,
             pad_top: 0.0,
             row_h: ROW_H,
+            reveal_owed: false,
             name: fulgurite::widget::SpokenName::NONE,
         }
     }
@@ -215,10 +221,13 @@ impl<const N: usize, S: TextStorage> OptionList<N, S> {
         self.highlight
     }
 
-    /// Put the keyboard's row on option `i`, if it is shown.
+    /// Put the keyboard's row on option `i`, if it is shown, and scroll
+    /// to it — now, and again at the next layout, whose box may differ
+    /// from the last one's (a list opening has none yet; M95/T95.9).
     pub fn set_highlight(&mut self, i: Option<usize>) {
         self.highlight = i.filter(|&k| k < self.count && self.shown[k]);
         self.reveal();
+        self.reveal_owed = self.highlight.is_some();
     }
 
     /// Move the keyboard's row by `d` among the shown options, stopping at
@@ -417,6 +426,9 @@ impl<const N: usize, S: TextStorage> Node for OptionList<N, S> {
         self.content_h = content.h;
         self.pad_top = me.padding.top;
         self.scroll = self.scroll.clamp(0.0, (self.content_h - self.height).max(0.0));
+        if core::mem::take(&mut self.reveal_owed) {
+            self.reveal();
+        }
         fulgurite::ops::record_painted(st, i, limits, s, &me)
     }
 
@@ -438,9 +450,9 @@ impl<const N: usize, S: TextStorage> Node for OptionList<N, S> {
         st: &mut [NodeState],
         i: usize,
     ) -> Size {
-        let kept = (self.scroll, self.height, self.content_h);
+        let kept = (self.scroll, self.height, self.content_h, self.reveal_owed);
         let size = self.layout(cx, limits, style, st, i);
-        (self.scroll, self.height, self.content_h) = kept;
+        (self.scroll, self.height, self.content_h, self.reveal_owed) = kept;
         size
     }
     }
@@ -1110,8 +1122,16 @@ impl<const KIND: u8, const N: usize, S: TextStorage> Node for Chooser<KIND, N, S
             // a *level*: a choice or an Escape closed the list and the
             // same pass, still reading the field as focused, reopened it
             // (`docs/widget-audit.md` X5).
+            //
+            // **On its current option, as the press edge opens it** —
+            // M95/T95.9 (R-i-widgets-4). This arm set `open` alone, so a
+            // first click or Tab opened a long list at the top with no
+            // keyboard row and the choice off-screen, while a press on
+            // the already focused field (the edge in `layout`) revealed
+            // it: one gesture, two results, by focus history.
             Event::Focus { gained: true } if KIND != MENU && cx.target == cx.node + Self::TRIGGER as u32 => {
                 self.list.open = true;
+                self.list.content.set_highlight(self.selected);
                 true
             }
             Event::Key { key: Key::Escape, down: true } if self.list.open => {

@@ -97,9 +97,13 @@ fn a_picklist_is_chosen_from_the_keyboard() {
     f.click(trigger);
     assert!(f.app.ui.pl.is_open(), "setup: focusing the trigger did not open the list");
     assert_eq!(f.input.focus, Some(trigger), "setup: the trigger does not hold focus");
-    let handled = [f.key(Key::Down), f.key(Key::Down), f.key(Key::Down), f.key(Key::Enter)];
+    // The list opens with its keyboard row on the choice, Apple (M95/T95.9,
+    // R-i-widgets-4: focus opened it with no row, a press on the focused
+    // field with the row on the choice), so two Downs reach Cherry.
+    assert_eq!(f.app.ui.pl.list.content.highlight(), Some(0), "the list did not open on its choice");
+    let handled = [f.key(Key::Down), f.key(Key::Down), f.key(Key::Enter)];
     println!(
-        "picklist: Down x3, Enter handled {handled:?}; selected {:?} (expected Some(2), Cherry), trigger {:?}, open {}",
+        "picklist: Down x2, Enter handled {handled:?}; selected {:?} (expected Some(2), Cherry), trigger {:?}, open {}",
         f.app.ui.pl.selected(),
         f.app.ui.pl.as_str(),
         f.app.ui.pl.is_open()
