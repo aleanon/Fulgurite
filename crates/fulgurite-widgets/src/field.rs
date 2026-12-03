@@ -175,7 +175,12 @@ impl NumberInput {
 
 
 /// `{:.n}` without `std`'s formatter — `alloc` has one, but the rounding
-/// has to be explicit anyway to keep the text and the value in step.
+/// has to be explicit anyway: the text shows `decimals` of the value's
+/// digits. **The two are not kept in step**: since M95/T95.5
+/// (R-i-text-2) the value keeps all its digits and the text is this
+/// rounding of it until an edit, when the text is read back
+/// ([`NumberInput::set_value`]). This said "to keep the text and the
+/// value in step" until M95/T95.19.
 fn format_fixed(v: f32, decimals: u8) -> alloc::string::String {
     use alloc::format;
     match decimals {
