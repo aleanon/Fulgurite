@@ -287,6 +287,10 @@ pub struct Driver<R: Retention, I: Invalidation, O: OverlaySink, Q> {
     /// The node the pointer rests on, and how long until that is hover
     /// intent.
     linger: Option<(u32, f32)>,
+    /// A consumed wheel or key may have scrolled content under a pointer
+    /// that did not move: the next intake asks the hover again, once the
+    /// layout has moved it — M95/T95.10 (R-i-frame-3).
+    rehover: bool,
     long_press: LongPress,
     /// The touch id that drives the pointer.
     primary_touch: Option<u32>,
@@ -353,6 +357,7 @@ impl<R: Retention, I: Invalidation + Default, O: OverlaySink + Default, Q> Drive
             overlay_focus: None,
             focus_owed: false,
             scroll_end: None,
+            rehover: false,
             linger: None,
             long_press: LongPress::default(),
             primary_touch: None,
@@ -822,6 +827,28 @@ impl<R: Retention, I: Invalidation, O: OverlaySink, Q: AsRef<[Event]> + AsMut<[E
         pass::settle_overlays(&*p.app, p.styles, p.states, p.input, &self.overlays);
         self.focus_moved(p, was);
         self.settle_overlay_focus(p);
+        // **Hover follows content that moved under a still pointer** —
+        // M95/T95.10 (R-i-frame-3). Hover was re-tracked only on a move,
+        // a press and a leave, so a wheel that scrolled a list under a
+        // pointer left the hover on the row that scrolled away. A frame
+        // that consumed a wheel or a key owes the next one the move a
+        // still pointer would have made, at the pointer, through the
+        // ordinary path (the hovered bits, the node left told, a
+        // virtualizer's row): before the queue, on the layout that moved
+        // the content. Not under a capture, whose hover is the gesture's;
+        // and **only when what is under the pointer changed** — node or
+        // row — since a move re-asks `Event::Hover`, and a menu bar
+        // switches its open menu to the title under a hovering pointer:
+        // a key that moved the bar on would be undone by a pointer that
+        // never moved (`menu_bar.rs`).
+        if core::mem::take(&mut self.rehover) && p.input.capture.is_none() {
+            if let Some(at) = p.input.pointer {
+                let hit = pass::hit_test_overlaid(p.app.tree(), p.states, &self.overlays, at.x, at.y);
+                if hit.map(|h| (h.node, h.inner)) != p.input.hovered.map(|n| (n, p.input.hover_inner)) {
+                    self.dispatch_now(p, &Event::PointerMove { x: at.x, y: at.y }, consumed);
+                }
+            }
+        }
         while let Some(ev) = self.queue.pop() {
             // A native menu activation is the application's (M90/T90.4),
             // and so is the desktop's theme (M92/T92.94).
@@ -864,6 +891,10 @@ impl<R: Retention, I: Invalidation, O: OverlaySink, Q: AsRef<[Event]> + AsMut<[E
             // pointer is over now.
             if let Event::PointerMove { .. } | Event::PointerLeft = ev {
                 self.linger = p.input.hovered.map(|n| (n, crate::event::LINGER_MS));
+            }
+            // A wheel or a key someone took may scroll (M95/T95.10).
+            if took && matches!(ev, Event::Scroll { .. } | Event::Key { down: true, .. }) {
+                self.rehover = true;
             }
             // A wheel someone took: its gesture ends when no other comes
             // for `SCROLL_END_MS` (M57/B40).
@@ -1128,7 +1159,7 @@ impl<R: Retention, I: Invalidation, O: OverlaySink, Q: AsRef<[Event]> + AsMut<[E
             }
             self.arenas_dirty = true;
         }
-        self.more = applied.more;
+        self.more = applied.more || self.rehover;
 
         // 8. What the bindings wrote, and where (M29/T29.3).
         let inv = &mut self.invalidation;
