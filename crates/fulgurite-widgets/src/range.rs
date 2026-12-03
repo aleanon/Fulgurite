@@ -245,7 +245,13 @@ impl Node for RangeSlider {
             // The handle the keyboard moves is drawn larger while focused
             // (M57/B25): with two identical handles nothing said which.
             let d = if s.focused && high == self.high_active { d * 1.25 } else { d };
-            out.rounded_rect([x - d / 2.0, mid - d / 2.0, x + d / 2.0, mid + d / 2.0], s.fg, d / 2.0);
+            // **Inside the box** — M95/T95.11 (R-i-widgets-7). About its
+            // centre, the larger handle at an end reached an eighth of a
+            // knob past the box (2.25 px at 24 px), ink a parent's clip
+            // cut and no hit could reach; it is moved in instead, which
+            // at an end is the same 0.125 of a knob.
+            let x0 = (x - d / 2.0).max(r[0]).min(r[2] - d);
+            out.rounded_rect([x0, mid - d / 2.0, x0 + d, mid + d / 2.0], s.fg, d / 2.0);
         }
     }
 
