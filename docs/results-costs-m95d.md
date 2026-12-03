@@ -295,3 +295,47 @@ frames; the kept patch leaves it, and it goes with this decision.
 `Occluded`, `ScaleFactorChanged`, input and the agent's wakes ask for a
 frame. The sweep found that T95.24's kept size missed the same branch:
 R-i-close-17.
+
+## T95.27 — the image atlas keeps its peak (R-i-close-18)
+
+**Shown first, and red**: `image_frames.rs`'s
+`a_transient_large_image_does_not_keep_the_atlas_at_its_peak`, on
+llvmpipe: one 300 × 2100 image drawn once grows the image atlas to
+4096² (64 MiB), and 200 frames that draw only a 40 × 40 image leave it
+there (bound 1024², 4 MiB). Filed as R-i-close-18.
+
+**Decided: shrink after a quiet period**, rather than record it
+`measured`. 64 MiB of GPU memory held for the renderer's life after one
+transient image is the largest resource cost in this group, and on an
+integrated GPU it is the machine's RAM; the remedy below is a count of
+draws, needs no per-image storage, and adds one comparison a frame.
+
+**The mechanism (to be built).** Each draw notes the largest side any
+image it asked the atlas for had. A draw whose images all fit a smaller
+edge than the atlas's counts toward a quiet period; one that needs the
+current edge ends it. After 120 quiet draws the atlas is
+remade at the edge the largest image of the quiet period needs (1024² at
+least), which forgets every slot, so the next draw re-uploads what it
+draws. `AtlasStats` counts the shrinks.
+
+**The gate.** The showing above, green: after the 200 quiet frames the
+atlas is at most 1024², and the small image is still drawn.
+
+**The kill rules**, each a count:
+
+- **K95.27a — no churn while the large image stays.** The large image
+  drawn every frame for 300 frames: one upload, no shrink.
+- **K95.27b — a shrunk atlas grows again and draws right.** After the
+  shrink, the large image drawn again is drawn as the software canvas
+  draws it (pixel probes), with one more growth.
+- **K95.27c — nothing else moves.** Every test in `fulgurite-wgpu`
+  green with `FULGURITE_REQUIRE_GPU=1` on llvmpipe. The RTX 4070 leg is
+  owed with T95.21's (driver mismatch).
+
+**The trade, stated before building.** Draws under partial damage that
+do not reach a large image still on screen count as quiet, so a window
+showing a large photo while a caret blinks elsewhere frees the 64 MiB
+after 120 such draws and re-grows it (one texture and one upload) when
+the photo's region is next drawn. That is the memory the finding asks
+back, paid for with one re-upload; a slideshow of large images never
+shrinks, since every draw needs the edge.
