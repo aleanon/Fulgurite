@@ -639,3 +639,9 @@ Defects found while building or closing M95 are filed here as
 - **Showing.** `crates/fulgurite-shell/tests/input_stand_in_caret.rs`, `the_caret_is_at_its_column_under_the_stand_in`: a no-face `Host`, "abc", focused, End then Left.
 - **Evidence.** At `01a5e1a8`: End put the caret at 3, x 32; Left put it at 2, still x 32: moved 0 px for an 8 px column.
 
+**R-i-close-11: A `TextArea` paints its selection over its text, so an opaque `selection_color` hides the selected text.** S3, confirmed, shown by a test. `crates/fulgurite-widgets/src/textarea.rs` (`paint`). Filed under T95.19 on the coordinator's word.
+
+- **Claim.** `TextArea::paint` calls `paint_lines` and then draws the selection's rects, while the comment above them says "The selection, behind the run — same rule as `TextInput`: a highlight painted after the glyphs would hide them". With the palette's translucent `selection` role the glyphs show through, dimmed by the tint; with an opaque `selection_color` (an application's or a sheet's choice) the selected text is gone. `TextInput` paints its selection before its run (B4).
+- **Showing.** `crates/fulgurite-shell/tests/selection_behind_text.rs`, `a_text_areas_selection_does_not_hide_its_text`: "abcd efgh" in both widgets, all selected, an opaque green selection, black text on white, under the pinned face.
+- **Evidence.** At `9f951676`: the `TextInput` showed 252 glyph pixels over 1,125 of selection; the `TextArea` 0 glyph pixels over 1,615.
+
