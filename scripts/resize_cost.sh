@@ -37,7 +37,15 @@ for _ in $(seq 100); do [ -S "$ctrl" ] && break; sleep 0.05; done
 # The window's own placement means nothing on a private display.
 export FULGURITE_WINDOW_POS=
 cargo build --release -q -p two-windows --features agent
-FULGURITE_REAL_DISPLAY="$DISPLAY" $LAUNCH --exe target/release/two-windows \
-    --env "DISPLAY=:$n" --env FULGURITE_BACKEND=software \
-    --expect-strategy Boundaries --expect-features shaping --stop quit \
-    -- python3 scripts/resize_cost.py drive {port} "$ctrl"
+# Two legs: scale 1, and scale 2 forced with the window's own
+# FULGURITE_SCALE (M57/D6's leg forces it the same way, since winit
+# ignores WINIT_X11_SCALE_FACTOR under Xephyr), so a size kept from
+# `Resized` is checked where logical and physical sizes differ.
+status=0
+for scale in 1 2; do
+    FULGURITE_REAL_DISPLAY="$DISPLAY" $LAUNCH --leg "scale$scale" --exe target/release/two-windows \
+        --env "DISPLAY=:$n" --env FULGURITE_BACKEND=software --env "FULGURITE_SCALE=$scale" \
+        --expect-strategy Boundaries --expect-features shaping --stop quit \
+        -- python3 scripts/resize_cost.py drive {port} "$ctrl" "$scale" || status=1
+done
+exit "$status"

@@ -1313,8 +1313,10 @@ impl Win {
         let own = pacing::take_own(&mut slot.own_redraw, &mut slot.must_present);
         // Whatever an agent request left unjournaled, this frame journals.
         slot.journal_owed = false;
-        let size = window.inner_size();
-        let (w, h) = (size.width.max(1), size.height.max(1));
+        // **The size the platform last delivered** (M95/T95.24,
+        // R-i-platform-4): `inner_size` here was an X roundtrip on every
+        // frame, skipped ones included.
+        let (w, h) = (slot.size.0.max(1), slot.size.1.max(1));
         fit_to_surface(&mut **backend, &mut *slot.session, w, h);
         // What the platform covers, before the frame it applies to
         // (M92/T92.53).
@@ -1950,10 +1952,8 @@ impl Win {
             .slots
             .iter()
             .map(|s| {
-                let geometry = s.window.as_ref().map(|w| {
-                    let size = w.inner_size();
-                    (scale_of(w), size.width.max(1), size.height.max(1), s.insets)
-                });
+                // The kept size, as a frame reads it (M95/T95.24).
+                let geometry = s.window.as_ref().map(|w| (scale_of(w), s.size.0.max(1), s.size.1.max(1), s.insets));
                 (s.waker.clone(), geometry)
             })
             .collect();
@@ -3274,6 +3274,8 @@ impl Win {
         slot.session.set_scale(scale_of(&window));
         {
             let size = window.inner_size();
+            // Kept, for every frame after (M95/T95.24).
+            slot.size = (size.width, size.height);
             slot.session.resize(size.width.max(1), size.height.max(1));
         }
         // And what the platform covers of it (M92/T92.53), for the same
@@ -3399,6 +3401,13 @@ impl Win {
                 // (`FULGURITE_SCALE`) holds whatever the monitor says.
                 let slot = &mut self.slots[i];
                 slot.session.set_scale(forced_scale().unwrap_or(scale_factor as f32));
+                // The size, once per change of scale (M95/T95.24): a
+                // platform that changes the size with it sends `Resized`
+                // as well, and one that does not has the old size right.
+                if let Some(w) = &slot.window {
+                    let size = w.inner_size();
+                    slot.size = (size.width, size.height);
+                }
                 slot.ask_redraw();
             }
 
@@ -3452,7 +3461,9 @@ impl Win {
 
             // A resize is the platform's: the surface was reallocated and
             // must be presented whatever the damage says (M53/T53.4).
-            WindowEvent::Resized(_) => {
+            WindowEvent::Resized(size) => {
+                // Kept for every frame's surface (M95/T95.24).
+                self.slots[i].size = (size.width, size.height);
                 self.slots[i].must_present = true;
                 self.redraw(event_loop, i)
             }

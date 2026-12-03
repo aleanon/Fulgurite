@@ -192,6 +192,14 @@ pub struct WindowSlot {
     /// What the platform covers at each edge, physical px, as last set on
     /// the session (M92/T92.53) — `insets` in `app.diagnostics`.
     pub(crate) insets: [u32; 4],
+    /// **The surface's size, physical px, as the platform last said it**
+    /// (M95/T95.24, R-i-platform-4): read from the window when it opens,
+    /// and kept from each `WindowEvent::Resized` after. A frame reads this,
+    /// not `Window::inner_size`, which on winit 0.30's X11 back end is a
+    /// GetGeometry roundtrip to the server on every call (`just
+    /// resize-cost`, `docs/results-costs-m95d.md`). `(0, 0)` before the
+    /// window opens.
+    pub(crate) size: (u32, u32),
     /// Whether this window's last frame drew the reload bar (M37).
     #[cfg(feature = "hot")]
     pub(crate) bar_shown: bool,
@@ -252,6 +260,7 @@ impl WindowSlot {
             input_at: None,
             ime: Default::default(),
             insets: [0; 4],
+            size: (0, 0),
             #[cfg(feature = "hot")]
             bar_shown: false,
             #[cfg(feature = "a11y")]

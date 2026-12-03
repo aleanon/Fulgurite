@@ -18,7 +18,9 @@ on (the reference is the private Xephyr `:73`):
   present count must stand still for a settle period, with a hang
   ceiling. `presents per resize N (bound 1.00)`; and every resize must
   present at least once (a blank or stale frame is the kill), checked by
-  the surface's own size in `ui.screenshot` matching the configure.
+  the surface's own size in `ui.screenshot` matching the configure, and
+  the session's canvas (what it laid out and drew at) matching it too.
+  Run at the scale the leg forces, which the drive checks first.
 
 Counts, not clocks: the settle period only decides when to read, and a
 late present can only raise the count. A measurement, not a gate in
@@ -26,7 +28,7 @@ late present can only raise the count. A measurement, not a gate in
 
 Usage:
   resize_cost.py proxy LISTEN_N TARGET_N CTRL_PATH
-  resize_cost.py drive PORT CTRL_PATH
+  resize_cost.py drive PORT CTRL_PATH SCALE
 """
 import json, os, select, socket, struct, sys, threading, time
 
@@ -130,7 +132,7 @@ def proxy(listen_n, target_n, ctrl):
 GET_GEOMETRY = 14
 
 
-def drive(port, ctrl):
+def drive(port, ctrl, want_scale):
     from Xlib import X, display
     from Xlib.ext import xtest
 
@@ -202,6 +204,10 @@ def drive(port, ctrl):
     if win is None:
         sys.exit(f"resize-cost: no mapped window with _NET_WM_PID {pid}")
     settle()
+    scale = call("ui.screenshot", {}).get("scale")
+    print(f"resize-cost: the window's scale {scale} (the leg's {want_scale})", flush=True)
+    if scale is None or abs(scale - want_scale) > 1e-6:
+        sys.exit(f"resize-cost: FAIL -- setup: the window runs at scale {scale}, not the leg's {want_scale}")
 
     # 1. GetGeometry per frame, over pointer motions inside the window.
     g = win.get_geometry()
@@ -249,8 +255,11 @@ def drive(port, ctrl):
         settle()
         shot = call("ui.screenshot", {"source": "surface"})
         got = (shot.get("width"), shot.get("height"))
-        if frames()[0] == before[0] or got != size:
-            short.append((k, size, got, frames()[0] - before[0]))
+        # And the session's own canvas: what it laid out and drew at.
+        canvas = call("ui.screenshot", {})
+        drew = (canvas.get("width"), canvas.get("height"))
+        if frames()[0] == before[0] or got != size or drew != size:
+            short.append((k, size, got, drew, frames()[0] - before[0]))
     p1 = settle()
     per = (p1[0] - p0[0]) / N
     print(f"resize-cost: presents per resize {per:.2f} (bound 1.00): {p1[0] - p0[0]} presents over {N} resizes, "
@@ -268,6 +277,6 @@ if __name__ == "__main__":
     if sys.argv[1] == "proxy":
         proxy(int(sys.argv[2]), int(sys.argv[3]), sys.argv[4])
     elif sys.argv[1] == "drive":
-        drive(int(sys.argv[2]), sys.argv[3])
+        drive(int(sys.argv[2]), sys.argv[3], float(sys.argv[4]))
     else:
         sys.exit(__doc__)

@@ -216,3 +216,31 @@ machine's display**, and is not.
   back through `ui.screenshot`'s `surface` source must be the new size),
   which is what a blank or stale frame on resize would be; or if the count
   does not fall to 1.00.
+
+**T95.24's verdict: fixed, the kill rule did not fire.** The slot keeps
+the surface's size: read from the window when it opens, kept from each
+`Resized`, and read once more on a change of scale (a platform that
+changes the size with the scale sends `Resized` too). `redraw` and the
+hot swap's adoption read the kept size.
+
+| `just resize-cost` on `:73` | GetGeometry | requests in all | frames |
+|---|---|---|---|
+| before (`00861384`), scale 1 | 180 (**1.00** a frame) | 219 | 180 |
+| after, scale 1 | 0 (**0.00**) | 39 | 179 |
+| after, scale 2 | 0 (**0.00**) | 39 | 168 |
+
+The arm gained a scale-2 leg (forced with `FULGURITE_SCALE`, as D6's
+leg is, and checked by the drive before it counts) and a second size
+check per resize: the session's canvas, what it laid out and drew at,
+must be the configured size as well as the surface. Both held at both
+scales over 20 resizes; with the `Resized` arm's size update deleted,
+all 20 resizes went red at both scales (the surface and the canvas
+stayed at the open size, 340 × 440 and 680 × 880).
+`a_window_opened_at_a_scale_lays_out_at_its_surface` is green. D6's own
+leg runs under `just widget-drive`, which was not run; the scale-2 leg
+above is the same forced scale on the same display.
+
+**Siblings.** `move_off_lost_device` and the window's open read
+`inner_size` once each, which is right (a size before any `Resized`).
+On Android, `platform_insets` reads `inner_size` and `content_rect`
+every frame; neither is a server roundtrip there, so it holds.
