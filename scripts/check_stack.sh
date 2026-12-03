@@ -137,7 +137,6 @@ while IFS='|' read -r call used which model; do
         *) fail "$call is printed beside a model ($model B) that is not judged against it -- only a frame of the tree (stack_bytes) and a partial update (partial_stack_bytes) have one; print it '(budget only)' (M95/T95.19, R-i-close-8)" ;;
     esac
     case $call in
-        *frame) [ "$used" -le "$model" ] || fail "$call used $used B, above the model stack_bytes = $model B -- a frame outgrew the model; find what grew before refitting desc::STACK_BASE_BYTES (docs/results-embedded.md)" ;;
         "partial update, "*|"partial sweep "*)
             case $call in "partial update, "*) np=$((np + 1)) ;; *) ns=$((ns + 1)); [ "$used" -gt 0 ] || fail "$call read 0 B: fwq's partial sweep did not land (its update sent nothing, or the tree lacks the device's readout and field)" ;; esac
             if [ "$which" != "partial " ]; then
@@ -145,11 +144,14 @@ while IFS='|' read -r call used which model; do
             elif [ "$used" -gt "$model" ]; then
                 fail "$call used $used B, above the partial-path model partial_stack_bytes = $model B -- a partial update outgrew its model; find what grew before refitting desc::PARTIAL_STACK_BASE_BYTES or PARTIAL_STACK_BYTES_PER_LEVEL (docs/results-embedded.md)"
             fi ;;
+        # After the partial arm: "partial update, first frame" ends in
+        # "frame" too, and is the partial path's (M95/T95.19).
+        *frame) [ "$used" -le "$model" ] || fail "$call used $used B, above the model stack_bytes = $model B -- a frame outgrew the model; find what grew before refitting desc::STACK_BASE_BYTES (docs/results-embedded.md)" ;;
     esac
 done < <(printf '%s\n%s\n' "$out" "$dout" | sed -nE \
     -e 's/^stack: (.+) ([0-9]+) B \/ [0-9]+ \((partial )?model ([0-9]+)\)$/\1|\2|\3|\4/p' \
     -e 's/^stack: (.+) ([0-9]+) B \/ [0-9]+ \(budget only\)$/\1|\2|budget |0/p')
-[ "$np" -eq 2 ] || fail "read $np 'stack: partial update' lines from fwq, expected 2 (label change, caret toggle) -- the partial path's model judged nothing"
+[ "$np" -eq 3 ] || fail "read $np 'stack: partial update' lines from fwq, expected 3 (first frame, label change, caret toggle) -- the partial path's model judged nothing"
 [ "$ns" -eq 8 ] || fail "read $ns 'stack: partial sweep' lines from fwq_deep, expected 8 (depths 3-6, label change and caret toggle) -- the partial model's slope was judged at no depth but the device's"
 [ "$n" -ge 4 ] || fail "read $n stack lines from fwq, expected 4 (cold, warm, typed, bound)"
 

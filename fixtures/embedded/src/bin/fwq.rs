@@ -229,17 +229,23 @@ fn band_walk_stack(dev: &Device, st: &[NodeState]) -> usize {
 
 const FIELD: usize = wid_index!(DeviceUi, "field");
 
-/// The stack one partial update uses (M92/T92.43): the label change, a
+/// The stack one partial update uses (M92/T92.43): the first frame (since
+/// M95/T95.19), the label change, a
 /// set of regions, and the caret shown, which `Streaming` answers with
 /// the whole panel. The application, its retention and the line buffer
 /// are this function's, outside the measured calls, and filled in place.
 #[inline(never)]
-fn partial_stack() -> (usize, usize) {
+fn partial_stack() -> (usize, usize, usize) {
     let mut p = embedded::Partial::default();
     let mut line = [fulgurite_device::Rgb565(0); (embedded::SURFACE.0 * embedded::BAND_ROWS) as usize];
     let mut fold = 0u64;
     p.start();
-    p.update(&mut line, &mut |x, y, px| embedded::fold_row(&mut fold, x, y, px));
+    // The first frame, through the same path (M95/T95.19, R-i-embedded-3):
+    // the quantity LVGL's "first frame" is, where the cold frame above is
+    // a layout and a hash into a `Checksum`.
+    let first = measure(&mut || {
+        p.update(&mut line, &mut |x, y, px| embedded::fold_row(&mut fold, x, y, px));
+    });
     p.count(1);
     let label = measure(&mut || {
         p.update(&mut line, &mut |x, y, px| embedded::fold_row(&mut fold, x, y, px));
@@ -249,7 +255,7 @@ fn partial_stack() -> (usize, usize) {
         p.update(&mut line, &mut |x, y, px| embedded::fold_row(&mut fold, x, y, px));
     });
     black_box(fold);
-    (label, caret)
+    (first, label, caret)
 }
 
 #[inline(never)]
@@ -379,8 +385,9 @@ fn run() -> ! {
     }
     // Judged against the partial path's own model (M95/T95.16), which
     // `just stack` reads from the `partial model` these lines name.
-    let (label_stack, caret_stack) = partial_stack();
+    let (first_stack, label_stack, caret_stack) = partial_stack();
     let pmodel = partial_stack_bytes(<DeviceUi as fulgurite::Widget>::DEPTH);
+    say(format_args!("stack: partial update, first frame {first_stack} B / 4096 (partial model {pmodel})"));
     say(format_args!("stack: partial update, label change {label_stack} B / 4096 (partial model {pmodel})"));
     say(format_args!("stack: partial update, caret toggle {caret_stack} B / 4096 (partial model {pmodel})"));
 
