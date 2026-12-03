@@ -164,6 +164,13 @@ impl CommandList {
         self.highlight
     }
 
+    /// The row the pointer lights, if any — published so a test can
+    /// assert the highlight rather than the pixels under it, as
+    /// `Tree::hot` is.
+    pub fn hot(&self) -> Option<usize> {
+        self.hot
+    }
+
     /// How far the rows are scrolled, in px — M95/T95.9 (R-i-widgets-1).
     pub fn scroll(&self) -> f32 {
         self.scroll
@@ -442,6 +449,12 @@ impl Node for CommandList {
                     return false;
                 }
                 self.scroll = want;
+                // The lit row is the one now under the pointer, which did
+                // not move (M95/T95.10, R-i-close-14); it was the index
+                // lit before, scrolled away with its data.
+                if self.hot.is_some() {
+                    self.hot = self.row_at(cx.local.y - self.pad_top);
+                }
                 true
             }
             Event::Hover { .. } => {

@@ -988,6 +988,12 @@ impl<const N: usize, S: TextStorage> Node for Tree<N, S> {
                     return false;
                 }
                 self.scroll = want;
+                // The lit row is the one now under the pointer, which did
+                // not move (M95/T95.10, R-i-close-14); it was the index
+                // lit before, scrolled away with its data.
+                if self.hot.is_some() {
+                    self.hot = self.row_at(cx.local.y - self.pad.top);
+                }
                 true
             }
             Event::Hover { .. } => {

@@ -221,6 +221,13 @@ impl<const N: usize, S: TextStorage> OptionList<N, S> {
         self.highlight
     }
 
+    /// The row the pointer lights, if any — published so a test can
+    /// assert the highlight rather than the pixels under it, as
+    /// `Tree::hot` is.
+    pub fn hot(&self) -> Option<usize> {
+        self.hot
+    }
+
     /// Put the keyboard's row on option `i`, if it is shown, and scroll
     /// to it — now, and again at the next layout, whose box may differ
     /// from the last one's (a list opening has none yet; M95/T95.9).
@@ -533,6 +540,12 @@ impl<const N: usize, S: TextStorage> Node for OptionList<N, S> {
                     return false;
                 }
                 self.scroll = want;
+                // The lit row is the one now under the pointer, which did
+                // not move (M95/T95.10, R-i-close-14); it was the index
+                // lit before, scrolled away with its data.
+                if self.hot.is_some() {
+                    self.hot = self.row_at(cx.local.y - self.pad_top);
+                }
                 true
             }
             // `Hover`, not `PointerMove` — see `Event::Hover`. A move
