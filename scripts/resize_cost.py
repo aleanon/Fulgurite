@@ -33,6 +33,8 @@ Usage:
   resize_cost.py proxy LISTEN_N TARGET_N CTRL_PATH
   resize_cost.py drive PORT CTRL_PATH SCALE   (CTRL_PATH `-`: no proxy,
                                                presents only)
+  resize_cost.py panic PORT                   (R-i-close-17: a resize under
+                                               M36's panic screen)
 """
 import json, os, select, socket, struct, sys, threading, time
 
@@ -339,9 +341,93 @@ def drive(port, ctrl, want_scale):
     sys.exit(0 if ok else 1)
 
 
+def panic(port):
+    """R-i-close-17's leg: a resize under M36's panic screen. panic-app
+    --window, site 1 armed and fired; the window configured larger under
+    the screen; then `app.retry`. The surface and the session's canvas must
+    be the configured size under the screen and after the retry."""
+    from Xlib import X, display
+
+    pid = int(os.environ["FULGURITE_LIVE_PID"])
+    sk = socket.create_connection(("127.0.0.1", port), timeout=30)
+    f = sk.makefile("rwb")
+    n = [0]
+
+    def call(method, params=None):
+        n[0] += 1
+        f.write((json.dumps({"jsonrpc": "2.0", "id": n[0], "method": method, "params": params or {}}) + "\n").encode())
+        f.flush()
+        r = json.loads(f.readline())
+        if "result" not in r:
+            sys.exit(f"resize-cost [panic]: {method} failed: {r}")
+        return r["result"]
+
+    d = display.Display()
+    root = d.screen().root
+    PID = d.intern_atom("_NET_WM_PID")
+
+    def find(w):
+        p = w.get_full_property(PID, X.AnyPropertyType)
+        if p and p.value[0] == pid and w.get_attributes().map_state == X.IsViewable:
+            return w
+        for c in w.query_tree().children:
+            r = find(c)
+            if r:
+                return r
+        return None
+
+    win, t0 = None, time.monotonic()
+    while win is None and time.monotonic() - t0 < 60:
+        win = find(root)
+        time.sleep(0.1)
+    if win is None:
+        sys.exit(f"resize-cost [panic]: no mapped window with _NET_WM_PID {pid}")
+
+    def sizes():
+        a, b = call("ui.screenshot", {"source": "surface"}), call("ui.screenshot", {})
+        return (a["width"], a["height"]), (b["width"], b["height"])
+
+    def until(cond, what):
+        t = time.monotonic()
+        while not cond():
+            if time.monotonic() - t > 60:
+                sys.exit(f"resize-cost [panic]: {what} (hang ceiling)")
+            time.sleep(0.02)
+
+    call("input.click", {"selector": "#arm1"})
+    call("input.click", {"selector": "#go"})
+    until(lambda: call("app.failure")["failure"], "the armed site never failed")
+    g = win.get_geometry()
+    want = (g.width + 40, g.height + 30)
+    p0 = call("app.presents")["presents"]
+    win.configure(width=want[0], height=want[1])
+    d.sync()
+    until(lambda: call("app.presents")["presents"] > p0, "the resize under the screen never presented")
+    under = sizes()
+
+    def shown():
+        # Frames the loop presented and frames a request presented itself
+        # (`in_requests`, M93/T93.0): `app.retry` draws its first frame in
+        # the request.
+        r = call("app.presents")
+        return r["presents"] + r.get("in_requests", 0)
+
+    p1 = shown()
+    call("app.retry")
+    until(lambda: not call("app.failure")["failure"], "the retry did not clear the failure")
+    # The retry's first frame: the application's, at whatever size it reads.
+    until(lambda: shown() > p1, "the retried application never presented")
+    after = sizes()
+    print(f"resize-cost [panic]: configured {want} under the screen; surface and canvas {under} under it, "
+          f"{after} after the retry (want {want} at each)", flush=True)
+    sys.exit(0 if under == (want, want) and after == (want, want) else 1)
+
+
 if __name__ == "__main__":
     if sys.argv[1] == "proxy":
         proxy(int(sys.argv[2]), int(sys.argv[3]), sys.argv[4])
+    elif sys.argv[1] == "panic":
+        panic(int(sys.argv[2]))
     elif sys.argv[1] == "drive":
         drive(int(sys.argv[2]), sys.argv[3], float(sys.argv[4]))
     else:

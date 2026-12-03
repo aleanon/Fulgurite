@@ -60,4 +60,12 @@ FULGURITE_REAL_DISPLAY="$DISPLAY" $LAUNCH --leg direct --exe target/release/two-
     --env FULGURITE_BACKEND=software --env FULGURITE_SCALE=1 \
     --expect-strategy Boundaries --expect-features shaping --stop quit \
     -- python3 scripts/resize_cost.py drive {port} - 1 || status=1
+# R-i-close-17: a resize under M36's panic screen keeps the new size, on
+# the screen and after a retry (examples' panic fixture, `reload` so a
+# release build recovers).
+cargo build --release -q -p panic-app --features agent,reload
+$LAUNCH --leg panic --exe target/release/panic-app --arg=--window \
+    --env FULGURITE_BACKEND=software \
+    --expect-strategy Boundaries --expect-features reload --expect-panics 1 --stop quit \
+    -- python3 scripts/resize_cost.py panic {port} || status=1
 exit "$status"

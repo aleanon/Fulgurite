@@ -245,6 +245,14 @@ above is the same forced scale on the same display.
 On Android, `platform_insets` reads `inner_size` and `content_rect`
 every frame; neither is a server roundtrip there, so it holds.
 
+**R-i-close-17, found by T95.23's sweep: fixed.** T95.24 kept the size
+in `window_event_unfailed`'s `Resized` arm, which the panic screen's
+branch returns before; the size is now kept at the top of
+`window_event_impl`, before any branch. `just resize-cost` has a fourth
+leg for it (`panic`, `panic-app --window`): configured (580, 250) under
+the screen, the surface and canvas read (540, 220) under it and after
+`app.retry` at `5af8db2f`, and (580, 250) at each after the fix.
+
 **T95.23's verdict: measured, the kill rule fired.** The fix was built:
 the `Resized` arm keeps the size and sets `must_present` and asks for a
 frame with `request_redraw`, where it drew and presented at once. No

@@ -3348,6 +3348,14 @@ impl Win {
                 a.process_event(w, &event);
             }
         }
+        // **The surface's size, kept before anything else answers the
+        // event** (M95/T95.24): the panic screen's branch below redraws a
+        // resize without reaching `window_event_unfailed`, and a size kept
+        // only there left the screen, and the application after a retry,
+        // at the old size (R-i-close-17).
+        if let WindowEvent::Resized(size) = &event {
+            self.slots[i].size = (size.width, size.height);
+        }
         // **While a panic is shown** (M36 §2.2): close, resize and redraw
         // as ever; **R retries**; everything else is swallowed, so nothing
         // piles up in the queue to replay into the application on retry.
@@ -3461,9 +3469,8 @@ impl Win {
 
             // A resize is the platform's: the surface was reallocated and
             // must be presented whatever the damage says (M53/T53.4).
-            WindowEvent::Resized(size) => {
-                // Kept for every frame's surface (M95/T95.24).
-                self.slots[i].size = (size.width, size.height);
+            // The size was kept by `window_event_impl` (M95/T95.24).
+            WindowEvent::Resized(_) => {
                 self.slots[i].must_present = true;
                 self.redraw(event_loop, i)
             }
