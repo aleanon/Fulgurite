@@ -1204,13 +1204,23 @@ where
         // The dividers last, over the panes. The horizontal ones stop
         // at the vertical: they belong to their column, which is the
         // whole difference between this and two nested splits.
+        //
+        // **The keyboard's divider is drawn twice as thick while the grid
+        // is focused** — M95/T95.11 (R-i-widgets-6), `RangeSlider`'s
+        // M57/B25: Tab walks three dividers and the arrows move the one
+        // `kbd` names, which nothing showed. Grown about its centre and
+        // kept inside the box.
         let (w, h) = (r[2] - r[0], r[3] - r[1]);
+        let grow = |k: u8| if s.focused && self.kbd == k { Self::BAR / 2.0 } else { 0.0 };
         let vx = r[0] + (w - Self::BAR) * self.v;
-        out.rect([vx, r[1], vx + Self::BAR, r[3]], s.fg);
+        let g = grow(0);
+        out.rect([(vx - g).max(r[0]), r[1], (vx + Self::BAR + g).min(r[2]), r[3]], s.fg);
         let ly = r[1] + (h - Self::BAR) * self.left;
-        out.rect([r[0], ly, vx, ly + Self::BAR], s.fg);
+        let g = grow(1);
+        out.rect([r[0], (ly - g).max(r[1]), vx, (ly + Self::BAR + g).min(r[3])], s.fg);
         let ry = r[1] + (h - Self::BAR) * self.right;
-        out.rect([vx + Self::BAR, ry, r[2], ry + Self::BAR], s.fg);
+        let g = grow(2);
+        out.rect([vx + Self::BAR, (ry - g).max(r[1]), r[2], (ry + Self::BAR + g).min(r[3])], s.fg);
         // The border over the panes and dividers, last, as `SplitPane`'s
         // (M94/T94.12): declared, and never drawn before.
         fulgurite::ops::border(st, i, out);
@@ -1379,6 +1389,13 @@ where
         if !self.label.get().is_empty() {
             node.set_label(self.label.get());
         }
+        // Which divider that is, in words (M95/T95.11, R-i-widgets-6): the
+        // three may stand at one fraction, so the value cannot say it.
+        node.set_state_description(match self.kbd {
+            0 => "vertical divider",
+            1 => "left divider",
+            _ => "right divider",
+        });
     }
     }
 }
