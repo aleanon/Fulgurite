@@ -858,7 +858,6 @@ impl<S: TextBuffer> TextArea<S> {
         extra
     }
 
-    /// Byte offset nearest a point in the run — where a click lands.
     /// The selection as rects, `f(x0, x1, line)`.
     ///
     /// A multi-line selection is not one rectangle: it is a partial

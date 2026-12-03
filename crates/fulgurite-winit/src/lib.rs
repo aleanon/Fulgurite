@@ -2903,6 +2903,33 @@ fn reads_journal(method: &str) -> bool {
 }
 
 impl Win {
+    /// **Whether this window answers an application's clipboard read** —
+    /// M92/T92.95 (R-g-robust-1, R-g-close-47): always, unless it serves
+    /// an agent endpoint, and then only for a run that set
+    /// `FULGURITE_AGENT_CLIPBOARD=1`.
+    ///
+    /// It follows whether an agent can observe the answer, not which call
+    /// site drains the queue. The first form refused only the requests an
+    /// agent's call left, and an application that reads on the frame
+    /// after the press (a `tick`, a job's result) raised its read on a
+    /// frame the window pumps, so the read was answered and the text
+    /// reached the agent through the tree. Where the read came from cannot
+    /// be told at the drain, so while an endpoint is served every
+    /// application read is refused. A person's own Ctrl+V does not come
+    /// through here (`keys::clipboard_shortcut` reads the clipboard
+    /// itself), and a run without the variable has no endpoint.
+    fn clipboard_reads(config: &Config) -> bool {
+        #[cfg(feature = "agent")]
+        {
+            config.agent.is_none() || agent_reads_clipboard()
+        }
+        #[cfg(not(feature = "agent"))]
+        {
+            let _ = config;
+            true
+        }
+    }
+
     /// **Answer every request the session holds** — M88/T88.3, seam S1
     /// (`docs/plan-platform-requests.md`). Called in two places: in
     /// `redraw` after the present-or-skip decision, and after every
@@ -2947,33 +2974,6 @@ impl Win {
     /// (M92/T92.95, R-g-robust-1, R-g-close-47). An input the agent sent
     /// must not paste the desktop's clipboard into a field the agent then
     /// reads back, unless the run opted in.
-    /// **Whether this window answers an application's clipboard read** —
-    /// M92/T92.95 (R-g-robust-1, R-g-close-47): always, unless it serves
-    /// an agent endpoint, and then only for a run that set
-    /// `FULGURITE_AGENT_CLIPBOARD=1`.
-    ///
-    /// It follows whether an agent can observe the answer, not which call
-    /// site drains the queue. The first form refused only the requests an
-    /// agent's call left, and an application that reads on the frame
-    /// after the press (a `tick`, a job's result) raised its read on a
-    /// frame the window pumps, so the read was answered and the text
-    /// reached the agent through the tree. Where the read came from cannot
-    /// be told at the drain, so while an endpoint is served every
-    /// application read is refused. A person's own Ctrl+V does not come
-    /// through here (`keys::clipboard_shortcut` reads the clipboard
-    /// itself), and a run without the variable has no endpoint.
-    fn clipboard_reads(config: &Config) -> bool {
-        #[cfg(feature = "agent")]
-        {
-            config.agent.is_none() || agent_reads_clipboard()
-        }
-        #[cfg(not(feature = "agent"))]
-        {
-            let _ = config;
-            true
-        }
-    }
-
     fn serve_requests(
         session: &mut dyn Session,
         mut backend: Option<&mut dyn Backend>,
