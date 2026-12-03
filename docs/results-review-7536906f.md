@@ -669,3 +669,9 @@ Defects found while building or closing M95 are filed here as
 - **Claim.** The `PointerLeft` arm answers "handled" by whether the leave appended a node to `Consumed`, and the set de-duplicates: a repeater (`hover_rows`) that took a move's `Hover` earlier in the pump takes the leave and appends nothing, so the pass answers false. R-i-frame-5's shape in the pass's own answer. What reads it is the host's `handled` and `AgentHost::pump`'s `(frame, handled)`; the node itself is marked, being in the set already.
 - **Showing.** `crates/fulgurite-shell/tests/scroll_end_after_hover.rs`, `a_leave_taken_by_a_node_that_already_took_answers_handled`: a move and a leave through `dispatch_overlaid_into` with one `Consumed`.
 - **Evidence.** At `712be8f2`: "move handled true, then the leave handled false; consumed [1]".
+
+**R-i-close-16: A `RichTextEditor` copies its whole text into a buffer of its own on every edit.** S4, confirmed, shown by a test. `crates/fulgurite-widgets/src/rich.rs` (`RichTextEditor::sync`). Found by T95.26's sibling sweep of R-i-text-6.
+
+- **Claim.** `sync` keeps what the preview was last parsed from in a `String` field, `seen`, and on every change replaces it with `self.input.as_str().to_string()`: one document-sized allocation and one free per edit, and a third copy of the document beside the input's and the preview's own. R-i-text-6's shape, a copy where the store already holds the source.
+- **Showing.** `crates/fulgurite-shell/tests/alloc_gate.rs`, `a_rich_text_editor_resync_allocates_nothing`: a 4,134 B document, warmed, then six `sync` calls each after a real change (the setup asserts `sync` answered true and the preview followed), the edit outside the count.
+- **Evidence.** At `6825237d`: 6 allocations and 6 frees over 6 calls (bound 0).
