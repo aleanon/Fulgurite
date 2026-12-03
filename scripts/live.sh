@@ -45,6 +45,9 @@ ALL=(
     # M91/T91.41: a tick-driven animation presents about once a display
     # interval on the software backend.
     "present-rate|./scripts/present_rate.sh"
+    # M95/T95.23, T95.24: X roundtrips per frame and presents per resize,
+    # counted by a pass-through X proxy; and the panic screen after a resize.
+    "resize-cost|./scripts/resize_cost.sh"
     "agent-drive|./scripts/agent_drive.sh"
     "widget-drive|./scripts/widget_drive.sh"
     "hot-window-drive|./scripts/hot_window_drive.sh"
