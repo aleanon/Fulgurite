@@ -51,12 +51,20 @@ pub struct Atlas<K> {
     map: HashMap<K, Slot>,
 }
 
-/// One texel of gutter between entries.
+/// One texel of gutter between entries, never written.
 ///
-/// The sampler is `Nearest` and every uv lands on a texel centre, so
-/// nothing should bleed — but a glyph bitmap abutting its neighbour is
-/// the kind of thing that goes wrong on one driver and not another, and
-/// a texel per glyph is not a cost worth arguing about.
+/// The sampler is `Nearest`. A glyph is drawn at its bitmap's size, so
+/// its uv lands on texel centres. **An image is not**: drawn scaled or at
+/// a fractional rect, its uv is interpolated from the quad's corners, and
+/// on the RTX 4070 the edge pixel's uv falls a hair outside its slot, into
+/// this gutter -- transparent on a fresh texture -- so an image's edge
+/// column depends on where its slot is (R-i-gpu-1,
+/// `docs/results-review-7536906f.md`; open, M95/T95.21, which clamps or
+/// moves the sample). This said "every uv lands on a texel centre, so
+/// nothing should bleed" until M95/T95.19. The gutter stays: a bitmap
+/// abutting its neighbour is the kind of thing that goes wrong on one
+/// driver and not another, and a texel per entry is not a cost worth
+/// arguing about.
 const GUTTER: u32 = 1;
 
 impl<K: Eq + Hash> Atlas<K> {
