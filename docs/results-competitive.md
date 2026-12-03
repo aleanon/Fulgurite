@@ -1116,24 +1116,25 @@ within a pixel of the other's, each way.
 <!-- Written by `just compare-embedded` (benches-competitive/lvgl/run.sh) from one
      measurement. Do not edit between the markers: re-run the recipe. -->
 
-**Measured 2026-11-21 at `cd910692`**, by `just compare-embedded`: fulgurite's `firmware_partial` and `fwq` on the `size` profile, LVGL v9.6.0 with arm-none-eabi-gcc 13.2.1 at `-Os -flto`, both under qemu 8.2.2 `-M mps2-an386`. Bytes, except the pixel rows.
+**Measured 2026-12-03 at `b38bc741`**, by `just compare-embedded`: fulgurite's `firmware_partial` and `fwq` on the `size` profile, LVGL v9.6.0 with arm-none-eabi-gcc 13.2.1 at `-Os -flto`, both under qemu 8.2.2 `-M mps2-an386`. Bytes, except the pixel rows.
 
 | | fulgurite | LVGL 9.6.0 | LVGL / fulgurite |
 |---|---:|---:|---:|
-| flash: `.text` | 37,896 | 95,216 | 2.51 |
-| flash: `.rodata` | 12,456 | 11,226 | 0.90 |
-| **flash: the image** | 50,368 | 106,450 | 2.11 |
+| flash: `.text` | 38,550 | 95,216 | 2.47 |
+| flash: `.rodata` | 12,464 | 11,226 | 0.90 |
+| **flash: the image** | 51,030 | 106,450 | 2.09 |
 | the face, in it | 10,530 | 9,866 | 0.94 |
-| **flash less the face** | 39,838 | 96,584 | 2.42 |
-| **RAM the session holds** | 9,392 | 10,952 | 1.17 |
-| stack: the label change | 2,200 | 2,784 | 1.27 |
-| stack: the caret shown | 2,312 | 2,980 | 1.29 |
+| **flash less the face** | 40,500 | 96,584 | 2.38 |
+| **RAM the session holds** | 9,728 | 10,952 | 1.13 |
+| stack: the first frame | 2,384 | 4,000 | 1.68 |
+| stack: the label change | 2,264 | 2,784 | 1.23 |
+| stack: the caret shown | 2,384 | 2,980 | 1.25 |
 | **px sent: the label change** | 209 | 378 | 1.81 |
 | px sent: the caret shown | 7,653 | 496 | 0.06 |
 | px sent: the first frame | 76,800 | 76,800 | 1.00 |
 | px sent: nothing changed | 0 | 0 | - |
 
-fulgurite's RAM is the tree 3,320 B, `Streaming<18>` 952 B and the line buffer 5,120 B, with no statics and no heap. LVGL's is its pool's high-water mark 5,180 B (4,412 B still held after the session, of a 32,768 B pool the configuration reserves), 652 B of other statics and the line buffer 5,120 B. LVGL's start (`lv_init`, the display and the tree) uses 1,196 B of stack and its first frame 4,000 B; fulgurite's cold frame of the same tree is 1,288 B. After the session fulgurite's panel holds 0 px of ink with none of LVGL's within a pixel, and LVGL's 0 px with none of fulgurite's (bound 16 each way); 856 px differ exactly, most of them glyphs placed at different sub-pixel pens, and fulgurite inked 5,148 px to LVGL's 5,113.
+fulgurite's RAM is the tree 3,656 B, `Streaming<18>` 952 B and the line buffer 5,120 B, with no statics and no heap. LVGL's is its pool's high-water mark 5,180 B (4,412 B still held after the session, of a 32,768 B pool the configuration reserves), 652 B of other statics and the line buffer 5,120 B. LVGL's start (`lv_init`, the display and the tree) uses 1,196 B of stack and its first frame 4,000 B; fulgurite's first frame of the same tree, the whole panel through the same partial path into its line buffer, is 2,384 B (its cold frame, a layout and a hash with nothing rasterised, is 1,328 B, and is not the matched quantity). After the session fulgurite's panel holds 0 px of ink with none of LVGL's within a pixel, and LVGL's 0 px with none of fulgurite's (bound 16 each way); 856 px differ exactly, most of them glyphs placed at different sub-pixel pens, and fulgurite inked 5,148 px to LVGL's 5,113.
 <!-- embedded:end -->
 
 ### Reading it
@@ -1154,9 +1155,14 @@ Each row's ratio is in the table; this says what is behind the rows.
   type sizes, fixed at compile time. LVGL's is a high-water mark in a
   pool the firmware reserves up front, so what a product reserves is the
   pool, with its fragmentation, not the mark.
-- **Stack.** LVGL uses more for each update, and its first frame comes
-  within a hundred bytes of the 4 KB row `docs/results-embedded.md` holds
-  fulgurite's firmware to.
+- **Stack.** LVGL uses more for each update and for the first frame,
+  and its first frame comes within a hundred bytes of the 4 KB row
+  `docs/results-embedded.md` holds fulgurite's firmware to. **The first
+  frame row is the matched quantity since M95/T95.19** (R-i-embedded-3):
+  until then the paragraph set fulgurite's cold frame (a layout and a
+  hash into a `Checksum`, nothing rasterised) beside LVGL's rendered
+  first frame, which showed a 3.1x advantage where the matched one is the
+  table's.
 - **Pixels.** Both send the whole panel once and nothing for a frame in
   which nothing changed. For the label change fulgurite sends fewer: its
   retention sends the changed command's box, LVGL its refresh area for
