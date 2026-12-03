@@ -3470,9 +3470,24 @@ impl Win {
             // A resize is the platform's: the surface was reallocated and
             // must be presented whatever the damage says (M53/T53.4).
             // The size was kept by `window_event_impl` (M95/T95.24).
+            //
+            // **Asked for, not drawn here** (M95/T95.23, R-i-platform-2):
+            // the arm drew and presented at once, and the platform then
+            // delivered its own `RedrawRequested` for the same resize (X11
+            // asks for one with the Expose a resize brings, Wayland after a
+            // configure), which is not the window's own, so it presented
+            // the whole surface again. A request here folds into the
+            // platform's: one frame, presented because of `must_present`.
+            // An Expose the server sends in a read of its own still
+            // presents once more, since winit 0.30 cannot tell it from a
+            // real one; `just resize-cost` allows one present for each
+            // (the owner's Q12, `docs/results-costs-m95d.md` T95.23).
             WindowEvent::Resized(_) => {
-                self.slots[i].must_present = true;
-                self.redraw(event_loop, i)
+                let slot = &mut self.slots[i];
+                slot.must_present = true;
+                if let Some(w) = &slot.window {
+                    w.request_redraw();
+                }
             }
             WindowEvent::RedrawRequested => self.redraw(event_loop, i),
 

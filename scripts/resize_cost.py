@@ -16,8 +16,15 @@ on (the reference is the private Xephyr `:73`):
   the window's size through Xlib, alternately larger and smaller, each
   waited for: the window's journal must report the new size, then the
   present count must stand still for a settle period, with a hang
-  ceiling. `presents per resize N (bound 1.00)`; and every resize must
-  present at least once (a blank or stale frame is the kill), checked by
+  ceiling. `presents per resize N (bound 1.00 + lone Exposes L/20 = B)`:
+  one present for the resize, and one more for each Expose the server
+  sent the window **alone** -- in a read of the server's stream that
+  holds no ConfigureNotify for that window (the owner's Q12,
+  `docs/plan-review-fixes-7536906f.md` §4). Such an Expose is the
+  platform's own redraw, which winit 0.30 cannot tell from a real one
+  (`docs/results-costs-m95d.md` T95.23). Only the proxy sees the stream,
+  so the direct leg prints its count and does not judge it. And every
+  resize must present at least once (a blank or stale frame is the kill), checked by
   the surface's own size in `ui.screenshot` matching the configure, and
   the session's canvas (what it laid out and drew at) matching it too.
   Run at the scale the leg forces, which the drive checks first.
@@ -27,7 +34,8 @@ late present can only raise the count. A measurement, not a gate in
 `just ci`: it runs a window, on the display given.
 
 The proxy also counts the server's events by type, so each resize's
-present count is printed beside the Expose events it brought.
+present count is printed beside the Expose events it brought, and counts
+per window the Exposes that arrived alone (above).
 
 Usage:
   resize_cost.py proxy LISTEN_N TARGET_N CTRL_PATH
@@ -43,6 +51,10 @@ def proxy(listen_n, target_n, ctrl):
     path = f"/tmp/.X11-unix/X{listen_n}"
     counts = {}  # opcode -> requests, every client connection summed
     events = {}  # event type -> events the server sent, summed the same way
+    # window -> Exposes that arrived in a read of the server's stream with
+    # no ConfigureNotify for that window (M95/T95.23, Q12): the platform's
+    # own redraw, apart from the resize's.
+    lone = {}
     lock = threading.Lock()
 
     def pump_client(c, s, shared):
@@ -108,6 +120,7 @@ def proxy(listen_n, target_n, ctrl):
             except OSError:
                 break
             buf += data
+            exposed, configured = {}, set()  # this read's, by window
             while True:
                 if setup:
                     if len(buf) < 8 or not order[0]:
@@ -129,7 +142,17 @@ def proxy(listen_n, target_n, ctrl):
                 if kind > 1:
                     with lock:
                         events[kind] = events.get(kind, 0) + 1
+                if kind == EXPOSE:
+                    (w,) = struct.unpack(order[0] + "I", buf[4:8])
+                    exposed[w] = exposed.get(w, 0) + 1
+                elif kind == CONFIGURE:
+                    (w,) = struct.unpack(order[0] + "I", buf[8:12])
+                    configured.add(w)
                 buf = buf[size:]
+            with lock:
+                for w, k in exposed.items():
+                    if w not in configured:
+                        lone[w] = lone.get(w, 0) + k
 
     def serve(c):
         s = socket.socket(socket.AF_UNIX)
@@ -158,7 +181,8 @@ def proxy(listen_n, target_n, ctrl):
                 c, _ = lc.accept()
                 with lock:
                     c.sendall(json.dumps({"requests": {str(k): v for k, v in counts.items()},
-                                          "events": {str(k): v for k, v in events.items()}}).encode())
+                                          "events": {str(k): v for k, v in events.items()},
+                                          "lone_exposes": {str(k): v for k, v in lone.items()}}).encode())
                 c.close()
     finally:
         for p in (path, ctrl):
@@ -167,6 +191,7 @@ def proxy(listen_n, target_n, ctrl):
 
 
 GET_GEOMETRY = 14
+EXPOSE, CONFIGURE = 12, 22  # core event codes: Expose, ConfigureNotify
 
 
 def drive(port, ctrl, want_scale):
@@ -215,6 +240,20 @@ def drive(port, ctrl, want_scale):
                 break
             data += d
         return {int(k): v for k, v in json.loads(data)["events"].items()}
+
+    def lone_exposes():
+        """The Exposes the server sent the window alone, so far."""
+        if direct:
+            return 0
+        c = socket.socket(socket.AF_UNIX)
+        c.connect(ctrl)
+        data = b""
+        while True:
+            d = c.recv(65536)
+            if not d:
+                break
+            data += d
+        return json.loads(data)["lone_exposes"].get(str(win.id), 0)
 
     def frames():
         r = call("app.presents")
@@ -300,10 +339,9 @@ def drive(port, ctrl, want_scale):
     base = (g.width, g.height)
     p0 = settle()
     short, each = [], []
-    EXPOSE, CONFIGURE = 12, 22
-    e0 = events()
+    e0, l0 = events(), lone_exposes()
     for k in range(N):
-        ev0 = events()
+        ev0, lv0 = events(), lone_exposes()
         size = (base[0] + 10 + (k % 2) * 20, base[1] + 10 + (k % 2) * 6)
         before = frames()
         win.configure(width=size[0], height=size[1])
@@ -321,22 +359,34 @@ def drive(port, ctrl, want_scale):
         drew = (canvas.get("width"), canvas.get("height"))
         ev1 = events()
         exposes = ev1.get(EXPOSE, 0) - ev0.get(EXPOSE, 0)
-        each.append(frames()[0] - before[0] if not exposes else f"{frames()[0] - before[0]}(+{exposes} expose)")
+        alone = lone_exposes() - lv0
+        each.append(frames()[0] - before[0] if not exposes
+                    else f"{frames()[0] - before[0]}(+{exposes} expose, {alone} alone)")
         if frames()[0] == before[0] or got != size or drew != size:
             short.append((k, size, got, drew, frames()[0] - before[0]))
     p1 = settle()
-    e1 = events()
+    e1, l1 = events(), lone_exposes()
+    alone = l1 - l0
     if not direct:
         print(f"resize-cost: over the resizes the server sent {e1.get(CONFIGURE, 0) - e0.get(CONFIGURE, 0)} ConfigureNotify "
-              f"and {e1.get(EXPOSE, 0) - e0.get(EXPOSE, 0)} Expose", flush=True)
+              f"and {e1.get(EXPOSE, 0) - e0.get(EXPOSE, 0)} Expose, {alone} of them alone", flush=True)
     per = (p1[0] - p0[0]) / N
-    print(f"resize-cost: presents per resize {per:.2f} (bound 1.00): {p1[0] - p0[0]} presents over {N} resizes, "
-          f"{p1[1] - p0[1]} redraws that presented nothing; each {each}", flush=True)
+    # The decided bound (Q12): one present a resize, and one for each
+    # Expose that arrived alone.
+    bound = 1.0 + alone / N
+    if direct:
+        print(f"resize-cost: presents per resize {per:.2f} (not judged: no proxy, so the lone Exposes are not counted): "
+              f"{p1[0] - p0[0]} presents over {N} resizes, {p1[1] - p0[1]} redraws that presented nothing; each {each}",
+              flush=True)
+    else:
+        print(f"resize-cost: presents per resize {per:.2f} (bound 1.00 + lone Exposes {alone}/{N} = {bound:.2f}): "
+              f"{p1[0] - p0[0]} presents over {N} resizes, {p1[1] - p0[1]} redraws that presented nothing; each {each}",
+              flush=True)
     if short:
         print(f"resize-cost: FAIL -- {len(short)} resize(s) left the surface unpresented or at another size: {short[:4]}")
         ok = False
-    if per > 1.0:
-        print(f"resize-cost: FAIL -- {per:.2f} presents per resize (bound 1.00)")
+    if not direct and per > bound + 1e-9:
+        print(f"resize-cost: FAIL -- {per:.2f} presents per resize (bound 1.00 + lone Exposes {alone}/{N} = {bound:.2f})")
         ok = False
     sys.exit(0 if ok else 1)
 

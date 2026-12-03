@@ -253,7 +253,8 @@ leg for it (`panic`, `panic-app --window`): configured (580, 250) under
 the screen, the surface and canvas read (540, 220) under it and after
 `app.retry` at `5af8db2f`, and (580, 250) at each after the fix.
 
-**T95.23's verdict: measured, the kill rule fired.** The fix was built:
+**T95.23's first verdict: measured, the kill rule fired** (superseded
+by the owner's decision below). The fix was built:
 the `Resized` arm keeps the size and sets `must_present` and asks for a
 frame with `request_redraw`, where it drew and presented at once. No
 resize was left unpresented or presented at another size (the surface
@@ -295,6 +296,39 @@ frames; the kept patch leaves it, and it goes with this decision.
 `Occluded`, `ScaleFactorChanged`, input and the agent's wakes ask for a
 frame. The sweep found that T95.24's kept size missed the same branch:
 R-i-close-17.
+
+**T95.23 decided: fixed, on the owner's Q12 (2026-12-03,
+`docs/plan-review-fixes-7536906f.md` §4).** The bound is **1.00 presents
+per resize plus the Exposes that arrive alone**: the residue above is
+the platform's own redraw, Xephyr's Expose arriving after the resize in
+a read of its own, which winit 0.30 cannot tell from a real one, so one
+present is allowed for each. The kept patch is applied (the `Resized`
+arm asks for a frame and draws nothing itself).
+
+`scripts/resize_cost.py`'s proxy counts, per window, the Exposes the
+server sent in a read of its stream that holds no ConfigureNotify for
+that window; the drive judges `presents per resize <= 1.00 + lone/20`
+and prints each quantity beside the bound, and every resize's count
+beside its Expose and whether it was alone. The direct leg has no proxy,
+so it cannot count lone Exposes: its count is printed, not judged. On
+`:73`, 20 resizes a leg:
+
+| `just resize-cost` | proxy, scale 1 | proxy, scale 2 | direct (printed) |
+|---|---|---|---|
+| the patch reverted (`cebcb378`'s winit) | **2.00**, bound 1.25 (5 alone): FAIL | **2.00**, bound 1.35 (7 alone): FAIL | 2.00 |
+| the fix | **1.00**, bound 1.30 (6 alone) | **1.20**, bound 1.55 (11 alone) | 1.50 |
+| injection: the arm draws, then asks for a frame | **2.00**, bound 1.60 (12 alone): FAIL | **2.00**, bound 1.60 (12 alone): FAIL | 2.00 |
+
+With the fix, each of the four resizes that presented twice had its
+Expose alone; no resize presented twice without one. The stale-frame
+half of K95.23 held throughout (surface and canvas the configured size
+after every resize, at both scales). R-i-close-17's `panic` leg passed
+in all three runs: (580, 250) under the screen and after the retry.
+Wayland was not tested.
+
+The panic screen's synchronous `Resized` draw (the sibling above) is
+unchanged: the screen's frames are not the window's frames, and moving
+it is outside Q12.
 
 ## T95.27 — the image atlas keeps its peak (R-i-close-18)
 
