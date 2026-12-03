@@ -277,8 +277,7 @@ Space-separated terms, all of which must match:
 | `#save` | author id, from `#[widget_id("save")]` |
 | `label` | widget kind name — one no node of the tree carries is refused (`-32602`) with the kinds there are |
 | `~text` | the text it **shows** contains "text" — a value or a label |
-| `~=text` | the text it shows **is** "text", trimmed — a value or a label |
-| `~="Save file"` | either text term, quoted, for a text holding spaces; `\"` and `\\` inside (M95/T95.18) |
+| `~=text` | the text it shows **is** "text", trimmed — a value or a label; either text term quoted, `~="Save file"`, holds spaces, with `\"` and `\\` inside (M95/T95.18) |
 | `%3` | row 3 of a repeater, counted from 0 — written with its owner, `#menu > %3` |
 | `@app.rs:42` | source provenance — file suffix, optional line |
 | `7` | table index |
