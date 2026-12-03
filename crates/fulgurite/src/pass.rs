@@ -1309,9 +1309,14 @@ fn dispatch_at<S: crate::event::App>(
     // So a captured node that is gone loses the capture and the press
     // with it — pressed bits, the press shade, the press latch — and the
     // event falls through to ordinary dispatch rather than reaching it.
+    //
+    // **And when its node is disabled** — M95/T95.10 (R-i-frame-4), M57/A16
+    // and C5's focus rule applied to the pointer: a slider disabled while
+    // held took every move until the release, changing a value nobody
+    // could change.
     if let Some(cap) = *capture {
         let cap = cap as usize;
-        if cap < table.len() && gone(table.len(), style, st, cap) {
+        if cap < table.len() && (gone(table.len(), style, st, cap) || disabled_at(table, st, cap)) {
             *capture = None;
             release_press(st, &mut input.pressed, &mut input.state_writes);
             input.press = None;
