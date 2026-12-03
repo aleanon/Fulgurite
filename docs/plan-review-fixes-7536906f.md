@@ -25,6 +25,12 @@
 > and awaits its `just ci-verify`.** R-i-gpu-1 and -2 stay open for
 > T95.21; T95.17's corpus lists them known-red, and its RTX leg is owed
 > (§6).
+> **T95.8–T95.11 are built** (2026-12-03, `e55c9fa4`..`dc01926a`): T95.8's
+> request was built and its kill rule K95.8c fired on the frame arm, so
+> the fallback was taken (`docs/reveal-decision.md` §6) and R-i-frame-2
+> closes `measured`, for the owner; eleven findings fixed, R-i-widgets-2
+> split, and three more filed and fixed (R-i-close-13 to -15). **M95b is
+> built and awaits its `just ci-verify`.**
 
 ## 0. Where it stands
 
@@ -487,16 +493,56 @@ honouring its styled size — each recommended as built). R-g-close-55
   13 GB, below the 30 GB the brief names, with `target/ci` at 306 GB and
   `target/selftest` at 40 GB untouched.
 
+- **T95.8: the kill rule fired on placement it cannot resolve.** The
+  request was built (`974527a0`) and held K95.8a (`firmware_interactive`
+  +354 B of 550), K95.8b (`Style` 108 B, `NodeState` 96 B) and K95.8d (no
+  per-node field). On the frame arm the fix read 103,179 instructions
+  above the placement control's maximum (+0.0005%), with eight runs a
+  side resolving about 2k; the arm sends no key, so no reveal ran, and a
+  second inert control sat 24,669 from the first and 147,144 from the
+  base. The rule fired as written and the fallback was taken (reverted
+  at `3787f263`); `docs/reveal-decision.md` §6 has the table. **For the
+  owner:** whether a kill rule on instruction counts can be judged
+  against one placement control when inert changes alone move the arm by
+  more than the fix does (Q8's form, §1). R-i-frame-2 and the ScrollView
+  half of R-i-widgets-2 wait on it.
+- **T95.8's build found the firmware paints the focus ring**: the device
+  fixture calls `driver::paint_focus_ring`, so a change to it is a
+  firmware change.
+- **T95.8: a reveal from the last layout must net out a scroll made
+  since.** The first build's injection "reveal on any consumer" stayed
+  green: PageUp scrolled the page and the reveal, in the same event,
+  judged the focused button where the last layout had put it, in view.
+  `ScrollView` kept the offset it last placed at to correct for it; kept
+  in the patch.
+- **T95.9 (R-i-widgets-4): a chooser opening has no box to reveal in.**
+  `set_highlight` reveals against the last layout, and a list opened by
+  focus has not been laid out open, so the highlight alone scrolled
+  nothing (the injection read "highlight Some(35), the top row chose
+  Some(0)"); `OptionList` keeps the reveal owed until its next layout.
+  `keyboard_rows.rs`'s picklist case walked from no row and now walks
+  from the choice.
+- **T95.10 (R-i-frame-3): an unconditional re-hover broke the menu bar.**
+  Re-asking `Hover` after every consumed key moved an open `MenuBar`
+  back to the title under a pointer that never moved (`menu_bar.rs`);
+  the move is made only when the node or row under the pointer changed.
+- **T95.11 (R-i-widgets-5): the role table's `SetValue(0.5)` is the
+  dividers' default.** `every_published_action_is_handled` sends 0.5,
+  "a value no row starts at", and both dividers start at 0.5; the
+  catalogue now sets them at 0.4. The new file's other-direction test
+  was vacuous at the parent (its setup accepted a `SetValue` that did
+  nothing) and asserts the setup now.
+
 ## Appendix — every finding, its task and its status
 
 <!-- ledger:start -->
 | finding | severity | task | status | note |
 |---|---|---|---|---|
 | R-i-frame-1 | S2 | T95.2 | fixed | `b0cbbc41` |
-| R-i-frame-2 | S2 | T95.9 | open | |
-| R-i-frame-3 | S3 | T95.10 | open | |
-| R-i-frame-4 | S3 | T95.10 | open | |
-| R-i-frame-5 | S3 | T95.10 | open | |
+| R-i-frame-2 | S2 | T95.9 | measured | T95.8's kill rule K95.8c fired: built at `974527a0`, reverted at `3787f263`; the frame arm +103,179 instructions over the placement control's maximum (+0.0005%), placement alone 25k-172k (`docs/reveal-decision.md` §6); the patch at `target/review-probes/m95b-k/fix-r-i-frame-2.patch`; for the owner |
+| R-i-frame-3 | S3 | T95.10 | fixed | `0347e054`; its sweep filed R-i-close-14 |
+| R-i-frame-4 | S3 | T95.10 | fixed | `23dc3071` |
+| R-i-frame-5 | S3 | T95.10 | fixed | `712be8f2`; its sweep filed R-i-close-15 |
 | R-i-style-1 | S3 | T95.6 | fixed | `7f3e92ac`; refused at lowering and repaired in the core |
 | R-i-style-2 | S3 | T95.6 | fixed | `9e167862` |
 | R-i-style-3 | S4 | T95.19 | fixed | `49b3b5d1`; the gate is M26's `island_seeds.rs` |
@@ -507,13 +553,13 @@ honouring its styled size — each recommended as built). R-g-close-55
 | R-i-text-5 | S3 | T95.5 | fixed | `6ef42f97` |
 | R-i-text-6 | S3 | T95.26 | open | kill rule |
 | R-i-text-7 | S4 | T95.5 | fixed | `ce6eb35e`; its link twin fixed with it |
-| R-i-widgets-1 | S2 | T95.9 | open | |
-| R-i-widgets-2 | S3 | T95.9 | open | |
+| R-i-widgets-1 | S2 | T95.9 | fixed | `6543f5bd`; per widget, T95.8's fallback |
+| R-i-widgets-2 | S3 | T95.9 | split | fixed `6383a437`, a Tree with a height of its own scrolls and reveals (T95.8's fallback); measured, a Tree inside a ScrollView needs the request K95.8c stopped, with R-i-frame-2 |
 | R-i-widgets-3 | S3 | T95.22 | open | kill rule |
-| R-i-widgets-4 | S3 | T95.9 | open | |
-| R-i-widgets-5 | S3 | T95.11 | open | |
-| R-i-widgets-6 | S3 | T95.11 | open | |
-| R-i-widgets-7 | S4 | T95.11 | open | |
+| R-i-widgets-4 | S3 | T95.9 | fixed | `aaa83644`; its sweep filed R-i-close-13 |
+| R-i-widgets-5 | S3 | T95.11 | fixed | `3b1d53f7` |
+| R-i-widgets-6 | S3 | T95.11 | fixed | `f1d6541c` |
+| R-i-widgets-7 | S4 | T95.11 | fixed | `dc01926a` |
 | R-i-shell-1 | S2 | T95.3 | fixed | `97cad8e6` |
 | R-i-shell-2 | S3 | T95.1 | fixed | Q7; `9f009229` |
 | R-i-shell-3 | S3 | T95.25 | open | kill rule |
@@ -554,7 +600,7 @@ honouring its styled size — each recommended as built). R-g-close-55
 | R-i-close-10 | S3 | T95.19 | fixed | `9f951676`; R-i-close-9's sibling; +56 B on the field firmwares |
 | R-i-close-11 | S3 | T95.19 | fixed | `877f19f2`; the coordinator's extra item 2 |
 | R-i-close-12 | S3 | T95.19 | fixed | `7675d970`; the coordinator's extra item 3; R-i-style-1's sibling |
-| R-i-close-13 | S3 | T95.9 | open | R-i-widgets-4's sibling, found by its sweep |
-| R-i-close-14 | S3 | T95.10 | open | R-i-frame-3's sibling, found by its sweep |
-| R-i-close-15 | S4 | T95.10 | open | R-i-frame-5's sibling, found by its sweep |
+| R-i-close-13 | S3 | T95.9 | fixed | `5ec6f7e8`; R-i-widgets-4's sibling, found by its sweep |
+| R-i-close-14 | S3 | T95.10 | fixed | `1856c7c3`; R-i-frame-3's sibling, found by its sweep |
+| R-i-close-15 | S4 | T95.10 | fixed | `97c641c2`; R-i-frame-5's sibling, found by its sweep |
 <!-- ledger:end -->
