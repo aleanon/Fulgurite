@@ -1,4 +1,14 @@
-# Results: the five consumers, as they are today
+# Results: the five consumers, at M92's close (2026-11-21)
+
+> **A dated record, not the current state** (M95/T95.19, R-i-embedded-5).
+> It was titled "as they are today", and its newest table is M92's close
+> at `cd910692`: M62-M64 have landed since, so a figure here is that
+> commit's. The current ones are owned elsewhere: the firmware `.text`
+> by `docs/results-embedded.md`'s headline, `Style` and `NodeState` by
+> `docs/results-style-capabilities.md` (K63.1, Q2) and
+> `crates/fulgurite/tests/cursor.rs`, and the RAM row on a 100-node
+> tree by `docs/results-embedded.md` (M95/T95.29). Every verdict below
+> still holds within its ceiling on those.
 
 **Measured 2026-11-18 at `aaa8fb8e`** (M92/T92.5,
 `docs/plan-goal-fixes-d06e7bec.md`). The goal says the framework can be
@@ -38,7 +48,7 @@ launches at 8.5 to 11.3 (T92.50's own were at 7 to 9).
 |---|---|---:|---:|---:|---|
 | small MCU UI | `.text`, `firmware_interactive`, `size` (the gated profile since D15) | 36,992 B (`docs/results-embedded.md`, "The proposed size-profile budget") | 47,104 B (46 KB) | 35,208 B | yes |
 | | `.text`, the same, `release` (the baseline's column; gates nothing since D15) | 64,504 B | 81,920 B | 56,706 B | yes |
-| | RAM for the tree | 16.8 KB per 100 nodes | 24 KB per 100 nodes | 16.8 KB (`Style` 84 B and `NodeState` 88 B, asserted by `crates/fulgurite/tests/cursor.rs`) | yes |
+| | RAM for the tree | 16.8 KB per 100 nodes | 24 KB per 100 nodes | 16.8 KB (`Style` 84 B and `NodeState` 88 B at `cd910692`, as `crates/fulgurite/tests/cursor.rs` then asserted; since M63 it asserts `Style` 108 B on a host, 104 B on the target, and `NodeState` is 96 B: `docs/results-style-capabilities.md`) | yes |
 | | stack, cold frame | 1,296 B (`release`) | 4,096 B | 1,288 B (`size`, `just stack`) | yes |
 | | pixels drawn | draws no pixels | 7,680 px sent for a label change (T92.43's bound, `docs/results-embedded.md`, "Partial update, assembled") | `firmware_partial` draws: 209 px sent for the label change, of a 76,800 px panel (`docs/results-competitive.md` §9) | yes |
 | Android app | package size | 852,323 B | 869,369 B | 864,611 B | yes |
