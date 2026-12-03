@@ -17,8 +17,14 @@
 > failed, 0 skipped), on its first run. **T95.12–T95.16 are built**
 > (2026-12-03, `0f5b1717`..`8773e825`): eight findings fixed and
 > R-i-gates-6 split (its requirements fixed, its display half not
-> reproduced, its zero-test half open). M95c's other tasks, T95.17–T95.20,
-> are not built.
+> reproduced, its zero-test half open). **T95.17–T95.20 are built**
+> (2026-12-03, `9ce7bcd9`..`c5ce07ad`), with the owner's Q9 and Q10 of
+> the same day: the agent's four locator findings, five doc-drift
+> findings, R-i-gates-6's zero-test half and the partial stack model's
+> slope; six more filed and fixed (R-i-close-7 to -12). **M95c is built
+> and awaits its `just ci-verify`.** R-i-gpu-1 and -2 stay open for
+> T95.21; T95.17's corpus lists them known-red, and its RTX leg is owed
+> (§6).
 
 ## 0. Where it stands
 
@@ -252,6 +258,8 @@ as recommended" the same day, so each row's recommendation is the decision.
 | Q6 | Is `NumberInput` refusing full-width digits a defect? | Yes: normalise U+FF10–FF19, U+FF0E, U+FF0D and U+2212 |
 | Q7 | Decide D7 (the panic screen's R on any layout, built at `b39d04b3`) before T95.1? | Yes, so the screen changes once |
 | Q8 | Judge every instruction-count kill rule against a placement control (§1)? | Yes, from M95 on; earlier readings stand as recorded |
+| Q9 | R-i-gates-6's zero-test half: count zero-test binaries per crate alone, against an allow list with reasons, both ways? | Yes (asked and DECIDED 2026-12-03, as recommended); built in M95c |
+| Q10 | Measure the partial-update stack model at a deeper tree, so its per-level slope is checked rather than assumed, and refit it if they disagree? | Yes (asked and DECIDED 2026-12-03, as recommended); built in M95c, no finding unless the model under-estimates |
 
 **Decided with them, from M94** (`docs/plan-review-fixes-282f4ac4.md`): D6 (an
 application-held sender survives a cancel, `d4acbae3`); D7; R-h-close-35
@@ -407,6 +415,78 @@ honouring its styled size — each recommended as built). R-g-close-55
   tree's whole session) and the band walk (1,288 B) stay judged by the
   budget alone.
 
+- **T95.17: one of the three probes is red on lavapipe too.** The plan
+  expected the corpus to read 0 there and to need the RTX leg. The s39
+  case (an image's edge column in its side slot) and the shadow do read 0
+  on llvmpipe, as the review found; the ramp at x 10.5005 reads 8 px,
+  worst 111, on llvmpipe as on the review's probe. So `KNOWN_RED` lists
+  the ramp for every adapter and the other two for discrete ones, a
+  listed case that reads 0 fails as stale, and `just gpu` is green on
+  llvmpipe. **The RTX leg is owed**: the NVIDIA kernel module (580.178)
+  and userspace (580.196) disagreed all session ("Driver/library version
+  mismatch"), so Vulkan listed llvmpipe alone; until a reboot loads the
+  matching module, the two discrete entries rest on the review's figures.
+- **T95.18: reporting, not refusing, and a session on the wire.** A click
+  by selector answers `hit` (taken before the press, overlays first,
+  through the new `AgentHost::hit_at`) and `reached`; `TestApp::click`
+  fails on `reached: false`. A refusal on the wire, as `input.fill` does,
+  was not taken: a drive that presses a covered control on purpose would
+  have had to switch to coordinates, and no live leg could be run to see
+  which do. A kind is "unknown" when no node of the tree carries it,
+  since nothing lists every kind a crate could define. The cursor's
+  session is a separate field rather than a change to `frame`, so the
+  scripts that read `frame` and `since` are unchanged; a client that
+  sends no `session` keeps M94's partial protection. The agent protocol
+  has no version constant to move.
+- **T95.18's sweep left two siblings recorded, not fixed:** `ui.explain`
+  hit-tests from the tree alone, without the host's overlays; and a press
+  outside an open popup that dismisses it is consumed while `hit` names
+  the control under the point (`reached` true).
+- **T95.19: the doc-drift sweep found its own findings.** R-i-shell-4's
+  shape (one item's rustdoc attached to its neighbour) was found three
+  more times by reading 108 heuristic matches in full (R-i-close-7).
+  `TextArea`'s stand-in caret (the coordinator's item 1) had a twin in
+  `TextInput` (R-i-close-10), which a firmware links: its first fix cost
+  +364 B of `.text`, counting characters with `chars()`, and the second
+  +56 B, counting the bytes that start one.
+- **T95.19 (Q10): the measured slope is a third of the assumed one, and
+  the fixture moves under its own code.** The partial path at depths 3-6
+  reads about 95 B a level, not 272, so the model has a slope of its own
+  (104 B) and an intercept keeping depth 3 at 2,424 B. Put inside `fwq`,
+  the sweep moved `fwq`'s own cold frame 1,328 -> 1,336 B (over its
+  model) and its partial updates by 264 B, with nothing they measure
+  changed: fat LTO and one codegen unit re-decide inlining for the whole
+  binary. It runs as `fwq_deep`, sharing the harness (`src/qemu.rs`).
+  The same effect is a 216 B spread between `Partial::update` (2,384 B)
+  and its generic copy (2,168 B) on one tree, larger than the model's
+  40 B headroom; recorded in `docs/results-embedded.md`.
+- **T95.19, the locale sweep (the coordinator's item 5) found nothing
+  red.** mawk converts a `-v` value without the locale (`-v s=25.4`,
+  `s + 0 > 25` is true under nb_NO) and converts a field with it (`$1`
+  "0.49" reads 0), and every awk outside `LC_ALL=C` that reads a field
+  as a number reads an integer: test counts, section sizes, symbol
+  sizes. `const-budget` (T95.14) was the one decimal field, and is under
+  `LC_ALL=C`. No finding was filed and no gate added.
+- **T95.19 (R-i-embedded-3): the matched first frame is 2,384 B**, the
+  partial path's caret figure exactly; LVGL's 4,000 B is 1.68x it, not
+  the 3.1x the paragraph showed against the cold frame.
+- **T95.20: not reproduced, and not reproducible here.** :73 is Xephyr,
+  X11, where winit 0.30.13's `Window::theme` returns `None`
+  (`platform_impl/linux/x11/window.rs:1905`), and on Wayland it is the
+  client-side frame's own theme, not the desktop's, so no window on this
+  machine is ever told a theme to lose. The held-modifiers half is
+  platform-independent and was not driven live: it needs a hot window
+  held with Ctrl across a source edit, which was not built in this batch.
+- **Q9: 34 binaries are empty alone**, each by one `#![cfg]`: `fonts` 26
+  (and `fonts` with `shaping` 1) in the shell, `observe` 2 and `a11y` 2 in
+  the widgets, `a11y` 1 in the window crate, `reload` 1 in the core,
+  `shader` 1 in the GPU crate.
+- **Disk.** The partition reached 0 B free during this batch (the
+  workspace build failed "No space left on device"); clearing
+  `target/debug/incremental` and the review probes' targets left about
+  13 GB, below the 30 GB the brief names, with `target/ci` at 306 GB and
+  `target/selftest` at 40 GB untouched.
+
 ## Appendix — every finding, its task and its status
 
 <!-- ledger:start -->
@@ -419,7 +499,7 @@ honouring its styled size — each recommended as built). R-g-close-55
 | R-i-frame-5 | S3 | T95.10 | open | |
 | R-i-style-1 | S3 | T95.6 | fixed | `7f3e92ac`; refused at lowering and repaired in the core |
 | R-i-style-2 | S3 | T95.6 | fixed | `9e167862` |
-| R-i-style-3 | S4 | T95.19 | open | |
+| R-i-style-3 | S4 | T95.19 | fixed | `49b3b5d1`; the gate is M26's `island_seeds.rs` |
 | R-i-text-1 | S0 | T95.0 | fixed | Q1; `056bc2a3` |
 | R-i-text-2 | S3 | T95.5 | fixed | `e4c5315b` |
 | R-i-text-3 | S3 | T95.5 | fixed | `793b98f4` |
@@ -437,30 +517,30 @@ honouring its styled size — each recommended as built). R-g-close-55
 | R-i-shell-1 | S2 | T95.3 | fixed | `97cad8e6` |
 | R-i-shell-2 | S3 | T95.1 | fixed | Q7; `9f009229` |
 | R-i-shell-3 | S3 | T95.25 | open | kill rule |
-| R-i-shell-4 | S4 | T95.19 | open | |
+| R-i-shell-4 | S4 | T95.19 | fixed | `ea886e48`; its sweep filed R-i-close-7 |
 | R-i-platform-1 | S2 | T95.1 | fixed | Q7; regression from T94.22; `d7a04727` |
 | R-i-platform-2 | S3 | T95.23 | open | kill rule |
-| R-i-platform-3 | S3 | T95.20 | open | plausible |
+| R-i-platform-3 | S3 | T95.20 | not-reproduced | plausible; :73 is X11, where winit 0.30.13 reports no theme (`x11/window.rs:1905`), and Wayland's `theme()` is the frame's own; the held-modifiers half was not driven live (§6) |
 | R-i-platform-4 | S4 | T95.24 | open | kill rule |
-| R-i-platform-5 | S4 | T95.19 | open | |
-| R-i-gpu-1 | S3 | T95.21 | open | after T95.17 |
-| R-i-gpu-2 | S3 | T95.21 | open | after T95.17 |
-| R-i-agent-1 | S3 | T95.18 | open | |
-| R-i-agent-2 | S3 | T95.18 | open | |
-| R-i-agent-3 | S3 | T95.18 | open | |
-| R-i-agent-4 | S3 | T95.18 | open | reopens R-h-agent-2 in part |
+| R-i-platform-5 | S4 | T95.19 | fixed | `34c35e6f`; `check_default_features_doc.sh` |
+| R-i-gpu-1 | S3 | T95.21 | open | T95.17 `6d534699` lists it known-red on discrete; the RTX leg not run (driver mismatch); lavapipe reads 0 px |
+| R-i-gpu-2 | S3 | T95.21 | open | T95.17 `6d534699`: the ramp at x 10.5005 is red on lavapipe too, 8 px, worst 111; the shadow listed known-red on discrete, 0 px on lavapipe |
+| R-i-agent-1 | S3 | T95.18 | fixed | `9ce7bcd9`; `hit` and `reached` on every pointer reply |
+| R-i-agent-2 | S3 | T95.18 | fixed | `c5745bd2` |
+| R-i-agent-3 | S3 | T95.18 | fixed | `aeba2ef3`; `~="a b"` |
+| R-i-agent-4 | S3 | T95.18 | fixed | `7a1db615`; reopens R-h-agent-2 in part; a `session` on every reply naming a frame |
 | R-i-agent-5 | S4 | T95.7 | fixed | `6bd12c3c` |
 | R-i-gates-1 | S3 | T95.12 | fixed | Q4; `0f5b1717`; M95's base `7536906f` is a `**Base:**` marker in its queue entry |
 | R-i-gates-2 | S3 | T95.13 | fixed | `d49585ac`; cleared, not refused, and recorded |
 | R-i-gates-3 | S3 | T95.14 | fixed | Q5; `5f67c9b3` |
 | R-i-gates-4 | S3 | T95.15 | fixed | `c9e6fb84`; shown on `:73` with a boot panic; gpu-parity and tasks-drive fixed with it |
 | R-i-gates-5 | S3 | T95.15 | fixed | `b72312fd` |
-| R-i-gates-6 | S4 | T95.15 | split | the GPU and font requirements fixed `c628d6a4`; the display half not-reproduced, agent_transport is not built alone; zero-test binaries alone open, outside T95.15's scope (§6) |
+| R-i-gates-6 | S4 | T95.15 | fixed | the GPU and font requirements `c628d6a4`; zero-test binaries alone `f08ebffd` (Q9); the display half not-reproduced, agent_transport is not built alone |
 | R-i-embedded-1 | S3 | T95.16 | fixed | Q3; `5b87eaf9` |
 | R-i-embedded-2 | S3 | T95.16 | fixed | Q2; `8773e825` |
-| R-i-embedded-3 | S4 | T95.19 | open | |
+| R-i-embedded-3 | S4 | T95.19 | fixed | `b38bc741`; §9 regenerated `ff5dbd4b` |
 | R-i-embedded-4 | S3 | T95.14 | fixed | Q5; `c2d18bbd`; CPU time |
-| R-i-embedded-5 | S4 | T95.19 | open | |
+| R-i-embedded-5 | S4 | T95.19 | fixed | `fd3a44ee` |
 | R-i-critic-1 | S2 | T95.4 | fixed | not seen by a skeptic; `4180addb` |
 | R-i-close-1 | S3 | T95.4 | fixed | `f1e21512`; R-i-critic-1's sibling |
 | R-i-close-2 | S3 | T95.4 | fixed | `026c85b1`; R-i-critic-1's sibling |
@@ -468,10 +548,10 @@ honouring its styled size — each recommended as built). R-g-close-55
 | R-i-close-4 | S3 | T95.5 | fixed | `febc6050`; found building T95.5 |
 | R-i-close-5 | S3 | T95.5 | fixed | `01b51c24`; seen building T95.4 (§6) |
 | R-i-close-6 | S3 | T95.5 | fixed | `e1af98e1`; seen building T95.1 (§6) |
-| R-i-close-7 | S4 | T95.19 | open | R-i-shell-4's sibling, found by its sweep |
-| R-i-close-8 | S4 | T95.19 | open | the coordinator's extra item 6 |
-| R-i-close-9 | S3 | T95.19 | open | the coordinator's extra item 1; seen building T95.4 |
-| R-i-close-10 | S3 | T95.19 | open | R-i-close-9's sibling |
-| R-i-close-11 | S3 | T95.19 | open | the coordinator's extra item 2 |
-| R-i-close-12 | S3 | T95.19 | open | the coordinator's extra item 3; R-i-style-1's sibling |
+| R-i-close-7 | S4 | T95.19 | fixed | `dc7e7395`, `6de7544b`; R-i-shell-4's sibling, found by its sweep |
+| R-i-close-8 | S4 | T95.19 | fixed | `93afaead`; the coordinator's extra item 6 |
+| R-i-close-9 | S3 | T95.19 | fixed | `01a5e1a8`; the coordinator's extra item 1; seen building T95.4 |
+| R-i-close-10 | S3 | T95.19 | fixed | `9f951676`; R-i-close-9's sibling; +56 B on the field firmwares |
+| R-i-close-11 | S3 | T95.19 | fixed | `877f19f2`; the coordinator's extra item 2 |
+| R-i-close-12 | S3 | T95.19 | fixed | `7675d970`; the coordinator's extra item 3; R-i-style-1's sibling |
 <!-- ledger:end -->
