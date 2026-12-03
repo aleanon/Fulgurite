@@ -95,6 +95,7 @@ CLEAR_PREFIXES=(
     LIVE_GATE_
     K64_6_
     VELLO_
+    GPU_COSTS_
     CARGO_PROFILE_
     CARGO_BUILD_
 )

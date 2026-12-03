@@ -1,7 +1,7 @@
 //! **The GPU-time arms of M92/T92.82** — R-g-gpu-4, R-g-gpu-9,
 //! R-g-gpu-10 and R-g-gpu-13 (`docs/plan-goal-fixes-d06e7bec.md`).
 //!
-//! Each arm is a frame's wall time **with the device waited for**
+//! Each arm but `precision` is a frame's wall time **with the device waited for**
 //! ([`Gpu::wait`]; without it every row times the queue submission, as the
 //! first table of the glass example did), headless. Two sides are interleaved run
 //! by run, eight runs a side, each run the median of `FRAMES` frames: the
@@ -12,7 +12,7 @@
 //! ruling). `docs/results-gpu.md` ("The GPU-time arms on the reference GPU") owns them.
 //!
 //! ```text
-//! cargo run --release -p fulgurite-wgpu --example gpu_costs [reset|adapt|blit|instance|hints]...
+//! cargo run --release -p fulgurite-wgpu --example gpu_costs [reset|adapt|blit|instance|hints|precision]...
 //! ```
 //!
 //! - `reset` (R-g-gpu-4): the `tests/atlas_churn.rs` scene, 60 moving
@@ -42,6 +42,12 @@
 //!   device opened with `GpuMemory::Performance` and with
 //!   `GpuMemory::MemoryUsage`, since a default changes only if it saves
 //!   memory with the frame unmoved.
+//! - `precision` (R-i-gpu-1, -2; M95/T95.21's kill rule K95.21b): a 1080p
+//!   frame of every fragment kind, its **GPU time from timestamps** written
+//!   before and after the frame's submission, not the wall clock. One build
+//!   is one side (the shader is compiled in), so `GPU_COSTS_RUNS=1` lets a
+//!   script interleave builds a run at a time
+//!   (`docs/results-costs-m95d.md`, T95.21).
 
 use fulgurite::display::{
     Color, DisplayList, ImageId, Material, PathEl, PathPaint, Renderer, Scene, AFFINE_IDENTITY,
@@ -654,9 +660,125 @@ fn hints() {
     }
 }
 
+// ---- precision (R-i-gpu-1, -2; M95/T95.21) ---------------------------------
+
+/// T95.21's frame: every fragment kind the shapes pipeline has, at 1080p,
+/// so a change to the fragment stage's position or to the image arm shows
+/// in the GPU time of the frame that runs it. 12 x 8 cells, each a rounded
+/// rect, a shadow, a border, a gradient, a line, an image at a fractional
+/// origin (the findings' case) and a text run; one LIQUID panel over the
+/// middle.
+fn precision_frame(w: u32, h: u32) -> DisplayList {
+    use fulgurite::display::{GradShape, Stops};
+    let mut l = DisplayList::new();
+    l.rect([0.0, 0.0, w as f32, h as f32], Color(236, 238, 242, 255));
+    for r in 0..8 {
+        for c in 0..12 {
+            let (x, y) = (8.0 + c as f32 * 159.5, 8.0 + r as f32 * 133.5);
+            l.shadow([x + 4.0, y + 4.0, x + 150.0, y + 124.0], 8.0, 10.0, None, fulgurite::display::SHADOW_COLOR);
+            l.rounded_rect([x + 4.0, y + 4.0, x + 150.0, y + 124.0], Color(255, 255, 255, 255), 8.0);
+            l.stroked_rect([x + 6.0, y + 6.0, x + 148.0, y + 122.0], Color(60, 90, 200, 255), 6.0, 1.5);
+            l.gradient(
+                [x + 10.0, y + 10.0, x + 70.0, y + 40.0],
+                Stops::two(Color(255, 200, 0, 255), Color(200, 0, 120, 255)),
+                GradShape::Linear { angle: 0.0 },
+                4.0,
+            );
+            l.line(Point { x: x + 10.0, y: y + 118.0 }, Point { x: x + 140.0, y: y + 96.0 }, 2.0, Color(20, 160, 90, 255));
+            l.image([x + 76.5005, y + 10.25, x + 140.5005, y + 58.25], IMAGE, Color(255, 255, 255, 255), 0);
+            l.text([x + 10.0, y + 64.0, x + 146.0, y + 82.0], "Fractional 10.5005", 12.0, Color(20, 20, 24, 255));
+        }
+    }
+    l.glass([560.0, 300.0, 1360.0, 780.0], 28.0, Material::LIQUID);
+    l
+}
+
+/// **The fragment stage's GPU time on T95.21's frame**, read from GPU
+/// timestamps written before and after the frame's submission on the
+/// same queue, so the figure is the device's and does not move with the
+/// CPU's load. Each run is the median of `FRAMES` frames; `RUNS` runs
+/// (`GPU_COSTS_RUNS` overrides, so a script can interleave builds one run
+/// at a time). One line per run: `precision: run <i> <median us>`.
+fn precision() {
+    let (w, h) = (1920u32, 1080u32);
+    let instance = wgpu::Instance::new(wgpu::InstanceDescriptor::new_without_display_handle());
+    let Ok(adapter) = pollster::block_on(instance.request_adapter(&wgpu::RequestAdapterOptions::default())) else {
+        return println!("precision: no adapter");
+    };
+    let need = wgpu::Features::TIMESTAMP_QUERY | wgpu::Features::TIMESTAMP_QUERY_INSIDE_ENCODERS;
+    if !adapter.features().contains(need) {
+        return println!("precision: {} has no timestamp queries inside encoders", adapter.get_info().name);
+    }
+    let Ok((device, queue)) = pollster::block_on(adapter.request_device(&wgpu::DeviceDescriptor {
+        label: Some("gpu_costs precision"),
+        required_limits: adapter.limits(),
+        required_features: need,
+        ..Default::default()
+    })) else {
+        return println!("precision: no device");
+    };
+    let Some(ctx) = GpuContext::from_device(&instance, &adapter, &device, &queue) else {
+        return println!("precision: the context refused the device");
+    };
+    let Some(mut g) = Gpu::on_context(&ctx, w, h) else { return println!("precision: no renderer") };
+    let font = font();
+    g.set_font(Some(&font));
+    g.set_images(Box::new(Store((0..64 * 64 * 4).map(|i| (i * 7 % 251) as u8).collect())));
+    let l = precision_frame(w, h);
+    let qs = device.create_query_set(&wgpu::QuerySetDescriptor {
+        label: Some("precision"),
+        ty: wgpu::QueryType::Timestamp,
+        count: 2,
+    });
+    let resolve = device.create_buffer(&wgpu::BufferDescriptor {
+        label: Some("precision resolve"),
+        size: 16,
+        usage: wgpu::BufferUsages::QUERY_RESOLVE | wgpu::BufferUsages::COPY_SRC,
+        mapped_at_creation: false,
+    });
+    let read = device.create_buffer(&wgpu::BufferDescriptor {
+        label: Some("precision read"),
+        size: 16,
+        usage: wgpu::BufferUsages::COPY_DST | wgpu::BufferUsages::MAP_READ,
+        mapped_at_creation: false,
+    });
+    let period = queue.get_timestamp_period() as f64;
+    let mut frame = || -> f64 {
+        let mut a = device.create_command_encoder(&wgpu::CommandEncoderDescriptor::default());
+        a.write_timestamp(&qs, 0);
+        queue.submit([a.finish()]);
+        g.render_scene(Scene::whole(&l, w, h));
+        g.flush();
+        let mut b = device.create_command_encoder(&wgpu::CommandEncoderDescriptor::default());
+        b.write_timestamp(&qs, 1);
+        b.resolve_query_set(&qs, 0..2, &resolve, 0);
+        b.copy_buffer_to_buffer(&resolve, 0, &read, 0, 16);
+        queue.submit([b.finish()]);
+        read.slice(..).map_async(wgpu::MapMode::Read, |r| r.expect("map"));
+        device.poll(wgpu::PollType::wait_indefinitely()).expect("poll");
+        let t = {
+            let d = read.slice(..).get_mapped_range().expect("mapped");
+            let t0 = u64::from_le_bytes(d[0..8].try_into().unwrap());
+            let t1 = u64::from_le_bytes(d[8..16].try_into().unwrap());
+            t1.wrapping_sub(t0) as f64 * period / 1e3
+        };
+        read.unmap();
+        t
+    };
+    for _ in 0..5 {
+        frame();
+    }
+    let runs = std::env::var("GPU_COSTS_RUNS").ok().and_then(|v| v.parse().ok()).unwrap_or(RUNS);
+    println!("precision: {} ({w}x{h}, {} commands), GPU timestamps, median of {FRAMES} frames a run", adapter.get_info().name, l.cmds.len());
+    for i in 0..runs {
+        let mut v: Vec<f64> = (0..FRAMES).map(|_| frame()).collect();
+        println!("precision: run {i} {:.2} us", median(&mut v));
+    }
+}
+
 fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
-    let all = ["reset", "adapt", "blit", "instance", "hints"];
+    let all = ["reset", "adapt", "blit", "instance", "hints", "precision"];
     let which: Vec<&str> =
         if args.is_empty() { all.to_vec() } else { args.iter().map(String::as_str).collect() };
     for w in which {
@@ -666,7 +788,8 @@ fn main() {
             "blit" => blit(),
             "instance" => instance(),
             "hints" => hints(),
-            other => eprintln!("gpu_costs: unknown arm {other} (reset adapt blit instance hints)"),
+            "precision" => precision(),
+            other => eprintln!("gpu_costs: unknown arm {other} (reset adapt blit instance hints precision)"),
         }
     }
 }

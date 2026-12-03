@@ -3,8 +3,8 @@
 > **Each section's arm, bound and kill rule was committed before its fix
 > was built**, from `docs/plan-review-fixes-7536906f.md` §2 (M95d) and the
 > findings in `docs/results-review-7536906f.md` §4. The verdict is appended
-> under each, with its figures. T95.21 (the GPU precision fixes) is not
-> here: it waits for the reference GPU's driver.
+> under each, with its figures. T95.21 (the GPU precision fixes) is the
+> last section; it waited for the reference GPU's driver.
 >
 > **Counts, not clocks, wherever a count captures the claim.** M95b's
 > K95.8c (`docs/reveal-decision.md` §6) found two inert placement controls
@@ -364,3 +364,53 @@ atlas's cost at one edge), grow only when one frame's glyphs or path
 tiles do not fit an empty atlas, and were not shown to keep a transient
 peak; not filed. The software canvas's `ImageStore` keeps decoded images
 by id, which is the application's set, not a peak.
+
+## T95.21 — R-i-gpu-1, -2: the fragment's position and the image's texel
+
+**The claim.** `shader.wgsl`'s `fs` evaluates every shape at `in.p`, a
+varying interpolated from the quad's corners, and the RTX 4070's
+rasteriser snaps those corners to its sub-pixel grid, so `p` sits off the
+pixel centre by up to about 1/512 px. At a hard threshold that flips a
+decision: a shadow's `d < -1` discard (R-i-gpu-2), and a nearest-sampled
+image's texel column, read from outside its atlas slot at an edge
+(R-i-gpu-1) or shifted by one across the whole image (R-i-gpu-2's image
+half). The software canvas evaluates at exact pixel centres.
+
+**Red first, on both adapters** (`tests/parity.rs`,
+`images_and_shadows_at_fractional_rects_agree_across_the_backends`, with
+`KNOWN_RED` emptied; pixels over 2 levels, the worst channel):
+
+| case | RTX 4070 (Vulkan, discrete) | llvmpipe (lavapipe, `just gpu`'s Vulkan-only build) |
+|---|---|---|
+| an image's edge column in its second slot (R-i-gpu-1) | **21 px, worst 171** | 0 px, worst 1 |
+| a ramp at x 10.5005 (R-i-gpu-2, image half) | **128 px, worst 111** | **8 px, worst 111** |
+| a shadow at y 40.49924 (R-i-gpu-2) | **14 px, worst 76** | 0 px, worst 2 |
+
+**The arm** for the cost half is `examples/gpu_costs.rs precision`: a
+1080p frame of every fragment kind the shapes pipeline has (96 cells of a
+shadow, a rounded rect, a border, a gradient, a line, an image at a
+fractional origin and a text run; one LIQUID panel; 674 commands), its
+**GPU time read from timestamps** written on the same queue before and
+after the frame's submission, so the figure is the device's and does not
+move with the CPU's load. A run is the median of 21 frames. The sides are
+separate builds of the same binary, since the shader is compiled in: the
+base, **two placement controls** (the base with an inert change in `fs`:
+a dead `discard` branch before the `switch`, and a dead store after the
+image arm's sample), and the fix. The four binaries are run one run at a
+time, interleaved, eight runs each, on the RTX 4070.
+
+**The kill rule**, written before the fix:
+
+- **K95.21a** fires if `just gpu-parity`'s per-row or per-column count
+  moves on any leg that draws no image (`minimal`, `paintbox`,
+  `vectortext`: total, worst row and worst column all 0 at the base, on
+  the RTX 4070 under Xephyr `:73`), or if any non-image region of
+  `tests/parity.rs`'s frame moves from its baseline (all 0, both classes).
+- **K95.21b** fires if the fix's eight run medians lie **outside** the
+  envelope of the base's and both controls' runs, on the slower side (its
+  fastest run slower than the slowest run of all three). Inside the
+  envelope, or faster, does not fire.
+
+If either fires, the findings close `measured` with these figures and the
+patch is kept under `target/review-probes/m95d-T95.21/`.
+
