@@ -473,4 +473,5 @@ honouring its styled size — each recommended as built). R-g-close-55
 | R-i-close-9 | S3 | T95.19 | open | the coordinator's extra item 1; seen building T95.4 |
 | R-i-close-10 | S3 | T95.19 | open | R-i-close-9's sibling |
 | R-i-close-11 | S3 | T95.19 | open | the coordinator's extra item 2 |
+| R-i-close-12 | S3 | T95.19 | open | the coordinator's extra item 3; R-i-style-1's sibling |
 <!-- ledger:end -->

@@ -645,3 +645,9 @@ Defects found while building or closing M95 are filed here as
 - **Showing.** `crates/fulgurite-shell/tests/selection_behind_text.rs`, `a_text_areas_selection_does_not_hide_its_text`: "abcd efgh" in both widgets, all selected, an opaque green selection, black text on white, under the pinned face.
 - **Evidence.** At `9f951676`: the `TextInput` showed 252 glyph pixels over 1,125 of selection; the `TextArea` 0 glyph pixels over 1,615.
 
+**R-i-close-12: The shell's text measurer answers about 1.8e19 px for a negative size, which `Finite` passes.** S3, confirmed, shown by a test. `crates/fulgurite-shell/src/text.rs` (`FontMetrics`). R-i-style-1's sibling, named in the plan's §6 (T95.6) and filed under T95.19 on the coordinator's word.
+
+- **Claim.** `FontMetrics::measure_weighted("abc", -12.0, ..)` answers `Size { w: 1.8446744e19, h: 1.8446744e19 }`: fontdue's layout at a negative px. `Finite` (M92/T92.96), the wrapper every layout pass measures through, repairs a NaN, an infinite or a negative answer, and this one is none of those, so it reaches `NodeState` as a width. R-i-style-1 closed the cascade's road to it (a negative `font-size` is refused at lowering and repaired in the core); a widget, a test or an application calling the measurer directly is another road. `shape` answers the same with four clusters, `line_height` a negative or NaN height, and an infinite size infinity.
+- **Showing.** `crates/fulgurite-shell/tests/measure_negative_size.rs`, `a_size_no_face_can_lay_out_measures_as_nothing`: every `TextMeasure` method of `FontMetrics` under the pinned face at -12, -0.5, 0, NaN, +inf and -inf; 12 measures, the other direction.
+- **Evidence.** At `877f19f2`: -12 -> measure and shape 1.8446744e19 x 1.8446744e19, 4 clusters, line height -13.97; -0.5 -> line height -0.58; NaN -> line height NaN; +inf -> measure inf x inf; -inf -> line height -inf: 5 of 6 wrong (0 answered zero, with 4 clusters). Size 12 measured 23 x 14.
+
