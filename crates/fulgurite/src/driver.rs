@@ -859,7 +859,7 @@ impl<R: Retention, I: Invalidation, O: OverlaySink, Q: AsRef<[Event]> + AsMut<[E
                 }
                 continue;
             }
-            let took_before = consumed.nodes().len();
+            let mark = consumed.mark();
             let took = self.dispatch_now(p, &ev, consumed);
             // A key nothing took is the application's (M60/T60.1), and a
             // node that took one may have chosen a menu entry. Either is
@@ -897,9 +897,12 @@ impl<R: Retention, I: Invalidation, O: OverlaySink, Q: AsRef<[Event]> + AsMut<[E
                 self.rehover = true;
             }
             // A wheel someone took: its gesture ends when no other comes
-            // for `SCROLL_END_MS` (M57/B40).
+            // for `SCROLL_END_MS` (M57/B40). **Who took it**, not what it
+            // appended (M95/T95.10, R-i-frame-5): the set de-duplicates,
+            // so a repeater that took a move's `Hover` earlier in the pump
+            // appended nothing for the wheel and no clock started.
             if let Event::Scroll { .. } = ev {
-                if let Some(&n) = consumed.nodes().get(took_before..).and_then(|t| t.last()) {
+                if let Some(n) = consumed.taker_since(mark) {
                     self.scroll_end = Some((n, crate::event::SCROLL_END_MS));
                 }
             }

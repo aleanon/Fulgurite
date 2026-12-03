@@ -326,18 +326,29 @@ pub fn dispatch_overlaid<S: crate::event::App, O: crate::overlay::OverlaySink>(
 /// own node; an application handler may write anything in an unsplit
 /// application. The host marks everything only for the second
 /// ([`Consumed::ran`]), and the consuming nodes for the first.
+///
+/// **And who consumed last** — M95/T95.10 (R-i-frame-5). The set is
+/// de-duplicated, so a node that consumed twice in one pump appends once
+/// and the nodes appended since a point are not the consumers since it:
+/// [`Consumed::mark`] and [`Consumed::taker_since`] count every push.
 #[derive(Clone, Copy, Debug, Default)]
 pub struct Consumed {
     nodes: [u32; Consumed::CAP],
     len: usize,
     overflow: bool,
     ran: bool,
+    /// Every push, appended or not.
+    pushes: u32,
+    /// The node of the latest push.
+    last: u32,
 }
 
 impl Consumed {
     const CAP: usize = 8;
 
     pub fn push(&mut self, i: usize) {
+        self.pushes = self.pushes.wrapping_add(1);
+        self.last = i as u32;
         if self.nodes[..self.len].contains(&(i as u32)) {
             return;
         }
@@ -370,6 +381,17 @@ impl Consumed {
     /// Record that an application handler ran.
     pub fn note_ran(&mut self) {
         self.ran = true;
+    }
+
+    /// Where the pushes stand now, for [`Consumed::taker_since`].
+    pub fn mark(&self) -> u32 {
+        self.pushes
+    }
+
+    /// The node that consumed last since `mark`, whether or not the set
+    /// already held it; `None` when nothing has since.
+    pub fn taker_since(&self, mark: u32) -> Option<u32> {
+        (self.pushes != mark).then_some(self.last)
     }
 }
 
