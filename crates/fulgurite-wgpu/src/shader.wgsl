@@ -115,8 +115,15 @@ struct Instance {
 };
 
 struct VsOut {
+    // **The fragment's position is this, not a varying** (M95/T95.21,
+    // R-i-gpu-2). In the fragment stage it is the pixel centre, `x + 0.5`
+    // exactly, which is where `software::Canvas` evaluates every shape.
+    // Until T95.21 `fs` read a `p` interpolated from the quad's corners,
+    // and the rasteriser snaps the corners to its sub-pixel grid: on the
+    // RTX 4070 that left `p` off the centre by up to about 1/512 px, which
+    // flipped a shadow's `d < -1` discard on a whole row and moved a
+    // nearest-sampled image a texel (`docs/results-review-7536906f.md`).
     @builtin(position) pos: vec4<f32>,
-    @location(0) p: vec2<f32>,
     @location(1) rect: vec4<f32>,
     @location(2) clip: vec4<f32>,
     @location(3) color: vec4<f32>,
@@ -149,7 +156,6 @@ fn vs(@builtin(vertex_index) vi: u32, inst: Instance) -> VsOut {
     var out: VsOut;
     // Pixels to clip space: y down to y up.
     out.pos = vec4(p / globals.viewport * vec2(2.0, -2.0) + vec2(-1.0, 1.0), 0.0, 1.0);
-    out.p = p;
     out.rect = inst.rect;
     out.clip = inst.clip;
     out.color = inst.color;
@@ -275,7 +281,8 @@ fn grad_sample(g: u32, t_in: f32) -> vec4<f32> {
 
 @fragment
 fn fs(in: VsOut) -> @location(0) vec4<f32> {
-    let p = in.p;
+    // The pixel centre, exact (see `pos` in VsOut).
+    let p = in.pos.xy;
 
     // The clip is a **hard** test, never antialiased. That is what makes
     // a partial redraw pixel-identical to a full one: a pixel on the

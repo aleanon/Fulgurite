@@ -2289,16 +2289,13 @@ fn a_target_past_the_texture_limit_is_refused_or_clamped() {
 /// `class` is the adapter's device type as `baseline_for` reads it:
 /// `"discrete"` (the RTX 4070), `"cpu"` (llvmpipe/lavapipe), or `"any"`.
 const KNOWN_RED: &[(&str, &str, &str)] = &[
-    // R-i-gpu-1: the edge column of an image in a slot not at atlas x 0
-    // is read from the gutter on NVIDIA (the review's s39 probe).
-    ("an image's edge column in its second slot", "R-i-gpu-1", "discrete"),
-    // R-i-gpu-2's image half: an interpolated position a hair past .5
-    // moves a nearest-sampled image a whole texel (the review's img
-    // probe: 128 px on the RTX 4070, 8 px on llvmpipe).
-    ("a ramp at x 10.5005", "R-i-gpu-2", "any"),
-    // R-i-gpu-2: a shadow's d < -1 threshold flipped by the interpolated
-    // position (the review's shadow2 probe: 14 px on the RTX 4070).
-    ("a shadow at y 40.49924", "R-i-gpu-2", "discrete"),
+    // R-i-gpu-1: an image's edge column. Column 26's centre, 26.5, lies
+    // inside the rect (to 26.5005), so the canvas draws texel 15 there;
+    // the rasteriser snaps the quad's corner onto the centre, and a right
+    // edge through a centre excludes it, so the GPU draws nothing: 8 px,
+    // the whole column, on the RTX 4070 and on llvmpipe since R-i-gpu-2's
+    // fix (the shader reads the pixel centre from its position builtin).
+    ("a ramp at x 10.5005", "R-i-gpu-1", "any"),
 ];
 
 /// A 16x8 ramp with three frames, each its own colour in blue and alpha:
