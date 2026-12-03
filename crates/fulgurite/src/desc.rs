@@ -283,35 +283,46 @@ pub const fn stack_bytes(depth: usize) -> usize {
     STACK_BASE_BYTES + depth * STACK_BYTES_PER_LEVEL
 }
 
-/// Stack a partial update costs above a cold frame — the partial path's
-/// model's **intercept over [`stack_bytes`]**, M95/T95.16
-/// (R-i-embedded-2; the owner's Q2: a second model, not the first one
-/// scaled).
+/// Stack a partial update costs before any level of the tree — the
+/// partial path's model's **intercept**, M95/T95.16 (R-i-embedded-2; the
+/// owner's Q2: a second model, not the first one scaled), refitted by
+/// M95/T95.19 (the owner's Q10).
 ///
 /// The partial path lays out what changed, walks the tree once into a
 /// `Recording` over `Streaming` to learn the damage, and walks it again
 /// per band of each damaged region: the retention and the band machinery
-/// are frames a cold frame does not have, at any depth. Fitted at the one
-/// depth the fixture measures (its device tree, depth 3), from the larger
-/// of its two updates (the caret shown, 2,384 B against the cold model's
-/// 1,328) and rounded up to 40 B of headroom, the sweep's margin;
-/// `docs/results-embedded.md` has the figures. The slope is assumed to be
-/// the cold frame's, since both walks descend the same tree; no deeper
-/// tree has been measured on this path.
-pub const PARTIAL_STACK_EXTRA_BYTES: usize = 1_096;
+/// are frames a cold frame does not have, at any depth. T95.16 fitted it
+/// at the one depth the fixture then measured (its device tree, depth 3:
+/// the caret shown, 2,384 B, rounded up to 40 B of headroom) and assumed
+/// the cold frame's slope. T95.19 measured depths 3 to 6 on the same path
+/// (`fwq`'s `partial sweep` lines): about 90 to 130 B a level, not 272,
+/// so the model has a slope of its own, [`PARTIAL_STACK_BYTES_PER_LEVEL`],
+/// and this intercept keeps depth 3 at the 2,424 B T95.16 judged.
+/// `docs/results-embedded.md`, "The partial path's model", has the
+/// figures.
+pub const PARTIAL_STACK_BASE_BYTES: usize = 2_112;
+
+/// Stack each level of the tree adds to a partial update — the partial
+/// path's model's **slope**, M95/T95.19 (the owner's Q10): the
+/// least-squares slope of the four depths' larger update, 103 B, rounded
+/// up to a word multiple. Below the cold frame's
+/// [`STACK_BYTES_PER_LEVEL`]: the levels' own frames are the same, and
+/// the partial path's extra is a fixed cost at the bottom of the walk.
+pub const PARTIAL_STACK_BYTES_PER_LEVEL: usize = 104;
 
 /// Stack one **partial update** of a tree of `depth` levels costs, in
-/// bytes, by the model: [`stack_bytes`] plus [`PARTIAL_STACK_EXTRA_BYTES`].
-/// `just stack` judges the fixture's two partial updates against it.
+/// bytes, by the model: [`PARTIAL_STACK_BASE_BYTES`] plus `depth` ×
+/// [`PARTIAL_STACK_BYTES_PER_LEVEL`]. `just stack` judges the fixture's
+/// two partial updates and its depth sweep of the path against it.
 ///
 /// ```
-/// use fulgurite::desc::{partial_stack_bytes, stack_bytes};
+/// use fulgurite::desc::partial_stack_bytes;
 /// // A depth-3 device tree, updated in bands: about 2.4 KB by the model.
-/// assert_eq!(partial_stack_bytes(3), stack_bytes(3) + 1_096);
+/// assert_eq!(partial_stack_bytes(3), 2_424);
 /// const _: () = assert!(partial_stack_bytes(3) <= 4096);
 /// ```
 pub const fn partial_stack_bytes(depth: usize) -> usize {
-    stack_bytes(depth) + PARTIAL_STACK_EXTRA_BYTES
+    PARTIAL_STACK_BASE_BYTES + depth * PARTIAL_STACK_BYTES_PER_LEVEL
 }
 
 /// **A stack budget a firmware opts into**, by name — M94/T94.23

@@ -1309,7 +1309,8 @@ first caret update used 2,384 B. **The owner's Q2**: the macro promises a
 cold frame and its rustdoc, the README and the book now say so; the
 partial path has a **second model**, not the first scaled:
 `partial_stack_bytes(depth) = stack_bytes(depth) +
-PARTIAL_STACK_EXTRA_BYTES` (1,096 B), fitted from the caret's 2,384 B with
+1,096 B` (the intercept was PARTIAL_STACK_EXTRA_BYTES until T95.19's
+refit, below), fitted from the caret's 2,384 B with
 40 B of headroom, the sweep's margin. It is fitted at one depth: the slope
 is assumed to be the cold frame's, since both walks descend the same tree.
 fwq prints it beside both partial lines (`partial model 2424`), and
@@ -1317,6 +1318,49 @@ fwq prints it beside both partial lines (`partial model 2424`), and
 cold model instead. Injection (`build/stack-partial-over-model`): a 512 B
 local in `Partial::update` reads 2,784 and 2,904 B, which the budget
 passed and the partial model names.
+
+**The slope, measured** (M95/T95.19, the owner's Q10, 2026-12-03). The
+fit above assumed the cold frame's 272 B a level. `fwq_deep` runs the
+same update (`embedded::update_tree`, `Partial::update`'s body generic
+over the tree) on the device tree and on it nested one, two and three
+levels deeper, on `size` under qemu:
+
+| depth | label change | caret shown | T95.16's model | refitted model |
+|---:|---:|---:|---:|---:|
+| 3 | 2,016 B | 2,168 B | 2,424 B | 2,424 B |
+| 4 | 2,088 B | 2,232 B | 2,696 B | 2,528 B |
+| 5 | 2,392 B | 2,368 B | 2,968 B | 2,632 B |
+| 6 | 2,432 B | 2,408 B | 3,240 B | 2,736 B |
+
+About 95 B a level by least squares over each depth's larger update (a
+first run, with the sweep inside `fwq`, read 103), with single steps of
+16 to 304 B: **a third of the assumed slope**, so the model did not
+under-estimate and no finding is filed; it over-estimated by 808 B at
+depth 6. Refitted to a slope of its own: `partial_stack_bytes(depth) =
+PARTIAL_STACK_BASE_BYTES + depth × PARTIAL_STACK_BYTES_PER_LEVEL`, 2,112 B
++ 104 B a level (the least-squares slope rounded up to a word multiple),
+the intercept keeping depth 3 at the 2,424 B T95.16 judged, since the
+device's own `Partial::update` reads 2,384 B there. The old form,
+`stack_bytes(depth)` plus a 1,096 B intercept, is gone. The least headroom is the device's caret's, 40 B, as before;
+the sweep's is 256, 296, 240 and 304 B at depths 3 to 6. `just stack` holds all eight sweep lines to the
+model and the budget, refuses a sweep line of 0 B or fewer than eight,
+and runs `fwq_deep`'s calibration as it does `fwq`'s. Plants:
+`build/stack-partial-sweep-over-model` (512 B in `update_tree`, depth 3
+label change 2,536 B over 2,424) and `build/stack-partial-sweep-unread`
+(the lines renamed, 0 of 8 read).
+
+**`fwq_deep` is a binary of its own, by measurement.** Added to `fwq`,
+the sweep's code moved `fwq`'s own figures with nothing they measure
+changed: the cold frame 1,328 → 1,336 B (over its model), the device's
+partial updates 2,264/2,384 → 2,000/2,120 B. Under `size` (fat LTO, one
+codegen unit) code added to a binary re-decides the inlining of what it
+already held. The qemu harness moved to `src/qemu.rs`, shared by both,
+and `fwq`'s every figure read as before the move. The same effect is why
+the device tree's update reads 2,384 B through `Partial::update` in `fwq`
+and 2,168 B through the generic copy in `fwq_deep`: a 216 B spread on one
+frame of one tree, larger than T95.16's 40 B headroom, which is why the
+refit keeps depth 3 at 2,424 B rather than fitting the sweep's lower
+reading.
 
 Not judged against a model: the timer session (1,488 B, printed beside
 the device tree's cold model but a whole session of a different tree,

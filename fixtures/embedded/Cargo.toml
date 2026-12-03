@@ -161,6 +161,14 @@ name = "fwq"
 path = "src/bin/fwq.rs"
 required-features = ["firmware"]
 
+# M95/T95.19 (the owner's Q10): the partial path at depths 3-6, run under
+# qemu like `fwq` and sharing its harness (`src/qemu.rs`), in a binary of
+# its own so `fwq`'s figures are not moved by its code.
+[[bin]]
+name = "fwq_deep"
+path = "src/bin/fwq_deep.rs"
+required-features = ["firmware"]
+
 [features]
 firmware = []
 # M52/T52.4: the firmwares at the M13 device's `alloc` tier, for a RECORD

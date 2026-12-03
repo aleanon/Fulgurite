@@ -402,7 +402,7 @@ honouring its styled size — each recommended as built). R-g-close-55
   allow list of its own, which T95.15 did not scope.
 - **T95.16: the partial model is fitted at one depth.** Only the
   device tree (depth 3) runs a partial update, so
-  `PARTIAL_STACK_EXTRA_BYTES` (1,096 B) is an intercept over the cold
+  PARTIAL_STACK_EXTRA_BYTES (1,096 B; T95.19 refitted the model's form) is an intercept over the cold
   model with the cold slope assumed. The timer session (1,488 B, another
   tree's whole session) and the band walk (1,288 B) stay judged by the
   budget alone.

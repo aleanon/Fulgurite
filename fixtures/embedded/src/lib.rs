@@ -2062,6 +2062,66 @@ impl Partial {
     }
 }
 
+/// The labels and sizes [`Partial::start`] sets on the device tree, for a
+/// tree that holds one somewhere below its root (M95/T95.19, Q10): its
+/// fields are this module's.
+pub fn dress(ui: &mut DeviceUi) {
+    ui.title.set("embedded");
+    ui.badge.w = 24.0;
+    ui.badge.h = 8.0;
+    ui.controls.dec.label = "-";
+    ui.controls.inc.label = "+";
+}
+
+/// [`Partial::update`]'s frame, for any tree — M95/T95.19 (the owner's
+/// Q10): what `fwq` measures at depths 3 to 6, so the partial path's
+/// per-level slope is read rather than assumed (its `partial sweep`
+/// lines). A copy of the method's body, generic over the tree, rather
+/// than the method calling it: routing [`Partial::update`] through it
+/// moved the device's own figures by 48 B, and those are the ones its
+/// model was fitted to. `fwq` measures the device tree through both, so
+/// the two are compared on every run.
+pub fn update_tree<W: fulgurite::Widget>(
+    ui: &mut W,
+    st: &mut [NodeState],
+    sty: &[Style],
+    inv: &mut fulgurite::invalidate::Boundaries<16>,
+    retain: &mut PartialRetain,
+    line: &mut [fulgurite_device::Rgb565],
+    send: &mut dyn FnMut(u32, u32, &[fulgurite_device::Rgb565]),
+) -> Sent {
+    use fulgurite::{Invalidation, Retention};
+    let mut face: BakedFace = face::FACE;
+    let mut cx = LayoutCx::with_changed(&mut face, inv.view());
+    pass::layout_with(ui, &mut cx, sty, st, VIEW);
+    inv.clear();
+    // Walk one: the stream, observed, drawn nowhere.
+    let mut unseen = Unseen::default();
+    {
+        let mut rec = fulgurite::Recording::new(&mut unseen, retain);
+        let mut out = fulgurite::Scaled::new(&mut rec, PARTIAL_SCALE);
+        pass::paint(&*ui, st, &mut out);
+    }
+    let _ = retain.finish();
+    // The panel's memory is its own and keeps every pixel it was
+    // sent: a buffer one present old, always.
+    let damage = retain.take_damage_for_age(1);
+    let mut sent = Sent {
+        damage: match damage {
+            fulgurite::Damage::None => 0,
+            fulgurite::Damage::Regions(_) => 1,
+            fulgurite::Damage::All => 2,
+        },
+        cmds: unseen.cmds,
+        ..Sent::default()
+    };
+    for region in damage.regions([0.0, 0.0, SURFACE.0 as f32, SURFACE.1 as f32]) {
+        sent.regions += 1;
+        paint_region(&*ui, st, region, line, send, &mut sent);
+    }
+    sent
+}
+
 /// Walk two, for one region: a band of `line`'s rows at a time from the
 /// region's top, each limited to the region, cleared to the page, painted
 /// under the scale wrapper and sent.

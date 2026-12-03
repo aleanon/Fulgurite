@@ -31,7 +31,9 @@
 #      over `Streaming` into a band, what a panel without a framebuffer
 #      runs -- used about 1.8x the cold frame's model, and only the
 #      budget judged it. Each line must name a `partial model`, and both
-#      must be read;
+#      must be read; and since M95/T95.19 (the owner's Q10) the same path
+#      at depths 3-6 (`fwq_deep`'s "partial sweep" lines, all eight read,
+#      none 0 B), so the model's slope is judged, not assumed;
 #   5. the cold frame and its model are the figures
 #      docs/results-embedded.md's headline Stack row states (M95/T95.16,
 #      R-i-embedded-1): the frame within TOLERANCE_PCT, as check_text.sh
@@ -78,6 +80,12 @@ rel=$(firmware_build_one fwq $prof) || exit 1
 echo "stack: profile $PROFILE"
 out=$(run "$rel"); qrc=$?
 printf '%s\n' "$out" | sed "s/^/  $PROFILE| /"
+# The partial path at depths 3-6 (M95/T95.19, the owner's Q10): a binary
+# of its own, so its code does not move fwq's figures (fwq_deep.rs).
+# shellcheck disable=SC2086
+deep=$(firmware_build_one fwq_deep $prof) || exit 1
+dout=$(run "$deep"); drc=$?
+printf '%s\n' "$dout" | sed "s/^/  $PROFILE deep| /"
 
 rc=0
 fail() { echo "stack: $*" >&2; rc=1; }
@@ -96,24 +104,32 @@ echo "stack: calibration $cal B for a 2000 B local (bound $CAL_LO-$CAL_HI)"
 if [ "$qrc" -ne 0 ]; then
     fail "fwq exited $qrc: the calls did not land (see 'landed:'), or it faulted or panicked"
 fi
+if [ "$drc" -ne 0 ]; then
+    fail "fwq_deep exited $drc: a partial sweep's update sent nothing, or it faulted or panicked"
+fi
+dcal=$(printf '%s\n' "$dout" | sed -nE 's/^calibrate: ([0-9]+) B.*/\1/p')
+if [ -z "$dcal" ] || [ "$dcal" -lt "$CAL_LO" ] || [ "$dcal" -gt "$CAL_HI" ]; then
+    fail "fwq_deep's calibration read '${dcal:-nothing}' for a known 2000 B local, outside $CAL_LO-$CAL_HI"
+fi
 
-n=0; np=0
+n=0; np=0; ns=0
 while IFS='|' read -r call used which model; do
     n=$((n + 1))
     echo "stack: $call $used B / $BUDGET (${which}model $model)"
     [ "$used" -le "$BUDGET" ] || fail "$call used $used B, over the $BUDGET B budget by $((used - BUDGET)) B"
     case $call in
         *frame) [ "$used" -le "$model" ] || fail "$call used $used B, above the model stack_bytes = $model B -- a frame outgrew the model; find what grew before refitting desc::STACK_BASE_BYTES (docs/results-embedded.md)" ;;
-        "partial update, "*)
-            np=$((np + 1))
+        "partial update, "*|"partial sweep "*)
+            case $call in "partial update, "*) np=$((np + 1)) ;; *) ns=$((ns + 1)); [ "$used" -gt 0 ] || fail "$call read 0 B: fwq's partial sweep did not land (its update sent nothing, or the tree lacks the device's readout and field)" ;; esac
             if [ "$which" != "partial " ]; then
                 fail "$call is printed beside the cold frame's model ($model B), not the partial path's -- fwq must name 'partial model'"
             elif [ "$used" -gt "$model" ]; then
-                fail "$call used $used B, above the partial-path model partial_stack_bytes = $model B -- a partial update outgrew its model; find what grew before refitting desc::PARTIAL_STACK_EXTRA_BYTES (docs/results-embedded.md)"
+                fail "$call used $used B, above the partial-path model partial_stack_bytes = $model B -- a partial update outgrew its model; find what grew before refitting desc::PARTIAL_STACK_BASE_BYTES or PARTIAL_STACK_BYTES_PER_LEVEL (docs/results-embedded.md)"
             fi ;;
     esac
-done < <(printf '%s\n' "$out" | sed -nE 's/^stack: (.+) ([0-9]+) B \/ [0-9]+ \((partial )?model ([0-9]+)\)$/\1|\2|\3|\4/p')
+done < <(printf '%s\n%s\n' "$out" "$dout" | sed -nE 's/^stack: (.+) ([0-9]+) B \/ [0-9]+ \((partial )?model ([0-9]+)\)$/\1|\2|\3|\4/p')
 [ "$np" -eq 2 ] || fail "read $np 'stack: partial update' lines from fwq, expected 2 (label change, caret toggle) -- the partial path's model judged nothing"
+[ "$ns" -eq 8 ] || fail "read $ns 'stack: partial sweep' lines from fwq_deep, expected 8 (depths 3-6, label change and caret toggle) -- the partial model's slope was judged at no depth but the device's"
 [ "$n" -ge 4 ] || fail "read $n stack lines from fwq, expected 4 (cold, warm, typed, bound)"
 
 # The headline (5. above): the doc's `| Stack | ... | **N B** a cold frame

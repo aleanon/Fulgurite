@@ -1,4 +1,5 @@
-//! Links `fwq` -- and only `fwq` -- with its own memory map (M52/T52.6).
+//! Links `fwq` and `fwq_deep` -- and only those -- with their memory map
+//! (M52/T52.6; `fwq_deep` since M95/T95.19).
 //!
 //! The other firmwares are linked with no script at all, because they are
 //! measured for their sections and never run; `fwq` runs under qemu, so
@@ -25,6 +26,8 @@ fn main() {
     }
     let dir = std::env::var("CARGO_MANIFEST_DIR").expect("cargo sets CARGO_MANIFEST_DIR");
     println!("cargo:rustc-link-arg-bin=fwq=-T{dir}/fwq.ld");
+    // M95/T95.19: the partial path's depth sweep runs the same way.
+    println!("cargo:rustc-link-arg-bin=fwq_deep=-T{dir}/fwq.ld");
     println!("cargo:rerun-if-changed=fwq.ld");
     println!("cargo:rerun-if-changed=build.rs");
 }
