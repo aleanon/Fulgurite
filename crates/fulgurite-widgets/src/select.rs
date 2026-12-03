@@ -122,13 +122,16 @@ pub struct Select<S: 'static, D: 'static> {
     pub current: Option<usize>,
     /// The keyboard's row while the menu is open (M57/B21).
     highlight: Option<usize>,
+    /// Whether the menu was open at the last layout, so the layout that
+    /// opens it can scroll to `current` — M95/T95.9 (R-i-close-13).
+    was_open: bool,
 }
 
 impl<S: 'static, D: 'static> Default for Select<S, D> {
     fn default() -> Self {
         let mut menu = SelectMenu::<S, D>::default();
         menu.anchor = Anchor::Below;
-        Select { trigger: Trigger::<S>::default(), menu, on_dismiss: None, current: None, highlight: None,
+        Select { trigger: Trigger::<S>::default(), menu, on_dismiss: None, current: None, highlight: None, was_open: false,
             label: fulgurite::widget::SpokenName::NONE,
         }
     }
@@ -318,6 +321,21 @@ impl<S: 'static, D: 'static> Node for Select<S, D> {
         self.menu.content.current = self.current;
         self.menu.content.highlight = self.highlight;
         self.menu.layout(cx, limits, style, st, i + Self::MENU);
+        // **It opens on its current option** — M95/T95.9 (R-i-close-13),
+        // R-i-widgets-4's rule for a `PickList`. The mark was drawn and
+        // nothing scrolled to it, so a long menu opened at the top with
+        // the choice off-screen. The viewport is known only once the menu
+        // is laid out, and the repeater materializes its window from the
+        // scroll, so the frame that opens it lays it out again when the
+        // scroll moved: once per opening, never on a frame it stays open.
+        let opening = self.menu.open && !self.was_open;
+        self.was_open = self.menu.open;
+        if let Some(c) = self.current.filter(|_| opening) {
+            let view = st[i + Self::MENU + 1].size.h;
+            if self.menu.content.scroll_into_view(c, view) {
+                self.menu.layout(cx, limits, style, st, i + Self::MENU);
+            }
+        }
         fulgurite::ops::record_painted(st, i, limits, size, &me)
     }
 
