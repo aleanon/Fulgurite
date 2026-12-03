@@ -1,0 +1,43 @@
+#!/usr/bin/env bash
+# M95/T95.23 and T95.24's arm (`docs/results-costs-m95d.md`): X roundtrips
+# per frame and presents per resize, counted on the window's own X
+# connection -- `just resize-cost`.
+#
+# On the display already set (`DISPLAY`; the reference is the private
+# Xephyr `:73`, which has no window manager, so a configure is applied as
+# asked). A pass-through proxy on the next free display number counts the
+# window's requests by opcode (scripts/resize_cost.py, `proxy`), and the
+# window alone is launched on it; the drive talks to the real display.
+# `examples/two-windows`, release, the software canvas, with its agent,
+# through scripts/live/launch.py. Prints
+#
+#   GetGeometry per frame N (bound 0.05)
+#   presents per resize N (bound 1.00)
+#
+# and fails past either bound, or when a resize was never presented at its
+# new size. A measurement, not in `just ci`: it opens a window. Skips (77)
+# with no display, or without python3-xlib.
+set -euo pipefail
+cd "$(cd "$(dirname "$0")/.." && pwd)"
+LAUNCH="python3 scripts/live/launch.py --script resize-cost"
+$LAUNCH --display-only || exit $?
+python3 -c 'import Xlib.ext.xtest' 2>/dev/null || { echo "resize-cost: python3-xlib (XTest) is not installed"; exit 77; }
+unset WAYLAND_DISPLAY
+real=${DISPLAY#:}
+real=${real%%.*}
+[ -e "/tmp/.X11-unix/X$real" ] || { echo "resize-cost: DISPLAY=$DISPLAY has no local socket to proxy"; exit 1; }
+for n in $(seq 74 99); do [ -e /tmp/.X11-unix/X$n ] || break; done
+mkdir -p target/live
+ctrl="$PWD/target/live/resize-cost.ctrl"
+python3 scripts/resize_cost.py proxy "$n" "$real" "$ctrl" >target/live/resize-cost-proxy.log 2>&1 &
+proxy=$!
+trap 'kill $proxy 2>/dev/null || true' EXIT
+for _ in $(seq 100); do [ -S "$ctrl" ] && break; sleep 0.05; done
+[ -S "$ctrl" ] || { echo "resize-cost: the proxy did not start"; cat target/live/resize-cost-proxy.log; exit 1; }
+# The window's own placement means nothing on a private display.
+export FULGURITE_WINDOW_POS=
+cargo build --release -q -p two-windows --features agent
+FULGURITE_REAL_DISPLAY="$DISPLAY" $LAUNCH --exe target/release/two-windows \
+    --env "DISPLAY=:$n" --env FULGURITE_BACKEND=software \
+    --expect-strategy Boundaries --expect-features shaping --stop quit \
+    -- python3 scripts/resize_cost.py drive {port} "$ctrl"

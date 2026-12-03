@@ -1204,6 +1204,13 @@ present-rate:
 motion-present:
     ./scripts/motion_present.sh
 
+# M95/T95.23 and T95.24 (docs/results-costs-m95d.md): X roundtrips per
+# frame and presents per resize, counted on the window's own X connection
+# through a pass-through proxy. On the display already set (the reference
+# is the private Xephyr :73); a measurement, not in `just ci`.
+resize-cost:
+    ./scripts/resize_cost.sh
+
 # M47/T47.8: the Idle section of docs/results-frame-cost.md -- frames,
 # wakes, context switches and threads of a still window and of one with a
 # 120 ms timer, over SECONDS; and (M89/T89.6) examples/daemon with no

@@ -171,3 +171,48 @@ shell keys on text. The GPU's placed-run cache (`fulgurite-wgpu`'s
 like any other, so it holds: blank runs cannot grow it past `CAP`. Its
 bytes are `CAP` times the longest kept text, a bound but a loose one;
 recorded, not filed, since nothing in the finding's shape escapes it.
+
+## T95.23 and T95.24 — R-i-platform-2 and -4: a resize, and the size a frame reads
+
+One arm measures both, because both are counts a window's own X
+connection shows: `just resize-cost` (`scripts/resize_cost.sh` and
+`.py`). A pass-through proxy on a display number of its own counts the
+window's X requests by opcode; `examples/two-windows` (release, the
+software canvas, its agent) is launched on the proxy alone, and the drive
+talks to the real display. **The reference display is the private Xephyr
+`:73`**, which has no window manager. **Wayland cannot be tested on this
+machine's display**, and is not.
+
+**T95.24 — R-i-platform-4: an X roundtrip per frame.**
+
+- *The claim.* `redraw` calls `window.inner_size()` on every frame,
+  skipped ones included; on winit 0.30's X11 back end that is
+  GetGeometry, a blocking roundtrip.
+- *The arm.* 200 XTest motions over the window, then
+  GetGeometry requests (opcode 14) divided by the frames
+  `app.presents` says ran (`presents` + `skipped`). The setup requires at
+  least 5 frames.
+- *The bound.* **At most 0.05 GetGeometry per frame** (one per resize
+  or scale change is what a kept size still needs; none per frame).
+  Printed with the frames and the total requests.
+- *The kill rule.* Fires if
+  `a_window_opened_at_a_scale_lays_out_at_its_surface` or D6's scale-2
+  leg goes red. D6's leg (`scripts/scale2_check.py` under
+  `just widget-drive`) is not run here (the brief forbids
+  `just widget-drive`); its unit-level twin, the named test, is.
+
+**T95.23 — R-i-platform-2: every resize presents twice.**
+
+- *The claim.* The `Resized` arm sets `must_present` and calls `redraw`
+  synchronously, and winit's own `RedrawRequested` for the same resize is
+  not the window's own, so `present_needed` presents again.
+- *The arm.* Twenty configures of the window's size, alternately larger
+  and smaller, each waited for until a present lands and the present count
+  stands still (a settle period only decides when to read; a late present
+  can only raise the count), with a hang ceiling.
+- *The bound.* **1.00 presents per resize.**
+- *The kill rule.* Fires if any resize leaves the window unpresented or
+  presented at another size than the configure asked (the surface read
+  back through `ui.screenshot`'s `surface` source must be the new size),
+  which is what a blank or stale frame on resize would be; or if the count
+  does not fall to 1.00.
