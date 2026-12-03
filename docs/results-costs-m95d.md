@@ -414,3 +414,37 @@ time, interleaved, eight runs each, on the RTX 4070.
 If either fires, the findings close `measured` with these figures and the
 patch is kept under `target/review-probes/m95d-T95.21/`.
 
+**Verdict: both fixed, neither kill rule fired.** `c548d80a` (R-i-gpu-2)
+takes `p` from `@builtin(position)`, the exact centre; `a187a56c`
+(R-i-gpu-1) gives an image the one-pixel skirt, reads its texel by index
+from the slot with a discard outside the image, and floors the canvas's
+index where it truncated.
+
+| case | RTX 4070 before | after `c548d80a` | after `a187a56c` | llvmpipe before / after |
+|---|---|---|---|---|
+| an image's edge column in its second slot | 21 px, worst 171 | 0, worst 1 | 0, worst 1 | 0 / 0 |
+| a quarter-size image at x 70.99 in its second slot (added) | | | 0, worst 1 | – / 0 |
+| a ramp at x 10.5005 | 128 px, worst 111 | 8 px, worst 111 | 0, worst 1 | 8 px, worst 111 / 0 |
+| a shadow at y 40.49924 | 14 px, worst 76 | 0, worst 2 | 0, worst 2 | 0 / 0 |
+
+The ramp's 8 px after the first fix were column 26 on both adapters: its
+centre lies inside the rect, the canvas drew it, and the snapped quad
+excluded it.
+
+- **K95.21a holds.** `just gpu-parity` on the RTX 4070 under `:73`:
+  `minimal`, `paintbox` and `vectortext` read total 0, worst row 0, worst
+  column 0 (worst channel delta 1, 3, 3), as at the base. Every region
+  of `tests/parity.rs`'s frame reads 0 over 8 on both classes.
+- **K95.21b holds.** GPU timestamps, microseconds, each run the median of
+  21 frames, eight runs a side interleaved a run at a time
+  (`target/review-probes/m95d-T95.21/k95.21b-session*.txt`):
+
+  | session | base | control A | control B | fix | fires? |
+  |---|---|---|---|---|---|
+  | 1 | 359.42 (358.40..364.54) | 360.45 (357.38..365.57) | 359.42 (355.33..363.52) | 359.42 (355.33..361.47) | no: 355.33 under the envelope's 365.57 |
+  | 2 | 360.45 (358.40..363.52) | 363.01 (361.47..458.75) | 360.45 (359.42..363.52) | 360.45 (358.40..362.50) | no: 358.40 under 363.52 without control A's one outlier |
+
+  The timestamp period quantises a run to about 1.02 us; the fix's median
+  equals the base's in both sessions. Control A's 458.75 is one run of
+  sixteen; the verdict does not rest on it.
+

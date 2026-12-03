@@ -22,9 +22,9 @@
 > the same day: the agent's four locator findings, five doc-drift
 > findings, R-i-gates-6's zero-test half and the partial stack model's
 > slope; six more filed and fixed (R-i-close-7 to -12). **M95c is built
-> and awaits its `just ci-verify`.** R-i-gpu-1 and -2 stay open for
-> T95.21; T95.17's corpus lists them known-red, and its RTX leg is owed
-> (§6).
+> and awaits its `just ci-verify`.** R-i-gpu-1 and -2 were left for
+> T95.21; T95.17's corpus listed them known-red, and its RTX leg was run
+> with T95.21 (§6).
 > **T95.8–T95.11 are built** (2026-12-03, `e55c9fa4`..`dc01926a`): T95.8's
 > request was built and its kill rule K95.8c fired on the frame arm, so
 > the fallback was taken (`docs/reveal-decision.md` §6) and R-i-frame-2
@@ -35,9 +35,11 @@
 > findings fixed, R-i-platform-2 closed `measured` on its kill rule (for
 > the owner), and three more filed and fixed (R-i-close-16 to -18, the
 > last T95.27's atlas peak). Every arm and kill rule is in
-> `docs/results-costs-m95d.md`, each committed before its fix. **M95d is
-> built except T95.21**, which waits for the reference GPU's driver; it
-> then awaits its `just ci-verify`.
+> `docs/results-costs-m95d.md`, each committed before its fix.
+> **T95.21 is built** (2026-12-03, `cf651e3f`..`a187a56c`), on the RTX
+> 4070 once its driver loaded: R-i-gpu-1 and -2 fixed, neither kill rule
+> fired, `KNOWN_RED` empty. **M95d is built and awaits its `just
+> ci-verify`.**
 
 ## 0. Where it stands
 
@@ -579,6 +581,25 @@ honouring its styled size — each recommended as built). R-g-close-55
   counts as quiet, and re-grows when drawn) is written in the results doc
   before building. The glyph and path atlases (R8) never shrink either,
   and were not shown to keep a transient peak.
+- **T95.21: the RTX leg, and one finding's red was another's.** With
+  the driver loaded (580.196.07), the corpus read the review's figures on
+  the RTX 4070: the second-slot image 21 px, the ramp 128 px, the shadow
+  14 px. Taking the position from `@builtin(position)` cleared the shadow
+  and the second-slot case at once, so R-i-gpu-1's own probe was green
+  before R-i-gpu-1's fix; the ramp's remaining 8 px, on both adapters,
+  were column 26, inside the rect and excluded by the snapped quad, which
+  is R-i-gpu-1's edge column by another route. Its fix is a skirt and a
+  texel read by index; the corpus gained a quarter-size image whose index
+  reaches -2, past the gutter, because the second-slot and ramp cases
+  stay green with the discard deleted (one texel past an image is the
+  transparent gutter). The canvas changed too: it truncated the index, so
+  a pixel left of an image drew texel 0. K95.21b is the first kill rule in
+  this plan judged on GPU timestamps; the two inert controls landed within
+  a run of the base, unlike K95.8c's CPU placement controls. T95.17's
+  discrete entries read on the RTX as the review did; T95.27's three
+  atlas tests pass on the RTX (4096^2 -> 1024^2, 1 shrink; 300 frames of
+  the large image keep 4096^2 with 0 shrinks; the re-grown atlas matches
+  the canvas at all four probes).
 - **Seen and not filed:** `cargo test -p fulgurite-shell --all-features`
   fails ten tests (`alloc_gate.rs` among them); the first four by name
   fail the same way at T95.25's parent, so none is these commits'. No
@@ -620,8 +641,8 @@ honouring its styled size — each recommended as built). R-g-close-55
 | R-i-platform-3 | S3 | T95.20 | not-reproduced | plausible; :73 is X11, where winit 0.30.13 reports no theme (`x11/window.rs:1905`), and Wayland's `theme()` is the frame's own; the held-modifiers half was not driven live (§6) |
 | R-i-platform-4 | S4 | T95.24 | fixed | `4c132792`; GetGeometry 1.00 -> 0.00 a frame at scale 1 and 2 (`just resize-cost`); its regression R-i-close-17 fixed with it |
 | R-i-platform-5 | S4 | T95.19 | fixed | `34c35e6f`; `check_default_features_doc.sh` |
-| R-i-gpu-1 | S3 | T95.21 | open | T95.17 `6d534699` lists it known-red on discrete; the RTX leg not run (driver mismatch); lavapipe reads 0 px |
-| R-i-gpu-2 | S3 | T95.21 | open | T95.17 `6d534699`: the ramp at x 10.5005 is red on lavapipe too, 8 px, worst 111; the shadow listed known-red on discrete, 0 px on lavapipe |
+| R-i-gpu-1 | S3 | T95.21 | fixed | `a187a56c`; RTX 4070 21 px (second slot) and the ramp's column 26, 8 px on both adapters after `c548d80a`, -> 0; a skirt, the texel by index, the canvas's index floored; K95.21a/b held (`docs/results-costs-m95d.md`) |
+| R-i-gpu-2 | S3 | T95.21 | fixed | `c548d80a`; `p` from `@builtin(position)`: RTX 4070 shadow 14 -> 0 px, the ramp 128 -> 8 px (the rest R-i-gpu-1's); K95.21a/b held (`docs/results-costs-m95d.md`) |
 | R-i-agent-1 | S3 | T95.18 | fixed | `9ce7bcd9`; `hit` and `reached` on every pointer reply |
 | R-i-agent-2 | S3 | T95.18 | fixed | `c5745bd2` |
 | R-i-agent-3 | S3 | T95.18 | fixed | `aeba2ef3`; `~="a b"` |
@@ -656,5 +677,5 @@ honouring its styled size — each recommended as built). R-g-close-55
 | R-i-close-15 | S4 | T95.10 | fixed | `97c641c2`; R-i-frame-5's sibling, found by its sweep |
 | R-i-close-16 | S4 | T95.26 | fixed | `48f22f30`; R-i-text-6's sibling, found by its sweep |
 | R-i-close-17 | S3 | T95.24 | fixed | `3bb917a7`; a regression from T95.24 (`4c132792`), found by T95.23's sweep; `just resize-cost`'s `panic` leg |
-| R-i-close-18 | S3 | T95.27 | fixed | `496195dc`; shown red first, then decided for a shrink after 120 quiet draws: 4096^2 -> 1024^2; the RTX leg owed with T95.21's |
+| R-i-close-18 | S3 | T95.27 | fixed | `496195dc`; shown red first, then decided for a shrink after 120 quiet draws: 4096^2 -> 1024^2; green on the RTX 4070 with T95.21 |
 <!-- ledger:end -->
