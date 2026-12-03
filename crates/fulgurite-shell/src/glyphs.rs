@@ -234,8 +234,13 @@ struct KeptRun {
 ///
 /// **Bounded by what a frame shows.** The store empties itself, between
 /// rasters and never during one, when it holds more than half as much
-/// again as the most placements one raster has read (and more than
-/// [`RunStore::FLOOR`]). A screen whose text changes every frame
+/// again as the most bytes one raster has read (and more than
+/// [`RunStore::FLOOR_BYTES`]). **Bytes, not placements** (M95/T95.25,
+/// R-i-shell-3): a run's text and key are kept as well as its
+/// placements, and a run that inks nothing (whitespace) places none, so a
+/// bound on placements alone let distinct blank runs grow the store
+/// without limit (`kept_runs_that_ink_nothing_are_bounded` in
+/// `tests/banded.rs`). A screen whose text changes every frame
 /// therefore costs one full re-placing per reset, and an unchanged one
 /// costs nothing. The canvas owns it; a change of painter, or of the
 /// painter's generation, drops it (`Canvas::set_font`).
@@ -245,8 +250,8 @@ pub(crate) struct RunStore {
     runs: Vec<KeptRun>,
     texts: String,
     pub(crate) placed: Vec<Placement>,
-    /// Placements read by the raster in progress, and the most any one
-    /// raster read.
+    /// Bytes of kept runs read by the raster in progress
+    /// ([`RunStore::kept_bytes`]), and the most any one raster read.
     touched: usize,
     high: usize,
     stats: RunStats,
@@ -257,10 +262,24 @@ impl RunStore {
     /// a reset would save nothing worth a re-placing.
     const FLOOR: usize = 1024;
 
+    /// The bytes per run beyond its placements and text: its `KeptRun` and
+    /// its index entry.
+    const RUN_BYTES: usize = core::mem::size_of::<KeptRun>() + 12;
+
+    /// [`RunStore::FLOOR`] in bytes: that many placements, with the keys
+    /// and text first use reserves room for (`run_miss`).
+    const FLOOR_BYTES: usize =
+        Self::FLOOR * core::mem::size_of::<Placement>() + Self::FLOOR / 4 * Self::RUN_BYTES + Self::FLOOR * 4;
+
+    /// What one kept run holds: its placements, its key and its text.
+    const fn kept_bytes(placements: u32, text: u32) -> usize {
+        placements as usize * core::mem::size_of::<Placement>() + Self::RUN_BYTES + text as usize
+    }
+
     pub(crate) fn stats(&self) -> RunStats {
         RunStats {
             bytes: self.placed.len() * core::mem::size_of::<Placement>()
-                + self.runs.len() * (core::mem::size_of::<KeptRun>() + 12)
+                + self.runs.len() * Self::RUN_BYTES
                 + self.texts.len(),
             ..self.stats
         }
@@ -271,7 +290,7 @@ impl RunStore {
     pub(crate) fn begin(&mut self) {
         self.high = self.high.max(self.touched);
         self.touched = 0;
-        if self.placed.len() > Self::FLOOR.max(self.high + self.high / 2) {
+        if self.stats().bytes > Self::FLOOR_BYTES.max(self.high + self.high / 2) {
             self.clear();
             self.stats.resets += 1;
         }
@@ -345,7 +364,7 @@ impl RunStore {
                 && self.texts.get(r.text.0 as usize..r.text.1 as usize) == Some(text)
             {
                 self.stats.hits += 1;
-                self.touched += (r.at.1 - r.at.0) as usize;
+                self.touched += Self::kept_bytes(r.at.1 - r.at.0, r.text.1 - r.text.0);
                 return r.at;
             }
             i = r.next;
@@ -389,7 +408,7 @@ impl RunStore {
         self.heads.insert(hash, self.runs.len() as u32);
         self.runs.push(KeptRun { text: t, px: pxb, weight: wb, width: widthb, line_height, look, at, next: head });
         self.stats.misses += 1;
-        self.touched += (at.1 - at.0) as usize;
+        self.touched += Self::kept_bytes(at.1 - at.0, t.1 - t.0);
         at
     }
 }

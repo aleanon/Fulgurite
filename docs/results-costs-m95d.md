@@ -139,3 +139,35 @@ was a miss (a distinct run).
 would mean a screen of steady text is re-shaped more often), on the arm
 above and on the review probe's 20,000-run letters arm (106 resets at
 HEAD).
+
+**Verdict: fixed, the kill rule did not fire.** The store empties itself
+by the bytes it keeps (placements, keys and text), against half as much
+again as the most bytes one raster read, with a floor of
+`RunStore::FLOOR` placements and the keys and text first use reserves
+room for. A run's bytes count when a raster reads it, hit or miss.
+
+| | letters peak | letters resets | spaces peak | spaces resets | bound |
+|---|---|---|---|---|---|
+| before (`78345f54`) | 39,282 B | 18 | 670,000 B | 0 | 78,564 B |
+| after | 41,058 B | 16 | 41,128 B | 16 | 82,116 B |
+
+The spaces arm's largest frame is 286 B. On the review probe's 20,000-run
+arms (release): letters 106 → **89** resets (33,660 B kept at the end),
+spaces 41,050,010 B → **32,479 B**, with 969 resets. The kill rule wanted
+the letters arm's resets not to rise; they fell, since a store counted in
+bytes reaches its floor a little later than one counted in placements.
+`kept_placements_are_bounded_by_what_a_raster_reads` (M92/T92.15) reads
+peak 148,960 B against its 152,873 B bound (148,055 B before), 35 resets
+(36 before). A first try with the floor at twice `FLOOR` placements (the
+capacity first use reserves) dropped the letters arm to 10 resets with a
+65,626 B peak; the floor was set at `FLOOR` to stay near the old store.
+No firmware reaches the canvas's store (it is `std`'s).
+
+**Siblings.** The glyph cache empties itself when its coverage arena or
+its index is full, both sized once, so it is bounded in bytes already;
+`ImageStore` is keyed by `ImageId`, not by text. No other store in the
+shell keys on text. The GPU's placed-run cache (`fulgurite-wgpu`'s
+`runs.rs`) bounds by entries, `CAP` runs, and a blank run is an entry
+like any other, so it holds: blank runs cannot grow it past `CAP`. Its
+bytes are `CAP` times the longest kept text, a bound but a loose one;
+recorded, not filed, since nothing in the finding's shape escapes it.

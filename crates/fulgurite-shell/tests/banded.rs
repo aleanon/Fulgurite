@@ -549,6 +549,55 @@ fn kept_placements_are_bounded_by_what_a_raster_reads() {
     assert!(peak <= bound, "the kept placements reached {peak} B over a {} B frame (bound {bound})", first.bytes);
 }
 
+/// **Runs that ink nothing are bounded too** — M95/T95.25 (R-i-shell-3,
+/// `docs/results-costs-m95d.md`). The store emptied itself by its
+/// *placements* alone, and a whitespace-only run places none: its text and
+/// its key were kept and never counted, so distinct blank runs grew the
+/// store without limit. Two arms, one run a frame: letters (the store doing
+/// what it was built for) and distinct whitespace runs.
+#[cfg(feature = "fonts")]
+#[test]
+fn kept_runs_that_ink_nothing_are_bounded() {
+    use fulgurite_shell::text::FontStack;
+
+    const FRAMES: usize = 4000;
+    let stack = FontStack::from_bytes(face(), None).expect("the pinned face parses");
+    let _one = one();
+    let draw = |c: &mut Canvas, s: &str| {
+        let mut l = DisplayList::new();
+        l.text([0.0, 0.0, 200.0, 50.0], s, 14.0, Color(0, 0, 0, 255));
+        c.render_within(&l, [0.0, 0.0, 200.0, 50.0]);
+    };
+    // Distinct for every k below FRAMES: 1..=200 spaces, then that many
+    // no-break spaces after them.
+    let spaces = |k: usize| " ".repeat(k % 200 + 1) + &"\u{a0}".repeat(k / 200);
+    let arm = |text: &dyn Fn(usize) -> String| {
+        let mut c = Canvas::with_font(200, 50, &stack);
+        let mut peak = 0usize;
+        for k in 0..FRAMES {
+            draw(&mut c, &text(k));
+            peak = peak.max(c.kept_run_stats().bytes);
+        }
+        (peak, c.kept_run_stats())
+    };
+    let (letters_peak, letters) = arm(&|k| format!("v{k}"));
+    let (spaces_peak, blank) = arm(&spaces);
+    // The largest frame's need: the longest run, kept alone.
+    let need = (0..FRAMES).max_by_key(|&k| spaces(k).len()).map_or(0, |k| {
+        let mut c = Canvas::with_font(200, 50, &stack);
+        draw(&mut c, &spaces(k));
+        c.kept_run_stats().bytes
+    });
+    let bound = 2 * letters_peak.max(need * 3 / 2);
+    println!(
+        "kept runs over {FRAMES} frames: letters peak {letters_peak} B, {} resets; spaces peak {spaces_peak} B, {} resets, largest frame {need} B (bound {bound})",
+        letters.resets, blank.resets
+    );
+    assert!(letters.resets >= 1, "setup: the letters arm never emptied the store ({letters:?})");
+    assert_eq!(blank.misses, FRAMES as u64, "setup: a spaces frame was not a distinct run ({blank:?})");
+    assert!(spaces_peak <= bound, "runs that ink nothing kept {spaces_peak} B (bound {bound}, letters {letters_peak} B, largest frame {need} B)");
+}
+
 /// One frame drawing more distinct glyphs than the glyph cache's default
 /// 4,096 entries: the pinned face's printable ASCII at 49 sizes, 12 to
 /// 60 px, each size on rows of its own.
