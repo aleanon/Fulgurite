@@ -104,6 +104,14 @@ pub struct ScrollView<W: Widget> {
     /// every `NodeState`, which would grow it past its 96 B
     /// (`docs/plan-review-fixes-26ff183.md` T91.19, K91a).
     published: Size,
+    /// The padding `layout` last resolved, for `on_event`: a reveal
+    /// (M95/T95.8) shows its rect inside the padding, where the content
+    /// sits at a scroll of zero.
+    pad: fulgurite::Edges,
+    /// The offset `place` last put the content at. The state array a
+    /// reveal's rect comes from was placed at this offset, so a wheel or a
+    /// key that scrolled since, in the same pump, is taken out of it.
+    placed: f32,
 }
 
 impl<W: Widget + Default> Default for ScrollView<W> {
@@ -126,6 +134,8 @@ impl<W: Widget> ScrollView<W> {
             grab: None,
             // No viewport is negative, so the first layout publishes.
             published: Size { w: -1.0, h: -1.0 },
+            pad: fulgurite::Edges::all(0.0),
+            placed: 0.0,
         }
     }
 
@@ -384,6 +394,7 @@ impl<W: Widget> Node for ScrollView<W> {
 
         let size = outer;
         self.box_size = size;
+        self.pad = me.padding;
 
         // A6: clamp here, because this is the first moment the content's
         // extent is known.
@@ -397,6 +408,7 @@ impl<W: Widget> Node for ScrollView<W> {
 
     fn place(&mut self, at: Point, style: &[Style], st: &mut [NodeState], i: usize) {
         st[i].pos = at;
+        self.placed = self.scroll;
         let pad = style[i].padding;
         let origin = Point { x: at.x + pad.left, y: at.y + pad.top };
         let shifted = match self.axis {
@@ -535,6 +547,21 @@ impl<W: Widget> Node for ScrollView<W> {
                     Key::End => self.scroll_by(self.measured_overflow - self.scroll),
                     _ => false,
                 }
+            }
+            // **The reveal request** (M95/T95.8, `docs/reveal-decision.md`):
+            // the least scroll along this scroller's axis that shows the
+            // rect inside the padding, consumed only when it moved, so a
+            // rect already in view leaves the walk to the scrollers
+            // outside. A bar drag in progress is the user's, and wins.
+            Event::Reveal { w, h } if self.grab.is_none() => {
+                // Where the rect is now: the state array was placed at
+                // `placed`, and anything that scrolled since moved it.
+                let since = self.scroll - self.placed;
+                let (lo, len, v0, v1) = match self.axis {
+                    Axis::Column => (cx.local.y - since, h, self.pad.top, self.box_size.h - self.pad.bottom),
+                    Axis::Row => (cx.local.x - since, w, self.pad.left, self.box_size.w - self.pad.right),
+                };
+                self.scroll_by(fulgurite::ops::reveal_by(lo, lo + len, v0, v1))
             }
             // **A reader's scroll request** (M92/T92.96, R-g-close-35): a
             // page along this scroller's own axis, as PageDown and PageUp

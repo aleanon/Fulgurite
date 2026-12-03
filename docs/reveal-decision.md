@@ -31,6 +31,11 @@ bring that rect into view:
   (where the scroll just put it) and the walk goes on, so a field in an
   inner scroller that is itself below a page's fold is revealed in both.
   Each consumer is recorded in `Consumed`, so `Boundaries` lays it out.
+- **The rect is from the last layout.** A scroller that moved since its
+  content was placed (a wheel or a key earlier in the same pump) takes
+  that movement out of the rect before it answers, so a reveal after a
+  page turn in one pump is judged where the content now is (`ScrollView`
+  keeps the offset it last placed at).
 - **The walk starts at the node itself**, so a row list that scrolls its
   own rows (`CommandList`, a `Tree` with a fixed height) answers its own
   request with the same arm a `ScrollView` uses for a child's, and one
