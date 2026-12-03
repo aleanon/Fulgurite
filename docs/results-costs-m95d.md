@@ -110,3 +110,32 @@ No firmware reaches `Markdown` (it is `alloc`'s).
 it allocates nothing. `RichTextEditor::sync` copies the editor's text into
 `seen` with `to_string()` on every change: filed as R-i-close-16 and fixed
 on its own.
+
+## T95.25 — R-i-shell-3: the kept-run store's bound
+
+**The claim.** `RunStore::begin` empties the store only when its
+*placements* exceed `max(FLOOR, 1.5 × high)`, but every miss also keeps
+the run's text, a `KeptRun` and an index entry. A run that places no glyph
+(whitespace) adds bytes and never moves the bound, so a screen that shows
+distinct whitespace-only runs grows the store without limit.
+
+**The arm.** `crates/fulgurite-shell/tests/banded.rs`, on
+`Canvas::with_font(200, 50)` with the pinned face, one run a frame, two
+arms of 4,000 frames each: *letters* (`"v{k}"`, a run that inks) and
+*spaces* (a whitespace-only run, distinct each frame, up to 220 bytes).
+Each arm records the peak of `kept_run_stats().bytes` and its reset
+count; the spaces arm's largest frame's need is the bytes a fresh canvas
+keeps after drawing that frame's run alone.
+
+**The bound.** The spaces arm's peak at most **2 × max(the letters arm's
+peak, 1.5 × its own largest frame's need)**: the letters arm is the store
+doing what it was built to do (its peak is the floor plus a run), so a
+store bounded by what a frame reads holds whitespace no worse. Printed
+beside the bound. Counts and bytes, so no placement control. The setup
+asserts the letters arm reset at least once and that every spaces frame
+was a miss (a distinct run).
+
+**The kill rule.** Fires if the letters arm's reset count rises (which
+would mean a screen of steady text is re-shaped more often), on the arm
+above and on the review probe's 20,000-run letters arm (106 resets at
+HEAD).
