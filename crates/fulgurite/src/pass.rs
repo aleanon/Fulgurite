@@ -1056,9 +1056,12 @@ fn dispatch_at<S: crate::event::App>(
         if input.capture.is_some() {
             return false;
         }
-        let took = consumed.nodes().len();
+        // By who took it, not what it appended (M95/T95.10, R-i-close-15):
+        // the set de-duplicates, so a node that took an earlier event in
+        // the pump took the leave and appended nothing.
+        let mark = consumed.mark();
         track_hover(state, st, Hover::of(input), None, None, consumed);
-        return consumed.nodes().len() > took;
+        return consumed.taker_since(mark).is_some();
     }
     // **An assistive technology's action** — M54/T54.4. Its target must
     // be on screen, as focus must (C5): a node in a hidden branch is not

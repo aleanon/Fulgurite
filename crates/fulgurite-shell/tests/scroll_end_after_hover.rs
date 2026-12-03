@@ -85,3 +85,30 @@ fn a_wheel_nothing_takes_arms_nothing() {
     assert!(!handled, "setup: a wheel up at the top was taken");
     assert_ne!(d, Some(SCROLL_END_MS), "a wheel nothing took armed a scroll-end");
 }
+
+/// The same shape in the pass's own answer: a pointer leaving a
+/// repeater whose `Hover` was taken earlier in the pump is taken by it,
+/// and the answer says so. It answered by what the leave appended, which
+/// the de-duplicated set made nothing.
+#[test]
+fn a_leave_taken_by_a_node_that_already_took_answers_handled() {
+    let (mut h, x, y) = host();
+    let mut consumed = fulgurite::pass::Consumed::default();
+    let ov = fulgurite::overlay::NoOverlays;
+    let mv = fulgurite::pass::dispatch_overlaid_into(&mut h.app, &h.styles, &mut h.states, &mut h.input, &ov, &Event::PointerMove { x, y }, &mut consumed);
+    let left = fulgurite::pass::dispatch_overlaid_into(&mut h.app, &h.styles, &mut h.states, &mut h.input, &ov, &Event::PointerLeft, &mut consumed);
+    println!("move handled {mv}, then the leave handled {left}; consumed {:?}", consumed.nodes());
+    assert!(mv, "setup: the repeater did not take the move's hover");
+    assert!(left, "a leave the repeater took answered unhandled, because the repeater had taken the move");
+}
+
+/// The other direction: a leave with nothing hovered is taken by nobody.
+#[test]
+fn a_leave_over_nothing_answers_unhandled() {
+    let (mut h, _, _) = host();
+    let mut consumed = fulgurite::pass::Consumed::default();
+    let ov = fulgurite::overlay::NoOverlays;
+    let left = fulgurite::pass::dispatch_overlaid_into(&mut h.app, &h.styles, &mut h.states, &mut h.input, &ov, &Event::PointerLeft, &mut consumed);
+    println!("a leave with nothing hovered: handled {left}");
+    assert!(!left, "a leave with nothing hovered answered handled");
+}
