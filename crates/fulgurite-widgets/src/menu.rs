@@ -87,6 +87,15 @@ pub struct CommandList {
     /// A row's extent as `layout` last resolved it ([`crate::row_extent`]
     /// of [`ROW_H`]), so the hit test agrees with the paint (M92/T92.56).
     row_h: f32,
+    /// How far the rows are scrolled — M95/T95.9 (R-i-widgets-1). A menu
+    /// may hold 64 rows and `Popup` gives it at most the window, so the
+    /// keyboard's row had to be able to scroll into the box, and the rows
+    /// past it to be reached at all. Clamped in `layout`, as
+    /// `OptionList`'s is (M57/A18).
+    scroll: f32,
+    /// The rows' height with the padding, from the last layout: what the
+    /// scroll is clamped against.
+    content_h: f32,
 }
 
 impl Default for CommandList {
@@ -102,6 +111,8 @@ impl Default for CommandList {
             height: 0.0,
             pad_top: 0.0,
             row_h: ROW_H,
+            scroll: 0.0,
+            content_h: 0.0,
         }
     }
 }
@@ -153,16 +164,23 @@ impl CommandList {
         self.highlight
     }
 
+    /// How far the rows are scrolled, in px — M95/T95.9 (R-i-widgets-1).
+    pub fn scroll(&self) -> f32 {
+        self.scroll
+    }
+
     /// Whether a row was chosen since the last take — the owner closes on
     /// it. Taking clears it.
     pub fn take_done(&mut self) -> bool {
         core::mem::take(&mut self.done)
     }
 
-    /// Forget the hover and the keyboard's row — a menu opens fresh.
+    /// Forget the hover, the keyboard's row and the scroll — a menu
+    /// opens fresh.
     pub fn reset(&mut self) {
         self.hot = None;
         self.highlight = None;
+        self.scroll = 0.0;
     }
 
     /// Fresh, with the keyboard's row on the first enabled entry — a menu
@@ -177,8 +195,26 @@ impl CommandList {
         if self.entries.is_empty() || y < 0.0 {
             return None;
         }
-        let k = (y / self.row_h) as usize;
+        // In the scrolled rows' coordinates (M95/T95.9).
+        let k = ((y + self.scroll) / self.row_h) as usize;
         (k < self.entries.len()).then_some(k)
+    }
+
+    /// Scroll the keyboard's row into the box — M95/T95.9
+    /// (R-i-widgets-1), `OptionList::reveal`'s rule: clear of the padding
+    /// at either end, as a scroll of zero is. From the last layout's box;
+    /// a list never laid out has nothing to scroll.
+    fn reveal(&mut self) {
+        let Some(k) = self.highlight else { return };
+        if self.height <= 0.0 {
+            return;
+        }
+        let pad_bottom = (self.content_h - self.entries.len() as f32 * self.row_h - self.pad_top).max(0.0);
+        let top = self.pad_top + k as f32 * self.row_h;
+        let lo = top + self.row_h + pad_bottom - self.height;
+        let hi = top - self.pad_top;
+        let max = (self.content_h - self.height).max(0.0);
+        self.scroll = self.scroll.max(lo).min(hi).clamp(0.0, max);
     }
 
     fn choose(&mut self, k: usize) -> bool {
@@ -199,6 +235,7 @@ impl CommandList {
         };
         let was = self.highlight;
         self.highlight = Some(next);
+        self.reveal();
         was != self.highlight
     }
 
@@ -323,7 +360,29 @@ impl Node for CommandList {
         let s = fulgurite::ops::resolve_self(limits, &me, content);
         self.height = s.h;
         self.pad_top = me.padding.top;
+        self.content_h = content.h;
+        self.scroll = self.scroll.clamp(0.0, (self.content_h - self.height).max(0.0));
         fulgurite::ops::record_painted(st, i, limits, s, &me)
+    }
+
+    fulgurite::observe_items! {
+    /// `layout` with the scroll kept — `OptionList::probe`'s reason
+    /// (M91, R-widgets-other-1): the audit probes at 1e6 px, where every
+    /// row fits, and the clamp would pin the scroll to zero after every
+    /// agent frame.
+    fn probe(
+        &mut self,
+        cx: &mut LayoutCx,
+        limits: Constraints,
+        style: &[Style],
+        st: &mut [NodeState],
+        i: usize,
+    ) -> Size {
+        let kept = (self.scroll, self.height, self.content_h);
+        let size = self.layout(cx, limits, style, st, i);
+        (self.scroll, self.height, self.content_h) = kept;
+        size
+    }
     }
 
     fn paint(&self, st: &[NodeState], i: usize, out: &mut dyn Painter) {
@@ -340,9 +399,12 @@ impl Node for CommandList {
         let muted = Color(s.fg.0, s.fg.1, s.fg.2, 0xa0);
         out.push_clip(r);
         for (k, e) in self.entries.iter().enumerate() {
-            let y = r[1] + p.1 + self.row_h * k as f32;
+            let y = r[1] + p.1 + self.row_h * k as f32 - self.scroll;
             if y > r[3] {
                 break;
+            }
+            if y + self.row_h < r[1] {
+                continue;
             }
             let on = self.enabled.enabled(k);
             let lit = on && (Some(k) == self.hot || Some(k) == self.highlight);
@@ -371,6 +433,17 @@ impl Node for CommandList {
             // `Hover`, not `PointerMove`: a move reaches a widget only under
             // capture (M27/T27.11).
             Event::Leave => self.hot.take().is_some(),
+            // A wheel scrolls a menu that does not fit (M95/T95.9,
+            // `OptionList`'s M57/A18); one that does declines it.
+            Event::Scroll { dy, .. } => {
+                let max = (self.content_h - self.height).max(0.0);
+                let want = (self.scroll - dy).clamp(0.0, max);
+                if want == self.scroll {
+                    return false;
+                }
+                self.scroll = want;
+                true
+            }
             Event::Hover { .. } => {
                 let was = self.hot;
                 self.hot = self.row_at(cx.local.y - self.pad_top);
