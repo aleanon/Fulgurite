@@ -60,8 +60,14 @@
 //! T92.21): `x11` and `wayland` with their `-dlopen` forms,
 //! `wayland-csd-adwaita`, `kms`, and `gpu-vulkan`, `gpu-gles`,
 //! `gpu-metal` and `gpu-dx12` beside `gpu`, which is all four; and
-//! `software`, the softbuffer presenter (T92.22). The default
-//! is the clipboard, the software presenter, X11 and Wayland. A Linux build with neither display
+//! `software`, the softbuffer presenter (T92.22). The default features
+//! are `clipboard`, `fonts`, `software`, `x11`, `x11-dlopen`, `wayland`,
+//! `wayland-dlopen` and `wayland-csd-adwaita`. The last is default since
+//! the owner reversed D7 (2026-11-20), so a default window on GNOME's Wayland
+//! session has a frame, and it links a second rasteriser and font stack
+//! for that frame (`docs/results-desktop-integration.md`, "K90c: the
+//! decorations return"); `scripts/check_default_features_doc.sh` holds
+//! this sentence to the manifest (M95/T95.19). A Linux build with neither display
 //! server is refused by the build script, by name. The manifest documents
 //! each feature, and `docs/results-consumers.md` has what each set costs.
 #![forbid(unsafe_code)]

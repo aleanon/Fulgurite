@@ -10,8 +10,9 @@
 //! has no GPU — never sees this code at all.
 //!
 //! The back ends are features of this crate too (M92/T92.21): `vulkan`,
-//! `gles`, `metal` and `dx12`, all four by default, so a dependent that
-//! takes it without default features links only the ones it names. With
+//! `gles`, `metal` and `dx12`. The default features are `vulkan`,
+//! `gles`, `metal` and `dx12`, all four, so a dependent that takes it
+//! without default features links only the ones it names. With
 //! none of them the crate compiles and [`Gpu::headless`] finds no adapter.
 //!
 //! # Why it exists at all

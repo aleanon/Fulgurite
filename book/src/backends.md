@@ -141,8 +141,10 @@ draws the frame into its own texture (`Gpu::blit_to`).
 A window needs a display server to talk to and a way to put pixels on
 it, and a GPU build needs a graphics API. Each of those is a feature of
 the windowing crate, so the application's manifest decides which are
-compiled in. The crate's default is the clipboard, the software
-presenter, X11 and Wayland; `examples/minimal` takes the crate without
+compiled in. The crate's default is the clipboard, its bundled font
+support, the software presenter, X11, Wayland and Wayland's Adwaita
+decorations — the crate doc's "The default features are" sentence is
+the list, held to the manifest (M95/T95.19); `examples/minimal` takes the crate without
 its defaults and turns them back on from features of its own, which is
 what lets the same application be built for one display server, or for
 the GPU alone:

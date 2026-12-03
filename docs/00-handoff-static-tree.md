@@ -1286,10 +1286,12 @@ links is a choice only the final application can make, and each one is
 additive: `x11` beside `wayland` is a binary that runs on both. The
 windowing crate takes winit, softbuffer, accesskit_winit and wgpu
 without their default features and forwards the back ends; its default
-is the clipboard, the software presenter, X11 and Wayland, and the
-Adwaita decoration stack and KMS are opt-in
-(`docs/results-consumers.md`, "The windowing sets", has the measurement
-the default was decided on). **The software presenter is a feature too,
+is the clipboard, `fonts`, the software presenter, X11 and Wayland, and,
+since the owner reversed D7 on 2026-11-20, the Adwaita decoration stack;
+KMS is opt-in (`docs/results-consumers.md`, "The windowing sets", has
+the measurement the default was decided on; the crate doc's "The default
+features are" sentence is the list, held to the manifest by
+`scripts/check_default_features_doc.sh`, M95/T95.19). **The software presenter is a feature too,
 `software` (M92/T92.22)**: a build without it links no softbuffer and has
 no fallback from a GPU that does not start, which `run` reports as
 `RunError::NoBackend` instead of opening the window. **A GPU device lost
