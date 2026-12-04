@@ -884,8 +884,19 @@ impl<R: Retention, I: Invalidation, O: OverlaySink, Q: AsRef<[Event]> + AsMut<[E
         if core::mem::take(&mut self.rehover) && p.input.capture.is_none() {
             if let Some(at) = p.input.pointer {
                 let hit = pass::hit_test_overlaid(p.app.tree(), p.states, &self.overlays, at.x, at.y);
-                if hit.map(|h| (h.node, h.inner)) != p.input.hovered.map(|n| (n, p.input.hover_inner)) {
-                    self.dispatch_now(p, &Event::PointerMove { x: at.x, y: at.y }, consumed);
+                // **What it consumed is marked** — M96/T96.1, R-j-frame-1.
+                // This discarded the answer, so `handled` stayed false and
+                // `mark_handled` never ran: a repeater that took the
+                // `Hover` and moved its hot row is one node before and
+                // after (only the row differs), so nothing marked it, and
+                // under `Boundaries` the row that scrolled away kept its
+                // `:hovered` look. Marked here, not folded into `handled`:
+                // `Frame::handled` answers whether *input* landed, and a
+                // still pointer is not input. `consumed` holds only this
+                // move's consumers so far: the settles above push nothing.
+                let moved = hit.map(|h| (h.node, h.inner)) != p.input.hovered.map(|n| (n, p.input.hover_inner));
+                if moved && self.dispatch_now(p, &Event::PointerMove { x: at.x, y: at.y }, consumed) {
+                    self.mark_handled::<A>(consumed);
                 }
             }
         }

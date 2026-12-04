@@ -127,6 +127,8 @@ dev-shape:
     cargo test --doc --workspace --exclude fulgurite-wgpu
     # M34/T34.1: the shadow oracle is a feature, so its test needs it on.
     cargo test -p fulgurite-shell --features shadow-oracle --test shadow
+    # M96/T96.1: every dispatch path marks its consumer, held by the oracle.
+    cargo test -p fulgurite-shell --features shadow-oracle --test consumers_marked
     # M63/T63.2: margin is the core's opt-in `margin` feature, which no
     # workspace crate enables, so its gate and the seed-mask probe run with it
     # here; without it both compile to the plain layout and prove nothing.
