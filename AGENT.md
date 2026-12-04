@@ -1377,6 +1377,11 @@ found" section rather than silently replacing itself.
     tells a failed pipeline from no adapter (R-j-close-1: three legs read
     the words themselves), and the shadow oracle names all 23 `NodeState`
     fields (it compared 10).
+  - **M96a DONE 2026-12-04: `just ci-verify bfbec108` green** (38 steps, 0
+    failed, 0 skipped) on its first run. Every finding is closed by a gate
+    that enumerates its family (`check_overlay_top.sh`,
+    `check_dispatch_marks.sh`, `check_wrappers.sh`, `boundary_keys.rs`,
+    `check_pointer_cancel.sh`); they filed R-j-close-2..4, 3 of Q4's 10.
 
 Unsequenced: ~~`docs/plan-harness.md`.~~ — **M12 DONE 2026-09-20.**
 T12.3 and T12.4 landed 2026-09-04; T12.1 (a locator and expectation API,
