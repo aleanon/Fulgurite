@@ -720,10 +720,17 @@ impl<S: TextStorage> Toast<S> {
         Toast { text, closable: false, hidden: false, remaining: None, on_close: false, width: 0.0, pad_right: 0.0, measured: fulgurite::text::FoldedText::new() }
     }
 
-    /// Show it — for `ms` milliseconds, or until hidden when `None`.
+    /// Show it — for `ms` milliseconds, or until hidden when `None` (or
+    /// an infinite or NaN `ms`, which is no duration).
+    ///
+    /// **A duration already run out — zero or negative — goes at the next
+    /// [`Toast::tick`]**, and [`Toast::remaining_ms`] answers `Some(0.0)`
+    /// so an application wakes for it (M96/T96.16, R-j-widgets-4). It was
+    /// filtered into `None`, "until hidden", so a computed duration that
+    /// had already elapsed showed the toast forever and scheduled no wake.
     pub fn show(&mut self, ms: Option<f32>) {
         self.hidden = false;
-        self.remaining = ms.filter(|m| m.is_finite() && *m > 0.0);
+        self.remaining = ms.filter(|m| m.is_finite()).map(|m| m.max(0.0));
     }
 
     /// Hide it now. Answers whether it was showing.

@@ -378,3 +378,28 @@ fn a_menu_row_paints_the_same_whatever_its_padding() {
     assert!(moved.is_empty(), "a menu row's padding moved what it paints: {moved:?}");
     assert_eq!(defaults, fulgurite::Edges::all(0.0), "a menu row keeps a padding default nothing reads");
 }
+
+/// **A duration already run out shows the toast for that long: not at
+/// all** — M96/T96.16 (R-j-widgets-4). `show` filtered a non-positive
+/// duration into `None`, which is "until hidden", so a computed duration
+/// that reached 0 or went negative showed the toast forever, and
+/// `remaining_ms` answered `None`, so the application scheduled no wake to
+/// hide it.
+#[test]
+fn a_toast_shown_for_no_time_goes_at_the_next_tick() {
+    for ms in [0.0, -250.0] {
+        let mut t: Toast = Toast::new("saved");
+        t.show(Some(ms));
+        let (counting, left) = (t.is_counting(), t.remaining_ms());
+        let gone = t.tick(16.0);
+        println!("show(Some({ms})): counting {counting}, remaining {left:?}; tick(16) -> went away {gone}, shown {}", t.is_shown());
+        assert_eq!(left, Some(0.0), "show(Some({ms})) leaves no wake for the application to schedule");
+        assert!(gone && !t.is_shown(), "show(Some({ms})) kept the toast after a tick");
+    }
+    // The accept direction: a positive duration counts, and untimed stays.
+    let mut t: Toast = Toast::new("saved");
+    t.show(Some(100.0));
+    assert!(!t.tick(16.0) && t.is_shown(), "a 100 ms toast went at 16 ms");
+    t.show(None);
+    assert!(!t.tick(1e6) && t.is_shown(), "an untimed toast went away");
+}
