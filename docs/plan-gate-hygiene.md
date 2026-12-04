@@ -1321,7 +1321,13 @@ original wording.
   CLEAR_NAMES), or kept and recorded (CLEAR_KEEP: FULGURITE_ALLOW_SKIP,
   the port range, CI_STEP_TIMEOUT); the record's `cleared_env` names what
   was cleared, and `scripts/check_ci_env.sh` in `just static` refuses a
-  knob the lists miss.
+  knob the lists miss. *(M96/T96.8, R-j-gates-2: that covered the knobs
+  this repository's code reads, not the tools' own. PYTHONOPTIMIZE=1
+  silenced 137 drive asserts, NEXTEST_RETRIES and NEXTEST_NO_TESTS undid
+  nextest's refusals, a CARGO_TARGET_<triple>_RUNNER ran every test as
+  `true`, and RUSTC_WRAPPER replaced the compiler. The PYTHON, NEXTEST_
+  and CARGO_TARGET_ families and the compiler's names are cleared now, and
+  the check runs the clearing, `scripts/ci.sh --print-env`, with each set.)*
 - **The bench lock is not under `target/`.** One file per worktree's
   `target/` serialises nothing across worktrees, and that is where the
   parallel work is. It lives at `<git common dir>/fulgurite-bench.lock`,

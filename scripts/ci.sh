@@ -3,6 +3,7 @@
 # with a record of what ran (M43/T43.13, docs/plan-gate-hygiene.md §2.1).
 #
 #   scripts/ci.sh [--only a,b,...] [--fail-fast] [SHA]    (default HEAD)
+#   scripts/ci.sh --print-env    what survives step 0's clearing (T96.8)
 #
 # WHY. There is no git remote, so `.github/workflows/ci.yml` (tier 1,
 # `just ci-fast`, since 2026-10-09) has never run and a pre-push hook would
@@ -79,6 +80,18 @@
 # variable a script, the justfile or a test reads with a default: a new
 # knob is cleared here, or kept with its reason, or the check is red.
 #
+# **And the tools' own** (M96/T96.8, R-j-gates-2): T95.13's lists named
+# the knobs this repository's code reads, and the interpreters and tools
+# the gates run on read their own. PYTHONOPTIMIZE=1 strips every Python
+# `assert`, the verdict of 137 drive asserts (the shadow oracle's whole
+# one among them); NEXTEST_RETRIES turns a failure into a pass and
+# NEXTEST_NO_TESTS=pass undoes the refusal of a nextest line that ran
+# nothing; CARGO_TARGET_<triple>_RUNNER=true runs every test binary as
+# `true`; RUSTC_WRAPPER replaces the compiler. So the PYTHON, NEXTEST_ and
+# CARGO_TARGET_ families are cleared whole, with the compiler's names.
+# `ci.sh --print-env` prints what survives the clearing and exits before
+# anything else; check_ci_env.sh runs it with each of those set.
+#
 # Logs: target/ci/logs/<sha>/<step>.log in the invoking checkout.
 set -uo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
@@ -100,6 +113,9 @@ CLEAR_PREFIXES=(
     GPU_COSTS_
     CARGO_PROFILE_
     CARGO_BUILD_
+    CARGO_TARGET_
+    NEXTEST_
+    PYTHON
 )
 CLEAR_NAMES=(
     SELFTEST_ONLY
@@ -136,6 +152,11 @@ CLEAR_NAMES=(
     RUSTDOCFLAGS
     CARGO_ENCODED_RUSTFLAGS
     RUSTUP_TOOLCHAIN
+    RUSTC
+    RUSTDOC
+    RUSTC_WRAPPER
+    RUSTC_WORKSPACE_WRAPPER
+    CARGO_ENCODED_RUSTDOCFLAGS
 )
 # Kept, and recorded: what this run was told.
 CLEAR_KEEP=(
@@ -153,6 +174,11 @@ while IFS= read -r v; do
     cleared+=("$v=${!v}")
     unset "$v"
 done < <(compgen -e)
+# T96.8: what survives the clearing, for scripts/check_ci_env.sh.
+if [ "${1:-}" = --print-env ]; then
+    compgen -e
+    exit 0
+fi
 
 # Steps that `check` does not reach, and why each is ci-only:
 #   test-crates     nine feature graphs, one per library (M43/T43.6, §2.3)
