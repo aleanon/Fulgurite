@@ -349,6 +349,31 @@ all eight as recommended**; the tasks that cite them build that answer.
     two reruns of that leg alone and two six-leg runs of SearchField alone.
     It is recorded here, not filed, because nothing here shows it again.
 
+- **M96d batch 2 (T96.17, T96.18), built 2026-12-04, awaiting its `just ci-verify`.**
+  No new defect: every sweep came back with only its finding.
+  - **T96.17's `blit_to` takes the texture, not a view** (D4): only the
+    texture can make the non-sRGB view Q8 asks for, and a view format the
+    texture was not made with is asked for under a validation scope, so a
+    caller's panicking error handler sees a `BlitError` instead. The
+    window's surface had the same mechanism where it offers only sRGB
+    formats; no machine here offers one, so that half is held by a unit
+    test of the format choice and by `blit_for`'s assertion, not by a
+    window.
+  - **R-j-embedded-1's narrowing reached the partial model too**: on
+    `release` the partial path's depth-6 label change is 2,808 B against
+    `partial_stack_bytes(6)` = 2,736, which the review did not name.
+  - **R-j-embedded-3's first parse read the wrong table**: a history table
+    of the same shape further down supplied `firmware_interactive`'s row,
+    so the check reads the first table under its header, to its first
+    blank line.
+  - **R-j-embedded-4 cost `firmware_partial` +108 B** of `.text`: the RAM
+    line's extra argument. The other six +0.
+  - **Three of four `just gpu-parity` runs on :73 failed while a CI run
+    used the same Xephyr**: once on every pixel of the minimal leg, twice
+    on rows outside the 1120x760 window (835 and 898), which are other
+    windows in the capture. The fourth was green. Recorded, not filed: the
+    leg cannot share its display.
+
 ## Appendix — every finding, its task and its status
 
 <!-- ledger:start -->
@@ -360,8 +385,8 @@ all eight as recommended**; the tasks that cite them build that answer.
 | R-j-frame-4 | S4 | T96.1 | fixed | `17ce116c`; plausible, shown red |
 | R-j-style-2 | S3 | T96.14 | fixed | `d2d30b1e`; `check_arena_mut.sh` holds every `arena_mut` |
 | R-j-style-3 | S3 | T96.13 | fixed | `dbf99681`; 76/54 222.15 -> 140.53 us; K96.13a-c held (`docs/results-frame-cost.md`, "The showcase's real sheet") |
-| R-j-style-4 | S4 | T96.18 | open | |
-| R-j-style-5 | S4 | T96.18 | open | plausible |
+| R-j-style-4 | S4 | T96.18 | fixed | `ebca8d67`; sweep `check_retired_claims.py` (every comment block under crates/*/src) |
+| R-j-style-5 | S4 | T96.18 | fixed | plausible, shown red (debug shift overflow; release bit 0x0001, HOVERED); `fee6b3de` |
 | R-j-text-1 | S2 | T96.2 | fixed | `71890f4c` |
 | R-j-text-2 | S3 | T96.15 | fixed | `b1b00e10`; sweep `selection_line_ends.rs` (every `caret::spans` caller) |
 | R-j-text-3 | S3 | T96.15 | fixed | `31ff2c0b`; sweep `stand_in_press.rs` (every `offset_at`) |
@@ -375,20 +400,20 @@ all eight as recommended**; the tasks that cite them build that answer.
 | R-j-shell-3 | S4 | T96.10 | fixed | `2c27232b` |
 | R-j-platform-1 | S2 | T96.6 | fixed | `31af29c0` |
 | R-j-platform-2 | S3 | T96.16 | fixed | Q7 (refuse); `6887bb71`; hot-window-drive step (4b) |
-| R-j-gpu-1 | S3 | T96.17 | open | Q8 |
+| R-j-gpu-1 | S3 | T96.17 | fixed | Q8 (non-sRGB view, else `BlitError`); `a79d9d19`; `blit_for` refuses sRGB for every way out of the target |
 | R-j-gpu-2 | S2 | T96.11 | fixed | `806560ed`; Q3: 8 MiB from the arm; 186.8 -> 8.43 MB peak; kill rule held (`docs/results-gpu.md`) |
-| R-j-gpu-4 | S4 | T96.17 | open | |
+| R-j-gpu-4 | S4 | T96.17 | fixed | `b94b5ef0`; 320 px -> 0 over eight sizes and origins |
 | R-j-gpu-5 | S3 | T96.9 | fixed | `dc3f3ff4` |
 | R-j-agent-1 | S3 | T96.16 | fixed | `c3899efc`; sweep `every_agent_hit_test_asks_the_host` |
 | R-j-agent-2 | S4 | T96.16 | fixed | Q5 (compare); `27546c0d` |
 | R-j-gates-1 | S3 | T96.7 | fixed | Q2; `870d61f1` |
 | R-j-gates-2 | S3 | T96.8 | fixed | `943d74c2` |
 | R-j-gates-3 | S4 | T96.8 | fixed | plausible; `930b327e` |
-| R-j-embedded-1 | S3 | T96.18 | open | Q1 |
-| R-j-embedded-3 | S3 | T96.18 | open | |
-| R-j-embedded-4 | S3 | T96.18 | open | Q6 |
-| R-j-embedded-6 | S4 | T96.18 | open | plausible; Q6 |
-| R-j-embedded-7 | S4 | T96.18 | open | |
+| R-j-embedded-1 | S3 | T96.18 | fixed | Q1 (claim narrowed to `size`, `release` recorded); `bd303c44` |
+| R-j-embedded-3 | S3 | T96.18 | fixed | `6944842c`; `check_text.sh` holds every binaries-table row and the flash row |
+| R-j-embedded-4 | S3 | T96.18 | fixed | `e15046bc`, §9 regenerated `e9b743d5`; a `const` holds `partial_ram()` to every byte of `Partial` |
+| R-j-embedded-6 | S4 | T96.18 | fixed | plausible; Q6 (its own row); `d7c01b45` |
+| R-j-embedded-7 | S4 | T96.18 | fixed | `ede33411` |
 | R-j-critic-1 | S3 | T96.4 | fixed | `5ba6de9b`; not seen by a skeptic |
 | R-j-critic-2 | S2 | T96.4 | fixed | `12179b26`; not seen by a skeptic |
 | R-j-close-1 | S3 | T96.9 | fixed | T96.9's sibling sweep; `3276044d` |
