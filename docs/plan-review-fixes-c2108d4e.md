@@ -169,6 +169,27 @@ recovers more than the arm's spread on the 76/54 arm; the cliff at rule 33
 is gone. `docs/results-frame-cost.md`'s "showcase-shaped" sheet is
 corrected.
 
+- *Arm* (written and committed before the fix): `benches --bin cascade`'s
+  `t96.13` rows, on the thread's CPU clock (`bench_cpu`), on `Ten10` (901
+  unnamed nodes). `showcase.lss` itself, read by `lss::load_str` and its
+  split asserted (130 rules, 76 needing no id, 54 needing one); its 76
+  no-id rules alone, the floor a working skip reaches; and the review
+  probe's cliff, N `Kind` rules matching nothing and 54 `Id` rules at
+  N = 31, 32, 33. Base reading (load 3.5 to 6): 76/54 222.2 µs, 76 no-id
+  139.7 µs; cliff 44.3, 45.2, **77.8** µs.
+- *Kill rules*, judged on the base, the fix and a control (the base's
+  binary again), eight whole runs of the bin interleaved:
+  - **K96.13a** — K62.1 holds: each `k62.1` row's fix median inside the
+    base's spread (or below it).
+  - **K96.13b** — the fix recovers more than the arm's spread on the 76/54
+    row: base median − fix median > the base's max − min there.
+  - **K96.13c** — the cliff at rule 33 is gone: the 32→33 step costs no more
+    than the 31→32 step plus the 32+54 row's spread.
+- *Not counted:* these are CPU-clock rows with a spread, not instruction
+  counts, so the control is the base's binary run again rather than two
+  inert rebuilds. `just stack` and `just firmware-delta` are read, since the
+  cascade is in every firmware.
+
 **T96.14 — R-j-style-2: an empty `List` hides its template from W1010.**
 
 ### M96d — text, agent, GPU and embedded truth

@@ -463,6 +463,58 @@ fn main() {
         fulgurite::style::cascade_deep(&mut named, Stylesheet::new(&chained), &mut nstyles);
         nstyles.len() as u64
     });
+
+    // ---- M96/T96.13: the showcase's real sheet, and the rule-count cliff --
+    //
+    // R-j-style-3 (`docs/plan-review-fixes-c2108d4e.md`): the id-rule skip
+    // M92/T92.63 measured above lists at most 32 rules that need no id
+    // (`LOW_RULES`), and `examples/showcase/showcase.lss` lowers to 130
+    // rules, 76 of them needing no id, so the reference application walks
+    // every id rule for every node. The rows above time a 27-rule
+    // "showcase-shaped" sheet that no longer resembles it. These read the
+    // file itself (`fulgurite_shell::lss::load_str`, the reader a live
+    // session uses), its split asserted, on `Ten10` (901 unnamed nodes, so
+    // every node takes the skip when it applies): the whole sheet, and its
+    // 76 no-id rules alone, the floor a working skip reaches. Then the
+    // cliff, the review probe's shape: N `Kind` rules matching nothing and
+    // 54 `Id` rules, at N = 31, 32 and 33.
+    let src = include_str!("../../../examples/showcase/showcase.lss");
+    let real: &'static mut [Rule] = Box::leak(
+        fulgurite_shell::lss::load_str("showcase.lss", src, None).expect("showcase.lss lowers").into_boxed_slice(),
+    );
+    let real = Stylesheet::sort(real);
+    let needs_id = |r: &Rule| match r.selector {
+        Selector::Id(s) => !s.is_empty(),
+        Selector::Complex(c) => c.subject().iter().any(|p| matches!(p, Simple::Id(s) if !s.is_empty())),
+        _ => false,
+    };
+    let low: Vec<Rule> = real.iter().filter(|r| !needs_id(r)).copied().collect();
+    let ids = real.len() - low.len();
+    println!("\nshowcase.lss: {} rules, {} need no id, {ids} need one", real.len(), low.len());
+    assert_eq!((real.len(), low.len(), ids), (130, 76, 54), "setup: showcase.lss is not the 76/54 sheet R-j-style-3 names");
+    bench_cpu("t96.13 Ten10 showcase.lss 76/54", 20_000, || {
+        fulgurite::style::cascade_deep(&mut app, real, &mut styles);
+        styles.len() as u64
+    });
+    bench_cpu("t96.13 Ten10 showcase.lss 76 no-id", 20_000, || {
+        fulgurite::style::cascade_deep(&mut app, Stylesheet::new(&low), &mut styles);
+        styles.len() as u64
+    });
+    let cliff = |n: usize| -> Vec<Rule> {
+        let leak = |s: String| -> &'static str { Box::leak(s.into_boxed_str()) };
+        let mut v: Vec<Rule> =
+            (0..n).map(|k| Rule::new(Selector::Kind(leak(format!("kind{k}"))), Patch::new().radius(1.0))).collect();
+        v.extend((0..54).map(|k| Rule::new(Selector::Id(leak(format!("id{k}"))), Patch::new().radius(2.0))));
+        Stylesheet::sort(&mut v);
+        v
+    };
+    for n in [31usize, 32, 33] {
+        let sheet = cliff(n);
+        bench_cpu(&format!("t96.13 Ten10 cliff {n}+54"), 20_000, || {
+            fulgurite::style::cascade_deep(&mut app, Stylesheet::new(&sheet), &mut styles);
+            styles.len() as u64
+        });
+    }
 }
 
 /// The cascade before M62/T62.5, frozen, for the sheet-order gate below.
