@@ -425,4 +425,5 @@ all eight as recommended**; the tasks that cite them build that answer.
 | R-j-close-7 | S3 | T96.16 | fixed | `3f267272`; found by T96.16's a11y sweep (`a11y_follows_keys.rs`) |
 | R-j-close-8 | S3 | T96.16 | fixed | `1a9279fb`; found by T96.16's a11y sweep (`a11y_follows_keys.rs`) |
 | R-j-close-9 | S3 | T96.16 | fixed | `ae8318cf`; found by T96.16's a11y sweep (`a11y_follows_keys.rs`) |
+| R-j-close-10 | S4 | T96.16 | fixed | `5749896a`; found by `just ci aa25a995` (`test-crates`) |
 <!-- ledger:end -->

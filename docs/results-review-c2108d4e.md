@@ -480,3 +480,9 @@ Defects found while building or closing M96 are filed here as
 - **Showing.** As R-j-close-7.
 - **Evidence.** First run: "markdown #LinkedMarkdown: Down changed its paint and nothing it publishes".
 
+**R-j-close-10: `a11y_follows_keys` listed zero tests in `fulgurite-widgets` built alone, unallowed.** S4, confirmed, shown by `just ci aa25a995`. `scripts/zero-tests-alone.allow`. Filed while closing M96c and M96d.
+
+- **Claim.** T96.16's test is `#![cfg(feature = "a11y")]`, off in the crate's default build, and was not listed in the alone allowance, so `test-crates` refused it (M95/T95.19's rule held, and the test's own commits never ran that step).
+- **Showing.** `scripts/check_test_counts.sh --alone fulgurite-widgets`.
+- **Evidence.** Red: "7 of 52 (allowed 6) ... unallowed 1"; green with the entry: "7 of 52 (allowed 7) ... unallowed 0". The test passes in dev-shape, where `a11y` is on.
+
