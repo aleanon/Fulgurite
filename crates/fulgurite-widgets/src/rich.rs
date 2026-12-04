@@ -2039,8 +2039,13 @@ impl Node for RichTextEditor {
         // one layer up: doing it in the loop is what makes it
         // impossible to forget.
         self.sync();
-        let a = self.input.layout(cx, limits, style, st, i + Self::INPUT);
-        let b = self.preview.layout(cx, limits, style, st, i + Self::PREVIEW);
+        // **Inside its own box** — M96/T96.2, R-j-text-1, M57/B26's rule:
+        // both children were offered `limits`, so a `Fixed(200)` editor in
+        // a 400 px row laid its input out 400 wide, past its own edge, and
+        // the overflowing input took presses meant for the neighbour.
+        let own = fulgurite::ops::within_own_size(limits, &me);
+        let a = self.input.layout(cx, own, style, st, i + Self::INPUT);
+        let b = self.preview.layout(cx, own, style, st, i + Self::PREVIEW);
         let s = fulgurite::ops::resolve_self(
             limits,
             &me,

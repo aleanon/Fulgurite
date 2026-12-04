@@ -251,7 +251,7 @@ impl<W: Widget> Node for Glass<W> {
         self.press.go(if down { 1.0 } else { 0.0 });
         // Inside its own `Fixed` size, not across the offer (M57/B26:
         // the same defect M56 found in the derive, in a hand-written
-        // wrapper; `tests/wrapper_own_size.rs`).
+        // wrapper; `tests/wrapper_contract.rs`).
         let inner = inner_limits(fulgurite::ops::within_own_size(limits, &me), me.padding);
         let content = self.content.layout(cx, inner, style, st, i + Self::AT);
         let padded =

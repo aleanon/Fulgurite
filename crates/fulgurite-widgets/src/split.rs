@@ -601,7 +601,7 @@ impl<W: Widget, S: TextStorage> Node for Collapsible<W, S> {
             // **Inside its own `Fixed` size, not across the offer** — M91,
             // R-widgets-other-3, the M57/B26 defect this wrapper missed: a
             // `Fixed(200)` section in a 400 px row drew a 372 px slider
-            // (`tests/wrapper_own_size.rs`). Loose, so the body can shrink.
+            // (`tests/wrapper_contract.rs`). Loose, so the body can shrink.
             let own = fulgurite::ops::within_own_size(limits, &me);
             // And the height less what the header, the gap above the body
             // and `BODY_BOTTOM` take (R-h-widgets-7): offered the whole
