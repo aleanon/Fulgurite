@@ -26,7 +26,7 @@
 //! drag would stop the moment the pointer left the source.
 
 use crate::desc::Point;
-use crate::event::{Event, EventCtx};
+use crate::event::{Event, EventCtx, PointerButton};
 
 /// Where a drag is.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -105,6 +105,14 @@ impl<T> Drag<T> {
     /// any event fed after that, taken or not, makes it `Idle` and is
     /// otherwise ignored — a move after the release neither moves
     /// [`at`](Self::at) nor asks for a repaint.
+    ///
+    /// **A drag is the primary button's** (M96/T96.4, R-j-critic-1): only
+    /// a left release ends it, as only a left release completes a press
+    /// (M90/T90.2). **And a [`Event::PointerCancel`] gives it up**, as
+    /// [`cancel`](Self::cancel) does: no payload survives to be taken, so
+    /// a touch the system took back drops nothing. It stayed `Active`
+    /// through a cancel, and the next tap's release dropped its payload
+    /// at a point the user never released on.
     pub fn feed(&mut self, ev: &Event) -> bool {
         if self.phase == DragPhase::Ended {
             self.phase = DragPhase::Idle;
@@ -124,7 +132,8 @@ impl<T> Drag<T> {
                 }
                 true
             }
-            Event::PointerUp { .. } => {
+            Event::PointerCancel { .. } => self.cancel(),
+            Event::PointerUp { button: PointerButton::Left, .. } => {
                 let was = self.phase == DragPhase::Active;
                 self.phase = if was { DragPhase::Ended } else { DragPhase::Idle };
                 was

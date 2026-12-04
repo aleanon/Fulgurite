@@ -85,6 +85,10 @@ allocator.
 dragged out to another program — is the windowing layer's business, not
 the core's.
 
+A drag is the primary button's: only a left release ends it, and an
+`Event::PointerCancel` gives it up with nothing left to drop, so a touch
+the system took back cannot hand its payload to the next tap (M96/T96.4).
+
 ### The threshold is the part people get wrong
 
 ```text

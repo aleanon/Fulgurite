@@ -151,3 +151,45 @@ fn the_payload_is_in_the_type_not_boxed() {
     assert_copy::<Drag<u32>>();
     assert_copy::<DragPhase>();
 }
+
+/// **A cancel gives the drag up** — M96/T96.4, R-j-critic-1. `feed` had
+/// no arm for `PointerCancel`, so a touch the system took back left the
+/// drag `Active` with its payload, and the next tap's release reported a
+/// drop and handed the payload over at a point the user never released
+/// on. Prints the phase and the payload after the cancel and after the
+/// next tap.
+#[test]
+fn a_cancel_ends_a_drag_and_drops_nothing() {
+    let mut d: Drag<u32> = Drag::default();
+    d.press(p(0.0, 0.0), 7);
+    d.feed(&Event::PointerMove { x: 40.0, y: 0.0 });
+    assert_eq!(d.phase(), DragPhase::Active, "setup: the drag is not in flight");
+    let changed = d.feed(&Event::PointerCancel { x: 40.0, y: 0.0 });
+    println!("after the cancel: phase {:?}, payload {:?}, changed {changed}", d.phase(), d.payload());
+    assert_eq!(d.phase(), DragPhase::Idle, "a cancelled drag stayed in flight");
+    assert_eq!(d.payload(), None, "a cancelled drag kept its payload");
+    assert!(changed, "the cancel of a drag in flight is worth a repaint");
+    // The next tap's release.
+    let dropped = d.feed(&Event::up(90.0, 90.0));
+    let taken = d.take();
+    println!("the next tap's release: dropped {dropped}, take {taken:?}");
+    assert!(!dropped && taken.is_none(), "the tap after a cancel dropped the cancelled payload");
+    // Accept: a cancel of nothing is no change.
+    assert!(!d.feed(&Event::PointerCancel { x: 0.0, y: 0.0 }), "a cancel with nothing dragging asked for a repaint");
+}
+
+/// **Only the primary button's release ends it** — M96/T96.4,
+/// R-j-critic-1's second half, M90/T90.2's rule for a press: a right
+/// release in the middle of a left drag ended it. Accept direction: the
+/// left release still ends it.
+#[test]
+fn a_right_release_does_not_end_a_left_drag() {
+    let mut d: Drag<u32> = Drag::default();
+    d.press(p(0.0, 0.0), 3);
+    d.feed(&Event::PointerMove { x: 40.0, y: 0.0 });
+    let ended = d.feed(&Event::PointerUp { x: 40.0, y: 0.0, button: fulgurite::PointerButton::Right });
+    println!("a right release: ended {ended}, phase {:?}", d.phase());
+    assert!(!ended && d.phase() == DragPhase::Active, "a right release ended a left drag");
+    assert!(d.feed(&Event::up(40.0, 0.0)), "accept: the left release did not end the drag");
+    assert_eq!(d.take(), Some(3), "accept: the ended drag has nothing to drop");
+}
