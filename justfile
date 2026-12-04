@@ -60,6 +60,7 @@ static:
     ./scripts/check_shell_headless.sh   # M83/T83.0: the shell names no winit, softbuffer or wgpu (D1 b's premise)
     ./scripts/check_default_crates.sh   # M84/T84.0(c): K2 -- the default window's crates against the merge base with main (M91/T91.53), or the milestone base AGENT.md names when main contains HEAD (M95/T95.12; refuses with none): none added, the count not grown
     ./scripts/check_ci_env.sh           # M95/T95.13: every knob a gate reads with a default is cleared by `just ci` or kept and recorded
+    python3 scripts/ci_verify.py --selftest # M96/T96.7: ci-verify refuses a run that refused its skip, did not call itself green, or ran less than the full step set at its commit (canned records both ways)
     ./scripts/gpu_skip.sh --selftest    # M95/T95.15: a GPU leg skips only when its window said it had no adapter (canned logs both ways)
     ./scripts/check_tray_cost.sh        # M90/T90.7: K90c's crate clause -- tray under a11y's +71, exactly ksni's four over a11y, no tokio
     ./scripts/check_backend_sets.sh     # M92/T92.20, T92.21: an X11-only build lists no Wayland crate (bound 0), a Vulkan-only one no GLES crate; each family's pattern shown matching elsewhere
@@ -534,7 +535,8 @@ ci *args:
 
 # Is there a green `just ci` record for this commit? A milestone is not
 # done until there is (docs/plan-m38-fixes.md §5). `--allow-skip` accepts
-# a record whose skips FULGURITE_ALLOW_SKIP=1 let through.
+# a record whose skips FULGURITE_ALLOW_SKIP=1 let through -- only those,
+# and only on a record of the full step set at that commit (M96/T96.7).
 ci-verify *args:
     ./scripts/ci_verify.py {{ args }}
 

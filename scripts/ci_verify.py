@@ -13,7 +13,19 @@ scripts/ci.sh writes, and refuses, by name:
     hide a skip, so accepting one is said twice: when it ran, and when it
     is cited. A step's `skips` (since M94/T94.14: what scripts/requirement.sh
     recorded it dropping) are named in the refusal, and printed on an
-    accepted one; a record from before T94.14 has no such field.
+    accepted one; a record from before T94.14 has no such field;
+  * **since M96/T96.7 (R-j-gates-1), a record the run itself did not call
+    green, or a skip the run did not accept**: `--allow-skip` accepts only
+    a skip FULGURITE_ALLOW_SKIP=1 let through when it ran. A `--fail-fast`
+    run without it stops at its first skip and writes a record whose
+    `green` is false; before T96.7 `--allow-skip` turned that record --
+    two steps of thirty-eight -- into the one green line a close cites;
+  * **a step set that is not the full one at that commit** (T96.7): the
+    record's step names, in order, must be `probe`, then every recipe in
+    the closure of `check` read from the justfile AT the commit, then the
+    `CI_ONLY` steps of scripts/ci.sh AT the commit -- derived here, apart
+    from the run, so a truncated run, or a driver that derived its list
+    wrongly, is named.
 
 The variables `ci.sh` cleared from the shell it started in (T95.13) are
 printed on a green record; a record from before it has none.
@@ -22,25 +34,176 @@ printed on a green record; a record from before it has none.
 a record of the gate set.
 
 On success it prints the one line the closing commit's body carries.
+
+`ci_verify.py --selftest` judges canned records both ways (`just static`),
+and derives the step set at HEAD as a positive control on the derivation.
 """
 from __future__ import annotations
 
 import json
+import re
 import subprocess
 import sys
+import tempfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 
 
+def git(*args: str) -> str:
+    return subprocess.run(["git", *args], cwd=ROOT, check=True, capture_output=True, text=True).stdout
+
+
+def expected_steps(sha: str) -> list[str]:
+    """The step set scripts/ci.sh runs at `sha`: `probe`, the closure of
+    `check` in the justfile at `sha` (recipes with a body, in just's
+    order), then `CI_ONLY` from scripts/ci.sh at `sha`. Raises ValueError
+    when either cannot be read."""
+    try:
+        justfile = git("show", f"{sha}:justfile")
+        driver = git("show", f"{sha}:scripts/ci.sh")
+    except subprocess.CalledProcessError as e:
+        raise ValueError(f"cannot read the justfile or scripts/ci.sh at {sha[:12]}: {e.stderr.strip()}")
+    with tempfile.TemporaryDirectory() as d:
+        (Path(d) / "justfile").write_text(justfile)
+        r = subprocess.run(["just", "--justfile", f"{d}/justfile", "--working-directory", d,
+                            "--dump", "--dump-format", "json"], capture_output=True, text=True)
+    if r.returncode != 0:
+        raise ValueError(f"`just --dump` of the justfile at {sha[:12]} failed: {r.stderr.strip()[:200]}")
+    recipes = json.loads(r.stdout)["recipes"]
+    if "check" not in recipes:
+        raise ValueError(f"the justfile at {sha[:12]} has no `check` recipe")
+    seen: set[str] = set()
+    out: list[str] = []
+
+    def visit(n: str) -> None:
+        for dep in recipes[n]["dependencies"]:
+            if dep["recipe"] not in seen:
+                seen.add(dep["recipe"])
+                visit(dep["recipe"])
+        if recipes[n]["body"]:
+            out.append(n)
+
+    visit("check")
+    m = re.search(r"^CI_ONLY=\(([^)]*)\)", driver, re.M)
+    if not m:
+        raise ValueError(f"scripts/ci.sh at {sha[:12]} has no CI_ONLY=( ... ) list")
+    return ["probe", *out, *m.group(1).split()]
+
+
+def judge(rec: dict, sha: str, allow: bool, expected: list[str]) -> list[str]:
+    """Every reason `rec` is not a green record of `sha`; empty when it is."""
+    bad = []
+    if rec.get("sha") != sha or rec.get("only"):
+        return [f"the record is not a full record of {sha}"]
+    steps = rec.get("steps", [])
+    ran_allow = bool(rec.get("allow_skip"))
+    for s in steps:
+        if s["status"] == "fail":
+            bad.append(f"step {s['name']} failed (exit {s['exit']})")
+        elif s["status"] == "skip":
+            what = "; ".join(s.get("skips", []))
+            what = ": " + what if what else ""
+            if not ran_allow:
+                # T96.7: accepting a skip is said twice. The run did not.
+                bad.append(f"step {s['name']} skipped, and the run refused it (FULGURITE_ALLOW_SKIP was not 1)"
+                           f"{what}; --allow-skip accepts only a skip the run accepted")
+            elif not allow:
+                bad.append(f"step {s['name']} skipped (accepted at run time by FULGURITE_ALLOW_SKIP=1)"
+                           f"{what}; --allow-skip accepts it")
+    if not rec.get("tree_clean", False):
+        bad.append("tree changed during the run: " + " ".join(rec.get("tree_changes", [])))
+    if not steps:
+        bad.append("the record has no steps")
+    if rec.get("green") is not True:
+        bad.append(f"the run did not call itself green (green: {rec.get('green')!r})")
+    names = [s["name"] for s in steps]
+    if names != expected:
+        missing = [n for n in expected if n not in names]
+        extra = [n for n in names if n not in expected]
+        why = []
+        if missing:
+            why.append(f"{len(missing)} missing ({' '.join(missing[:8])}{' ...' if len(missing) > 8 else ''})")
+        if extra:
+            why.append(f"{len(extra)} not in it ({' '.join(extra[:8])})")
+        if not why:
+            why.append("the same names in another order")
+        bad.append(f"the record ran {len(names)} steps, not the {len(expected)} of the full step set at "
+                   f"{sha[:12]}: " + "; ".join(why))
+    return bad
+
+
+def selftest() -> int:
+    sha = "f" * 40
+    want = ["probe", "static", "firmware", "test-crates"]
+
+    def step(name: str, status: str = "pass", code: int = 0) -> dict:
+        return {"name": name, "status": status, "exit": code, "seconds": 1, "skips": []}
+
+    def rec(steps: list[dict], allow: bool, green: bool, **kw) -> dict:
+        r = {"sha": sha, "only": None, "allow_skip": allow, "green": green, "tree_clean": True,
+             "tree_changes": [], "steps": steps}
+        r.update(kw)
+        return r
+
+    full = [step(n) for n in want]
+    skipped = [step("probe"), step("static", "skip", 77), step("firmware"), step("test-crates")]
+    cases = [
+        # name, record, --allow-skip, the refusal wanted (None: accepted)
+        ("full green", rec(full, False, True), False, None),
+        ("full green, --allow-skip", rec(full, False, True), True, None),
+        ("accepted skip, not cited", rec(skipped, True, True), False, r"accepted at run time .* --allow-skip accepts it"),
+        ("accepted skip, cited", rec(skipped, True, True), True, None),
+        # R-j-gates-1's record: a --fail-fast run without FULGURITE_ALLOW_SKIP
+        # that stopped at its first skip.
+        ("fail-fast stop at a refused skip", rec(skipped[:2], False, False), True,
+         r"the run refused it .* only a skip the run accepted"),
+        ("a refused skip, every step run", rec(skipped, False, False), True, r"the run refused it"),
+        ("truncated, all passing, skips allowed", rec(full[:2], True, True), True,
+         r"ran 2 steps, not the 4 .*2 missing \(firmware test-crates\)"),
+        ("a step the commit does not have", rec(full + [step("ghost")], False, True), False, r"1 not in it \(ghost\)"),
+        ("reordered", rec([full[1], full[0], *full[2:]], False, True), False, r"another order"),
+        ("green false and nothing else", rec(full, False, False), False, r"did not call itself green"),
+        ("a failed step", rec([step("probe"), step("static", "fail", 1), *full[2:]], False, False), False,
+         r"step static failed \(exit 1\)"),
+        ("tree changed", rec(full, False, False, tree_clean=False, tree_changes=["Cargo.lock"]), False,
+         r"tree changed during the run: Cargo.lock"),
+        ("another commit's record", rec(full, False, True, sha="e" * 40), False, r"not a full record"),
+    ]
+    bad = 0
+    for name, r, allow, refusal in cases:
+        got = judge(r, sha, allow, want)
+        if refusal is None:
+            ok = not got
+        else:
+            ok = any(re.search(refusal, g) for g in got)
+        print(f"ci-verify selftest: {name}{' (--allow-skip)' if allow else ''}: "
+              f"{'ok' if ok else 'WRONG'} -- {'; '.join(got) or 'accepted'}")
+        bad += not ok
+    # Positive control on the derivation: the step set at HEAD.
+    head = git("rev-parse", "HEAD").strip()
+    try:
+        real = expected_steps(head)
+    except ValueError as e:
+        print(f"ci-verify selftest: the step set at HEAD: WRONG -- {e}")
+        return 1
+    blind = len(real) < 20 or real[0] != "probe" or "static" not in real or "test-crates" not in real
+    print(f"ci-verify selftest: the step set at HEAD has {len(real)} steps (probe, ..., {real[-1]})"
+          f"{' -- WRONG, the derivation is blind' if blind else ''}")
+    bad += blind
+    print(f"ci-verify selftest: {len(cases)} canned records and one derivation, {bad} wrong (bound 0)")
+    return 1 if bad else 0
+
+
 def main() -> int:
     args = [a for a in sys.argv[1:] if a]
+    if args == ["--selftest"]:
+        return selftest()
     allow = "--allow-skip" in args
     rest = [a for a in args if a != "--allow-skip"]
     rev = rest[0] if rest else "HEAD"
     try:
-        sha = subprocess.run(["git", "rev-parse", "--verify", f"{rev}^{{commit}}"], cwd=ROOT,
-                             check=True, capture_output=True, text=True).stdout.strip()
+        sha = git("rev-parse", "--verify", f"{rev}^{{commit}}").strip()
     except subprocess.CalledProcessError:
         print(f"ci-verify: no such commit: {rev}", file=sys.stderr)
         return 2
@@ -49,39 +212,30 @@ def main() -> int:
         print(f"ci-verify: no CI record for {sha} -- run `just ci {sha[:12]}`", file=sys.stderr)
         return 1
     rec = json.loads(path.read_text())
-    if rec.get("sha") != sha or rec.get("only"):
-        print(f"ci-verify: {path} is not a full record of {sha}", file=sys.stderr)
-        return 1
-    steps = rec.get("steps", [])
-    bad = []
-    for s in steps:
-        if s["status"] == "fail":
-            bad.append(f"step {s['name']} failed (exit {s['exit']})")
-        elif s["status"] == "skip" and not allow:
-            why = "accepted at run time by FULGURITE_ALLOW_SKIP=1" if rec.get("allow_skip") else "refused"
-            what = "; ".join(s.get("skips", []))
-            bad.append(f"step {s['name']} skipped ({why}){': ' + what if what else ''}; --allow-skip accepts it")
-    if not rec.get("tree_clean", False):
-        bad.append("tree changed during the run: " + " ".join(rec.get("tree_changes", [])))
-    if not steps:
-        bad.append("the record has no steps")
     short = sha[:12]
+    try:
+        expected = expected_steps(sha)
+    except ValueError as e:
+        print(f"ci-verify {short}: cannot derive the step set to compare with: {e}", file=sys.stderr)
+        return 1
+    bad = judge(rec, sha, allow, expected)
     if bad:
         for b in bad:
             print(f"ci-verify {short}: {b}", file=sys.stderr)
         return 1
+    steps = rec["steps"]
     nskip = sum(s["status"] == "skip" for s in steps)
     for s in steps:
         if s["status"] == "skip":
-            print(f"ci-verify {sha[:12]}: accepted skip: {s['name']}"
+            print(f"ci-verify {short}: accepted skip: {s['name']}"
                   + (": " + "; ".join(s["skips"]) if s.get("skips") else ""))
     # T95.13: what the run cleared from the shell it was started in. A record
     # from before it has no such field.
     if rec.get("cleared_env"):
         print(f"ci-verify {short}: the run cleared, and so did not narrow by: "
               + " ".join(rec["cleared_env"]))
-    print(f"ci-verify {short}: green -- {len(steps)} steps, 0 failed, {nskip} skipped, tree clean, "
-          f"{rec.get('seconds', '?')} s on {rec.get('host', '?')} at {rec.get('date', '?')}")
+    print(f"ci-verify {short}: green -- {len(steps)} steps (the full set at {short}), 0 failed, {nskip} skipped, "
+          f"tree clean, {rec.get('seconds', '?')} s on {rec.get('host', '?')} at {rec.get('date', '?')}")
     return 0
 
 

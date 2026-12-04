@@ -54,7 +54,9 @@
 #
 # `just ci-verify [sha]` (scripts/ci_verify.py) checks a record exists
 # and is green -- and refuses a record with an allowed skip unless told
-# `--allow-skip`, so a green record never hides a skip.
+# `--allow-skip`, so a green record never hides a skip; and, since
+# M96/T96.7, a record whose skip this run refused, whose `green` is false,
+# or whose steps are not the full set at SHA (a `--fail-fast` run's).
 #
 # What it is not: a test of the working tree. Uncommitted changes are NOT
 # in the run, and it says so when there are any. Commit, then `just ci`.

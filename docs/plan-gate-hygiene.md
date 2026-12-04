@@ -339,6 +339,10 @@ so its `target/` stays warm between runs. On each run it does this:
 4. Fails if that status is not empty (rule 5).
 
 `just ci-verify [sha]` checks that a record exists and is green.
+*(Since M96/T96.7, R-j-gates-1: and that the run itself called it green,
+accepted any skip it holds, and ran the full step set at that SHA, which
+`ci-verify` derives apart from the run. Before, `--allow-skip` passed a
+`--fail-fast` record of two steps whose one skip the run had refused.)*
 **AGENT.md does not call a milestone done until `just ci-verify`
 passes for the commit that closed it,** and the queue entry cites that
 SHA.
