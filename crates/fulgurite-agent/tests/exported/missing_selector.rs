@@ -23,6 +23,7 @@ pub fn missing_selector() {
         "jsonrpc": "2.0", "id": 3, "method": "input.click", "params": {"selector":"#does-not-exist"}
     }));
     assert!(r.get("error").is_none(), "step 3 (`{}`) failed: {r}", "input.click");
+    assert_eq!(r["result"]["handled"], true, "step 3 (`{}`): handled", "input.click");
     let tree = agent.dispatch_input(&mut host, &serde_json::json!({"jsonrpc": "2.0", "id": 0, "method": "ui.getTree"}));
-    assert_eq!(fulgurite_agent::session::digest(&tree["result"]), 0xf0db7b4e6768a3f4, "the final tree differs from the recorded one");
+    assert_eq!(fulgurite_agent::session::digest(&tree["result"]), 0x9bb0c4a8e51bb07, "the final tree differs from the recorded one");
 }

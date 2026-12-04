@@ -179,8 +179,11 @@ fn a_stylesheet_mismatch_is_refused() {
 
 // ---- exports, run: the generated source, included and called ----------
 
-/// The recording both exports below are made from; `missing` adds a step
-/// on a selector that does not exist.
+/// The recording both exports below are made from; `missing` adds a third
+/// click on `#inc` and then renames it to a selector that does not exist,
+/// as a rename in the application would. It is renamed after recording:
+/// a step that was refused when recorded is asserted refused, and passes
+/// (M96/T96.16, R-j-agent-2; `refused` below).
 fn recorded(missing: bool) -> (Recording, Value) {
     let agent = Agent::new();
     let mut h = Host::new();
@@ -188,10 +191,61 @@ fn recorded(missing: bool) -> (Recording, Value) {
     drive(&mut h, &agent, &mut rec, "input.click", json!({ "selector": "#inc" }));
     drive(&mut h, &agent, &mut rec, "input.click", json!({ "selector": "#inc" }));
     if missing {
-        drive(&mut h, &agent, &mut rec, "input.click", json!({ "selector": "#does-not-exist" }));
+        drive(&mut h, &agent, &mut rec, "input.click", json!({ "selector": "#inc" }));
+        rec.calls[2].1 = json!({ "selector": "#does-not-exist" });
     }
     let tree = final_tree(&mut h, &agent);
     (rec, tree)
+}
+
+/// A session with one ordinary refusal: a click on a selector that does
+/// not exist (NOT_FOUND), then the click it meant (M96/T96.16,
+/// R-j-agent-2).
+fn recorded_refusal() -> (Recording, Value) {
+    let agent = Agent::new();
+    let mut h = Host::new();
+    let mut rec = Recording::new(header());
+    let nope = drive(&mut h, &agent, &mut rec, "input.click", json!({ "selector": "#nope" }));
+    assert!(nope.get("error").is_some(), "setup: the click on #nope was not refused: {nope}");
+    drive(&mut h, &agent, &mut rec, "input.click", json!({ "selector": "#inc" }));
+    assert_eq!(h.app.n, 1, "setup: the second click did not land");
+    let tree = final_tree(&mut h, &agent);
+    (rec, tree)
+}
+
+/// **An identical refusal replays green** — M96/T96.16 (R-j-agent-2, Q5).
+/// `replay` called any error a divergence, so this recording, refused at
+/// step 1 with the same code it was recorded with, answered `Diverged {
+/// step: 1, recorded: error -32001, got: error -32001 }`.
+#[test]
+fn an_identical_refusal_replays_green() {
+    let agent = Agent::new();
+    let (rec, _) = recorded_refusal();
+    println!("recorded outcomes: {:?}", rec.outcomes);
+    assert!(rec.outcomes[0].error.is_some(), "setup: step 1 was not recorded as refused");
+    let mut fresh = Host::new();
+    let r = rec.replay(&agent, &mut fresh, W, H, "default", "block");
+    println!("replay -> {r:?}, fresh n={} (want Ok, 1)", fresh.app.n);
+    assert_eq!(r, Ok(()), "a recording whose refusal replays identically diverged");
+    assert_eq!(fresh.app.n, 1, "the replay did not run the step after the refusal");
+}
+
+/// And the refusal is compared, not ignored: a step refused when recorded
+/// that succeeds on replay, or is refused with another code, diverges.
+#[test]
+fn a_refusal_that_replays_otherwise_diverges() {
+    let agent = Agent::new();
+    let (mut rec, _) = recorded_refusal();
+    rec.calls[0].1 = json!({ "selector": "#inc" });
+    let mut fresh = Host::new();
+    let r = rec.replay(&agent, &mut fresh, W, H, "default", "block");
+    println!("refused when recorded, succeeds now -> {r:?}");
+    assert!(matches!(r, Err(ReplayError::Diverged { step: 1, .. })), "{r:?}");
+    let (mut rec, _) = recorded_refusal();
+    rec.outcomes[0].error = Some(-1);
+    let r = rec.replay(&agent, &mut Host::new(), W, H, "default", "block");
+    println!("refused with another code when recorded -> {r:?}");
+    assert!(matches!(r, Err(ReplayError::Diverged { step: 1, .. })), "{r:?}");
 }
 
 /// A recording whose params a JSON writer and a Rust lexer disagree on
@@ -219,6 +273,7 @@ mod exported {
     include!("exported/untouched.rs");
     include!("exported/missing_selector.rs");
     include!("exported/controls.rs");
+    include!("exported/refused.rs");
 }
 
 /// **The committed exports are the exporter's output**, regenerated and
@@ -227,10 +282,17 @@ mod exported {
 #[test]
 fn the_included_exports_are_what_the_exporter_writes() {
     let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/exported");
-    for (file, name, which) in
-        [("untouched.rs", "untouched", 0), ("missing_selector.rs", "missing_selector", 1), ("controls.rs", "controls", 2)]
-    {
-        let (rec, tree) = if which == 2 { recorded_controls() } else { recorded(which == 1) };
+    for (file, name, which) in [
+        ("untouched.rs", "untouched", 0),
+        ("missing_selector.rs", "missing_selector", 1),
+        ("controls.rs", "controls", 2),
+        ("refused.rs", "refused", 3),
+    ] {
+        let (rec, tree) = match which {
+            2 => recorded_controls(),
+            3 => recorded_refusal(),
+            _ => recorded(which == 1),
+        };
         let src = rec.export_fn(name, "Host::new()", PROPS, &tree);
         let path = dir.join(file);
         if std::env::var("FULGURITE_BLESS").is_ok_and(|v| v == "1") {
@@ -257,6 +319,13 @@ fn an_export_of_control_characters_and_a_wide_integer_compiles_and_replays() {
     let src = rec.export_fn("controls", "Host::new()", PROPS, &Value::Null);
     println!("{src}");
     exported::controls();
+}
+
+/// Accept (M96/T96.16, R-j-agent-2): an export of a session with a
+/// refused step asserts the refusal and passes.
+#[test]
+fn an_export_with_an_identical_refusal_passes() {
+    exported::refused();
 }
 
 /// An export whose recording clicked a selector that no longer exists

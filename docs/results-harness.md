@@ -107,6 +107,18 @@ exporter, that export passed. Both assertions are in every export, and
 the two included exports are compared byte for byte with what the
 exporter writes (`FULGURITE_BLESS=1` regenerates them).
 
+**Amended by M96/T96.16 (R-j-agent-2, the owner's Q5): the error code is
+compared, not only its presence.** A step refused when it was recorded
+and refused with the same code on replay replays green, and an export
+asserts that code; any other answer diverges. Until then every error was
+a divergence, so a session holding one ordinary refusal could never
+replay or export green. `an_identical_refusal_replays_green`: a recording
+whose step 1 clicked `#nope` (NOT_FOUND) read `Diverged { step: 1,
+recorded: error -32001, got: error -32001 }`, and now `Ok`;
+`a_refusal_that_replays_otherwise_diverges` holds the other direction.
+The `#does-not-exist` export above is now made by renaming a recorded
+click after recording, since a refusal recorded as one passes.
+
 ## T12.2 — golden images with a diff artifact
 
 **Landed 2026-09-20.** The *comparison* already existed —

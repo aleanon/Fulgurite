@@ -45,11 +45,19 @@
 //! # A replay that diverges is an error (M48/T48.10)
 //!
 //! Each step keeps a summary of its reply — `handled`, and the error code
-//! if it failed — and [`Recording::replay`] compares: a step that errors,
-//! or whose `handled` differs from what was recorded, is
-//! [`ReplayError::Diverged`], naming the step. The stylesheet is checked
-//! with the rest of the header. [`Recording::export_test`] asserts every
-//! step's reply and ends on the recorded `ui.getTree`'s [`digest`].
+//! if it failed — and [`Recording::replay`] compares **both**: a step
+//! whose error code or `handled` differs from what was recorded is
+//! [`ReplayError::Diverged`], naming the step. **A step refused when it
+//! was recorded and refused the same way on replay replays green**
+//! (M96/T96.16, R-j-agent-2, the owner's Q5): until then any error was a
+//! divergence, so a session holding one ordinary refusal (a selector
+//! miss before a retry, an `input.fill` refused as unreachable) could
+//! never replay or export as a passing test, and the failure blamed a
+//! step that behaved identically. A step that was refused and now
+//! succeeds diverges too. The stylesheet is checked with the rest of the
+//! header. [`Recording::export_test`] asserts every step's reply as
+//! recorded — the error code, or no error and the recorded `handled` —
+//! and ends on the recorded `ui.getTree`'s [`digest`].
 //!
 //! Until then a replay discarded every reply (`let _ =`), `check` took no
 //! stylesheet although this doc listed it, and an export emitted `let _ =`
@@ -140,8 +148,9 @@ pub enum ReplayError {
     /// The recording began mid-session and a fresh host cannot
     /// reproduce its starting state.
     NotFromStart(u64),
-    /// Step `step` (1-based) did not do what it did when recorded: it
-    /// failed, or its `handled` differs — M48/T48.10.
+    /// Step `step` (1-based) did not do what it did when recorded: its
+    /// error code or its `handled` differs — M48/T48.10; the error code is
+    /// compared, not only its presence, since M96/T96.16 (R-j-agent-2).
     Diverged { step: usize, method: String, recorded: Outcome, got: Outcome },
 }
 
@@ -237,8 +246,10 @@ impl Recording {
     }
 
     /// Replay every step against `host`, stopping at the first that
-    /// diverges — errors, or answers a different `handled` than it was
-    /// recorded with.
+    /// diverges — answers a different error code, or a different
+    /// `handled`, than it was recorded with. A step that was refused when
+    /// recorded and is refused with the same code now replays green
+    /// (M96/T96.16, R-j-agent-2).
     pub fn replay(
         &self,
         agent: &crate::Agent,
@@ -255,7 +266,7 @@ impl Recording {
             });
             let got = Outcome::of(&agent.dispatch_input(host, &req));
             let recorded = self.outcomes.get(i).copied().unwrap_or_default();
-            if got.error.is_some() || got.handled != recorded.handled {
+            if got != recorded {
                 return Err(ReplayError::Diverged { step: i + 1, method: method.clone(), recorded, got });
             }
         }
@@ -318,6 +329,14 @@ impl Recording {
             // The method is an argument, not part of the format string: a
             // recorded name holding `{` or `"` must not become format
             // syntax or end the literal.
+            // A step refused when recorded is asserted refused the same
+            // way (M96/T96.16, R-j-agent-2); every other step, unrefused.
+            if let Some(code) = o.error {
+                out.push_str(&format!(
+                    "    assert_eq!(r[\"error\"][\"code\"], {code}, \"step {step} (`{{}}`) was refused with {code} when recorded: {{r}}\", {method:?});\n"
+                ));
+                continue;
+            }
             out.push_str(&format!(
                 "    assert!(r.get(\"error\").is_none(), \"step {step} (`{{}}`) failed: {{r}}\", {method:?});\n"
             ));
