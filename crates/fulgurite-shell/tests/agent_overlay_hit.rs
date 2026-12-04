@@ -105,3 +105,78 @@ fn a_click_into_an_open_menu_by_selector_reaches_its_row() {
     assert_eq!(s.host.app.st.belows, 0, "setup: the press reached #below, under the menu");
     assert_eq!(r["reached"], true, "a click into the open menu reads as landing elsewhere: {r}");
 }
+
+/// **`ui.probe` and `ui.explain` say what a click says** — M96/T96.16
+/// (R-j-agent-1). Both hit-tested the tree alone, so at the centre of an
+/// open menu's row `ui.probe` named `#below` and `ui.explain #below`
+/// answered "a click at [x,y] reaches this node", while `input.click` at
+/// the same point landed on the menu and `#below` counted nothing.
+#[test]
+fn probe_and_explain_agree_with_a_click_under_an_open_menu() {
+    let mut s = Local::from_program(program(), Crashing);
+    let mut screen = Offscreen::new(W, H, None);
+    s.frame(0.0, W, H);
+    s.frame(0.0, W, H);
+    let row = ask(&mut s, &mut screen, "ui.resolve", r##"{"selector":"#sel > ~=Cherry"}"##);
+    let rb = &row["bounds"];
+    let c = |k: usize| rb[k].as_f64().unwrap();
+    let (cx, cy) = ((c(0) + c(2)) / 2.0, (c(1) + c(3)) / 2.0);
+    assert_eq!(s.host.open_overlays(), 1, "setup: the menu is open");
+    let probe = ask(&mut s, &mut screen, "ui.probe", &format!(r#"{{"x":{cx},"y":{cy}}}"#));
+    let explain = ask(&mut s, &mut screen, "ui.explain", &format!(r##"{{"selector":"#below","at":[{cx},{cy}]}}"##));
+    let click = ask(&mut s, &mut screen, "input.click", &format!(r#"{{"x":{cx},"y":{cy}}}"#));
+    println!("at ({cx}, {cy}): ui.probe {probe}");
+    println!("ui.explain #below: reachable {} summary {}", explain["reachable"], explain["summary"]);
+    println!("input.click: hit {}; #below's clicks {}", click["hit"], s.host.app.st.belows);
+    assert_eq!(s.host.app.st.belows, 0, "setup: the click reached #below, under the menu");
+    assert_eq!(probe["index"], click["hit"]["index"], "ui.probe and input.click disagree about what is under the point");
+    assert_eq!(probe["row"], click["hit"]["row"], "ui.probe and input.click disagree about the row");
+    assert_eq!(explain["reachable"], false, "ui.explain says a click on the menu's row reaches #below");
+    // The accept direction: with the menu closed, #below is what both find.
+    s.host.app.ui.sel.close();
+    s.host.invalidate_all();
+    s.frame(0.0, W, H);
+    s.frame(0.0, W, H);
+    assert_eq!(s.host.open_overlays(), 0, "setup: the menu did not close");
+    let free = ask(&mut s, &mut screen, "ui.explain", r##"{"selector":"#below"}"##);
+    let probe = ask(&mut s, &mut screen, "ui.probe", &format!(r#"{{"x":{cx},"y":{cy}}}"#));
+    println!("menu closed: ui.explain #below {}; ui.probe at ({cx}, {cy}) {}", free["summary"], probe["wid"]);
+    assert_eq!(probe["wid"], "below", "ui.probe does not find #below with nothing over it");
+    assert_eq!(free["reachable"], true, "ui.explain refuses #below with nothing over it");
+}
+
+/// **Every hit test in the agent asks the host** — the sweep (M96 §1
+/// item 1). Each `pass::hit_test(` in the agent's source must be one of
+/// the two that have no host to ask: `AgentHost::hit_at`'s provided body
+/// and the tree-only dispatch's `tree_hit`. A method that hit-tests the
+/// tree itself is R-j-agent-1 again.
+#[test]
+fn every_agent_hit_test_asks_the_host() {
+    let path = concat!(env!("CARGO_MANIFEST_DIR"), "/../fulgurite-agent/src");
+    let mut sites = Vec::new();
+    for e in std::fs::read_dir(path).expect("the agent's src") {
+        let p = e.unwrap().path();
+        if p.extension().is_none_or(|x| x != "rs") {
+            continue;
+        }
+        let src = std::fs::read_to_string(&p).unwrap();
+        let mut owner = String::new();
+        for (n, line) in src.lines().enumerate() {
+            let code = line.split("//").next().unwrap_or("");
+            if let Some(k) = code.find("fn ") {
+                owner = code[k + 3..].split(['(', '<']).next().unwrap_or("").trim().to_string();
+            }
+            if code.contains("pass::hit_test(") {
+                sites.push((p.file_name().unwrap().to_string_lossy().into_owned(), n + 1, owner.clone()));
+            }
+        }
+    }
+    println!("pass::hit_test in the agent: {sites:?}");
+    assert!(!sites.is_empty(), "the scan found no hit test at all; it is broken");
+    for (file, line, owner) in &sites {
+        assert!(
+            owner == "hit_at" || owner == "tree_hit",
+            "{file}:{line} (`{owner}`) hit-tests the tree itself; ask `AgentHost::hit_at`, which has the overlays"
+        );
+    }
+}

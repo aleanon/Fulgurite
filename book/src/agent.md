@@ -344,7 +344,9 @@ counts those jobs like any others.
 The method that earns the protocol its keep. It answers the question the
 other selectors are usually asked in service of — *"I clicked it and
 nothing happened"* — by running **the real hit test**, not by describing
-the tree.
+the tree: the host's, with any open popup, menu or veil on top, as a
+click has it. `ui.probe` asks the same one, so neither can name what
+lies under an open menu while a click lands on the menu.
 
 That distinction is the whole value. A description of the tree tells you
 what you already believe; running the hit test tells you what the frame

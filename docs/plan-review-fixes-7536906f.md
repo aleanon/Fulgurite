@@ -476,7 +476,10 @@ honouring its styled size — each recommended as built). R-g-close-55
   sends no `session` keeps M94's partial protection. The agent protocol
   has no version constant to move.
 - **T95.18's sweep left two siblings recorded, not fixed:** `ui.explain`
-  hit-tests from the tree alone, without the host's overlays; and a press
+  hit-tests from the tree alone, without the host's overlays (closed by
+  M96/T96.16 with `ui.probe`, R-j-agent-1: both ask `AgentHost::hit_at`
+  now, and `tests/agent_overlay_hit.rs` holds every other hit test in the
+  agent to that); and a press
   outside an open popup that dismisses it is consumed while `hit` names
   the control under the point (`reached` true).
 - **T95.19: the doc-drift sweep found its own findings.** R-i-shell-4's

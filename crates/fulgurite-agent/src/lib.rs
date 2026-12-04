@@ -915,6 +915,25 @@ impl Agent {
             }
             return reply;
         }
+        // **The two query methods that hit-test ask the host** —
+        // M96/T96.16 (R-j-agent-1): only the host knows which overlays its
+        // last frame painted (`AgentHost::hit_at`), and the tree walk put
+        // a point on an open menu's row on whatever lies beneath it, while
+        // `input.click` at the same point landed on the row.
+        if method == "ui.probe" || method == "ui.explain" {
+            let params = req.get("params").cloned().unwrap_or_else(|| json!({}));
+            let host: &dyn AgentHost = &*host;
+            let tree = host.tree();
+            let at = |x: f32, y: f32| host.hit_at(x, y);
+            let r = if method == "ui.probe" { self.probe(&tree, &params, &at) } else { self.explain(&tree, &params, &at) };
+            return match r {
+                Ok(result) => json!({ "jsonrpc": "2.0", "id": id, "result": self.stamped(result) }),
+                Err((code, message, data)) => json!({
+                    "jsonrpc": "2.0", "id": id,
+                    "error": { "code": code, "message": message, "data": data }
+                }),
+            };
+        }
         // The host-backed methods: they read the frame or change the host.
         if !method.starts_with("input.")
             && method != "ui.screenshot"
@@ -1608,9 +1627,9 @@ impl Agent {
                 let e = resolve_one(&ix, selector_param(params)?)?;
                 Ok(ix.summary(e))
             }
-            "ui.explain" => self.explain(tree, params),
+            "ui.explain" => self.explain(tree, params, &|x, y| tree_hit(tree, x, y)),
             "ui.getAppliedStyles" => self.applied_styles(tree, params),
-            "ui.probe" => self.probe(tree, params),
+            "ui.probe" => self.probe(tree, params, &|x, y| tree_hit(tree, x, y)),
             "ui.probeRegion" => self.probe_region(tree, params),
             "ui.lint" => Ok(self.lint(tree)),
             "app.logs" => self.logs(params),
@@ -1661,9 +1680,6 @@ impl Agent {
         Ok(Value::Object(out))
     }
 
-    /// Uses the core hit test (plan E1), not the AccessKit snapshot —
-    /// the same code path input dispatch takes, so probe and click can
-    /// never disagree about what is under a point.
     /// `ui.explain` — why a click on this node would or would not land.
     ///
     /// Deferred at P4 until "there is event routing to narrate"
@@ -1673,12 +1689,19 @@ impl Agent {
     /// method by which it answers is the point: it runs the **real hit
     /// test** at the node's own centre and reports what came back. A
     /// narrative assembled from properties would be a second model of
-    /// dispatch, free to drift from the first; asking the same
-    /// `pass::hit_test` a click asks cannot.
+    /// dispatch, free to drift from the first; asking the hit test a
+    /// click asks cannot.
+    ///
+    /// **That hit test is `hit`**: [`AgentHost::hit_at`] through
+    /// [`Agent::dispatch_input`], so an open popup, menu or veil is on top
+    /// as it is for a click (M96/T96.16, R-j-agent-1: it was the plain
+    /// tree walk, and a point on an open menu's row explained the node
+    /// beneath it as reached). The tree-only [`Agent::dispatch`] has no
+    /// host and walks the tree.
     ///
     /// `at` overrides the probe point, for "why did my click at *these*
     /// coordinates go somewhere else".
-    fn explain(&self, tree: &TreeRef, params: &Value) -> RpcResult {
+    fn explain(&self, tree: &TreeRef, params: &Value, hit: &dyn Fn(f32, f32) -> Option<Hit>) -> RpcResult {
         let ix = Index::build(tree);
         let e = resolve_one(&ix, selector_param(params)?)?;
         let Some(i) = e.idx else {
@@ -1702,7 +1725,7 @@ impl Agent {
             _ => (st.pos.x + w / 2.0, st.pos.y + h / 2.0),
         };
 
-        let hit = pass::hit_test(tree.root, tree.states, px, py);
+        let hit = hit(px, py);
         // Is the node that was hit this one, or inside it? The table is
         // pre-order, so "inside" is an ancestor walk.
         let mut reached = None;
@@ -1884,9 +1907,17 @@ impl Agent {
         }))
     }
 
-    fn probe(&self, tree: &TreeRef, params: &Value) -> RpcResult {
+    /// `ui.probe` — what is under a point: the hit test a click asks
+    /// (plan E1), not the AccessKit snapshot, so probe and click cannot
+    /// disagree about what is under a point. **`hit` is
+    /// [`AgentHost::hit_at`]** through [`Agent::dispatch_input`], overlays
+    /// first as a click's dispatch has them (M96/T96.16, R-j-agent-1: it
+    /// was the plain tree walk, and named the node under an open menu
+    /// while a click there landed on the menu). The tree-only
+    /// [`Agent::dispatch`] has no host and walks the tree.
+    fn probe(&self, tree: &TreeRef, params: &Value, hit: &dyn Fn(f32, f32) -> Option<Hit>) -> RpcResult {
         let (x, y) = (coord(f64_param(params, "x")?, "x")?, coord(f64_param(params, "y")?, "y")?);
-        match pass::hit_test(tree.root, tree.states, x, y) {
+        match hit(x, y) {
             Some(h) => Ok(self.hit_summary(tree, &h)),
             None => Ok(Value::Null),
         }
@@ -2321,6 +2352,14 @@ fn change_kind(c: &Coalesced) -> &'static str {
         (true, false) => "geometry",
         _ => "content",
     }
+}
+
+/// The plain tree walk, for the tree-only [`Agent::dispatch`], which has
+/// no host to ask about overlays (M96/T96.16). [`Agent::dispatch_input`]
+/// asks [`AgentHost::hit_at`] instead; `tests/agent_overlay_hit.rs` (in
+/// `fulgurite-shell`) holds every other hit test in this file to that.
+fn tree_hit(tree: &TreeRef, x: f32, y: f32) -> Option<Hit> {
+    pass::hit_test(tree.root, tree.states, x, y)
 }
 
 /// The mutable host surface the `input.*` methods need.
