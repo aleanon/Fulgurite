@@ -739,13 +739,41 @@ impl<R: Widget + Default + Node + 'static, D: 'static, const C: usize, H: TextSt
     fulgurite::a11y_items! {
     fn observe(
         &self,
-        _st: &[NodeState],
-        _i: usize,
-        _id: u64,
+        st: &[NodeState],
+        i: usize,
+        id: u64,
         node: &mut fulgurite::observe::accesskit::Node,
-        _extra: &mut fulgurite::observe::ObsVec<(fulgurite::observe::accesskit::NodeId, fulgurite::observe::accesskit::Node)>,
+        extra: &mut fulgurite::observe::ObsVec<(fulgurite::observe::accesskit::NodeId, fulgurite::observe::accesskit::Node)>,
     ) {
-        node.set_role(fulgurite::observe::accesskit::Role::Grid);
+        use fulgurite::observe::accesskit::{Node as AkNode, NodeId, Rect as AkRect, Role};
+        node.set_role(Role::Grid);
+        // **The active cell, which the arrows move** — M96/T96.16
+        // (R-j-close-8, R-j-widgets-3's sibling): it was never published,
+        // so a reader heard nothing as the keyboard walked the sheet. One
+        // selected `GridCell` child at `instance_id(id, row * columns +
+        // column, 0)`, with its row and column index and, while its row is
+        // on screen, the bounds `paint` outlines; and the grid's active
+        // descendant. Unlabelled: its text is the row's, which the rows
+        // publish themselves, and a heading's name on it would make a
+        // second node answer to the heading's text.
+        if let (Some((row, col)), true) = (self.active(), st[i].size.w > 0.0 && st[i].size.h > 0.0) {
+            let mut cell = AkNode::new(Role::GridCell);
+            cell.set_selected(true);
+            cell.set_row_index(row);
+            cell.set_column_index(col);
+            let r = fulgurite::ops::rect_of(&st[i]);
+            let b = fulgurite::ops::rect_of(&st[i + Self::ROWS]);
+            let each = self.column_width(r[2] - r[0]);
+            let x = r[0] + self.gutter + each * col as f32;
+            let y = b[1] + row as f32 * self.rows.item_extent - self.rows.scroll;
+            if y + self.rows.item_extent > b[1] && y < b[3] {
+                cell.set_bounds(AkRect { x0: x as f64, y0: y as f64, x1: (x + each) as f64, y1: (y + self.rows.item_extent) as f64 });
+            }
+            let cid = NodeId(fulgurite::observe::instance_id(id, (row * self.column_count.max(1) + col) as u64, 0));
+            extra.push((cid, cell));
+            node.push_child(cid);
+            node.set_active_descendant(cid);
+        }
         let mut v = fulgurite::observe::alloc::string::String::new();
         for k in 0..self.column_count {
             if !v.is_empty() {
