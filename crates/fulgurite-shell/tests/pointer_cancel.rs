@@ -148,3 +148,23 @@ fn a_cancelled_press_on_a_toasts_close_closes_nothing() {
     up(&mut h, x, y);
     assert!(!h.app.ui.toast.is_shown(), "accept: a press and release on the × did not close it");
 }
+
+/// A search field's clear button, the same shape.
+// cancel: SearchField
+#[test]
+fn a_cancelled_press_on_a_search_fields_clear_clears_nothing() {
+    let mut h = host();
+    let r = rect(&h, "search");
+    let (x, y) = (r[2] - 10.0, (r[1] + r[3]) / 2.0);
+    pressed(&mut h, "search", x, y);
+    cancel(&mut h, x, y);
+    let f = rect(&h, "floor");
+    down(&mut h, f[0] + 10.0, f[1] + 10.0);
+    up(&mut h, x, y);
+    let text = h.app.ui.search.field.as_str().to_string();
+    println!("after a cancelled press on the × and a release over it from elsewhere: text {text:?} (bound \"query\")");
+    assert_eq!(text, "query", "a release over the × cleared the field after a cancelled press on it");
+    down(&mut h, x, y);
+    up(&mut h, x, y);
+    assert_eq!(h.app.ui.search.field.as_str(), "", "accept: a press and release on the × did not clear it");
+}

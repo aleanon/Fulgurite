@@ -774,6 +774,13 @@ impl Node for SearchField {
                 let hit = core::mem::take(&mut self.on_clear) && self.on_x(cx.local.x);
                 hit && self.clear()
             }
+            // **A cancel forgets the press** (M96/T96.4, R-j-close-4): it
+            // stayed latched, so a later release over the × from a press
+            // that began elsewhere cleared the field.
+            Event::PointerCancel { .. } => {
+                self.on_clear = false;
+                false
+            }
             _ => false,
         }
     }

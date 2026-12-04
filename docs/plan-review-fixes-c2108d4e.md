@@ -267,4 +267,5 @@ all eight as recommended**; the tasks that cite them build that answer.
 | R-j-close-1 | S3 | T96.9 | fixed | T96.9's sibling sweep; `3276044d` |
 | R-j-close-2 | S3 | T96.0 | fixed | `f779dc8b`; found by T96.0's overlay gate |
 | R-j-close-3 | S4 | T96.4 | open | found by T96.4's pointer-cancel gate |
+| R-j-close-4 | S3 | T96.4 | open | found by T96.4's pointer-cancel gate |
 <!-- ledger:end -->

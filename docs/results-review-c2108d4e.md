@@ -443,3 +443,9 @@ Defects found while building or closing M96 are filed here as
 - **Claim.** A press on the × sets `on_close`, and only a `PointerUp` cleared it. A `PointerCancel` (a touch the system took back) left it set, and the cancel also ends the capture, so the next release over the × reached the toast with no press of its own on it, found `on_close` still true, and hid the toast.
 - **Showing.** `crates/fulgurite-shell/tests/pointer_cancel.rs`, `a_cancelled_press_on_a_toasts_close_closes_nothing`: a press on the ×, a cancel, a press on an empty area released over the ×.
 - **Evidence.** Before the fix: "shown false (bound true)". Found because `scripts/check_pointer_cancel.sh` named `Toast::on_event` as a release site with no cancel, and its case was written before its arm.
+
+**R-j-close-4: A `SearchField` kept a cancelled press on its clear button, so a release over the × from a press elsewhere cleared the field.** S3, confirmed, shown by T96.4's gate. `crates/fulgurite-widgets/src/field.rs` (`SearchField::on_event`). Filed by T96.4's pointer-cancel sweep.
+
+- **Claim.** R-j-close-3's shape in the search field: `on_clear` was set by a press on the × and cleared only by a `PointerUp`. After a `PointerCancel` a release over the × from a press that began elsewhere found it set and cleared the user's query.
+- **Showing.** `crates/fulgurite-shell/tests/pointer_cancel.rs`, `a_cancelled_press_on_a_search_fields_clear_clears_nothing`.
+- **Evidence.** Before the fix: `text "" (bound "query")`.
