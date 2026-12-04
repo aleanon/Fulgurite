@@ -1959,6 +1959,10 @@ pub const PARTIAL_FIELD: usize = fulgurite::wid_index!(DeviceUi, "field");
 pub struct PartialRam {
     /// The application and its state and style arrays.
     pub tree: u32,
+    /// What the session keeps beside the tree: its `InputState` and its
+    /// `Boundaries<16>`, which every update reads and writes (M96/T96.18,
+    /// R-j-embedded-4: left out until then, 304 B on the target).
+    pub session: u32,
     /// `Streaming<PARTIAL_SLOTS>`.
     pub retain: u32,
     /// The line buffer: `BAND_ROWS` rows of RGB565.
@@ -1967,15 +1971,28 @@ pub struct PartialRam {
 
 impl PartialRam {
     pub const fn total(&self) -> u32 {
-        self.tree + self.retain + self.line
+        self.tree + self.session + self.retain + self.line
     }
 }
+
+// **Every byte `Partial` holds is counted** -- M96/T96.18 (R-j-embedded-4).
+// The family is `Partial`'s fields: `partial_ram()` named the tree and the
+// retention and left out the `InputState` and the `Boundaries<16>` beside
+// them, so a figure called the RAM the session holds was 304 B short on
+// the target. A field added to `Partial` and not to `partial_ram()` fails
+// here, on the host and on the target.
+const _: () = assert!(
+    core::mem::size_of::<Partial>() as u32 == partial_ram().total() - partial_ram().line,
+    "partial_ram() does not count every byte Partial holds"
+);
 
 /// [`PartialRam`] for [`Partial`] and a line buffer of `BAND_ROWS`.
 pub const fn partial_ram() -> PartialRam {
     use core::mem::size_of;
     PartialRam {
         tree: (size_of::<Device>() + DEVICE_NODES * (size_of::<NodeState>() + size_of::<Style>())) as u32,
+        session: (size_of::<fulgurite::event::InputState>() + size_of::<fulgurite::invalidate::Boundaries<16>>())
+            as u32,
         retain: size_of::<PartialRetain>() as u32,
         line: SURFACE.0 * BAND_ROWS * size_of::<fulgurite_device::Rgb565>() as u32,
     }
@@ -2217,8 +2234,9 @@ impl core::fmt::Display for PartialLine<'_> {
             ),
             _ => write!(
                 f,
-                "partial: RAM tree {} B + Streaming<{}> {} B + line {} B = {} B (bound 24576)",
+                "partial: RAM tree {} B + session {} B + Streaming<{}> {} B + line {} B = {} B (bound 24576)",
                 r.ram.tree,
+                r.ram.session,
                 PARTIAL_SLOTS,
                 r.ram.retain,
                 r.ram.line,

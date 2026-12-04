@@ -149,8 +149,8 @@ fwq_out=$(timeout 120 qemu-system-arm -M mps2-an386 -nographic -monitor none \
 panel_out=$(cargo run -q -p embedded --bin embedded -- --panel "$B/fulgurite.ppm") || fail "the fixture's host build did not write its panel"
 fu_px() { printf '%s\n' "$fwq_out" | sed -nE "s/^partial: $1: damage [a-z]+, .* ([0-9]+) px sent of [0-9]+, .*/\1/p"; }
 fu_first=$(fu_px "first frame"); fu_label=$(fu_px "label change"); fu_caret=$(fu_px "caret toggle"); fu_still=$(fu_px still)
-fu_ram=$(printf '%s\n' "$fwq_out" | sed -nE 's/^partial: RAM tree ([0-9]+) B \+ Streaming<[0-9]+> ([0-9]+) B \+ line ([0-9]+) B = ([0-9]+) B.*/\1 \2 \3 \4/p')
-read -r fu_tree fu_retain fu_line fu_ram_total <<<"$fu_ram"
+fu_ram=$(printf '%s\n' "$fwq_out" | sed -nE 's/^partial: RAM tree ([0-9]+) B \+ session ([0-9]+) B \+ Streaming<[0-9]+> ([0-9]+) B \+ line ([0-9]+) B = ([0-9]+) B.*/\1 \2 \3 \4 \5/p')
+read -r fu_tree fu_session fu_retain fu_line fu_ram_total <<<"$fu_ram"
 fu_st_label=$(printf '%s\n' "$fwq_out" | sed -nE 's/^stack: partial update, label change ([0-9]+) B.*/\1/p')
 fu_st_caret=$(printf '%s\n' "$fwq_out" | sed -nE 's/^stack: partial update, caret toggle ([0-9]+) B.*/\1/p')
 fu_st_cold=$(printf '%s\n' "$fwq_out" | sed -nE 's/^stack: cold frame ([0-9]+) B.*/\1/p')
@@ -160,7 +160,7 @@ fu_st_cold=$(printf '%s\n' "$fwq_out" | sed -nE 's/^stack: cold frame ([0-9]+) B
 # rasteriser, and it stood beside LVGL's first frame until then.
 fu_st_first=$(printf '%s\n' "$fwq_out" | sed -nE 's/^stack: partial update, first frame ([0-9]+) B.*/\1/p')
 fu_face=$(printf '%s\n' "$panel_out" | sed -nE 's/^face: .* ([0-9]+) B in all$/\1/p')
-for v in fu_first fu_label fu_caret fu_still fu_ram_total fu_st_label fu_st_caret fu_st_cold fu_st_first fu_face; do
+for v in fu_first fu_label fu_caret fu_still fu_session fu_ram_total fu_st_label fu_st_caret fu_st_cold fu_st_first fu_face; do
     [ -n "${!v:-}" ] || fail "no figure for $v from fwq or the fixture's host build: a line was reworded"
 done
 
@@ -252,7 +252,7 @@ table=$(
     row "px sent: the first frame" "$fu_first" "$lv_first"
     row "px sent: nothing changed" "$fu_still" "$lv_still"
 )
-detail="fulgurite's RAM is the tree $(n "$fu_tree") B, \`Streaming<18>\` $(n "$fu_retain") B and the line buffer $(n "$fu_line") B, with no statics and no heap. LVGL's is its pool's high-water mark $(n "$lv_heap_hw") B ($(n "$lv_heap_used") B still held after the session, of a $(n "$lv_pool") B pool the configuration reserves), $(n "$lv_statics") B of other statics and the line buffer $(n "$lv_line") B. LVGL's start (\`lv_init\`, the display and the tree) uses $(n "$lv_st_start") B of stack and its first frame $(n "$lv_st_first") B; fulgurite's first frame of the same tree, the whole panel through the same partial path into its line buffer, is $(n "$fu_st_first") B (its cold frame, a layout and a hash with nothing rasterised, is $(n "$fu_st_cold") B, and is not the matched quantity). After the session fulgurite's panel holds $stray_fu px of ink with none of LVGL's within a pixel, and LVGL's $stray_lv px with none of fulgurite's (bound $SCENE_BOUND each way); $scene_diff px differ exactly, most of them glyphs placed at different sub-pixel pens, and fulgurite inked $(n "$ink_fu") px to LVGL's $(n "$ink_lv")."
+detail="fulgurite's RAM is the tree $(n "$fu_tree") B, the session's input and invalidation state $(n "$fu_session") B, \`Streaming<18>\` $(n "$fu_retain") B and the line buffer $(n "$fu_line") B, with no statics and no heap. LVGL's is its pool's high-water mark $(n "$lv_heap_hw") B ($(n "$lv_heap_used") B still held after the session, of a $(n "$lv_pool") B pool the configuration reserves), $(n "$lv_statics") B of other statics and the line buffer $(n "$lv_line") B. LVGL's start (\`lv_init\`, the display and the tree) uses $(n "$lv_st_start") B of stack and its first frame $(n "$lv_st_first") B; fulgurite's first frame of the same tree, the whole panel through the same partial path into its line buffer, is $(n "$fu_st_first") B (its cold frame, a layout and a hash with nothing rasterised, is $(n "$fu_st_cold") B, and is not the matched quantity). After the session fulgurite's panel holds $stray_fu px of ink with none of LVGL's within a pixel, and LVGL's $stray_lv px with none of fulgurite's (bound $SCENE_BOUND each way); $scene_diff px differ exactly, most of them glyphs placed at different sub-pixel pens, and fulgurite inked $(n "$ink_fu") px to LVGL's $(n "$ink_lv")."
 echo
 printf '%s\n\n%s\n' "$table" "$detail"
 

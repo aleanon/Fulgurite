@@ -303,7 +303,8 @@ fi
 # T92.43, confirmed by the owner 2026-11-17):
 #   * the label change sends at most 10% of the panel's 76,800 px, and
 #     more than 0 (a change that sent nothing compares equal to anything);
-#   * the tree, `Streaming<N>` and the line buffer, ON THIS TARGET (the
+#   * the tree, the session's `InputState` and `Boundaries` (M96/T96.18,
+#     R-j-embedded-4), `Streaming<N>` and the line buffer, ON THIS TARGET (the
 #     sixth line, which the host's pointers would double), at most the
 #     24 KB RAM row of docs/results-embedded.md;
 #   * each update's stack, by the `stack:` lines above, at most 4 KB.
@@ -347,7 +348,7 @@ if [ -z "$part_ram" ]; then
     fail "no 'partial: RAM' line from fwq"
 else
     read -r ram rbound <<<"$part_ram"
-    echo "stack: partial update: tree, Streaming and line buffer $ram B on the target (bound $rbound, the 24 KB RAM row)"
+    echo "stack: partial update: tree, session, Streaming and line buffer $ram B on the target (bound $rbound, the 24 KB RAM row)"
     [ "$ram" -le "$rbound" ] || fail "a partial update holds $ram B of RAM on the target, over the $rbound B row: T92.43's kill"
 fi
 # **The RAM row on a 100-node tree, structs included** (M95/T95.29,

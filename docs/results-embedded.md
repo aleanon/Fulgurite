@@ -121,7 +121,7 @@ commit (M62 to M96; `just firmware-delta` prints each task's own).
 | `firmware_bind` | **21,882** | 46.5% | 25,222 | 39,814 |
 | `firmware_cascade` | **19,330** | 41.0% | 27,774 | 37,798 |
 | `firmware_timer` | **20,954** | 44.5% | 26,150 | 40,370 |
-| `firmware_partial` | **38,610** | 82.0% | 8,494 | 70,256 |
+| `firmware_partial` | **38,718** | 82.2% | 8,386 | 70,264 |
 
 ### `node_count` in every build — M92/T92.23 (2026-11-19)
 
@@ -635,7 +635,15 @@ The update's stack is 2,200 B for the label and 2,312 B for the caret
 952 + 5,120), and 2,264 B and 2,384 B for the two updates -- M63 moved
 them to 2,240 / 2,360 B (its sections below) and M95/T95.28's clip
 context +24 B each. Since T95.16 they are judged against a model of their
-own, `partial_stack_bytes` ("The partial path's model", below). After a frame longer
+own, `partial_stack_bytes` ("The partial path's model", below). **Re-read
+2026-12-04 at M96/T96.18 (R-j-embedded-4): 10,032 B of RAM** (tree
+3,656 + session 304 + 952 + 5,120). Every RAM figure in this section
+before it left out the session's `InputState` and `Boundaries<16>`,
+which `Partial` holds beside the tree and every update reads; a `const`
+assertion in `fixtures/embedded` now holds `partial_ram()` to every byte
+of `Partial`. Printing the session's bytes in the RAM line cost
+`firmware_partial` +108 B of `.text` (`just firmware-delta 6944842c`; the
+other six +0). After a frame longer
 than its slots a length change still answers `Damage::All`, because
 nothing past the array was kept. Pinned in
 `crates/fulgurite/tests/retain_align.rs` (`streaming_*`).
