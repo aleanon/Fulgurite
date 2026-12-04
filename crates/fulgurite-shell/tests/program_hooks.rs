@@ -694,3 +694,94 @@ fn the_desktop_theme_reaches_the_hook_and_the_page() {
     assert!(!handled && plain.app.count.n == 0 && *plain.palette() == Palette::LIGHT);
     assert_eq!(plain.page(), None, "a program that keyed no page names none");
 }
+
+// ---- M96/T96.5 (R-j-shell-1): a page that is the palette's ----------------
+
+/// `themed` with its page the palette's `page` role, and the desktop's
+/// theme setting the count's sign.
+fn palette_paged() -> Program<Keys> {
+    themed().page_from_palette().on_theme(|c: &mut Count, dark| {
+        c.n = if dark { -1 } else { 1 };
+        KeyOutcome::Handled
+    })
+}
+
+/// **Every path that changes the palette repaints a page that is the
+/// palette's**, under both strategies — R-j-shell-1. `Host::set_palette`
+/// (the agent's route) owed the whole surface when the page moved; the
+/// palette's key, asked in the after-update hook, assigned the palette and
+/// owed nothing, so after a handler or the desktop's theme flipped it,
+/// `Host::page()` answered the dark page and every pixel no node covers
+/// kept the light one. The page is now compared once a pump with the one
+/// the surface was last owed at, whatever changed it.
+///
+/// The paths, each from a fresh host booted light: a handler flipping
+/// the key, `Event::Theme` through `Program::on_theme`, `Host::set_palette`,
+/// and `Host::adopt` of an application whose key names the dark palette.
+/// Each asserts its change landed (the palette in force is dark) and
+/// prints the corner no node covers beside the dark page.
+#[test]
+fn every_path_that_changes_the_palette_repaints_its_page() {
+    type Path<I> = (&'static str, fn(&mut Host<Keys, Incremental, I>));
+    fn paths<I: Invalidation>() -> [Path<I>; 4] {
+        [
+            ("a handler flips the key", |h| {
+                let (x, y) = centre(h, "flip");
+                h.click(x, y);
+            }),
+            ("the desktop's theme through on_theme", |h| h.post(Event::Theme { dark: true })),
+            ("Host::set_palette", |h| h.set_palette(Palette::DARK)),
+            ("Host::adopt of a dark application", |h| {
+                let mut app = boot();
+                app.count.n = -5;
+                h.adopt(app);
+            }),
+        ]
+    }
+    fn run<I: Invalidation>(strategy: &str, bad: &mut Vec<String>) {
+        for (name, act) in paths::<I>() {
+            let mut h: Host<Keys, Incremental, I> = palette_paged().host();
+            let mut canvas = Canvas::new(W, H);
+            h.pump();
+            present(&mut h, &mut canvas, 0);
+            let before = corner(&canvas);
+            assert_eq!(before, Palette::LIGHT.page, "setup [{strategy}] {name}: the corner is not the light page");
+            act(&mut h);
+            h.pump();
+            let damage = present(&mut h, &mut canvas, 1);
+            let after = corner(&canvas);
+            println!(
+                "[{strategy}] {name}: palette dark {}, page {:?}; corner {after:?} (want {:?}); damage {damage:?}",
+                *h.palette() == Palette::DARK,
+                h.page(),
+                Palette::DARK.page
+            );
+            assert_eq!(*h.palette(), Palette::DARK, "setup [{strategy}] {name}: the palette did not change");
+            if after != Palette::DARK.page {
+                bad.push(format!("[{strategy}] {name}: corner {after:?}"));
+            }
+        }
+    }
+    let mut bad = Vec::new();
+    run::<Boundaries<256>>("Boundaries", &mut bad);
+    run::<Everything>("Everything", &mut bad);
+    assert!(bad.is_empty(), "the palette's page changed and a pixel no node covers kept the old one: {bad:#?}");
+
+    // The other direction: a palette whose page did not move owes nothing
+    // whole. The dark palette here keeps the light page.
+    const DARK_ON_LIGHT: Palette = Palette { page: Palette::LIGHT.page, ..Palette::DARK };
+    let same_page = themed()
+        .page_from_palette()
+        .palette_by(|k: &Keys| k.count.n < 0, |dark| if dark { DARK_ON_LIGHT } else { Palette::LIGHT });
+    let mut h: Host<Keys, Incremental, Boundaries<256>> = same_page.host();
+    let mut canvas = Canvas::new(W, H);
+    h.pump();
+    present(&mut h, &mut canvas, 0);
+    let (x, y) = centre(&h, "flip");
+    h.click(x, y);
+    h.pump();
+    let damage = present(&mut h, &mut canvas, 1);
+    println!("a palette change that keeps the page: palette changed {}, damage {damage:?} (want not All)", *h.palette() == DARK_ON_LIGHT);
+    assert_eq!(*h.palette(), DARK_ON_LIGHT, "setup: the click did not change the palette");
+    assert!(!matches!(damage, fulgurite::retain::Damage::All), "a palette change that kept the page owed the whole surface");
+}

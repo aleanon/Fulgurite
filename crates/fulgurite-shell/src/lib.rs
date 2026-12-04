@@ -601,6 +601,13 @@ pub struct Host<A: App, R: Retention = Incremental, I: Invalidation = fulgurite:
     page_key: Option<Box<dyn program::PageKey<A>>>,
     /// What that key last answered: [`Host::page`].
     page: Option<fulgurite::Color>,
+    /// The page the surface was last owed whole at — M96/T96.5
+    /// (R-j-shell-1): `None` until the first pump, which paints every
+    /// pixel anyway. [`Host::ask_page`] compares [`Host::page`] with it
+    /// after every pump, so a page that moved by any path (the page's
+    /// key, the palette's key, `on_theme`, `set_palette`, an adopted
+    /// application) owes the whole surface once.
+    painted_page: Option<Option<fulgurite::Color>>,
     /// [`Host::set_palettes`]: the palettes `app.setPalette` selects by
     /// name — M62/T62.3.
     palettes: &'static [(&'static str, fulgurite::style::Palette)],
@@ -759,8 +766,10 @@ impl<A: App, R: Retention, I: Invalidation> Host<A, R, I> {
 
     /// **The page is the palette's `page` role** — M62/T62.3, installed by
     /// `Program::page_from_palette`: [`Host::page`] answers
-    /// the palette in force's `page`, and [`Host::set_palette`] owes the
-    /// whole surface when that changes, as a keyed page does.
+    /// the palette in force's `page`, and a change of it owes the whole
+    /// surface, as a keyed page does — by whatever path the palette
+    /// changed: [`Host::set_palette`], the palette's key after a handler or
+    /// `on_theme` (M96/T96.5, R-j-shell-1), or an adopted application.
     pub fn set_page_from_palette(&mut self, on: bool) {
         self.page_from_palette = on;
         if on {
@@ -768,16 +777,31 @@ impl<A: App, R: Retention, I: Invalidation> Host<A, R, I> {
         }
     }
 
-    /// Ask the page's key, and owe the whole surface when it answers a
-    /// page other than the one in force. After `App::update`, like the
-    /// palette's, but outside the frame's hooks: nothing in layout or
-    /// paint reads the page, and the retained history it resets is the
-    /// driver's.
+    /// Ask the page's key, and owe the whole surface when the page in
+    /// force ([`Host::page`]) is not the one the surface was last owed at.
+    /// After `App::update`, like the palette's, but outside the frame's
+    /// hooks: nothing in layout or paint reads the page, and the retained
+    /// history it resets is the driver's.
+    ///
+    /// **Whatever moved it** — M96/T96.5 (R-j-shell-1). The page's own key
+    /// was the only path asked here; a page that is the palette's
+    /// (`Program::page_from_palette`) moved when the palette's key, asked
+    /// in the after-update hook, assigned a palette, and nothing owed the
+    /// surface: every pixel no node covers kept the old page. So the
+    /// comparison is with the page last painted, not with the key's last
+    /// answer, and covers every path at once.
     fn ask_page(&mut self) {
-        let Some(page) = self.page_key.as_mut().and_then(|k| k.changed(&self.app)) else { return };
-        if self.page != Some(page) {
+        if let Some(page) = self.page_key.as_mut().and_then(|k| k.changed(&self.app)) {
             self.page = Some(page);
-            self.repaint_all();
+        }
+        let now = self.page();
+        match self.painted_page {
+            Some(was) if was != now => {
+                self.painted_page = Some(now);
+                self.repaint_all();
+            }
+            Some(_) => {}
+            None => self.painted_page = Some(now),
         }
     }
 
@@ -1240,6 +1264,7 @@ impl<A: App, R: Retention, I: Invalidation> Host<A, R, I> {
             palette_key: None,
             page_key: None,
             page: None,
+            painted_page: None,
             palettes: fulgurite::style::Palette::NAMED,
             page_from_palette: false,
             on_theme: None,
@@ -1296,6 +1321,11 @@ impl<A: App, R: Retention, I: Invalidation> Host<A, R, I> {
         self.palette = palette;
         if page_moved {
             self.repaint_all();
+            // Owed now, so the pump's own check (`ask_page`) does not owe
+            // it a second time.
+            if self.painted_page.is_some() {
+                self.painted_page = Some(self.page());
+            }
         }
         // Under the interaction in force (M62/T62.7a), as `set_stylesheet`.
         fulgurite::style::cascade_deep_with(
