@@ -366,6 +366,26 @@ base and at the fix's path length, read what the fix did. A longer path
 moves the stack the arm runs on, so **two arms compared on counters are
 run from paths of one length**.
 
+## A visibility change — M96/T96.12 (2026-12-04)
+
+R-j-shell-2: `HostHooks::after_dispatch` delivered the visibility changes
+`place` found with `mem::take(view_pending)`, which moved the `Vec` out and
+freed it, so the next change allocated again. No arm covered a frame that
+carries one. `tests/alloc_gate.rs`'s
+`a_frame_carrying_a_visibility_change_allocates_nothing` wheels a `Pop`
+across a `ScrollView`'s fold, 20 steps in and 20 out, three pumps each,
+after five warm round trips:
+
+| | allocs | frees | bound |
+|---|---:|---:|---:|
+| before: `mem::take` | **40** | 40 | 0 |
+| after: drained in place | **0** | 0 | 0 |
+
+One allocation and one free per change, as the review's probe read (20
+`visible: true` deliveries in both runs). `scripts/check_frame_take.sh`
+holds the frame path's other `mem::take`s: each reads a flag, puts its
+buffer back, or says why it keeps none.
+
 ## What is *not* covered
 
 Construction. `Host::new` allocates the two parallel arrays, `Either`

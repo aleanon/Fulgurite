@@ -596,6 +596,85 @@ fn a_dropdown_keyboard_step_allocates_nothing() {
     assert_eq!((a, f), (0, 0), "a keyboard step allocated: {a} allocs, {f} frees");
 }
 
+/// The content a visibility change happens in: a `Pop` 140 px down a
+/// 100 px `ScrollView`, so a wheel step of 60 px carries it across the fold.
+#[derive(StaticTree, Default)]
+#[widget(column, spacing = 0.0)]
+struct ViewContent {
+    #[widget_id("filler")]
+    filler: Spacer,
+    #[widget_id("pop")]
+    pop: fulgurite_widgets::Pop<ViewApp, Button<ViewApp, &'static str>>,
+    #[widget_id("tail")]
+    tail: Spacer,
+}
+
+#[derive(StaticTree, Default)]
+#[widget(column, spacing = 0.0)]
+struct ViewUi {
+    #[widget_id("scroll")]
+    scroll: fulgurite_widgets::ScrollView<ViewContent>,
+}
+
+#[derive(DeriveApp, Default)]
+struct ViewApp {
+    #[tree]
+    ui: ViewUi,
+    shown: u32,
+}
+
+fn view_on(a: &mut ViewApp, ctx: &fulgurite::event::EventCtx) {
+    if let fulgurite::Event::Visibility { visible: true } = ctx.event {
+        a.shown += 1;
+    }
+}
+
+/// **M96/T96.12 (R-j-shell-2): a frame carrying a visibility change
+/// allocates nothing.** `after_dispatch` delivered the changes `place`
+/// found with `mem::take(view_pending)`, which moved the buffer out and
+/// freed it, so the next change pushed into a zero-capacity `Vec`: one
+/// allocation and one free per frame on which a watched node (`Pop`)
+/// crossed the fold — the lazily loaded list `Pop` was built for. No arm
+/// covered that frame kind. Warmed by five round trips; then 20 wheel
+/// steps into view and 20 out, three pumps each. The setup asserts 20
+/// `visible: true` deliveries landed in the measured loop.
+#[test]
+fn a_frame_carrying_a_visibility_change_allocates_nothing() {
+    use fulgurite::style::{Length, Patch, Rule, Selector};
+    let fixed = |id: &'static str, w: f32, h: f32| {
+        Rule::new(Selector::Id(id), Patch::new().width(Length::Fixed(w)).height(Length::Fixed(h)))
+    };
+    let sheet =
+        vec![fixed("scroll", 200.0, 100.0), fixed("filler", 200.0, 140.0), fixed("pop", 100.0, 20.0), fixed("tail", 200.0, 400.0)];
+    let mut app = ViewApp::default();
+    app.ui.scroll.content.pop.on_view = Some(view_on);
+    let mut h: Host<ViewApp> = Host::new(app, 300, 300);
+    h.set_stylesheet(&sheet);
+    h.pump();
+    let step = |h: &mut Host<ViewApp>, dy: f32| {
+        h.post(fulgurite::Event::Scroll { x: 100.0, y: 50.0, dx: fulgurite::Pan::ZERO, dy });
+        for _ in 0..3 {
+            h.pump();
+        }
+    };
+    for _ in 0..5 {
+        step(&mut h, -60.0);
+        step(&mut h, 60.0);
+    }
+    let shown = h.app.shown;
+    let before = counters();
+    for _ in 0..20 {
+        step(&mut h, -60.0);
+        step(&mut h, 60.0);
+    }
+    let after = counters();
+    let (a, f) = (after.0 - before.0, after.1 - before.1);
+    let crossed = h.app.shown - shown;
+    println!("40 wheel steps across the fold, {crossed} shown: {a} allocs, {f} frees (bound 0)");
+    assert_eq!(crossed, 20, "setup: the pop did not cross the fold on every step in");
+    assert_eq!((a, f), (0, 0), "a frame carrying a visibility change allocated: {a} allocs, {f} frees");
+}
+
 #[test]
 fn the_retention_seam_allocates_nothing_in_either_mode() {
     // Both halves of the M8b type parameter, on the same tree, so a

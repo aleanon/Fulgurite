@@ -1960,6 +1960,8 @@ impl<A: App, R: Retention, I: Invalidation> Host<A, R, I> {
             self.unstarted.swap_remove(k);
             self.running.retain(|r| *r != d);
         }
+        // take: once, when a spawner is installed, not on a frame; `spawn`
+        // needs `&mut self`, so the list cannot be drained in place.
         for job in std::mem::take(&mut self.held) {
             self.spawn(job);
         }

@@ -621,7 +621,13 @@ impl<A: App, I: Invalidation> Hooks<A, I> for HostHooks<'_, A> {
         // handler ran.
         if !self.view_pending.is_empty() {
             let table = <A::Tree as Widget>::SUB_TABLE;
-            for (node, visible) in core::mem::take(self.view_pending) {
+            // **Drained in place** — M96/T96.12 (R-j-shell-2): this was
+            // `mem::take`, which moved the buffer out and freed it, so the
+            // next change `placed` recorded allocated again — one
+            // allocation and one free per frame a watched node crossed the
+            // fold (`tests/alloc_gate.rs`,
+            // `a_frame_carrying_a_visibility_change_allocates_nothing`).
+            for (node, visible) in self.view_pending.drain(..) {
                 // **Who took it**, not what it appended (M96/T96.1,
                 // R-j-frame-4; T95.10's `taker_since`, R-i-frame-5): the set
                 // is de-duplicated and holds eight, so a ninth node that
@@ -691,6 +697,7 @@ impl<A: App, I: Invalidation> Hooks<A, I> for HostHooks<'_, A> {
         // flag is taken here as the drains' own: it is the only route to
         // `mark_all` for an unsplit application and past the idle skip
         // (second review A2).
+        // take: a flag, read and cleared; it holds no buffer.
         let mut changed = core::mem::take(self.answer_changed);
         // **Progress slots first** — M88/T88.1. One value per job in
         // flight, the newest each job reported; a job's last value is
