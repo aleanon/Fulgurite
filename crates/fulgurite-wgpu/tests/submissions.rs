@@ -78,14 +78,13 @@ fn a_drawn_frame_and_its_blit_or_readback_are_one_submission() {
         usage: wgpu::TextureUsages::RENDER_ATTACHMENT,
         view_formats: &[],
     });
-    let view = tex.create_view(&wgpu::TextureViewDescriptor::default());
     let mut list = DisplayList::new();
     list.rect([8.0, 8.0, 24.0, 24.0], Color(220, 40, 40, 255));
 
     let s0 = g.submissions();
     g.draw(&list, None, page());
     let drawn = g.submissions() - s0;
-    g.blit_to(&view, format);
+    g.blit_to(&tex).expect("blit");
     let with_blit = g.submissions() - s0;
 
     let s1 = g.submissions();

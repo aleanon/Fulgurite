@@ -1389,7 +1389,18 @@ impl GpuContext {
     }
 
     /// The blit pipeline writing `format`, built on first use.
+    ///
+    /// **Never an sRGB format** (M96/T96.17, R-j-gpu-1): the target holds
+    /// sRGB-encoded bytes, and a pass writing an `*Srgb` attachment encodes
+    /// them a second time. Every way a frame leaves the target — the
+    /// window's present and [`Gpu::blit_to`] — writes through a non-sRGB
+    /// view, and this assertion is what holds the next one to it.
     fn blit_for(&self, format: wgpu::TextureFormat) -> wgpu::RenderPipeline {
+        assert!(
+            !format.is_srgb(),
+            "fulgurite: a blit into {format:?} would encode the target's sRGB bytes again; write through a {:?} view",
+            format.remove_srgb_suffix()
+        );
         if let Some((_, p)) = self.blits.borrow().iter().find(|(f, _)| *f == format) {
             return p.clone();
         }
@@ -1639,9 +1650,14 @@ impl Gpu {
                 // Prefer a **non-sRGB** format, matching the target: the
                 // blit is a copy, and an sRGB surface would re-encode
                 // colours the software arm leaves alone.
-                if let Some(f) = caps.formats.iter().copied().find(|f| !f.is_srgb()) {
-                    c.format = f;
-                }
+                // **Where it offers only sRGB ones** (M96/T96.17,
+                // R-j-gpu-1's sibling), the surface keeps its format and
+                // every frame is written through a non-sRGB view of it,
+                // which [`surface_formats`] names and the configuration
+                // allows.
+                let (format, view) = surface_formats(&caps.formats, c.format);
+                c.format = format;
+                c.view_formats = if view == format { vec![] } else { vec![view] };
                 // Vsync by default. A UI that renders faster than the
                 // display refreshes is spending power on frames nobody
                 // sees, and the frame loop is already "redraw when
@@ -1677,7 +1693,7 @@ impl Gpu {
         // accepted, which is why the configuration is settled first —
         // and **taken from the context's cache by that format** (second
         // review P11): a second surface with another format gets its own.
-        let blit_pipeline = ctx.blit_for(config.format);
+        let blit_pipeline = ctx.blit_for(view_format(&config));
         let max_atlas = ctx.max_atlas;
         let glyph_start = GLYPH_ATLAS.min(max_atlas);
         let (target, target_view) = make_target(&device, width, height);
@@ -3290,7 +3306,11 @@ impl Gpu {
                 return self.ctx.lost().map_or(Ok(false), Err);
             }
         };
-        let view = frame.texture.create_view(&wgpu::TextureViewDescriptor::default());
+        // Through the non-sRGB view where the surface's own format is sRGB
+        // (M96/T96.17): the target's bytes are already encoded.
+        let view = frame
+            .texture
+            .create_view(&wgpu::TextureViewDescriptor { format: Some(view_format(&self.config)), ..Default::default() });
         // **The frame's own encoder** (R-g-gpu-10): the shapes passes
         // `draw` recorded, then the blit, then one submission.
         let mut enc = self.encoder("present");
@@ -3323,20 +3343,44 @@ impl Gpu {
 
     /// **Draw the target into a caller's texture** — M92/T92.81
     /// (R-g-gpu-3): what [`Gpu::present`] does to a swapchain image, into
-    /// `view`, whose texture is `format` and was made with
-    /// `RENDER_ATTACHMENT` on this renderer's device. The blit pipeline for
-    /// `format` is the context's, made on first use. Recorded into the
-    /// frame [`Gpu::draw_regions`] left pending, and submitted with it:
-    /// one submission for the draw and the blit (R-g-gpu-10); nothing
-    /// waits.
+    /// `target`, which was made with `RENDER_ATTACHMENT` on this
+    /// renderer's device. The blit pipeline for its format is the
+    /// context's, made on first use. Recorded into the frame
+    /// [`Gpu::draw_regions`] left pending, and submitted with it: one
+    /// submission for the draw and the blit (R-g-gpu-10); nothing waits.
     ///
     /// For a program that owns its device ([`GpuContext::from_device`]) and
     /// composes the frame into its own scene. Nothing is drawn on a lost
-    /// device.
-    pub fn blit_to(&mut self, view: &wgpu::TextureView, format: wgpu::TextureFormat) {
-        if self.ctx.is_lost() {
-            return;
+    /// device, and that is `Ok`.
+    ///
+    /// **An sRGB texture is written through its non-sRGB view** (M96/T96.17,
+    /// R-j-gpu-1, decision Q8 of `docs/plan-review-fixes-c2108d4e.md`): the
+    /// target already holds sRGB-encoded bytes, and writing an `*Srgb` view
+    /// would encode every colour again. That view exists only if the
+    /// texture was made with it in `view_formats`
+    /// (`format.remove_srgb_suffix()`); otherwise this refuses with
+    /// [`BlitError::SrgbWithoutLinearView`] and draws nothing.
+    pub fn blit_to(&mut self, target: &wgpu::Texture) -> Result<(), BlitError> {
+        if !target.usage().contains(wgpu::TextureUsages::RENDER_ATTACHMENT) {
+            return Err(BlitError::NotRenderTarget { format: target.format() });
         }
+        if self.ctx.is_lost() {
+            return Ok(());
+        }
+        let format = target.format().remove_srgb_suffix();
+        let view = if format == target.format() {
+            target.create_view(&wgpu::TextureViewDescriptor::default())
+        } else {
+            // A view format the texture was not made with is a validation
+            // error, which the caller's device may answer with a panic:
+            // asked under a scope, it is this refusal instead.
+            let scope = self.device.push_error_scope(wgpu::ErrorFilter::Validation);
+            let view = target.create_view(&wgpu::TextureViewDescriptor { format: Some(format), ..Default::default() });
+            if pollster::block_on(scope.pop()).is_some() {
+                return Err(BlitError::SrgbWithoutLinearView { format: target.format(), needs: format });
+            }
+            view
+        };
         let pipeline = self.ctx.blit_for(format);
         // Into the pending frame's encoder, as `present` does (R-g-gpu-10).
         let mut enc = self.encoder("blit to a caller's view");
@@ -3344,7 +3388,7 @@ impl Gpu {
             let mut pass = enc.begin_render_pass(&wgpu::RenderPassDescriptor {
                 label: Some("blit to a caller's view"),
                 color_attachments: &[Some(wgpu::RenderPassColorAttachment {
-                    view,
+                    view: &view,
                     resolve_target: None,
                     ops: wgpu::Operations { load: wgpu::LoadOp::Clear(wgpu::Color::BLACK), store: wgpu::StoreOp::Store },
                     depth_slice: None,
@@ -3360,6 +3404,7 @@ impl Gpu {
         }
         self.queue.submit([enc.finish()]);
         self.submits += 1;
+        Ok(())
     }
 
     /// The target, as RGBA8 — the same layout as
@@ -3709,6 +3754,65 @@ fn make_grad_buffer(device: &wgpu::Device, cap: usize) -> wgpu::Buffer {
     })
 }
 
+/// Why [`Gpu::blit_to`] refused a caller's texture — M96/T96.17.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
+pub enum BlitError {
+    /// The texture was not made with `RENDER_ATTACHMENT`, so no pass can
+    /// write it.
+    NotRenderTarget {
+        /// The texture's format.
+        format: wgpu::TextureFormat,
+    },
+    /// The texture is sRGB and was not made with `needs` in its
+    /// `view_formats`, so there is no view that takes the target's bytes
+    /// as they are (R-j-gpu-1, decision Q8).
+    SrgbWithoutLinearView {
+        /// The texture's format.
+        format: wgpu::TextureFormat,
+        /// The view format it must allow: `format.remove_srgb_suffix()`.
+        needs: wgpu::TextureFormat,
+    },
+}
+
+impl core::fmt::Display for BlitError {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        match self {
+            BlitError::NotRenderTarget { format } => {
+                write!(f, "a {format:?} texture without RENDER_ATTACHMENT cannot be blitted into")
+            }
+            BlitError::SrgbWithoutLinearView { format, needs } => write!(
+                f,
+                "a {format:?} texture needs {needs:?} in its view_formats: writing the sRGB view would encode \
+                 every colour twice"
+            ),
+        }
+    }
+}
+
+impl std::error::Error for BlitError {}
+
+/// The format a surface is configured with, and the one its frames are
+/// written through — M96/T96.17 (R-j-gpu-1's sibling). A non-sRGB format
+/// where the surface offers one, written as it is; otherwise the surface's
+/// own (sRGB) `default`, written through its non-sRGB view, because the
+/// target's bytes are already encoded.
+fn surface_formats(
+    offered: &[wgpu::TextureFormat],
+    default: wgpu::TextureFormat,
+) -> (wgpu::TextureFormat, wgpu::TextureFormat) {
+    match offered.iter().copied().find(|f| !f.is_srgb()) {
+        Some(f) => (f, f),
+        None => (default, default.remove_srgb_suffix()),
+    }
+}
+
+/// The format a configuration's frames are written through: its non-sRGB
+/// view format where it lists one ([`surface_formats`]), else its own.
+fn view_format(config: &wgpu::SurfaceConfiguration) -> wgpu::TextureFormat {
+    config.view_formats.first().copied().unwrap_or(config.format)
+}
+
 /// A configuration for the headless case, where there is no surface to
 /// ask. Only its `format` is ever read (by the blit pipeline), but the
 /// field exists so `present` has nothing to special-case.
@@ -3822,8 +3926,31 @@ fn make_blit_bind(
 
 #[cfg(test)]
 mod tests {
-    use super::{accept_adapter, vulkan_shows_no_gpu, STORAGE_BUFFERS_NEEDED};
+    use super::{accept_adapter, surface_formats, vulkan_shows_no_gpu, STORAGE_BUFFERS_NEEDED};
     use wgpu::DeviceType as D;
+    use wgpu::TextureFormat as F;
+
+    /// **A surface's frames are written through a non-sRGB format, whatever
+    /// it offers** — M96/T96.17 (R-j-gpu-1's sibling). Every offer a surface
+    /// can make: a non-sRGB format is taken as it is (the accept direction);
+    /// an sRGB-only offer keeps its format and writes through the non-sRGB
+    /// view. Red with `None => (default, default)`, the pre-T96.17 rule.
+    #[test]
+    fn a_surface_writes_through_a_non_srgb_view_whatever_it_offers() {
+        let offers: [(&[F], F); 4] = [
+            (&[F::Bgra8UnormSrgb, F::Bgra8Unorm], F::Bgra8UnormSrgb),
+            (&[F::Rgba8Unorm], F::Rgba8Unorm),
+            (&[F::Bgra8UnormSrgb], F::Bgra8UnormSrgb),
+            (&[F::Rgba8UnormSrgb, F::Bgra8UnormSrgb], F::Rgba8UnormSrgb),
+        ];
+        for (offered, default) in offers {
+            let (format, view) = surface_formats(offered, default);
+            println!("{offered:?}: configured {format:?}, written through {view:?}");
+            assert!(offered.contains(&format), "{offered:?}: configured {format:?}, which the surface does not offer");
+            assert!(!view.is_srgb(), "{offered:?}: frames written through {view:?}, an sRGB view");
+            assert_eq!(view, format.remove_srgb_suffix(), "{offered:?}: {view:?} is not a view of {format:?}");
+        }
+    }
 
     #[test]
     fn an_adapter_with_no_fragment_storage_buffers_is_refused() {

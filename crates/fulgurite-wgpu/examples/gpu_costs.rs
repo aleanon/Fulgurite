@@ -302,10 +302,9 @@ fn blit() {
         usage: wgpu::TextureUsages::RENDER_ATTACHMENT,
         view_formats: &[],
     });
-    let view = tex.create_view(&wgpu::TextureViewDescriptor::default());
     let list = page(w, h);
     g.render_scene(Scene::whole(&list, w, h));
-    g.blit_to(&view, format);
+    g.blit_to(&tex).expect("blit");
     g.wait();
     // The arm's own injection: `GPU_COSTS_BLITS=n` puts n blits, each in
     // its own submission, on the second side, to show the arm resolves a
@@ -321,7 +320,7 @@ fn blit() {
                     g.draw(&list, Some(damage), None);
                     if with_blit {
                         for _ in 0..blits {
-                            g.blit_to(&view, format);
+                            g.blit_to(&tex).expect("blit");
                         }
                     }
                     g.wait();
@@ -359,7 +358,7 @@ fn blit() {
                     if split {
                         g.flush();
                     }
-                    g.blit_to(&view, format);
+                    g.blit_to(&tex).expect("blit");
                     g.wait();
                 })
             })

@@ -717,7 +717,12 @@ memory hint is the other exception, `MemoryUsage` (below, "Made the
 default"). A program that owns its
 device builds a context on it (`GpuContext::from_device`), a renderer on
 that (`Gpu::on_context`), and draws the frame into its own texture
-(`Gpu::blit_to`, R-g-gpu-3).
+(`Gpu::blit_to`, R-g-gpu-3). **An sRGB texture is written through its
+non-sRGB view** (M96/T96.17, R-j-gpu-1, decision Q8): the target already
+holds sRGB-encoded bytes, and the review's probe found an `Rgba8UnormSrgb`
+blit landing `Color(128, 64, 200)` as `[188, 137, 229]`. A texture made
+without that view format is refused with a `BlitError`, and a window
+surface that offers only sRGB formats is written the same way.
 
 The plan's measurement, this section's method (release `examples/minimal
 --features gpu`, `VmRSS` 4 s after start, median of three, each change

@@ -22,7 +22,7 @@
 //! FULGURITE_REQUIRE_GPU=1, under which a missing adapter fails.
 
 use fulgurite::display::{Color, DisplayList};
-use fulgurite_wgpu::{Gpu, GpuContext};
+use fulgurite_wgpu::{BlitError, Gpu, GpuContext};
 
 /// The caller's own device: what any wgpu program already has.
 fn own_device() -> Option<(wgpu::Instance, wgpu::Adapter, wgpu::Device, wgpu::Queue)> {
@@ -101,7 +101,7 @@ fn a_display_list_drawn_on_the_callers_device_lands_in_the_callers_texture() {
         usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::COPY_SRC,
         view_formats: &[],
     });
-    gpu.blit_to(&tex.create_view(&wgpu::TextureViewDescriptor::default()), format);
+    gpu.blit_to(&tex).expect("blit");
     let theirs = read(&device, &queue, &tex, w, h);
     let ours = gpu.read_rgba();
     assert_eq!(ours.len(), theirs.len(), "setup: the renderer's readback is {} bytes", ours.len());
@@ -166,4 +166,95 @@ fn the_options_choose_the_graphics_api() {
             assert!(name.is_none(), "asked for {apis:?}, which this build did not compile in, and got {name:?}");
         }
     }
+}
+
+/// **An sRGB texture receives the frame's bytes, not their encoding** —
+/// M96/T96.17 (R-j-gpu-1, Q8). The target holds sRGB-encoded bytes in an
+/// `Rgba8Unorm` texture; a blit pass writing an `*Srgb` view applies the
+/// hardware's linear-to-sRGB encode on top, so every colour washed out
+/// (the review's probe: `Color(128, 64, 200)` landed as `[188, 137, 229]`).
+/// `Bgra8UnormSrgb` is a wgpu program's commonest first surface format.
+///
+/// The family is every sRGB colour format a caller can render to, each
+/// made with its non-sRGB view format allowed: each must hold exactly
+/// what the renderer's own readback holds.
+#[test]
+fn an_srgb_texture_receives_the_frames_bytes_unencoded() {
+    let Some((instance, adapter, device, queue)) = own_device() else { return };
+    let (w, h) = (32u32, 16u32);
+    let ctx = GpuContext::from_device(&instance, &adapter, &device, &queue).expect("a context");
+    let mut gpu = Gpu::on_context(&ctx, w, h).expect("a renderer");
+    let mut list = DisplayList::new();
+    list.rect([0.0, 0.0, 16.0, 16.0], Color(128, 64, 200, 255));
+    list.rect([16.0, 0.0, 32.0, 16.0], Color(30, 200, 90, 255));
+    for format in SRGB_FORMATS {
+        gpu.draw(&list, None, Some((Color(250, 250, 250, 255), [0.0, 0.0, w as f32, h as f32])));
+        let tex = device.create_texture(&wgpu::TextureDescriptor {
+            label: Some("the caller's sRGB texture"),
+            size: wgpu::Extent3d { width: w, height: h, depth_or_array_layers: 1 },
+            mip_level_count: 1,
+            sample_count: 1,
+            dimension: wgpu::TextureDimension::D2,
+            format,
+            usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::COPY_SRC,
+            view_formats: &[format.remove_srgb_suffix()],
+        });
+        gpu.blit_to(&tex).expect("blit");
+        let mut theirs = read(&device, &queue, &tex, w, h);
+        if format.remove_srgb_suffix() == wgpu::TextureFormat::Bgra8Unorm {
+            theirs.chunks_mut(4).for_each(|p| p.swap(0, 2));
+        }
+        let ours = gpu.read_rgba();
+        assert_eq!(ours.len(), theirs.len(), "setup: the renderer's readback is {} bytes", ours.len());
+        assert_eq!(&ours[..4], &[128, 64, 200, 255], "setup: the renderer drew the colour");
+        let differ = ours.chunks(4).zip(theirs.chunks(4)).filter(|(a, b)| a != b).count();
+        println!("{format:?}: first px {:?} against {:?}; {differ} px differ (bound 0)", &theirs[..4], &ours[..4]);
+        assert_eq!(differ, 0, "{format:?}: the caller's texture holds {:?} where the renderer drew {:?}", &theirs[..4], &ours[..4]);
+    }
+}
+
+/// Every sRGB colour format a blit can render to (8-bit RGBA and BGRA are
+/// the two a surface or a scene offers).
+const SRGB_FORMATS: [wgpu::TextureFormat; 2] =
+    [wgpu::TextureFormat::Rgba8UnormSrgb, wgpu::TextureFormat::Bgra8UnormSrgb];
+
+/// **And refuses, typed, where there is no such view** — M96/T96.17
+/// (Q8). An sRGB texture made without its non-sRGB view format has no view
+/// that takes the target's bytes as they are; a texture without
+/// `RENDER_ATTACHMENT` has no pass that writes it. Each is a `BlitError`,
+/// not a validation panic from the caller's device (its handler is wgpu's
+/// default, which panics) and not washed-out colours.
+#[test]
+fn a_texture_no_view_can_write_unencoded_is_refused_by_type() {
+    let Some((instance, adapter, device, queue)) = own_device() else { return };
+    let ctx = GpuContext::from_device(&instance, &adapter, &device, &queue).expect("a context");
+    let mut gpu = Gpu::on_context(&ctx, 8, 8).expect("a renderer");
+    let make = |format, usage, view_formats: &[wgpu::TextureFormat]| {
+        device.create_texture(&wgpu::TextureDescriptor {
+            label: Some("a texture blit_to refuses"),
+            size: wgpu::Extent3d { width: 8, height: 8, depth_or_array_layers: 1 },
+            mip_level_count: 1,
+            sample_count: 1,
+            dimension: wgpu::TextureDimension::D2,
+            format,
+            usage,
+            view_formats,
+        })
+    };
+    let target = wgpu::TextureUsages::RENDER_ATTACHMENT;
+    for format in SRGB_FORMATS {
+        gpu.draw(&DisplayList::new(), None, None);
+        let got = gpu.blit_to(&make(format, target, &[]));
+        println!("{format:?} without its view format: {got:?}");
+        assert_eq!(
+            got,
+            Err(BlitError::SrgbWithoutLinearView { format, needs: format.remove_srgb_suffix() }),
+            "{format:?} without its view format"
+        );
+    }
+    let got = gpu.blit_to(&make(wgpu::TextureFormat::Rgba8Unorm, wgpu::TextureUsages::COPY_SRC, &[]));
+    println!("Rgba8Unorm without RENDER_ATTACHMENT: {got:?}");
+    assert_eq!(got, Err(BlitError::NotRenderTarget { format: wgpu::TextureFormat::Rgba8Unorm }));
+    // The accept direction on the same renderer: a plain texture still takes the frame.
+    assert_eq!(gpu.blit_to(&make(wgpu::TextureFormat::Rgba8Unorm, target, &[])), Ok(()));
 }
