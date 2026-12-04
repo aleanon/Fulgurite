@@ -475,6 +475,11 @@ fn overlaid<S: crate::event::App, O: crate::overlay::OverlaySink>(
     // passive overlay, so a user can tab on past a tooltip while it
     // shows; Escape then closes the tip and must leave focus where the
     // user put it, not hand it back to where the tip opened.
+    //
+    // **The topmost entry of any kind, deliberately** — the one overlay
+    // rule that does not ask [`top_active`] (M96/T96.0): a tip shown on
+    // focus must be dismissible without moving focus (WCAG 1.4.13), so
+    // Escape closes the tip first and the next Escape the dialog under it.
     if matches!(ev, Event::Key { key: Key::Escape, down: true }) && !ov.is_empty() {
         let at = ov.entry(ov.len() - 1);
         let top = at.node as usize;
@@ -518,8 +523,18 @@ fn overlaid<S: crate::event::App, O: crate::overlay::OverlaySink>(
     //
     // This trapped Tab in the topmost overlay of *any* kind, so Tab while
     // a tooltip showed set focus to `None` (R3-F7).
-    if matches!(ev, Event::Key { key: Key::Tab, down: true }) && !ov.is_empty() {
-        let at = ov.entry(ov.len() - 1);
+    //
+    // **The topmost non-passive overlay** — M96/T96.0, R-j-frame-3
+    // ([`top_active`]). The rule asked the topmost entry alone, so a
+    // tooltip shown on a focused control inside a modal (overlays
+    // `[modal, tip]`) was "passive" and Tab walked out of the modal for a
+    // frame before the settle pulled it back: Shift+Tab was a dead key.
+    let active = if matches!(ev, Event::Key { key: Key::Tab, down: true }) {
+        top_active(state.tree(), st, ov)
+    } else {
+        None
+    };
+    if let Some(at) = active {
         let top = at.node as usize;
         let table = <S::Tree as crate::widget::Widget>::SUB_TABLE;
         let span = crate::style::subtree_range(table, top);
@@ -1973,18 +1988,25 @@ pub fn overlay_takes_focus(node: &dyn crate::widget::Node) -> bool {
 }
 
 /// **The topmost overlay that is not passive** — M96/T96.0
-/// (R-j-frame-2): the entry the overlay rules about focus ask about,
-/// through [`overlay_takes_focus`].
+/// (R-j-frame-2, R-j-frame-3): the entry every overlay rule about focus
+/// asks about, through [`overlay_takes_focus`].
 ///
 /// A passive overlay (a tooltip, a toast) is drawn over everything and
 /// holds no focus, so it is never the overlay focus belongs to. The
 /// rules used to ask about the topmost entry of any kind, and a tooltip
 /// opens whenever its control has keyboard focus: so the focus ring of a
-/// tipped control was suppressed, since the tip was topmost and the
-/// control not inside it.
+/// tipped control was suppressed (the tip was topmost and the control
+/// not inside it), and a tip shown inside a modal turned the modal's Tab
+/// trap off (Tab passed through as it does for a passive overlay).
 ///
-/// Asked by the driver's focus ring, its overlay focus settle and its
-/// frame step 13.
+/// Asked by the Tab rule in [`dispatch_overlaid_into`], and by the
+/// driver's focus ring, its overlay focus settle and its frame step 13.
+/// **Escape is the one rule that addresses the topmost entry of any
+/// kind**: it dismisses a tooltip before the dialog under it, which is
+/// what WCAG 1.4.13 asks of content shown on focus.
+/// `scripts/check_overlay_top.sh` holds every other read of an overlay
+/// sink's last entry to this function, and names each caller's case in
+/// `tests/overlay_passive_tip.rs`.
 pub fn top_active<W: crate::widget::Node + ?Sized, O: crate::overlay::OverlaySink>(
     tree: &W,
     st: &[NodeState],

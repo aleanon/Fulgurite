@@ -1,19 +1,25 @@
 //! **Every overlay rule about focus, with a passive overlay open on top**
 //! — M96/T96.0 (`docs/plan-review-fixes-c2108d4e.md`, R-j-frame-2,
-//! R-j-close-2).
+//! R-j-frame-3).
 //!
 //! The rules asked about the topmost overlay of any kind. A tooltip opens
 //! whenever its control has keyboard focus, and a toast can show over
 //! anything, so the topmost entry was often passive: the focus ring of a
-//! tipped control was suppressed. The driver's rules ask
-//! `pass::top_active` now.
+//! tipped control was suppressed, and a tip inside a modal turned the
+//! modal's Tab trap off. They ask `pass::top_active` now.
+//!
+//! **One case per caller.** `scripts/check_overlay_top.sh` (in `just
+//! static`) finds every function that calls `top_active` and every read
+//! of an overlay sink's last entry, and refuses one with no `site:`
+//! marker below. Escape is the one rule that addresses the topmost entry
+//! of any kind, deliberately (WCAG 1.4.13); its case pins that too.
 //!
 //! Every case runs through a `Host` under both strategies and asserts
 //! its setup: the tip or toast is open, and the overlay it sits over is
 //! open, before the rule is exercised.
 
 use fulgurite::display::Cmd;
-use fulgurite::event::PointerButton;
+use fulgurite::event::{Mods, PointerButton};
 use fulgurite::invalidate::{Boundaries, Everything, Invalidation};
 use fulgurite::prelude::*;
 use fulgurite::retain::Incremental;
@@ -22,7 +28,7 @@ use fulgurite::{Event, Key};
 use fulgurite_shell::Host;
 use fulgurite_widgets::popup::{Anchor, Popup};
 use fulgurite_widgets::prelude::*;
-use fulgurite_widgets::Tooltip;
+use fulgurite_widgets::{Modal, Tooltip};
 
 fn sheet() -> [Rule; 1] {
     [Rule::new(Selector::Kind("button"), Patch::new().width(Length::Fixed(80.0)).height(Length::Fixed(28.0)))]
@@ -92,6 +98,141 @@ fn the_ring_of_a_tipped_control_is_drawn_under_boundaries() {
 #[test]
 fn the_ring_of_a_tipped_control_is_drawn_under_everything() {
     ring::<Everything>("everything");
+}
+
+// ---- site: overlaid (the Tab rule, and Escape) -----------------------
+
+#[derive(StaticTree, Default)]
+#[widget(column, spacing = 4.0)]
+struct Panel {
+    #[widget_id("ok")]
+    ok: Tooltip<Button<ModalApp>>,
+    #[widget_id("cancel")]
+    cancel: Button<ModalApp>,
+}
+
+#[derive(StaticTree, Default)]
+#[widget(column, spacing = 4.0)]
+struct ModalUi {
+    #[widget_id("first")]
+    first: Button<ModalApp>,
+    #[widget_id("modal")]
+    modal: Modal<Panel>,
+    #[widget_id("last")]
+    last: Button<ModalApp>,
+}
+
+#[derive(DeriveApp, Default)]
+struct ModalApp {
+    #[tree]
+    ui: ModalUi,
+}
+
+fn modal_idx(wid: &str) -> u32 {
+    fulgurite::style::index_of_wid(<ModalUi as Widget>::SUB_TABLE, wid).expect(wid) as u32
+}
+
+/// A modal opened from code: focus goes to `ok`, whose tip opens on it.
+fn opened<I: Invalidation + Default>(name: &str) -> Host<ModalApp, Incremental, I> {
+    let mut a = ModalApp::default();
+    a.ui.first.label = "first";
+    a.ui.last.label = "last";
+    a.ui.modal.panel.cancel.label = "cancel";
+    a.ui.modal.panel.ok = Tooltip::new(Button::default(), "tip");
+    a.ui.modal.panel.ok.content.label = "ok";
+    let mut h: Host<ModalApp, Incremental, I> = Host::new(a, 320, 320);
+    h.set_stylesheet(&sheet());
+    h.pump();
+    h.app.ui.modal.open();
+    h.invalidate_all();
+    for _ in 0..3 {
+        h.pump();
+    }
+    let ok = modal_idx("ok") + 1;
+    assert_eq!(h.input.focus, Some(ok), "{name}: setup: the modal did not focus its first control");
+    assert!(h.app.ui.modal.panel.ok.is_open(), "{name}: setup: the tip did not open on focus");
+    assert!(h.open_overlays() >= 2, "{name}: setup: want the modal and the tip open, {} overlays", h.open_overlays());
+    h
+}
+
+fn inside_modal(f: Option<u32>) -> bool {
+    let span = fulgurite::style::subtree_range(<ModalUi as Widget>::SUB_TABLE, modal_idx("modal") as usize);
+    f.is_some_and(|f| span.contains(&(f as usize)))
+}
+
+/// Shift+Tab from the tipped first control wraps to the modal's last;
+/// Tab from it goes to `cancel`. Focus never leaves the modal, not even
+/// for the frame before the settle would pull it back.
+fn tab_trap<I: Invalidation + Default>(name: &str) {
+    let cancel = modal_idx("cancel");
+    let mut h = opened::<I>(name);
+    h.post(Event::Modifiers(Mods::SHIFT));
+    h.post(Event::Key { key: Key::Tab, down: true });
+    h.pump();
+    let down = h.input.focus;
+    h.post(Event::Key { key: Key::Tab, down: false });
+    h.post(Event::Modifiers(Mods::default()));
+    for _ in 0..3 {
+        h.pump();
+    }
+    println!("{name}: Shift+Tab with the tip open: {down:?} at the key, {:?} settled (cancel {cancel})", h.input.focus);
+    assert!(inside_modal(down), "{name}: Shift+Tab left the modal while a tip showed (R-j-frame-3): {down:?}");
+    assert_eq!(h.input.focus, Some(cancel), "{name}: Shift+Tab inside a modal did not wrap to its last control");
+
+    let mut h = opened::<I>(name);
+    h.post(Event::Key { key: Key::Tab, down: true });
+    h.pump();
+    let down = h.input.focus;
+    h.post(Event::Key { key: Key::Tab, down: false });
+    for _ in 0..3 {
+        h.pump();
+    }
+    println!("{name}: Tab with the tip open: {down:?} at the key, {:?} settled", h.input.focus);
+    assert!(inside_modal(down), "{name}: Tab left the modal while a tip showed: {down:?}");
+    assert_eq!(h.input.focus, Some(cancel), "{name}: Tab from ok did not reach cancel");
+}
+
+#[test]
+fn the_modal_tab_trap_holds_with_a_tip_open_under_boundaries() {
+    tab_trap::<Boundaries<256>>("boundaries");
+}
+
+#[test]
+fn the_modal_tab_trap_holds_with_a_tip_open_under_everything() {
+    tab_trap::<Everything>("everything");
+}
+
+/// Escape addresses the topmost entry of any kind: the first closes the
+/// tip and leaves focus and the modal, the second dismisses the modal.
+fn escape<I: Invalidation + Default>(name: &str) {
+    let ok = modal_idx("ok") + 1;
+    let mut h = opened::<I>(name);
+    h.post(Event::Key { key: Key::Escape, down: true });
+    h.post(Event::Key { key: Key::Escape, down: false });
+    for _ in 0..3 {
+        h.pump();
+    }
+    println!("{name}: first Escape: tip open {}, focus {:?}", h.app.ui.modal.panel.ok.is_open(), h.input.focus);
+    assert!(!h.app.ui.modal.panel.ok.is_open(), "{name}: Escape did not close the tip shown on focus");
+    assert!(!h.app.ui.modal.take_dismissed(), "{name}: the Escape that closed the tip dismissed the modal too");
+    assert_eq!(h.input.focus, Some(ok), "{name}: closing the tip moved focus");
+    h.post(Event::Key { key: Key::Escape, down: true });
+    h.post(Event::Key { key: Key::Escape, down: false });
+    for _ in 0..3 {
+        h.pump();
+    }
+    // A veil is controlled: Escape raises its flag, the application closes it.
+    assert!(h.app.ui.modal.take_dismissed(), "{name}: the second Escape did not dismiss the modal");
+}
+
+#[test]
+fn escape_closes_the_tip_then_the_modal_under_boundaries() {
+    escape::<Boundaries<256>>("boundaries");
+}
+
+#[test]
+fn escape_closes_the_tip_then_the_modal_under_everything() {
+    escape::<Everything>("everything");
 }
 
 // ---- site: settle_overlay_focus, and site: pump (step 13) ------------

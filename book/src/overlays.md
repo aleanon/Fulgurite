@@ -242,7 +242,8 @@ cannot collide with an application's own ids.
 ## Tab, Escape, and where focus goes
 
 Overlays are not all alike to the keyboard, so the pass asks the topmost
-one what it is (M44):
+one that is not passive what it is (M44; M96 stopped a tooltip on top
+from answering for the dialog under it):
 
 * a **modal** traps Tab — `Veil` always, and a `Popup` whose `modal`
   field is set. A dialog that lets Tab walk out to the window behind it
@@ -250,7 +251,12 @@ one what it is (M44):
 * a **menu** — neither modal nor passive — is *dismissed* by Tab, through
   the same path Escape takes, so the owner hears about it (a controlled
   `Select` clears its `open`), and Tab moves on from where focus was.
-* a **passive** overlay, a tooltip, is not Tab's business at all.
+* a **passive** overlay, a tooltip, is not Tab's business at all. Nor
+  does it hide the focus ring of the control it describes.
+
+Escape is the exception: it closes the topmost overlay of any kind, so
+the first Escape closes a tooltip shown on focus and leaves focus where
+it is, and the next one closes the dialog under it.
 
 An overlay that opens **takes focus**: its first focusable node — a
 menu's list, a dialog's first control — so the next key acts on what just
