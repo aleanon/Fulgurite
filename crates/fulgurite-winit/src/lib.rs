@@ -1837,9 +1837,22 @@ impl Win {
     /// accessibility adapter. **Only the primary's agent address
     /// applies**: an entry's is ignored with one line on stderr (M15).
     /// Answers the new window's key, `None` for a program with no entry.
+    ///
+    /// **Program 0 is the program itself and is never opened again**
+    /// (`Request::OpenWindow`'s contract): refused here, before any source
+    /// of sessions is asked — M96/T96.16 (R-j-platform-2). It was filtered
+    /// out of the static table only, and after a swap a hot window asks
+    /// [`Reloader::open`](fulgurite_reload::hot::Reloader::open), which
+    /// boots any index the loaded build has: the request opened a second
+    /// primary, and closing it quit the process, since a slot with program
+    /// 0 is the program's own window.
     fn open_program(&mut self, event_loop: &ActiveEventLoop, from: u32, program: u16, tag: u64) -> Option<u32> {
         use fulgurite::request::Answer;
-        let entry = self.config.windows.filter(|_| program != 0).and_then(|table| table(program));
+        if program == 0 {
+            self.answer_window(from, tag, Answer::NoSuchProgram { program });
+            return None;
+        }
+        let entry = self.config.windows.and_then(|table| table(program));
         let Some((session, spec)) = self.program_session(program, entry) else {
             self.answer_window(from, tag, Answer::NoSuchProgram { program });
             return None;

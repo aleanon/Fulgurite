@@ -76,6 +76,10 @@ pub struct Ui {
     /// Opens the panel (M89/T89.7): `Request::OpenWindow { program: 1 }`.
     #[widget_id("open-panel")]
     pub open: Button<Tally>,
+    /// Asks for program 0, the program itself, which is never opened again
+    /// (`Request::OpenWindow`'s contract): M96/T96.16 (R-j-platform-2).
+    #[widget_id("open-self")]
+    pub open_self: Button<Tally>,
 }
 
 /// `#swatch`: a `ShaderView` running [`SHADERS`]'s one entry with the
@@ -201,6 +205,11 @@ fn on_menu(_: &mut Tally, _id: u32) -> fulgurite_shell::program::KeyOutcome {
     fulgurite_shell::program::KeyOutcome::Handled
 }
 
+/// `#open-self`: a request the window must refuse, hot or not.
+fn on_open_self(t: &mut Tally, _: &EventCtx) {
+    t.requests.push(fulgurite::request::Request::OpenWindow { program: 0, tag: 2 });
+}
+
 fn on_inc(t: &mut Tally, _: &EventCtx) {
     let step = 1; // EDIT handler
     t.count += step;
@@ -220,6 +229,8 @@ fn boot() -> Counter {
     c.ui.hebrew.set(HEBREW.to_owned());
     c.ui.open.label = "panel";
     c.ui.open.on_click = Some(on_open);
+    c.ui.open_self.label = "self";
+    c.ui.open_self.on_click = Some(on_open_self);
     c.ui.star.draw = star;
     #[cfg(feature = "shader")]
     {

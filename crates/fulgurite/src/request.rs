@@ -99,7 +99,8 @@ pub enum Request {
     /// window is created, and answered [`Answer::WindowOpened`] with its
     /// key, **inside the drain that took this request** — so no open is
     /// pending at a hot swap — or [`Answer::NoSuchProgram`] when the
-    /// table has no entry `program`.
+    /// table has no entry `program`, and for `program` 0, hot or not
+    /// (M96/T96.16, R-j-platform-2).
     OpenWindow { program: u16, tag: u64 },
     /// Close the window with key `window`. Unanswered; a key no open
     /// window has does nothing. The window's opener is told

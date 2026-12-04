@@ -570,6 +570,27 @@ def windows_step():
                  "build the window started with, not the one loaded (rule 3)")
     assert p3 == "panel v2: 0", f"(4) the late panel reads {p3!r}"
 
+    # (4b) M96/T96.16 (R-j-platform-2): program 0 is the program itself and
+    # is never opened again. After a swap the reloader boots any index the
+    # loaded build has, 0 included, so the hot window opened a second
+    # primary, and closing it quit the process. Refused, as without `hot`.
+    before = wkeys()
+    r = wclick("#open-self", 1, "(4b) program 0 after the swap")
+    after = wkeys()
+    print(f"hot-window-drive [windows {leg}]: (4b) #open-self (program 0) opened {r.get('opened')} (want none); "
+          f"app.windows {before} -> {after} (want unchanged)")
+    if r.get("opened"):
+        for k in r["opened"]:
+            rpcw("app.close", None, k)
+        time.sleep(0.3)
+        try:
+            alive = f"alive with windows {wkeys()}"
+        except BaseException:
+            alive = "gone"
+        sys.exit(f"hot-window-drive [windows]: (4b) a hot window opened program 0 again after a swap "
+                 f"(opened {r['opened']}); closed it, and the process is {alive}")
+    assert after == before, f"(4b) app.windows {before} -> {after}"
+
     # (5) v3: the primary's format and a panic in the panel's boot, one
     # write. The swap must refuse whole: both windows stay on v2.
     n0 = reloads()["reloads"]
