@@ -741,3 +741,61 @@ fn a_dynamic_class_restyles_on_its_frame_under_both_strategies() {
     assert!(r.compared > 0, "the shadow oracle never ran");
     assert!(r.first.is_none(), "a dynamic-class session diverged: {:?} {named:?}", r.first);
 }
+
+/// **Every `NodeState` field is named** — M96/T96.10 (R-j-shell-3). Step 3
+/// of the oracle compared size, pos, three colours, two font fields and
+/// three shape fields; a divergence in any other field fell through to
+/// step 4 as `paint` against the wrong node, or was not reported at all
+/// when it reached no list (`constraints`, `disabled`). One planted
+/// difference per field, each wanted by name. `state_divergence`
+/// destructures both states without `..`, so a field added to
+/// `NodeState` is a compile error there until it is compared; this list
+/// is held to the same set by the count at the end.
+#[test]
+fn every_node_state_field_is_named() {
+    use fulgurite::NodeState;
+    let base = NodeState::default();
+    #[allow(clippy::type_complexity)]
+    let plants: &[(&str, &str, fn(&mut NodeState))] = &[
+        ("constraints", "constraints", |s| s.constraints.max_w = 7.0),
+        ("size", "size", |s| s.size.w = 7.0),
+        ("pos", "pos", |s| s.pos.x = 7.0),
+        ("fg", "colour", |s| s.fg = fulgurite::Color(0x12, 0x34, 0x56, 255)),
+        ("bg", "colour", |s| s.bg = fulgurite::Color(0x12, 0x34, 0x56, 255)),
+        ("radius", "shape", |s| s.radius = 3.0),
+        ("font_size", "font", |s| s.font_size = 3.0),
+        ("font_weight", "font", |s| s.font_weight = 700.0),
+        ("shadow", "shape", |s| s.shadow = 3.0),
+        ("shadow_color", "colour", |s| s.shadow_color = fulgurite::Color(0x12, 0x34, 0x56, 255)),
+        ("shadow_offset", "shape", |s| s.shadow_offset = fulgurite::style::ShadowOffset::px(2.0, 3.0)),
+        ("pad", "shape", |s| s.pad.0 = 3.0),
+        ("pressed", "input", |s| s.pressed = true),
+        ("hovered", "input", |s| s.hovered = true),
+        ("focused", "input", |s| s.focused = true),
+        ("focus_ring", "shape", |s| s.focus_ring = 2),
+        ("border_color", "colour", |s| s.border_color = fulgurite::Color(0x12, 0x34, 0x56, 255)),
+        ("border_width", "shape", |s| s.border_width = 2),
+        ("disabled", "disabled", |s| s.disabled = true),
+        ("line_height", "font", |s| s.line_height = 20),
+        ("text_look", "font", |s| s.text_look = fulgurite::style::TextLook::from_bits(1).unwrap()),
+        ("fill", "fill", |s| s.fill = 1),
+        ("paint_mix", "mix", |s| s.paint_mix = 1 << 16),
+    ];
+    assert_eq!(fulgurite_shell::state_divergence(&base, &base), None, "two equal states differ");
+    let mut wrong = Vec::new();
+    for (field, want, plant) in plants {
+        let mut s = base;
+        plant(&mut s);
+        let got = fulgurite_shell::state_divergence(&base, &s);
+        println!("NodeState.{field} planted -> {got:?} (want {want:?})");
+        if got != Some(*want) {
+            wrong.push(*field);
+        }
+    }
+    println!("{} fields planted, {} named wrongly (bound 0): {wrong:?}", plants.len(), wrong.len());
+    assert!(wrong.is_empty(), "the oracle does not name NodeState.{wrong:?}");
+    // The list above is every field: `NodeState` has 23 (desc.rs), and
+    // `state_divergence`'s exhaustive destructuring fails to compile when
+    // it grows. Bump both together.
+    assert_eq!(plants.len(), 23, "a NodeState field has no plant here");
+}

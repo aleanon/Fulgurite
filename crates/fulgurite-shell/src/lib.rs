@@ -147,11 +147,89 @@ pub struct Shadow {
 pub struct Divergence {
     pub frame: u64,
     pub node: u32,
-    /// Which part of the node's state differed: `size`, `pos`,
-    /// `colour`, `font` or `shape` from `NodeState`, or `paint` when the
-    /// states agreed and the painted lists did not — state a widget keeps
-    /// for itself (M41/T41.2).
+    /// Which part of the node's state differed, from `NodeState`:
+    /// `size`, `pos`, `colour`, `font`, `shape`, `fill`, `disabled`,
+    /// `constraints`, `input` (pressed, hovered, focused) or `mix`
+    /// (`paint_mix`) — every field, grouped as [`state_divergence`] says
+    /// (M96/T96.10) — or `paint` when the states agreed and the painted
+    /// lists did not: state a widget keeps for itself (M41/T41.2).
     pub field: &'static str,
+}
+
+/// Which part of two `NodeState`s differs, as the shadow oracle names it
+/// in [`Divergence::field`]; `None` when they agree.
+///
+/// **Every field, by construction** — M96/T96.10 (R-j-shell-3). Both
+/// states are destructured without `..`, so a field added to `NodeState`
+/// does not compile here until it is compared. Before T96.10 this named
+/// ten of twenty-three; a divergence in any other fell through to the
+/// list comparison as `paint`, against the wrong node, or was not
+/// reported at all when it reached no list (`constraints`, `disabled`).
+/// `tests/shadow.rs` plants a difference in each field.
+#[cfg(feature = "shadow-oracle")]
+pub fn state_divergence(a: &fulgurite::NodeState, b: &fulgurite::NodeState) -> Option<&'static str> {
+    let fulgurite::NodeState {
+        constraints,
+        size,
+        pos,
+        fg,
+        bg,
+        radius,
+        font_size,
+        font_weight,
+        shadow,
+        shadow_color,
+        shadow_offset,
+        pad,
+        pressed,
+        hovered,
+        focused,
+        focus_ring,
+        border_color,
+        border_width,
+        disabled,
+        line_height,
+        text_look,
+        fill,
+        paint_mix,
+    } = *a;
+    let o = b;
+    // The order is the names': `size` and `pos` first, because a leaf that
+    // grew moves its siblings and grows its ancestors, and those are what
+    // a reader looks at first.
+    Some(if size != o.size {
+        "size"
+    } else if pos != o.pos {
+        "pos"
+    } else if bg != o.bg || fg != o.fg || border_color != o.border_color || shadow_color != o.shadow_color {
+        "colour"
+    } else if font_size != o.font_size
+        || font_weight != o.font_weight
+        || line_height != o.line_height
+        || text_look != o.text_look
+    {
+        "font"
+    } else if radius != o.radius
+        || pad != o.pad
+        || focus_ring != o.focus_ring
+        || border_width != o.border_width
+        || shadow != o.shadow
+        || shadow_offset != o.shadow_offset
+    {
+        "shape"
+    } else if fill != o.fill {
+        "fill"
+    } else if disabled != o.disabled {
+        "disabled"
+    } else if constraints != o.constraints {
+        "constraints"
+    } else if pressed != o.pressed || hovered != o.hovered || focused != o.focused {
+        "input"
+    } else if paint_mix != o.paint_mix {
+        "mix"
+    } else {
+        return None;
+    })
 }
 
 /// The oracle's buffers, kept across frames — M41/T41.2.

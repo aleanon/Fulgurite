@@ -928,7 +928,9 @@ impl<A: App> HostHooks<'_, A> {
     ///    **not** `Recording`, so retention, `last_damage` and the
     ///    journal are untouched — with scratch overlays.
     /// 3. `NodeState`, field by field: the first node that differs is
-    ///    named with `size`, `pos`, `colour`, `font` or `shape`.
+    ///    named by [`crate::state_divergence`], which compares every field
+    ///    (M96/T96.10) and groups them as [`crate::Divergence::field`]
+    ///    lists.
     /// 4. Otherwise the two lists' hashes. If they differ the leaf whose
     ///    signature moved is named with `field: "paint"` — state a widget
     ///    keeps for itself, which `NodeState` cannot show. A list that
@@ -1019,21 +1021,7 @@ impl<A: App> HostHooks<'_, A> {
         // root is not what changed. Pre-order makes it one forward scan —
         // a differing node inside the current one's subtree is a
         // descendant of it.
-        let differs = |a: &fulgurite::NodeState, b: &fulgurite::NodeState| -> Option<&'static str> {
-            Some(if a.size != b.size {
-                "size"
-            } else if a.pos != b.pos {
-                "pos"
-            } else if a.bg != b.bg || a.fg != b.fg || a.border_color != b.border_color {
-                "colour"
-            } else if a.font_size != b.font_size || a.font_weight != b.font_weight {
-                "font"
-            } else if a.radius != b.radius || a.pad != b.pad || a.focus_ring != b.focus_ring {
-                "shape"
-            } else {
-                return None;
-            })
-        };
+        let differs = crate::state_divergence;
         let mut found: Option<(u32, &'static str)> = None;
         let mut end = cx.states.len();
         for (i, (a, b)) in cx.states.iter().zip(&scratch).enumerate() {
