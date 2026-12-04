@@ -227,19 +227,19 @@ all eight as recommended**; the tasks that cite them build that answer.
 <!-- ledger:start -->
 | finding | severity | task | status | note |
 |---|---|---|---|---|
-| R-j-frame-1 | S2 | T96.1 | open | regression from T95.10 |
-| R-j-frame-2 | S2 | T96.0 | open | |
-| R-j-frame-3 | S2 | T96.0 | open | |
-| R-j-frame-4 | S4 | T96.1 | open | plausible |
+| R-j-frame-1 | S2 | T96.1 | fixed | `b23cbdf0`; regression from T95.10 |
+| R-j-frame-2 | S2 | T96.0 | fixed | `2c1b9262` |
+| R-j-frame-3 | S2 | T96.0 | fixed | `43bee7a9` |
+| R-j-frame-4 | S4 | T96.1 | fixed | `17ce116c`; plausible, shown red |
 | R-j-style-2 | S3 | T96.14 | open | |
 | R-j-style-3 | S3 | T96.13 | open | kill rule |
 | R-j-style-4 | S4 | T96.18 | open | |
 | R-j-style-5 | S4 | T96.18 | open | plausible |
-| R-j-text-1 | S2 | T96.2 | open | |
+| R-j-text-1 | S2 | T96.2 | fixed | `71890f4c` |
 | R-j-text-2 | S3 | T96.15 | open | |
 | R-j-text-3 | S3 | T96.15 | open | |
 | R-j-text-4 | S3 | T96.15 | open | reopens R-i-text-2 in part |
-| R-j-widgets-1 | S2 | T96.2 | open | |
+| R-j-widgets-1 | S2 | T96.2 | fixed | `ae528efd` |
 | R-j-widgets-2 | S2 | T96.3 | open | |
 | R-j-widgets-3 | S3 | T96.16 | open | |
 | R-j-widgets-4 | S4 | T96.16 | open | |
@@ -265,5 +265,5 @@ all eight as recommended**; the tasks that cite them build that answer.
 | R-j-critic-1 | S3 | T96.4 | open | not seen by a skeptic |
 | R-j-critic-2 | S2 | T96.4 | open | not seen by a skeptic |
 | R-j-close-1 | S3 | T96.9 | fixed | T96.9's sibling sweep; `3276044d` |
-| R-j-close-2 | S3 | T96.0 | open | T96.0's overlay gate |
+| R-j-close-2 | S3 | T96.0 | fixed | `f779dc8b`; found by T96.0's overlay gate |
 <!-- ledger:end -->
