@@ -25,7 +25,17 @@ scripts/ci.sh writes, and refuses, by name:
     the closure of `check` read from the justfile AT the commit, then the
     `CI_ONLY` steps of scripts/ci.sh AT the commit -- derived here, apart
     from the run, so a truncated run, or a driver that derived its list
-    wrongly, is named.
+    wrongly, is named;
+  * **a run whose driver was not the commit's** (M96/T96.8, R-j-gates-3):
+    the record's `driver`, the blob hash of the scripts/ci.sh that ran,
+    must be `git rev-parse <sha>:scripts/ci.sh`, and the file must not have
+    changed during the run (`driver_changed`). CI_ONLY, the clearing and
+    the record's format are the driver's, so an older checkout's driver
+    can drop a step a newer commit added and the record would not say so.
+    "A run takes its driver from the commit it tests" was a rule written in
+    AGENT.md after 6984df0, and nothing held a run to it. A record with no
+    `driver` is refused when the driver at the commit writes one, and
+    accepted, with a note, from before T96.8.
 
 The variables `ci.sh` cleared from the shell it started in (T95.13) are
 printed on a green record; a record from before it has none.
@@ -91,8 +101,20 @@ def expected_steps(sha: str) -> list[str]:
     return ["probe", *out, *m.group(1).split()]
 
 
-def judge(rec: dict, sha: str, allow: bool, expected: list[str]) -> list[str]:
-    """Every reason `rec` is not a green record of `sha`; empty when it is."""
+RECORDS_DRIVER = '"driver": driver'
+
+
+def driver_at(sha: str) -> tuple[str, bool]:
+    """The blob hash of scripts/ci.sh at `sha`, and whether that driver
+    records itself (T96.8) -- so a record with no `driver` is refused only
+    when the commit's own driver would have written one."""
+    blob = git("rev-parse", f"{sha}:scripts/ci.sh").strip()
+    return blob, RECORDS_DRIVER in git("cat-file", "blob", blob)
+
+
+def judge(rec: dict, sha: str, allow: bool, expected: list[str], driver: tuple[str, bool]) -> list[str]:
+    """Every reason `rec` is not a green record of `sha`; empty when it is.
+    `driver` is `driver_at(sha)`."""
     bad = []
     if rec.get("sha") != sha or rec.get("only"):
         return [f"the record is not a full record of {sha}"]
@@ -130,6 +152,17 @@ def judge(rec: dict, sha: str, allow: bool, expected: list[str]) -> list[str]:
             why.append("the same names in another order")
         bad.append(f"the record ran {len(names)} steps, not the {len(expected)} of the full step set at "
                    f"{sha[:12]}: " + "; ".join(why))
+    blob, records = driver
+    ran = rec.get("driver")
+    if ran is None:
+        if records:
+            bad.append(f"the record names no driver, and scripts/ci.sh at {sha[:12]} writes one: the run's driver "
+                       f"was not the commit's")
+    elif ran != blob:
+        bad.append(f"the run's driver was scripts/ci.sh {ran[:12]}, not the commit's {blob[:12]}: run "
+                   f"`just ci {sha[:12]}` from a checkout at {sha[:12]}")
+    if rec.get("driver_changed"):
+        bad.append("scripts/ci.sh changed during the run")
     return bad
 
 
@@ -140,9 +173,12 @@ def selftest() -> int:
     def step(name: str, status: str = "pass", code: int = 0) -> dict:
         return {"name": name, "status": status, "exit": code, "seconds": 1, "skips": []}
 
+    blob = "d" * 40
+    drv = (blob, True)
+
     def rec(steps: list[dict], allow: bool, green: bool, **kw) -> dict:
         r = {"sha": sha, "only": None, "allow_skip": allow, "green": green, "tree_clean": True,
-             "tree_changes": [], "steps": steps}
+             "tree_changes": [], "steps": steps, "driver": blob, "driver_changed": False}
         r.update(kw)
         return r
 
@@ -169,10 +205,21 @@ def selftest() -> int:
         ("tree changed", rec(full, False, False, tree_clean=False, tree_changes=["Cargo.lock"]), False,
          r"tree changed during the run: Cargo.lock"),
         ("another commit's record", rec(full, False, True, sha="e" * 40), False, r"not a full record"),
+        # R-j-gates-3: the driver that ran is the commit's, and held still.
+        ("another checkout's driver", rec(full, False, True, driver="c" * 40), False,
+         r"driver was scripts/ci.sh cccccccccccc, not the commit's dddddddddddd"),
+        ("no driver, the commit's writes one", rec(full, False, True, driver=None), False, r"names no driver"),
+        ("the driver edited under the run", rec(full, False, False, driver_changed=True), False,
+         r"changed during the run"),
     ]
     bad = 0
-    for name, r, allow, refusal in cases:
-        got = judge(r, sha, allow, want)
+    old = rec(full, False, True)
+    del old["driver"], old["driver_changed"]
+    for name, r, allow, refusal, d in [(*c, drv) for c in cases] + [
+        # From before T96.8: its driver writes none, so none is wanted.
+        ("no driver, from before T96.8", old, False, None, (blob, False)),
+    ]:
+        got = judge(r, sha, allow, want, d)
         if refusal is None:
             ok = not got
         else:
@@ -191,7 +238,12 @@ def selftest() -> int:
     print(f"ci-verify selftest: the step set at HEAD has {len(real)} steps (probe, ..., {real[-1]})"
           f"{' -- WRONG, the derivation is blind' if blind else ''}")
     bad += blind
-    print(f"ci-verify selftest: {len(cases)} canned records and one derivation, {bad} wrong (bound 0)")
+    # The working tree's driver, not HEAD's: this runs before a commit.
+    records = RECORDS_DRIVER in (ROOT / "scripts" / "ci.sh").read_text()
+    print(f"ci-verify selftest: scripts/ci.sh records its driver: {records}"
+          f"{'' if records else ' -- WRONG, driver_at would accept a record that names none'}")
+    bad += not records
+    print(f"ci-verify selftest: {len(cases) + 1} canned records and two derivations, {bad} wrong (bound 0)")
     return 1 if bad else 0
 
 
@@ -218,7 +270,8 @@ def main() -> int:
     except ValueError as e:
         print(f"ci-verify {short}: cannot derive the step set to compare with: {e}", file=sys.stderr)
         return 1
-    bad = judge(rec, sha, allow, expected)
+    driver = driver_at(sha)
+    bad = judge(rec, sha, allow, expected, driver)
     if bad:
         for b in bad:
             print(f"ci-verify {short}: {b}", file=sys.stderr)
@@ -234,6 +287,8 @@ def main() -> int:
     if rec.get("cleared_env"):
         print(f"ci-verify {short}: the run cleared, and so did not narrow by: "
               + " ".join(rec["cleared_env"]))
+    if rec.get("driver") is None:
+        print(f"ci-verify {short}: the record is from before T96.8 and names no driver; its commit's does not either")
     print(f"ci-verify {short}: green -- {len(steps)} steps (the full set at {short}), 0 failed, {nskip} skipped, "
           f"tree clean, {rec.get('seconds', '?')} s on {rec.get('host', '?')} at {rec.get('date', '?')}")
     return 0

@@ -48,8 +48,16 @@
 #      step's name, status, exit code, seconds and `skips` (the lines its
 #      skip record held; a record from before T94.14 has none); the capabilities the
 #      probe found; FULGURITE_ALLOW_SKIP; the port range; the variables
-#      cleared before the steps (`cleared_env`, T95.13); the tree check. And
-#      one line for the closing commit's body:
+#      cleared before the steps (`cleared_env`, T95.13); the tree check;
+#      and **the driver** (M96/T96.8, R-j-gates-3): `driver`, the blob
+#      hash of this scripts/ci.sh as it started, which ci-verify compares
+#      with `git rev-parse <sha>:scripts/ci.sh` -- a run takes its driver
+#      from the commit it tests, because CI_ONLY, the clearing and the
+#      record's format are the driver's, not the justfile's -- and
+#      `driver_changed`, true when the file was edited under the running
+#      bash (which reads it as it goes; the first run at 6984df0 died that
+#      way), which makes the run not green. And one line for the closing
+#      commit's body:
 #
 #        ci <sha>: S steps, F failed, K skipped, tree clean
 #
@@ -96,6 +104,8 @@
 set -uo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$ROOT"
+# T96.8 (R-j-gates-3): which driver this is, before anything else.
+driver=$(git hash-object scripts/ci.sh)
 
 # --- 0. inherited variables that narrow a gate (T95.13) -----------------------
 # One entry per line: scripts/check_ci_env.sh reads these three arrays.
@@ -329,9 +339,13 @@ cd "$ROOT"
 record="$base/$sha.json"
 # A partial run never replaces, or passes for, a full one.
 [ -z "$only" ] || record="$base/$sha.only.json"
-python3 - "$record" "$sha" "$LOGS" "$total" "$only" <<'PY'
+driver_end=$(git hash-object scripts/ci.sh)
+if [ "$driver_end" != "$driver" ]; then
+    echo "ci: scripts/ci.sh changed during the run ($driver -> $driver_end): the record is not green" >&2
+fi
+python3 - "$record" "$sha" "$LOGS" "$total" "$only" "$driver" "$driver_end" <<'PY'
 import json, os, socket, sys, time
-out, sha, logs, total, only = sys.argv[1:]
+out, sha, logs, total, only, driver, driver_end = sys.argv[1:]
 steps = []
 for line in open(os.path.join(logs, "steps.tsv")):
     name, status, code, secs, why = line.rstrip("\n").split("\t")
@@ -346,13 +360,14 @@ changes = [l.rstrip("\n") for l in open(tc)] if os.path.exists(tc) else []
 allow = os.environ.get("FULGURITE_ALLOW_SKIP") == "1"
 failed = [s["name"] for s in steps if s["status"] == "fail"]
 skipped = [s["name"] for s in steps if s["status"] == "skip"]
-green = not failed and not changes and (allow or not skipped)
+green = not failed and not changes and (allow or not skipped) and driver == driver_end
 rec = {
     "sha": sha, "date": time.strftime("%Y-%m-%dT%H:%M:%S%z"), "host": socket.gethostname(),
     "only": only.split(",") if only else None, "allow_skip": allow,
     "display": os.environ.get("DISPLAY"), "port_range": os.environ.get("FULGURITE_LIVE_PORT_RANGE"),
     "cleared_env": cleared, "capabilities": caps, "steps": steps, "failed": failed, "skipped": skipped,
     "tree_clean": not changes, "tree_changes": changes, "seconds": int(total), "green": green,
+    "driver": driver, "driver_changed": driver != driver_end,
 }
 json.dump(rec, open(out, "w"), indent=1)
 PY
@@ -360,7 +375,7 @@ nsteps=${#steps[@]}
 [ -z "$only" ] || nsteps="$nsteps (--only)"
 echo "ci: record $record, ${total} s"
 echo "ci $short: $nsteps steps, $nfail failed, $nskip skipped, tree $([ -z "$changes" ] && echo clean || echo CHANGED)${FULGURITE_ALLOW_SKIP:+ (FULGURITE_ALLOW_SKIP=$FULGURITE_ALLOW_SKIP)}"
-[ "$nfail" -eq 0 ] && [ -z "$changes" ] || exit 1
+[ "$nfail" -eq 0 ] && [ -z "$changes" ] && [ "$driver_end" = "$driver" ] || exit 1
 if [ "$nskip" -gt 0 ] && [ "${FULGURITE_ALLOW_SKIP:-}" != 1 ]; then
     echo "ci: $nskip skipped -- a skip is not a pass; FULGURITE_ALLOW_SKIP=1 accepts it (and the record says so)" >&2
     exit 1

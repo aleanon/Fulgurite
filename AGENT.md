@@ -711,7 +711,9 @@ found" section rather than silently replacing itself.
     reached (`docs/plan-markdown.md`). A CI run must take its driver
     from the commit it tests (`git show <sha>:scripts/ci.sh`): the
     first run at 6984df0 died when a later commit edited `ci.sh`
-    under it.
+    under it. *(Since M96/T96.8 the record names its driver's blob and
+    `ci-verify` refuses one that is not the commit's, or that changed
+    during the run.)*
     **M88, M89a and M89b DONE**, `just ci-verify 1faf792` green (29
     steps, 0 failed, 0 skipped). M88 (T88.0-T88.5) and M89a
     (T89.0-T89.7) shipped as planned; **M89b closed with K89b fired**:
