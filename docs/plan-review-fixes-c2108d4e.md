@@ -128,6 +128,20 @@ arm). Kill if the steady text frame's arm moves past its spread.
 **T96.12 — R-j-shell-2: every visibility change allocates.** An alloc-gate
 arm for that frame kind, held at 0; drain in place.
 
+- *Arm* (written before the fix): `tests/alloc_gate.rs`,
+  `a_frame_carrying_a_visibility_change_allocates_nothing` — the review
+  probe's tree (a `Pop` 140 px down a 100 px `ScrollView`), five warm round
+  trips, then 20 wheel steps of 60 px into view and 20 out, three pumps
+  each; allocations and frees on the frame thread, printed beside the bound.
+  The setup asserts 20 `visible: true` deliveries in the measured loop.
+- *Bound:* 0 allocations and 0 frees. A count, so no placement control.
+- *Kill rule:* the fix ships only if the arm reads 0 and every other arm in
+  `alloc_gate.rs` stays at its bound; a drain that cannot reach 0 is not
+  shipped as an improvement.
+- *Sibling sweep:* `scripts/check_frame_take.sh` enumerates every
+  `mem::take` in the frame path's files and refuses one that neither reads
+  a flag, puts the buffer back, nor says why.
+
 **T96.13 — R-j-style-3: the showcase sheet is past `LOW_RULES`.** Arm
 first, with the showcase's real 76/54 split. Fix: raise, remove or
 restructure the rule-count cliff. Kill rules: K62.1 holds; the change
