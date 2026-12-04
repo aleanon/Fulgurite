@@ -322,6 +322,33 @@ all eight as recommended**; the tasks that cite them build that answer.
     `Repeat` already answered by index, and the widgets crate's three owners
     forward.
 
+- **M96d batch 1 (T96.15, T96.16), built 2026-12-04, awaiting its `just ci-verify`.**
+  - **Each sweep enumerates its family from the source or the catalogue.**
+    `selection_line_ends.rs` reads every `caret::spans(` call and refuses
+    one passing no line ends; `stand_in_press.rs` every `fn offset_at`;
+    `agent_overlay_hit.rs` every agent hit test; `a11y_follows_keys.rs`
+    every focusable catalogue node, pressed with eight navigation keys.
+  - **The a11y sweep found three siblings** (R-j-close-7, -8, -9: the
+    pickers' lit cell, `DataGrid`'s active cell, `LinkedMarkdown`'s active
+    link). Text editors' caret moves are out of its family by kind and
+    counted (25): no widget publishes a caret, which needs accesskit text
+    runs. That limit belongs to every text widget at once, and is left as
+    it was.
+  - **On the leaf tier, `TextArea` keeps only the last cut line's end**
+    (`cut_end`, no `Vec`): a soft-wrapped line's last letter is tinted
+    with an `alloc` build and not without one. The rustdoc on `cut_end`
+    says so.
+  - **R-j-agent-2 changed two committed exports.** `missing_selector.rs`
+    now renames a recorded click after recording, because a refusal
+    recorded as one replays green. `refused.rs` is new.
+  - **One intermittent live failure, not reproduced.** A full `just
+    widget-drive` at `6887bb71` failed its Boundaries+oracle leg once: after
+    "a click reaches the text", `ui.lint` gained W1005 on `#search-field`
+    (content 68x34 in a 68x22 box), and the leg's other four SearchField
+    actions were then unfiled. The other five legs were green, and so were
+    two reruns of that leg alone and two six-leg runs of SearchField alone.
+    It is recorded here, not filed, because nothing here shows it again.
+
 ## Appendix — every finding, its task and its status
 
 <!-- ledger:start -->
@@ -336,24 +363,24 @@ all eight as recommended**; the tasks that cite them build that answer.
 | R-j-style-4 | S4 | T96.18 | open | |
 | R-j-style-5 | S4 | T96.18 | open | plausible |
 | R-j-text-1 | S2 | T96.2 | fixed | `71890f4c` |
-| R-j-text-2 | S3 | T96.15 | open | |
-| R-j-text-3 | S3 | T96.15 | open | |
-| R-j-text-4 | S3 | T96.15 | open | reopens R-i-text-2 in part |
+| R-j-text-2 | S3 | T96.15 | fixed | `b1b00e10`; sweep `selection_line_ends.rs` (every `caret::spans` caller) |
+| R-j-text-3 | S3 | T96.15 | fixed | `31ff2c0b`; sweep `stand_in_press.rs` (every `offset_at`) |
+| R-j-text-4 | S3 | T96.15 | fixed | reopens R-i-text-2 in part; `0d9c249c` |
 | R-j-widgets-1 | S2 | T96.2 | fixed | `ae528efd` |
 | R-j-widgets-2 | S2 | T96.3 | fixed | `d0d2505a`; the gate also decided DataGrid, the pickers and the menu's list |
-| R-j-widgets-3 | S3 | T96.16 | open | |
-| R-j-widgets-4 | S4 | T96.16 | open | |
+| R-j-widgets-3 | S3 | T96.16 | fixed | `4c901b76`; sweep `a11y_follows_keys.rs` (every focusable catalogue node) |
+| R-j-widgets-4 | S4 | T96.16 | fixed | `1aa03a4b` |
 | R-j-shell-1 | S2 | T96.5 | fixed | `9813c1c2` |
 | R-j-shell-2 | S3 | T96.12 | fixed | `aa33c0aa`; 40 allocs, 40 frees -> 0 over 40 fold crossings; `check_frame_take.sh` |
 | R-j-shell-3 | S4 | T96.10 | fixed | `2c27232b` |
 | R-j-platform-1 | S2 | T96.6 | fixed | `31af29c0` |
-| R-j-platform-2 | S3 | T96.16 | open | Q7 |
+| R-j-platform-2 | S3 | T96.16 | fixed | Q7 (refuse); `6887bb71`; hot-window-drive step (4b) |
 | R-j-gpu-1 | S3 | T96.17 | open | Q8 |
 | R-j-gpu-2 | S2 | T96.11 | fixed | `806560ed`; Q3: 8 MiB from the arm; 186.8 -> 8.43 MB peak; kill rule held (`docs/results-gpu.md`) |
 | R-j-gpu-4 | S4 | T96.17 | open | |
 | R-j-gpu-5 | S3 | T96.9 | fixed | `dc3f3ff4` |
-| R-j-agent-1 | S3 | T96.16 | open | |
-| R-j-agent-2 | S4 | T96.16 | open | Q5 |
+| R-j-agent-1 | S3 | T96.16 | fixed | `c3899efc`; sweep `every_agent_hit_test_asks_the_host` |
+| R-j-agent-2 | S4 | T96.16 | fixed | Q5 (compare); `27546c0d` |
 | R-j-gates-1 | S3 | T96.7 | fixed | Q2; `870d61f1` |
 | R-j-gates-2 | S3 | T96.8 | fixed | `943d74c2` |
 | R-j-gates-3 | S4 | T96.8 | fixed | plausible; `930b327e` |
@@ -368,9 +395,9 @@ all eight as recommended**; the tasks that cite them build that answer.
 | R-j-close-2 | S3 | T96.0 | fixed | `f779dc8b`; found by T96.0's overlay gate |
 | R-j-close-3 | S4 | T96.4 | fixed | `f7df254e`; found by T96.4's pointer-cancel gate |
 | R-j-close-4 | S3 | T96.4 | fixed | `189905d9`; found by T96.4's pointer-cancel gate |
-| R-j-close-5 | S3 | T96.15 | open | found by T96.15's stand-in sweep (`stand_in_press.rs`) |
-| R-j-close-6 | S3 | T96.15 | open | found while building R-j-close-5: `style_reads`' hidden probe inked the stand-in's new tint |
-| R-j-close-7 | S3 | T96.16 | open | found by T96.16's a11y sweep (`a11y_follows_keys.rs`) |
-| R-j-close-8 | S3 | T96.16 | open | found by T96.16's a11y sweep (`a11y_follows_keys.rs`) |
-| R-j-close-9 | S3 | T96.16 | open | found by T96.16's a11y sweep (`a11y_follows_keys.rs`) |
+| R-j-close-5 | S3 | T96.15 | fixed | `dc69c45b`; found by T96.15's stand-in sweep (`stand_in_press.rs`) |
+| R-j-close-6 | S3 | T96.15 | fixed | `c0f9b7ea`; found while building R-j-close-5: `style_reads`' hidden probe inked the stand-in's new tint |
+| R-j-close-7 | S3 | T96.16 | fixed | `3f267272`; found by T96.16's a11y sweep (`a11y_follows_keys.rs`) |
+| R-j-close-8 | S3 | T96.16 | fixed | `1a9279fb`; found by T96.16's a11y sweep (`a11y_follows_keys.rs`) |
+| R-j-close-9 | S3 | T96.16 | fixed | `ae8318cf`; found by T96.16's a11y sweep (`a11y_follows_keys.rs`) |
 <!-- ledger:end -->
