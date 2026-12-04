@@ -299,6 +299,29 @@ all eight as recommended**; the tasks that cite them build that answer.
     It is left as it was: Backspace is not in the held-key mask
     (M57/A10), so nothing reads the missing release.
 
+- **M96c (T96.11–T96.14), built 2026-12-04, awaiting its `just ci-verify`.**
+  No kill rule fired.
+  - **T96.11**: the budget came out of the arm at 8 MiB (4,096 entries of a
+    1080p page's distinct runs hold 6.79 MB), so the count still binds
+    first for ordinary text; the changing 2,000-character run peaks at
+    8.43 MB instead of 186.8. A frame larger than the budget would have
+    walked the map every frame, so an eviction waits for twice what the
+    last one kept. Its sweep, `check_cache_bounds.sh`, found no other map
+    a renderer keeps that is bounded by count alone.
+  - **T96.12**'s sweep (`check_frame_take.sh`) found no other buffer the
+    frame path takes and frees.
+  - **T96.13 needed three shapes.** The slice-then-list walk recovered the
+    showcase's row but cost a sheet whose no-id rules all lead it +8.6%;
+    keeping the old list from rule 0 and moving the long walk out of line
+    slowed the list path itself by a fifth. The shipped walk returns after
+    the slice when nothing follows. Its sweep (`tests/sheet_lists.rs`)
+    holds every `.lss` in the repository inside both of the cascade's
+    fixed lists, the other being `restyle_states`' 32 state rules, which
+    no sheet comes near.
+  - **T96.14**'s sweep (`check_arena_mut.sh`) found only `List`: `Dyn` and
+    `Repeat` already answered by index, and the widgets crate's three owners
+    forward.
+
 ## Appendix — every finding, its task and its status
 
 <!-- ledger:start -->
@@ -308,8 +331,8 @@ all eight as recommended**; the tasks that cite them build that answer.
 | R-j-frame-2 | S2 | T96.0 | fixed | `2c1b9262` |
 | R-j-frame-3 | S2 | T96.0 | fixed | `43bee7a9` |
 | R-j-frame-4 | S4 | T96.1 | fixed | `17ce116c`; plausible, shown red |
-| R-j-style-2 | S3 | T96.14 | open | |
-| R-j-style-3 | S3 | T96.13 | open | kill rule |
+| R-j-style-2 | S3 | T96.14 | fixed | `d2d30b1e`; `check_arena_mut.sh` holds every `arena_mut` |
+| R-j-style-3 | S3 | T96.13 | fixed | `dbf99681`; 76/54 222.15 -> 140.53 us; K96.13a-c held (`docs/results-frame-cost.md`, "The showcase's real sheet") |
 | R-j-style-4 | S4 | T96.18 | open | |
 | R-j-style-5 | S4 | T96.18 | open | plausible |
 | R-j-text-1 | S2 | T96.2 | fixed | `71890f4c` |
@@ -321,12 +344,12 @@ all eight as recommended**; the tasks that cite them build that answer.
 | R-j-widgets-3 | S3 | T96.16 | open | |
 | R-j-widgets-4 | S4 | T96.16 | open | |
 | R-j-shell-1 | S2 | T96.5 | fixed | `9813c1c2` |
-| R-j-shell-2 | S3 | T96.12 | open | |
+| R-j-shell-2 | S3 | T96.12 | fixed | `aa33c0aa`; 40 allocs, 40 frees -> 0 over 40 fold crossings; `check_frame_take.sh` |
 | R-j-shell-3 | S4 | T96.10 | fixed | `2c27232b` |
 | R-j-platform-1 | S2 | T96.6 | fixed | `31af29c0` |
 | R-j-platform-2 | S3 | T96.16 | open | Q7 |
 | R-j-gpu-1 | S3 | T96.17 | open | Q8 |
-| R-j-gpu-2 | S2 | T96.11 | open | Q3; kill rule |
+| R-j-gpu-2 | S2 | T96.11 | fixed | `806560ed`; Q3: 8 MiB from the arm; 186.8 -> 8.43 MB peak; kill rule held (`docs/results-gpu.md`) |
 | R-j-gpu-4 | S4 | T96.17 | open | |
 | R-j-gpu-5 | S3 | T96.9 | fixed | `dc3f3ff4` |
 | R-j-agent-1 | S3 | T96.16 | open | |
