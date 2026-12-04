@@ -106,9 +106,11 @@ manifest, where the measurements build with them:
 
 Build with `cargo build --profile size`, or copy the keys into your own
 `[profile.release]`. On the interactive firmware the `size` profile
-links 42.7% less `.text` than the default release, and the stack a
-frame uses falls with it; `docs/results-embedded.md` ("The profile a
-consumer ships") has every binary under all three profiles, the desktop
+links under two thirds of the default release's `.text`, and the
+stack a frame uses falls with it; `docs/results-embedded.md` has both
+columns for every binary, held to the build by `scripts/check_text.sh`
+(the binaries table under its headline), and "The profile a consumer
+ships" has them under all three profiles, the desktop
 window included. The gates that hold the firmware to its ceiling, its
 per-task growth and its stack judge the `size` profile, since it is the
 one a device ships; the same document ("The size profile is the gated

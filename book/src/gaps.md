@@ -111,8 +111,9 @@ A gap list read alone is misleading, so the survey ends by naming what
 this framework has that none of the six do:
 
 * **A no-allocator profile.** Not "low allocation" — none, with a
-  measured `.text` footprint and an empty `.bss`
-  (`docs/results-embedded.md`).
+  measured `.text` footprint and no framework statics but a 4-byte
+  cache per binding site, each pattern named in `scripts/bss.allow` and
+  counted by `scripts/check_bss.sh` (`docs/results-embedded.md`).
 * **Source provenance on every node**, exposed through an agent protocol
   — a report that names a file and a line rather than a widget. See [The
   agent protocol](./agent.md).
