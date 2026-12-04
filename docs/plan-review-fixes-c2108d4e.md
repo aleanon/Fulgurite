@@ -202,7 +202,25 @@ all eight as recommended**; the tasks that cite them build that answer.
 
 ## 6. What building found
 
-Nothing yet.
+- **M96b (T96.7–T96.10), built 2026-12-04, awaiting its `just ci-verify`.**
+  `ci-verify` now derives the full step set at the commit itself and
+  compares the record's driver blob with the commit's, so a record made by
+  this branch's `ci.sh` is the first that can verify under those checks;
+  older records verify with a note that they name no driver.
+- **T96.9's sibling sweep found R-j-close-1**: three GPU legs
+  (`tasks_drive.py`, `present_rate.sh`, `device_lost.sh`) read the
+  no-adapter words themselves and never asked `gpu_skip.sh`. The sweep now
+  lives in `gpu_skip.sh --selftest`.
+- **Left as it was:** a `request_device` failure on an accepted adapter is
+  still a silent `None`, so it is still filed as "no adapter". That is
+  arguably right, since a driver that refuses a device leaves no usable
+  adapter, but the window prints no line saying why.
+- **T96.10's ten newly compared fields raised no divergence** on
+  widget-drive's oracle leg (34,393 frames compared). So R-j-shell-3 was
+  about attribution only, as the review graded it.
+- The `PYTHONOPTIMIZE` and `RUSTC_WRAPPER` doc-identifier allow entries
+  stay, contrary to their own note. The check's token set is Rust code
+  only, and no Rust code names either variable.
 
 ## Appendix — every finding, its task and its status
 
@@ -227,18 +245,18 @@ Nothing yet.
 | R-j-widgets-4 | S4 | T96.16 | open | |
 | R-j-shell-1 | S2 | T96.5 | open | |
 | R-j-shell-2 | S3 | T96.12 | open | |
-| R-j-shell-3 | S4 | T96.10 | open | |
+| R-j-shell-3 | S4 | T96.10 | fixed | `2c27232b` |
 | R-j-platform-1 | S2 | T96.6 | open | |
 | R-j-platform-2 | S3 | T96.16 | open | Q7 |
 | R-j-gpu-1 | S3 | T96.17 | open | Q8 |
 | R-j-gpu-2 | S2 | T96.11 | open | Q3; kill rule |
 | R-j-gpu-4 | S4 | T96.17 | open | |
-| R-j-gpu-5 | S3 | T96.9 | open | |
+| R-j-gpu-5 | S3 | T96.9 | fixed | `dc3f3ff4` |
 | R-j-agent-1 | S3 | T96.16 | open | |
 | R-j-agent-2 | S4 | T96.16 | open | Q5 |
-| R-j-gates-1 | S3 | T96.7 | open | Q2 |
-| R-j-gates-2 | S3 | T96.8 | open | |
-| R-j-gates-3 | S4 | T96.8 | open | plausible |
+| R-j-gates-1 | S3 | T96.7 | fixed | Q2; `870d61f1` |
+| R-j-gates-2 | S3 | T96.8 | fixed | `943d74c2` |
+| R-j-gates-3 | S4 | T96.8 | fixed | plausible; `930b327e` |
 | R-j-embedded-1 | S3 | T96.18 | open | Q1 |
 | R-j-embedded-3 | S3 | T96.18 | open | |
 | R-j-embedded-4 | S3 | T96.18 | open | Q6 |
@@ -246,5 +264,5 @@ Nothing yet.
 | R-j-embedded-7 | S4 | T96.18 | open | |
 | R-j-critic-1 | S3 | T96.4 | open | not seen by a skeptic |
 | R-j-critic-2 | S2 | T96.4 | open | not seen by a skeptic |
-| R-j-close-1 | S3 | T96.9 | open | T96.9's sibling sweep |
+| R-j-close-1 | S3 | T96.9 | fixed | T96.9's sibling sweep; `3276044d` |
 <!-- ledger:end -->
