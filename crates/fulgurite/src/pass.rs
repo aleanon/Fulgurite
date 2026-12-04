@@ -1892,7 +1892,11 @@ fn press_is_within(
 /// as [`dispatch_overlaid_into`] does and the driver's focus funnel does
 /// for its two calls (M94/T94.1, R-h-frame-1). Four records are kept, which is four
 /// overlays open at once; past that an overlay opens with no record, and
-/// closing it keeps whatever focus is then.
+/// this neither moves focus into it nor back out of it: a host with a
+/// driver makes both moves in `settle_overlay_focus` instead, for the
+/// topmost non-passive overlay (M96/T96.0, R-j-close-2). It used to move
+/// focus in anyway, unrecorded, and the move kept the driver's settle
+/// from recording it, so focus never came back.
 pub fn settle_overlays<S: crate::event::App, O: crate::overlay::OverlaySink>(
     state: &S,
     style: &[Style],
@@ -1920,9 +1924,14 @@ pub fn settle_overlays<S: crate::event::App, O: crate::overlay::OverlaySink>(
         if input.overlay_return.iter().flatten().any(|&(r, _)| r == o) {
             continue;
         }
-        if let Some(slot) = input.overlay_return.iter_mut().find(|s| s.is_none()) {
-            *slot = Some((o, input.focus));
-        }
+        // **No record, no move** — M96/T96.0, R-j-close-2. With the four
+        // slots full this still moved focus into the overlay and kept no
+        // record of where from, and the move also kept the driver's
+        // `settle_overlay_focus` (which would have recorded it) from
+        // acting: so a menu opened past four other overlays took focus and
+        // never gave it back. Unrecorded, the move is the driver's.
+        let Some(slot) = input.overlay_return.iter_mut().find(|s| s.is_none()) else { continue };
+        *slot = Some((o, input.focus));
         // **An overlay that opens takes focus** (M44/T44.10): its first
         // focusable node — a menu's list, a dialog's first control — so
         // the next arrow or Tab acts on what just opened, whether it was

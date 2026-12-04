@@ -265,4 +265,5 @@ all eight as recommended**; the tasks that cite them build that answer.
 | R-j-critic-1 | S3 | T96.4 | open | not seen by a skeptic |
 | R-j-critic-2 | S2 | T96.4 | open | not seen by a skeptic |
 | R-j-close-1 | S3 | T96.9 | fixed | T96.9's sibling sweep; `3276044d` |
+| R-j-close-2 | S3 | T96.0 | open | T96.0's overlay gate |
 <!-- ledger:end -->

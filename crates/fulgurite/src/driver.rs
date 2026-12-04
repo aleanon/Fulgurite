@@ -760,6 +760,10 @@ impl<R: Retention, I: Invalidation, O: OverlaySink, Q: AsRef<[Event]> + AsMut<[E
     /// Focus into an overlay that opened, and back when it closes
     /// (M57/A12). The overlays are what the last paint deferred, so this
     /// runs at the head of a pump. Restored only if it was moved.
+    ///
+    /// `pass::settle_overlays` makes the same moves while it has a free
+    /// return slot; past its four, this is the only one that does
+    /// (M96/T96.0, R-j-close-2).
     fn settle_overlay_focus<A: App>(&mut self, p: &mut Parts<'_, A>) {
         self.focus_owed = false;
         let table = <A::Tree as Widget>::SUB_TABLE;
