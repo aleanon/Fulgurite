@@ -3547,7 +3547,12 @@ fn shape(rect: Rect, clip: Rect, color: Color, radius: f32, kind: u32) -> Quad {
 /// The fontless stand-in: one filled block per glyph at the advance
 /// `BlockMetrics` assumes, so what is drawn matches what was measured.
 /// Transcribed from the software canvas so a fontless comparison of the
-/// two backends is still a comparison.
+/// two backends is still a comparison — **and filled as it fills them**
+/// (M96/T96.17, R-j-gpu-4): the canvas's `fill` covers whole pixels from
+/// the floor of each edge to its ceiling, so each block, clipped, is
+/// snapped out to whole pixels before it becomes an SDF rect. Unsnapped,
+/// its half-pixel edges were half-inked here and fully inked there
+/// (`tests/parity.rs`, `the_fontless_stand_in_is_the_same_on_both_backends`).
 fn blocks(rect: &Rect, s: &str, size: f32, color: Color, clip: &[Rect], out: &mut Vec<Quad>) {
     let advance = size * 0.5;
     for (k, ch) in s.chars().enumerate() {
@@ -3560,7 +3565,8 @@ fn blocks(rect: &Rect, s: &str, size: f32, color: Color, clip: &[Rect], out: &mu
         }
         let g = [x + 0.5, rect[1] + 2.0, x + advance - 0.5, rect[1] + size - 2.0];
         if let Some(r) = clipped(g, clip) {
-            out.push(shape(g, r, color, 0.0, KIND_ROUNDED));
+            let whole = [r[0].floor(), r[1].floor(), r[2].ceil(), r[3].ceil()];
+            out.push(shape(whole, whole, color, 0.0, KIND_ROUNDED));
         }
     }
 }

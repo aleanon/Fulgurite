@@ -1936,6 +1936,51 @@ fn the_gpu_draws_blocks_again_when_told_there_is_no_face() {
     assert_eq!(back, 0, "told the face again, the GPU renderer did not draw its first frame");
 }
 
+/// **The fontless stand-in is the same on both backends** — M96/T96.17
+/// (R-j-gpu-4). The GPU's `blocks()` says it was transcribed from the
+/// canvas so a fontless comparison is still a comparison, and no test
+/// compared the two without a face: [`gpu()`] and [`canvas()`] always load
+/// the system face, and the test above compares the GPU with itself. The
+/// stand-in's blocks have half-pixel edges (`x + 0.5`, `x + advance - 0.5`);
+/// the canvas fills them whole, and the GPU pushed them as an SDF rect,
+/// which half-inks those columns (the review's probe: 384 px over 8 levels
+/// at size 16).
+///
+/// The family is every size whose advance lands the edges on a different
+/// fraction (whole, half and quarter pixels), at a whole and a fractional
+/// origin, against a canvas and a renderer that were never given a face.
+#[test]
+fn the_fontless_stand_in_is_the_same_on_both_backends() {
+    if gpu().is_none() {
+        return;
+    }
+    let mut g = Gpu::headless(W, H).expect("the adapter `gpu()` just found");
+    let mut worst_over = 0;
+    for x0 in [10.0f32, 10.25] {
+        for size in [14.0f32, 15.0, 16.0, 13.5] {
+            let mut l = DisplayList::new();
+            l.text([x0, 10.0, 230.0, 40.0], "Fontless stand-in", size, Color(0, 0, 0, 255));
+            let mut c = Canvas::new(W, H);
+            c.clear(PAGE);
+            c.render_scene(Scene::whole(&l, W, H));
+            g.clear(PAGE);
+            g.render_scene(Scene::whole(&l, W, H));
+            let gp = g.read_rgba();
+            let ink = |px: &[u8]| px.chunks(4).filter(|p| p[0] < 128).count();
+            let (worst, over) = compare(&c.pixels, &gp, 8);
+            println!(
+                "origin x {x0}, size {size}: canvas inks {} px, gpu {} px; {over} px over 8 levels (bound 0), worst {worst}",
+                ink(&c.pixels),
+                ink(&gp)
+            );
+            assert!(ink(&c.pixels) > 500, "setup: the canvas drew no blocks at size {size}");
+            worst_over = worst_over.max(over);
+            assert_eq!(over, 0, "origin x {x0}, size {size}: the GPU's stand-in differs from the canvas's on {over} px");
+        }
+    }
+    println!("worst case: {worst_over} px over 8 levels (bound 0)");
+}
+
 /// **A translucent shape blends each pixel once, on both backends** —
 /// M91/T91.31 (R-shell-raster-1, R-shell-raster-5).
 ///
