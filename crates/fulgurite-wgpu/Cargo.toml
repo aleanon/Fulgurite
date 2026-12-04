@@ -73,6 +73,9 @@ shader = ["fulgurite-shell/shader"]
 
 [dev-dependencies]
 fulgurite-shell = { path = "../fulgurite-shell", features = ["fonts"] }
+# The thread CPU clock `examples/gpu_costs.rs runs` reads (M96/T96.11), the
+# shell's `tests/support/patience.rs`: docs/results-load-independence.md.
+libc = { workspace = true }
 
 # M83/T83.5: K83a's measurement names `Gpu::set_shaders`, which exists only
 # under `shader`.

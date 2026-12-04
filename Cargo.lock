@@ -1193,6 +1193,7 @@ dependencies = [
  "bytemuck",
  "fulgurite",
  "fulgurite-shell",
+ "libc",
  "pollster",
  "wgpu",
 ]

@@ -1060,6 +1060,28 @@ share one entry: the test page's six runs are two.
 - **Live**: `just gpu-parity` on `:73` green on the RTX 4070, and
   `tests/alloc.rs`'s caret frame still allocates nothing this crate owns.
 
+### The placed-run cache's bytes — R-j-gpu-2, M96/T96.11, 2026-12-04
+
+The cache above is bounded by **count** (4,096 entries), and an entry is
+as large as its run: one 2,000-character label whose text changes every
+frame (a log line, a transcript, a counter at the end of a paragraph)
+adds an entry a frame until 4,096 are held. `examples/gpu_costs.rs runs`
+reads `AtlasStats::run_bytes` (the entries' map slots, text and
+placements; not the map's spare capacity), on the RTX 4070:
+
+| arm | base (`count` only) |
+|---|---:|
+| 2,000-char run changed each frame, at 1,000 / 2,000 / 3,000 / 4,000 frames | 45.6 / 91.2 / 136.8 / 182.4 MB |
+| the same, peak over 4,100 frames | **186.8 MB** (45.6 KB an entry) |
+| a 1080p page of 180 distinct runs, its working set | **0.298 MB** (1,657 B a run) |
+| that page unchanged, draw to the submit, thread CPU | 0.396 ms (0.395..0.422), 0 runs placed again |
+
+The review's RSS reading (+164 MB) is the same quantity seen from the
+process. **The budget is taken from this arm** (Q3): 4,096 entries of the
+steady page's runs hold 4,096 × 1,657 B = 6.79 MB, so a byte bound at the
+next power of two, **8 MiB**, binds before the count only for runs longer
+than the page's. The fix's figures follow when it is built.
+
 ### The adaptive tint once per panel — R-g-gpu-9, 2026-11-28
 
 The panel's mean over its primary rect, the 6×6 grid the fragment

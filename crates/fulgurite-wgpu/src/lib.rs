@@ -588,6 +588,10 @@ pub struct AtlasStats {
     /// painter's generation, so an unchanged frame adds 0 and an edited run
     /// adds 1.
     pub runs_placed: u64,
+    /// Bytes the placed-run cache holds now — M96/T96.11 (R-j-gpu-2): its
+    /// entries' text and placements and their map slots, not the map's
+    /// spare capacity. Read when [`Gpu::atlas_stats`] is asked.
+    pub run_bytes: u64,
 }
 
 /// **Whose id** — the store that answered it and the id — M84/T84.6
@@ -1806,7 +1810,7 @@ impl Gpu {
     /// frame was drawn with glyphs or images missing.
     pub fn atlas_stats(&self) -> AtlasStats {
         let path_texels = self.path_atlas.texels_where(|k| matches!(k, MaskKey::Path { .. }));
-        AtlasStats { path_texels, ..self.atlas_stats }
+        AtlasStats { path_texels, run_bytes: self.runs.bytes() as u64, ..self.atlas_stats }
     }
 
     /// Bytes held by the backdrop filter's two scratch targets —

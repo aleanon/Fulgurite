@@ -12,7 +12,7 @@
 //! ruling). `docs/results-gpu.md` ("The GPU-time arms on the reference GPU") owns them.
 //!
 //! ```text
-//! cargo run --release -p fulgurite-wgpu --example gpu_costs [reset|adapt|blit|instance|hints|precision]...
+//! cargo run --release -p fulgurite-wgpu --example gpu_costs [reset|adapt|blit|instance|hints|precision|runs]...
 //! ```
 //!
 //! - `reset` (R-g-gpu-4): the `tests/atlas_churn.rs` scene, 60 moving
@@ -48,6 +48,15 @@
 //!   is one side (the shader is compiled in), so `GPU_COSTS_RUNS=1` lets a
 //!   script interleave builds a run at a time
 //!   (`docs/results-costs-m95d.md`, T95.21).
+//! - `runs` (R-j-gpu-2, M96/T96.11's arm): the placed-run cache's bytes
+//!   ([`fulgurite_wgpu::AtlasStats::run_bytes`]). First a 2,000-character
+//!   run whose text changes every frame, 4,100 frames at 800×600, its peak
+//!   beside the 1080p page's; then a 1080p page of 180 *distinct* runs, the
+//!   steady working set the budget is taken from (Q3); then that page
+//!   unchanged, its draw to the submit on the **thread's CPU clock**, not
+//!   the wall clock. `GPU_COSTS_RUNS=1` prints one run, so a script
+//!   interleaves builds a run at a time (`docs/results-gpu.md`, "The
+//!   placed-run cache's bytes").
 
 use fulgurite::display::{
     Color, DisplayList, ImageId, Material, PathEl, PathPaint, Renderer, Scene, AFFINE_IDENTITY,
@@ -610,6 +619,100 @@ fn instance() {
     );
 }
 
+// ---- runs (R-j-gpu-2, M96/T96.11) -------------------------------------------
+
+#[path = "../../fulgurite-shell/tests/support/patience.rs"]
+mod patience;
+
+/// A 1080p page of 180 runs, each distinct (its row and column in it).
+fn distinct_page(w: u32, h: u32) -> DisplayList {
+    let line = "The quick brown fox jumps over the lazy dog, then reads a long paragraph";
+    let mut l = DisplayList::new();
+    l.rect([0.0, 0.0, w as f32, h as f32], Color(255, 255, 255, 255));
+    for r in 0..60 {
+        let y = 4.0 + r as f32 * 17.5;
+        for c in 0..3 {
+            let x = 8.0 + c as f32 * 636.0;
+            l.text([x, y, x + 630.0, y + 17.0], &format!("{line} {r}.{c}"), 12.0, Color(20, 20, 24, 255));
+        }
+    }
+    l
+}
+
+fn runs() {
+    let one = std::env::var("GPU_COSTS_RUNS").is_ok_and(|v| v == "1");
+    let font = font();
+    // The changing run: one 2,000-character run, its suffix the frame.
+    if !one {
+        let (w, h) = (800u32, 600u32);
+        let Some(mut g) = Gpu::headless(w, h) else { return println!("runs: no adapter") };
+        g.set_font(Some(&font));
+        let body: String = "abcdefghij klmnopqrst ".chars().cycle().take(1990).collect();
+        let mut peak = 0u64;
+        let mut at = Vec::new();
+        for f in 0..4100u32 {
+            let mut l = DisplayList::new();
+            l.rect([0.0, 0.0, w as f32, h as f32], Color(255, 255, 255, 255));
+            l.text([4.0, 4.0, w as f32 - 4.0, h as f32 - 4.0], &format!("{body}{f:>10}"), 12.0, Color(0, 0, 0, 255));
+            g.render_scene(Scene::whole(&l, w, h));
+            let s = g.atlas_stats();
+            peak = peak.max(s.run_bytes);
+            if f % 1000 == 999 {
+                at.push(format!("{}: {} B", f + 1, s.run_bytes));
+                g.wait();
+            }
+        }
+        g.wait();
+        println!(
+            "runs: {} -- a 2,000-character run changed each frame, 4,100 frames: peak {peak} B ({:.1} MB), {}; runs placed {}",
+            g.adapter(),
+            peak as f64 / 1e6,
+            at.join(", "),
+            g.atlas_stats().runs_placed
+        );
+    }
+    // The steady page: its working set, then its draw on the CPU clock.
+    let (w, h) = (1920u32, 1080u32);
+    let Some(mut g) = Gpu::headless(w, h) else { return println!("runs: no adapter") };
+    g.set_font(Some(&font));
+    let list = distinct_page(w, h);
+    g.render_scene(Scene::whole(&list, w, h));
+    g.wait();
+    let placed = g.atlas_stats().runs_placed;
+    if !one {
+        println!(
+            "runs: a 1080p page of 180 distinct runs keeps {} B ({:.3} MB), {placed} runs placed",
+            g.atlas_stats().run_bytes,
+            g.atlas_stats().run_bytes as f64 / 1e6
+        );
+    }
+    let mut med = Vec::new();
+    for _ in 0..if one { 1 } else { RUNS } {
+        let mut v: Vec<f64> = (0..FRAMES)
+            .map(|_| {
+                let t0 = patience::cpu();
+                g.render_scene(Scene::whole(&list, w, h));
+                let t = (patience::cpu() - t0).as_secs_f64() * 1e3;
+                g.wait();
+                t
+            })
+            .collect();
+        med.push(median(&mut v));
+    }
+    let again = g.atlas_stats().runs_placed - placed;
+    let mut sorted = med.clone();
+    sorted.sort_by(f64::total_cmp);
+    println!(
+        "runs: the steady page unchanged, draw to the submit on the thread's CPU clock: {:.4} ms ({:.4}..{:.4}) over {} run(s); {again} runs placed again (bound 0); load {}",
+        median(&mut med),
+        sorted[0],
+        sorted[sorted.len() - 1],
+        sorted.len(),
+        patience::load()
+    );
+    assert_eq!(again, 0, "an unchanged page placed {again} runs again");
+}
+
 // ---- hints (R-g-gpu-5's measurement, M92/T92.81) ---------------------------
 
 /// `GpuOptions::memory` changes a default only if it saves memory with
@@ -778,7 +881,7 @@ fn precision() {
 
 fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
-    let all = ["reset", "adapt", "blit", "instance", "hints", "precision"];
+    let all = ["reset", "adapt", "blit", "instance", "hints", "precision", "runs"];
     let which: Vec<&str> =
         if args.is_empty() { all.to_vec() } else { args.iter().map(String::as_str).collect() };
     for w in which {
@@ -789,7 +892,8 @@ fn main() {
             "instance" => instance(),
             "hints" => hints(),
             "precision" => precision(),
-            other => eprintln!("gpu_costs: unknown arm {other} (reset adapt blit instance hints precision)"),
+            "runs" => runs(),
+            other => eprintln!("gpu_costs: unknown arm {other} (reset adapt blit instance hints precision runs)"),
         }
     }
 }

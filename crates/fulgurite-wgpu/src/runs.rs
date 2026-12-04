@@ -38,9 +38,21 @@ struct Entry {
     used: u64,
 }
 
+impl Entry {
+    /// What the entry holds on the heap and in the map's slot: the slot
+    /// (key and entry), the text, and the placements (kept at their exact
+    /// length, `out.clone()`). The map's control bytes and spare slots are
+    /// not counted. M96/T96.11's arm reads the sum.
+    fn bytes(&self) -> usize {
+        core::mem::size_of::<(u64, Entry)>() + self.text.len() + self.placements.capacity() * core::mem::size_of::<Placement>()
+    }
+}
+
 #[derive(Default)]
 pub(crate) struct Runs {
     map: HashMap<u64, Entry>,
+    /// The sum of every entry's [`Entry::bytes`] — M96/T96.11.
+    bytes: usize,
     frame: u64,
     /// Every run asked of the painter, for the arm's other side and for
     /// the injection that shows the cache is what a test counts.
@@ -50,13 +62,28 @@ pub(crate) struct Runs {
 impl Runs {
     pub(crate) fn clear(&mut self) {
         self.map.clear();
+        self.bytes = 0;
+    }
+
+    /// The bytes the entries hold — M96/T96.11 (R-j-gpu-2), reported as
+    /// `AtlasStats::run_bytes`.
+    pub(crate) fn bytes(&self) -> usize {
+        self.bytes
     }
 
     /// One frame begins: past [`CAP`], what the last frame did not use goes.
     pub(crate) fn begin_frame(&mut self) {
         if self.map.len() > CAP {
             let last = self.frame;
-            self.map.retain(|_, e| e.used >= last);
+            let mut freed = 0;
+            self.map.retain(|_, e| {
+                let keep = e.used >= last;
+                if !keep {
+                    freed += e.bytes();
+                }
+                keep
+            });
+            self.bytes -= freed;
         }
         self.frame += 1;
     }
@@ -103,10 +130,11 @@ impl Runs {
         // its place.
         let (f, w, m) = (f32::from_bits(size), f32::from_bits(weight), f32::from_bits(max_w));
         out.extend_from_slice(paint.place(text, f, w, line_height, look, m).0);
-        self.map.insert(
-            key,
-            Entry { text: text.into(), size, weight, line_height, look, max_w, placements: out.clone(), used: frame },
-        );
+        let e = Entry { text: text.into(), size, weight, line_height, look, max_w, placements: out.clone(), used: frame };
+        self.bytes += e.bytes();
+        if let Some(old) = self.map.insert(key, e) {
+            self.bytes -= old.bytes();
+        }
         true
     }
 }

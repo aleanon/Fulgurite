@@ -125,6 +125,26 @@ for one changing 2,000-character label. Arm first: the cache's bytes
 printed beside a budget. Fix: a byte bound (**Q3**: the figure from the
 arm). Kill if the steady text frame's arm moves past its spread.
 
+- *Arm* (written and committed before the fix): `examples/gpu_costs.rs
+  runs` reads `AtlasStats::run_bytes`, the cache's entries' slots, text and
+  placements. (a) A 2,000-character run whose text changes every frame,
+  4,100 frames at 800×600: its peak. (b) A 1080p page of 180 *distinct*
+  runs: the steady working set. (c) That page unchanged, its draw to the
+  submit on the thread's CPU clock, eight runs of 21 frames, and the runs
+  it places again (bound 0). Figures: `docs/results-gpu.md`, "The
+  placed-run cache's bytes".
+- *Budget* (Q3, the figure from the arm): **the bytes [`CAP`] entries of
+  the steady page's runs hold**, rounded up to a power of two, so for
+  ordinary text the count binds first and nothing a page keeps today is
+  dropped; only long runs are cut.
+- *Gate in `just gpu`:* `tests/run_cache.rs`, the changing 2,000-character
+  run over 400 frames, its peak bytes at most the budget plus one frame's
+  entry, printed beside it.
+- *Kill rule:* fires if (c)'s fix side lies outside the base's spread, judged
+  against a control (the base's binary again, at a path of the same
+  length), interleaved a run at a time (`GPU_COSTS_RUNS=1`); or if (c)
+  places any run again.
+
 **T96.12 — R-j-shell-2: every visibility change allocates.** An alloc-gate
 arm for that frame kind, held at 0; drain in place.
 
