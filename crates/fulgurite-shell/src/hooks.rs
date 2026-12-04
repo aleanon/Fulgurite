@@ -622,14 +622,17 @@ impl<A: App, I: Invalidation> Hooks<A, I> for HostHooks<'_, A> {
         if !self.view_pending.is_empty() {
             let table = <A::Tree as Widget>::SUB_TABLE;
             for (node, visible) in core::mem::take(self.view_pending) {
-                let took_before = consumed.nodes().len();
+                // **Who took it**, not what it appended (M96/T96.1,
+                // R-j-frame-4; T95.10's `taker_since`, R-i-frame-5): the set
+                // is de-duplicated and holds eight, so a ninth node that
+                // flipped on the same frame appended nothing and was never
+                // laid out again under `Boundaries`.
+                let mark = consumed.mark();
                 let took = pass::deliver(cx.app, node, Event::Visibility { visible }, cx.input.mods, consumed);
                 if pass::tell_visibility(cx.app, node, visible, cx.input.mods) {
                     handled = true;
-                } else if took {
-                    for &k in &consumed.nodes()[took_before..] {
-                        cx.invalidation.mark(fulgurite::style::subtree_range(table, k as usize));
-                    }
+                } else if let Some(k) = consumed.taker_since(mark).filter(|_| took) {
+                    cx.invalidation.mark(fulgurite::style::subtree_range(table, k as usize));
                 }
             }
         }
