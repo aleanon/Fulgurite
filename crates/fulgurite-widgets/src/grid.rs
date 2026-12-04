@@ -688,7 +688,12 @@ impl<R: Widget + Default + Node + 'static, D: 'static, const C: usize, H: TextSt
                     Key::PageDown => ((row + page).min(last_row), col),
                     _ => return false,
                 };
-                self.go_to(row, col)
+                // **The sheet's jumps are its own at either end**
+                // (M96/T96.3, R-j-widgets-2): Home in the first column and
+                // PageUp on the first row moved nothing and bubbled to an
+                // enclosing `ScrollView`, which scrolled the page instead.
+                let jump = matches!(key, Key::Home | Key::End | Key::PageUp | Key::PageDown);
+                self.go_to(row, col) || jump
             }
             _ => false,
         }

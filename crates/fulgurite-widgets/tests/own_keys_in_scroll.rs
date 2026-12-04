@@ -31,7 +31,9 @@ use fulgurite_shell::text::{FontMetrics, FontStack};
 use fulgurite_shell::Host;
 use fulgurite_widgets::ops::Fixed;
 use fulgurite_widgets::scroll::ScrollView;
-use fulgurite_widgets::{Button, NumberInput, RangeSlider, SearchField, Slider, TextArea, TextInput};
+use fulgurite_widgets::{
+    Branch, Button, NumberInput, Pagination, RangeSlider, SearchField, Slider, Strip, TextArea, TextInput, Tree, TABS,
+};
 
 #[derive(StaticTree, Default)]
 #[widget(column, spacing = 0.0)]
@@ -51,6 +53,12 @@ struct Page {
     range: RangeSlider,
     #[widget_id("button")]
     button: Button<App>,
+    #[widget_id("pages")]
+    pages: Pagination,
+    #[widget_id("tabs")]
+    tabs: Strip<TABS, 4>,
+    #[widget_id("tree")]
+    tree: Tree<4>,
     bottom: Fixed,
 }
 
@@ -110,6 +118,9 @@ fn host(focus: usize) -> T {
     app.ui.content.slider = Slider::new(0.0);
     app.ui.content.range = RangeSlider::new(0.0, 1.0);
     app.ui.content.button.label = "Go";
+    app.ui.content.pages = Pagination::new(5);
+    app.ui.content.tabs = Strip::new(["One", "Two", "Three", "Four"]);
+    app.ui.content.tree = Tree::new([Branch::new("a", 0), Branch::new("b", 0), Branch::new("c", 0), Branch::new("d", 0)]);
     let font = FontStack::from_bytes(pinned::bytes(), None).expect("the pinned face parses");
     let mut t = T { h: Host::new(app, 300, 200), m: FontMetrics::new(font) };
     t.pump();
@@ -266,4 +277,38 @@ fn a_range_slider_at_its_ends_keeps_its_keys() {
         ("RangeSlider, PageUp with the high handle active at 1", range, &end, Key::PageUp),
     ]);
     assert!(bad.is_empty(), "a range slider's own key scrolled the page: {bad:#?}");
+}
+
+/// R-j-widgets-2 (M96/T96.3): T95.4's sweep stopped at the text fields and
+/// sliders. Home on a `Pagination`'s first page, a strip's first tab or a
+/// tree's first row moved nothing and scrolled the page to its top; End at
+/// the last the same. `tests/boundary_keys.rs` enumerates the family over
+/// the catalogue; these are its three named members inside a real
+/// `ScrollView`, judged by the page's scroll.
+#[test]
+fn pagination_tabs_and_tree_keep_their_ends() {
+    let (pages, tabs, tree) = (idx("pages"), idx("tabs"), idx("tree"));
+    let tree_first = |t: &mut T| {
+        key(t, Key::Down);
+        assert_eq!(t.h.app.ui.content.tree.selected, Some(0), "setup: Down did not select the tree's first row");
+    };
+    let tree_last = |t: &mut T| {
+        key(t, Key::End);
+        assert_eq!(t.h.app.ui.content.tree.selected, Some(3), "setup: End did not select the tree's last row");
+    };
+    let pages_last = |t: &mut T| {
+        t.h.app.ui.content.pages.go(4);
+    };
+    let tabs_last = |t: &mut T| {
+        t.h.app.ui.content.tabs.select(3);
+    };
+    let bad = moved_page(&[
+        ("Pagination, Home on page 1", pages, &none, Key::Home),
+        ("Pagination, End on the last page", pages, &pages_last, Key::End),
+        ("Tabs, Home on the first tab", tabs, &none, Key::Home),
+        ("Tabs, End on the last tab", tabs, &tabs_last, Key::End),
+        ("Tree, Home on the first row", tree, &tree_first, Key::Home),
+        ("Tree, End on the last row", tree, &tree_last, Key::End),
+    ]);
+    assert!(bad.is_empty(), "a control's own end key scrolled the page: {bad:#?}");
 }

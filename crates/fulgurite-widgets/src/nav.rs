@@ -457,8 +457,17 @@ impl<const KIND: u8, const N: usize, S: TextStorage> Node for Strip<KIND, N, S> 
             Event::Key { key: Key::Left, down: true } | Event::Key { key: Key::Up, down: true } => {
                 self.select(self.selected.saturating_sub(1))
             }
-            Event::Key { key: Key::Home, down: true } => self.select(0),
-            Event::Key { key: Key::End, down: true } => self.select(usize::MAX),
+            // **The ends are consumed at an end too** (M96/T96.3,
+            // R-j-widgets-2): Home on the first item bubbled to an
+            // enclosing `ScrollView` and scrolled the page to its top.
+            Event::Key { key: Key::Home, down: true } => {
+                self.select(0);
+                true
+            }
+            Event::Key { key: Key::End, down: true } => {
+                self.select(usize::MAX);
+                true
+            }
             _ => false,
         }
     }

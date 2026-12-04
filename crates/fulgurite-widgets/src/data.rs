@@ -448,8 +448,19 @@ impl Node for Pagination {
             Event::Leave => self.hot.take().is_some(),
             Event::Key { key: Key::Right, down: true } => self.next_page(),
             Event::Key { key: Key::Left, down: true } => self.prev_page(),
-            Event::Key { key: Key::Home, down: true } => self.go(0),
-            Event::Key { key: Key::End, down: true } => self.go(usize::MAX),
+            // **The ends are consumed at an end too** (M96/T96.3,
+            // R-j-widgets-2): Home on the first page moved nothing and
+            // bubbled to an enclosing `ScrollView`, which scrolled the page
+            // to its top. Held for the whole family by
+            // `tests/boundary_keys.rs`.
+            Event::Key { key: Key::Home, down: true } => {
+                self.go(0);
+                true
+            }
+            Event::Key { key: Key::End, down: true } => {
+                self.go(usize::MAX);
+                true
+            }
             _ => false,
         }
     }
@@ -747,7 +758,8 @@ impl<const N: usize, S: TextStorage> Tree<N, S> {
     /// One key on the tree — M44/T44.10's walk, whose row is **also the
     /// selection** (M57/B50): what the arrows land on is selected and
     /// drawn as the strong fill, while the pointer's hover stays a tint.
-    /// Answers whether anything moved.
+    /// Answers whether anything moved, or the key was Home or End, which
+    /// are the tree's at either end (M96/T96.3).
     ///
     /// **The walk starts from the selection**, not from wherever the
     /// pointer rests: hover lights `hot` too, and with the mouse on a leaf
@@ -770,7 +782,10 @@ impl<const N: usize, S: TextStorage> Tree<N, S> {
         if moved {
             self.reveal();
         }
-        moved
+        // **Home and End are the tree's at either end** (M96/T96.3,
+        // R-j-widgets-2): on the first row Home moved nothing and bubbled
+        // to an enclosing `ScrollView`, which scrolled the page to its top.
+        moved || (matches!(key, Key::Home | Key::End) && self.count > 0)
     }
 
     fn key_walk(&mut self, key: Key) -> bool {

@@ -303,8 +303,8 @@ impl<const N: usize, S: TextStorage> OptionList<N, S> {
     /// thing; the merge kept one row cursor). Up and Down move the
     /// highlight, Home and End go to the first and last shown row, and
     /// Enter or Space choose it, exactly as releasing over it does.
-    /// Returns whether it did anything, so a key it has no use for still
-    /// bubbles.
+    /// Returns whether it did anything (Home and End count at an end too,
+    /// M96/T96.3), so a key it has no use for still bubbles.
     pub fn key(&mut self, key: Key) -> bool {
         match key {
             Key::Enter | Key::Space => self.pick_highlight(),
@@ -312,13 +312,17 @@ impl<const N: usize, S: TextStorage> OptionList<N, S> {
             Key::Up => self.move_highlight(-1),
             Key::Home | Key::End => {
                 let at = if key == Key::Home { 0 } else { self.shown_count.saturating_sub(1) };
+                // **Consumed at the end too** (M96/T96.3, R-j-widgets-2):
+                // Home on the first row bubbled to an enclosing
+                // `ScrollView`; a list with no row shown still declines.
                 match self.nth_shown(at) {
                     Some(i) if self.highlight != Some(i) => {
                         self.highlight = Some(i);
                         self.reveal();
                         true
                     }
-                    _ => false,
+                    Some(_) => true,
+                    None => false,
                 }
             }
             _ => false,

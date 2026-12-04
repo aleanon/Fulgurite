@@ -367,7 +367,8 @@ impl<const KIND: u8, const N: usize, S: TextStorage> Pad<KIND, N, S> {
     /// Left and Right move one cell, Up and Down one row, Home and End to
     /// the ends; the first key starts from the current selection. Enter
     /// and Space choose the lit cell, exactly as releasing over it does.
-    /// Returns whether it did anything.
+    /// Returns whether it did anything; Home and End are consumed at an
+    /// end too, so they never bubble to a scroller (M96/T96.3).
     ///
     /// A month also pages from the keyboard — M91 (R-widgets-other-4):
     /// PageUp and PageDown show the month before and after, and an arrow
@@ -407,7 +408,10 @@ impl<const KIND: u8, const N: usize, S: TextStorage> Pad<KIND, N, S> {
         let to = if self.hot.is_none() { from } else { to };
         let moved = self.hot != Some(to);
         self.hot = Some(to);
-        moved
+        // **Home and End are the grid's at either end** (M96/T96.3,
+        // R-j-widgets-2): on the first cell Home moved nothing and bubbled
+        // to an enclosing `ScrollView`, which scrolled the page.
+        moved || matches!(key, Key::Home | Key::End)
     }
 
     /// A month grid's keys that leave the month on show, or `None` for
@@ -484,7 +488,8 @@ impl<const KIND: u8, const N: usize, S: TextStorage> Pad<KIND, N, S> {
             self.first = to + 1 - n;
         }
         self.hot = Some(to - self.first);
-        (self.hot, self.first) != was
+        // Home and End consumed at either end, as in a grid (M96/T96.3).
+        (self.hot, self.first) != was || matches!(key, Key::Home | Key::End)
     }
 
     /// The cell holding `day` of the month on show.
