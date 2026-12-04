@@ -462,3 +462,21 @@ Defects found while building or closing M96 are filed here as
 - **Showing.** `crates/fulgurite-shell/tests/selection_line_ends.rs`, `a_hidden_selectable_paints_no_selection`: 52 letters, select all, hidden by a rule.
 - **Evidence.** Before the fix: three rects covering 416 px at size 0x0 (`[[0.0, 96.0, 200.0, 112.0], ...]`); the shown selectable's 416 px is the accept direction.
 
+**R-j-close-7: A `DatePicker`'s and a `TimePicker`'s arrow keys lit another cell of the open pad, and nothing they publish changed.** S3, confirmed, shown by T96.16's sweep. `crates/fulgurite-widgets/src/pick.rs` (the pad's `observe`). Filed by T96.16's sibling sweep of R-j-widgets-3.
+
+- **Claim.** R-j-widgets-3's shape in the pickers: the trigger keeps focus and its arrows walk the open pad's cells, and the pad publishes only `Role::Grid`, so the cell the keyboard lit, which Enter would choose, is never announced.
+- **Showing.** `crates/fulgurite-widgets/tests/a11y_follows_keys.rs`: every focusable catalogue node, each navigation key; a consumed press that changes the node's paint must change the emitted tree.
+- **Evidence.** First run: "datepicker #picker-trigger: Right / Left / PageDown / PageUp changed its paint and nothing it publishes", and the time picker's Right, Left, Home and End.
+
+**R-j-close-8: A `DataGrid`'s Down moved its active cell, and nothing it publishes changed.** S3, confirmed, shown by T96.16's sweep. `crates/fulgurite-widgets/src/grid.rs` (`observe`). Filed by T96.16's sibling sweep of R-j-widgets-3.
+
+- **Claim.** The grid is a sheet the keyboard walks (M57), and publishes its role, its column names and its row and column counts; the active cell is never published, so a reader hears nothing as the arrows move it.
+- **Showing.** As R-j-close-7.
+- **Evidence.** First run: "datagrid #DataGrid: Down changed its paint and nothing it publishes".
+
+**R-j-close-9: A `LinkedMarkdown`'s Down moved its active link, and nothing it publishes changed.** S3, confirmed, shown by T96.16's sweep. `crates/fulgurite-widgets/src/rich.rs` (`observe`). Filed by T96.16's sibling sweep of R-j-widgets-3.
+
+- **Claim.** Each link is published as a `Link` child (M87/T87.3), but which one Down and Up made active, the one Enter follows, is not: no child is selected and the paragraph names no active descendant.
+- **Showing.** As R-j-close-7.
+- **Evidence.** First run: "markdown #LinkedMarkdown: Down changed its paint and nothing it publishes".
+

@@ -370,4 +370,7 @@ all eight as recommended**; the tasks that cite them build that answer.
 | R-j-close-4 | S3 | T96.4 | fixed | `189905d9`; found by T96.4's pointer-cancel gate |
 | R-j-close-5 | S3 | T96.15 | open | found by T96.15's stand-in sweep (`stand_in_press.rs`) |
 | R-j-close-6 | S3 | T96.15 | open | found while building R-j-close-5: `style_reads`' hidden probe inked the stand-in's new tint |
+| R-j-close-7 | S3 | T96.16 | open | found by T96.16's a11y sweep (`a11y_follows_keys.rs`) |
+| R-j-close-8 | S3 | T96.16 | open | found by T96.16's a11y sweep (`a11y_follows_keys.rs`) |
+| R-j-close-9 | S3 | T96.16 | open | found by T96.16's a11y sweep (`a11y_follows_keys.rs`) |
 <!-- ledger:end -->

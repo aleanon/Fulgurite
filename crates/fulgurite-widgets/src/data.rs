@@ -1031,6 +1031,14 @@ impl<const N: usize, S: TextStorage> Node for Tree<N, S> {
             },
             // Focused: the tree-view keys (M44/T44.10).
             Event::Key { key, down: true } => self.key(*key),
+            // The selected branch's Expand or Collapse, as `observe`
+            // publishes it (M96/T96.16, R-j-widgets-3).
+            Event::Action { action: fulgurite::Action::Expand, .. } => {
+                self.selected.filter(|&x| x < self.count && self.has_children(x) && !self.open[x]).is_some_and(|x| self.toggle(x))
+            }
+            Event::Action { action: fulgurite::Action::Collapse, .. } => {
+                self.selected.filter(|&x| x < self.count && self.has_children(x) && self.open[x]).is_some_and(|x| self.toggle(x))
+            }
             _ => false,
         }
     }
@@ -1091,13 +1099,14 @@ impl<const N: usize, S: TextStorage> Node for Tree<N, S> {
     fulgurite::a11y_items! {
     fn observe(
         &self,
-        _st: &[NodeState],
-        _i: usize,
-        _id: u64,
+        st: &[NodeState],
+        i: usize,
+        id: u64,
         node: &mut fulgurite::observe::accesskit::Node,
-        _extra: &mut fulgurite::observe::ObsVec<(fulgurite::observe::accesskit::NodeId, fulgurite::observe::accesskit::Node)>,
+        extra: &mut fulgurite::observe::ObsVec<(fulgurite::observe::accesskit::NodeId, fulgurite::observe::accesskit::Node)>,
     ) {
-        node.set_role(fulgurite::observe::accesskit::Role::Tree);
+        use fulgurite::observe::accesskit::{Action as Ak, Node as AkNode, NodeId, Rect as AkRect, Role};
+        node.set_role(Role::Tree);
         node.set_size_of_set(self.count);
         // The visible labels, so a drive can assert a collapse without
         // reading pixels.
@@ -1109,6 +1118,42 @@ impl<const N: usize, S: TextStorage> Node for Tree<N, S> {
             v.push_str(self.rows[i].label.as_ref());
         }
         node.set_value(v);
+        // **Each shown row is a `TreeItem`, saying whether it is selected
+        // and, on a branch, whether it is open** — M96/T96.16
+        // (R-j-widgets-3). The tree is focusable and keyboard-driven, and
+        // published none of it, so after Down a screen reader announced
+        // nothing new. MenuBar's shape: a child per row at
+        // `instance_id(id, row, 0)`, bounds where `paint` draws it, the
+        // selected one named as the tree's active descendant. None on a
+        // tree with no area, as `MenuBar`'s.
+        let s = &st[i];
+        if s.size.w <= 0.0 || s.size.h <= 0.0 {
+            return;
+        }
+        let r = fulgurite::ops::rect_of(s);
+        for (k, idx) in self.shown().enumerate() {
+            let y = r[1] + s.pad.1 + self.row_h * k as f32 - self.scroll;
+            let mut c = AkNode::new(Role::TreeItem);
+            c.set_label(self.rows[idx].label.as_ref());
+            c.set_level(self.rows[idx].depth as usize + 1);
+            c.set_bounds(AkRect { x0: r[0] as f64, y0: y as f64, x1: r[2] as f64, y1: (y + self.row_h) as f64 });
+            c.set_selected(Some(idx) == self.selected);
+            if self.has_children(idx) {
+                c.set_expanded(self.open[idx]);
+            }
+            let cid = NodeId(fulgurite::observe::instance_id(id, idx as u64, 0));
+            if Some(idx) == self.selected {
+                node.set_active_descendant(cid);
+            }
+            extra.push((cid, c));
+            node.push_child(cid);
+        }
+        // What can be done to the selection: fold or unfold it, exactly
+        // the one that would change something (M54/T54.4), handled as
+        // `Event::Action` in `on_event`.
+        if let Some(sel) = self.selected.filter(|&x| x < self.count && self.has_children(x)) {
+            node.add_action(if self.open[sel] { Ak::Collapse } else { Ak::Expand });
+        }
     }
     }
 }

@@ -618,3 +618,67 @@ fn a_clickable_chip_is_a_button_with_its_selected_state() {
     let nodes = snapshot(&mut ui);
     assert_eq!(nodes["Chip"].toggled(), Some(Toggled::False), "an unselected clickable chip reports no state");
 }
+
+/// **A tree publishes its rows: which is selected, which branch is open,
+/// and what can be done to the selection** — M96/T96.16 (R-j-widgets-3).
+/// `Tree::observe` set the role, the row count and a comma-joined value
+/// of the visible labels, so after Down a screen reader announced nothing
+/// new and an expansion changed only a string. Each shown row is now a
+/// `TreeItem` child (label, level, `selected`, and `expanded` on a
+/// branch), the tree names the selected one as its active descendant,
+/// and the selected branch's Expand or Collapse is an action on the tree.
+#[test]
+fn a_tree_publishes_its_selected_row_and_its_branches() {
+    use fulgurite::event::Key;
+    use fulgurite::observe::accesskit::Action as Ak;
+    let mut ui = build();
+    // Down twice: the first row, then the second (the review's showing).
+    ui.tree.selected = None;
+    assert!(ui.tree.key(Key::Down) && ui.tree.key(Key::Down), "setup: Down did not move the selection");
+    assert_eq!(ui.tree.selected, Some(1), "setup: two Downs did not select the second row");
+    let styles = pass::default_styles(&ui);
+    let mut st = vec![fulgurite::NodeState::default(); <Ui as Widget>::NODE_COUNT];
+    pass::layout(&mut ui, &styles, &mut st, Constraints { min_w: 0.0, max_w: 800.0, min_h: 0.0, max_h: 20000.0 });
+    let table = <Ui as Widget>::SUB_TABLE;
+    let mut out: Vec<(NodeId, AkNode)> = Vec::new();
+    emit_root(table, &ui, &st, &|i: usize| (i + 1) as u64, &mut out);
+    let i = fulgurite::style::index_of_wid(table, "Tree").unwrap();
+    let tree = &out.iter().find(|(id, _)| id.0 == i as u64 + 1).expect("the tree was not emitted").1;
+    let items: Vec<&(NodeId, AkNode)> = tree.children().iter().filter_map(|c| out.iter().find(|(id, _)| id == c)).collect();
+    for (id, n) in &items {
+        println!("  child {:#x}: {:?} {:?} level {:?} selected {:?} expanded {:?}", id.0, n.role(), n.label(), n.level(), n.is_selected(), n.is_expanded());
+    }
+    println!(
+        "tree: {} children, active descendant {:?}, Expand {} Collapse {}",
+        items.len(),
+        tree.active_descendant(),
+        tree.supports_action(Ak::Expand),
+        tree.supports_action(Ak::Collapse)
+    );
+    assert_eq!(items.len(), 2, "the tree publishes {} rows of its 2 shown", items.len());
+    let (root_id, root) = items[0];
+    let (leaf_id, leaf) = items[1];
+    assert_eq!((root.role(), root.label(), root.level()), (Role::TreeItem, Some("root"), Some(1)), "the first row");
+    assert_eq!((leaf.role(), leaf.label(), leaf.level()), (Role::TreeItem, Some("leaf"), Some(2)), "the second row");
+    assert_eq!((root.is_selected(), leaf.is_selected()), (Some(false), Some(true)), "the selection is not published");
+    assert_eq!((root.is_expanded(), leaf.is_expanded()), (Some(true), None), "the branch's state is not published");
+    assert_eq!(tree.active_descendant(), Some(*leaf_id), "the tree does not name its selected row");
+    assert!(!tree.supports_action(Ak::Expand) && !tree.supports_action(Ak::Collapse), "a selected leaf has nothing to fold");
+    let _ = root_id;
+
+    // The selected branch: Collapse, and dispatched it folds the leaf away.
+    let mut app = catalogue::CatApp { ui: build() };
+    app.ui.tree.selected = Some(0);
+    let styles = pass::default_styles(&app.ui);
+    let mut st = vec![fulgurite::NodeState::default(); <Ui as Widget>::NODE_COUNT];
+    pass::layout(&mut app.ui, &styles, &mut st, Constraints { min_w: 0.0, max_w: 800.0, min_h: 0.0, max_h: 20000.0 });
+    let mut out: Vec<(NodeId, AkNode)> = Vec::new();
+    emit_root(table, &app.ui, &st, &|i: usize| (i + 1) as u64, &mut out);
+    let tree = &out.iter().find(|(id, _)| id.0 == i as u64 + 1).unwrap().1;
+    assert!(tree.supports_action(Ak::Collapse) && !tree.supports_action(Ak::Expand), "an open selected branch publishes no Collapse");
+    let mut input = fulgurite::event::InputState::default();
+    let ev = fulgurite::Event::Action { node: i as u32, action: fulgurite::Action::Collapse };
+    let handled = pass::dispatch(&mut app, &styles, &mut st, &mut input, &ev);
+    println!("Collapse on the selected branch: handled {handled}, open after {}", app.ui.tree.is_open(0));
+    assert!(handled && !app.ui.tree.is_open(0), "Collapse on the selected branch did not fold it");
+}
