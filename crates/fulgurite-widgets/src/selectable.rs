@@ -215,7 +215,21 @@ impl<S: TextStorage> Selectable<S> {
     /// first selected offset's x to the last's, which over a mixed run
     /// tinted the unselected letters between the parts. A row's last
     /// character ends at its `line_ends` entry.
+    ///
+    /// **With no clusters, the stand-in's one row** (M96/T96.15,
+    /// R-j-close-5): from the selection's first column to its last, at
+    /// half the font size a column, where the block canvas draws them. It
+    /// walked the empty cluster list and painted nothing.
     fn tint_rows(&self, sel: core::ops::Range<usize>, mut f: impl FnMut(f32, f32, fulgurite::cx::LineIx)) {
+        if self.clusters.is_empty() {
+            let (t, adv) = (self.label.shown().0, self.px * 0.5);
+            let col = |at: usize| t.get(..at).map_or(0, |h| h.chars().count()) as f32 * adv;
+            let (a, b) = (col(sel.start), col(sel.end));
+            if b > a {
+                f(a, b, 0);
+            }
+            return;
+        }
         crate::caret::spans(&self.clusters, sel, &self.line_ends, 0, &mut f);
     }
 }
@@ -345,7 +359,10 @@ impl<S: TextStorage> Node for Selectable<S> {
             }
             let lines = self.clusters.last().map_or(0, |c| fulgurite::cx::line_u32(c.line) + 1);
             self.rows = if lines == 0 {
-                (0.0, 0.0)
+                // No clusters: the stand-in, whose block canvas draws the
+                // run as one row of the font size (M96/T96.15,
+                // R-j-close-5); a tint zero tall showed nothing.
+                (px, 0.0)
             } else if s.line_height != 0 {
                 // The placer's rows: `pitch` apart, all shifted down by
                 // half the deficit below the face's spacing.

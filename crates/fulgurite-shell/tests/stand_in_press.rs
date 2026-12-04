@@ -184,6 +184,23 @@ fn a_drag_over_a_selectable_selects_its_columns() {
     assert_eq!(got, Some(2..5), "a drag over a selectable under the stand-in selected other columns");
 }
 
+/// R-j-close-5, found by this file's sweep: with the press fixed, the
+/// selection it makes must show.
+#[test]
+fn a_selectable_tints_its_selection_under_the_stand_in() {
+    let mut h = host();
+    let (x, y) = origin(&h, SEL);
+    let a = adv(&h, SEL);
+    drag(&mut h, (x + 2.0 * a + 1.0, y + 4.0), (x + 5.0 * a + 1.0, y + 4.0));
+    assert_eq!(h.app.ui.sel.selection(), Some(2..5), "setup: the drag did not select columns 2 to 5");
+    let t = tint(&h, &h.app.ui.sel, SEL);
+    let tall = t.first().map_or(0.0, |r| r[3] - r[1]);
+    println!("selectable tint {t:?} covers {} px (want {}), {tall} px tall (want {})", covered(&t), 3.0 * a, h.states[SEL].font_size);
+    assert_eq!(covered(&t), 3.0 * a, "a selectable under the stand-in does not tint its selection");
+    assert_eq!(t[0][0], x + 2.0 * a, "the tint does not start at the selection's column");
+    assert_eq!(tall, h.states[SEL].font_size, "the tint is not the stand-in's row tall");
+}
+
 // ---- the family --------------------------------------------------------
 
 /// The files whose `offset_at` a case above presses.

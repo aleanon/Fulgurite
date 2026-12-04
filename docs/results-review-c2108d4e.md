@@ -450,6 +450,12 @@ Defects found while building or closing M96 are filed here as
 - **Showing.** `crates/fulgurite-shell/tests/pointer_cancel.rs`, `a_cancelled_press_on_a_search_fields_clear_clears_nothing`.
 - **Evidence.** Before the fix: `text "" (bound "query")`.
 
+**R-j-close-5: Under the block stand-in a `Selectable` painted no selection tint.** S3, confirmed, shown by T96.15's sweep. `crates/fulgurite-widgets/src/selectable.rs` (`tint_rows`). Filed by T96.15's sibling sweep of R-j-text-3.
+
+- **Claim.** R-j-text-3's twin in the read-only widget: `tint_rows` walked the empty cluster list the stand-in reports, and the row pitch was 0 with no clusters, so a selection made by a drag, a double click or Ctrl+A painted nothing in any headless host or window without a face. R-j-text-3 names `Selectable`'s press, not its tint.
+- **Showing.** `crates/fulgurite-shell/tests/stand_in_press.rs`, `a_selectable_tints_its_selection_under_the_stand_in`: a drag over columns 2 to 5.
+- **Evidence.** Before the fix: "tint [] covers -0 px (want 24), 0 px tall (want 16)". Found because `every_offset_at_has_a_stand_in_case` required a stand-in case for `selectable.rs`, and the case's selection, once the press made one, drew nothing.
+
 **R-j-close-6: A hidden `Selectable` with a selection painted its tint where it would have been.** S3, confirmed, shown by a test. `crates/fulgurite-widgets/src/selectable.rs` (`paint`). Found by `style_reads`' `hides_its_subtree` while R-j-close-5 (the stand-in's tint) was being built.
 
 - **Claim.** `paint` placed each tint row from the node's position at the row pitch and never asked its size, so a selectable hidden by `visible: false` (laid out 0x0) with a selection inked a band of tint under any measurer that reports clusters. The catalogue's hidden probe selects all before it hides, but measured under the stand-in, which tinted nothing, so it could not see it.

@@ -368,5 +368,6 @@ all eight as recommended**; the tasks that cite them build that answer.
 | R-j-close-2 | S3 | T96.0 | fixed | `f779dc8b`; found by T96.0's overlay gate |
 | R-j-close-3 | S4 | T96.4 | fixed | `f7df254e`; found by T96.4's pointer-cancel gate |
 | R-j-close-4 | S3 | T96.4 | fixed | `189905d9`; found by T96.4's pointer-cancel gate |
+| R-j-close-5 | S3 | T96.15 | open | found by T96.15's stand-in sweep (`stand_in_press.rs`) |
 | R-j-close-6 | S3 | T96.15 | open | found while building R-j-close-5: `style_reads`' hidden probe inked the stand-in's new tint |
 <!-- ledger:end -->
