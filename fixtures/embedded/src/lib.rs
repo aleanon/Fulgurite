@@ -1986,6 +1986,23 @@ const _: () = assert!(
     "partial_ram() does not count every byte Partial holds"
 );
 
+/// **The partial session's own RAM row** — M96/T96.18 (R-j-embedded-6;
+/// the owner's Q6): `docs/results-embedded.md`'s "RAM, a partial update of
+/// the N-node device tree", stated for [`Device`]'s tree, which is what
+/// [`Partial`] updates. Until then the session was judged against the
+/// 100-node tree's 24 KB row, which that tree alone fills (23,992 B), so
+/// one budget was counted twice. The bound is the one T92.43 judged the
+/// session against, written before it was measured; a 100-node screen
+/// updated in part is under neither row. `scripts/check_stack.sh` judges
+/// the target's figure against the doc's row, and asserts the row names
+/// this tree's node count.
+pub const PARTIAL_RAM_BUDGET: u32 = 24 * 1024;
+#[cfg(target_pointer_width = "32")]
+const _: () = assert!(
+    partial_ram().total() <= PARTIAL_RAM_BUDGET,
+    "the partial session is over its own RAM row in docs/results-embedded.md"
+);
+
 /// [`PartialRam`] for [`Partial`] and a line buffer of `BAND_ROWS`.
 pub const fn partial_ram() -> PartialRam {
     use core::mem::size_of;
@@ -2234,13 +2251,15 @@ impl core::fmt::Display for PartialLine<'_> {
             ),
             _ => write!(
                 f,
-                "partial: RAM tree {} B + session {} B + Streaming<{}> {} B + line {} B = {} B (bound 24576)",
+                "partial: RAM tree {} B + session {} B + Streaming<{}> {} B + line {} B = {} B, a {}-node tree (bound {})",
                 r.ram.tree,
                 r.ram.session,
                 PARTIAL_SLOTS,
                 r.ram.retain,
                 r.ram.line,
-                r.ram.total()
+                r.ram.total(),
+                DEVICE_NODES,
+                PARTIAL_RAM_BUDGET
             ),
         }
     }

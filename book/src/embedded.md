@@ -222,8 +222,9 @@ T13.0's: a Cortex-M4F (`thumbv7em-none-eabihf`) with 128 KB of RAM,
   with no allocator, bindings, retention over a fixed array, and a
   partial update that sends only what changed: a label change sends a
   fraction of a percent of the panel and a caret appearing about a tenth
-  of it, within the RAM row's budget for the tree, the retention and the
-  line buffer. `docs/results-embedded.md`, "Partial update, assembled",
+  of it, within a RAM row of its own, stated for the fixture's 12-node
+  device tree (the 100-node row is a different tree's, and a 100-node
+  screen updated in part is not measured). `docs/results-embedded.md`, "Partial update, assembled",
   owns the pixels and the bytes, and `just stack` prints them beside
   their bounds; this chapter quoted them once and went stale twice.
 - **One other framework has been measured beside it, on the same

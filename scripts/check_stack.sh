@@ -313,7 +313,7 @@ fi
 #     `Damage::All`, the whole panel, until then).
 part_dev=$(printf '%s\n' "$out" | grep -E '^partial: ' | head -5)
 part_host=$(printf '%s\n' "$host_out" | grep -E '^partial: ' | head -5)
-part_ram=$(printf '%s\n' "$out" | sed -nE 's/^partial: RAM .* = ([0-9]+) B \(bound ([0-9]+)\)$/\1 \2/p')
+part_ram=$(printf '%s\n' "$out" | sed -nE 's/^partial: RAM .* = ([0-9]+) B, a ([0-9]+)-node tree \(bound ([0-9]+)\)$/\1 \2 \3/p')
 if [ "$(printf '%s\n' "$part_dev" | grep -c .)" -ne 5 ] || [ "$(printf '%s\n' "$part_host" | grep -c .)" -ne 5 ]; then
     fail "no five 'partial:' lines from fwq or from the host build -- the partial update did not run or its lines were reworded"
 else
@@ -347,9 +347,27 @@ fi
 if [ -z "$part_ram" ]; then
     fail "no 'partial: RAM' line from fwq"
 else
-    read -r ram rbound <<<"$part_ram"
-    echo "stack: partial update: tree, session, Streaming and line buffer $ram B on the target (bound $rbound, the 24 KB RAM row)"
-    [ "$ram" -le "$rbound" ] || fail "a partial update holds $ram B of RAM on the target, over the $rbound B row: T92.43's kill"
+    # **Judged against its own row, stated for the tree it measures**
+    # (M96/T96.18, R-j-embedded-6; the owner's Q6). It was judged against
+    # "the 24 KB RAM row", which is a 100-node tree's and which that tree
+    # alone fills; this session is the device tree's. The row is read from
+    # the doc, its node count must be the tree's the line names, and the
+    # bound is the row's, not the one the line prints.
+    read -r ram rnodes rbound <<<"$part_ram"
+    prow=$(python3 - "$DOC" <<'PY'
+import re, sys
+m = re.search(r"^\| RAM, a partial update of the ([0-9]+)-node device tree \| \*\*≤ ([0-9]+) KB\*\*", open(sys.argv[1], encoding="utf-8").read(), re.M)
+print(f"{m.group(1)} {int(m.group(2)) * 1024}" if m else "")
+PY
+)
+    read -r row_nodes row_bound <<<"$prow"
+    if [ -z "${row_bound:-}" ]; then
+        fail "no 'RAM, a partial update of the N-node device tree' threshold row in $DOC -- the partial session has no row of its own (R-j-embedded-6)"
+    else
+        echo "stack: partial update: tree, session, Streaming and line buffer $ram B for the $rnodes-node device tree on the target (its own row: $row_nodes nodes, bound $row_bound; the line printed $rbound)"
+        [ "$rnodes" = "$row_nodes" ] || fail "the partial session measures a $rnodes-node tree, and its row in $DOC is stated for $row_nodes nodes"
+        [ "$ram" -le "$row_bound" ] || fail "a partial update holds $ram B of RAM on the target, over its $row_bound B row: T92.43's kill"
+    fi
 fi
 # **The RAM row on a 100-node tree, structs included** (M95/T95.29,
 # R-h-embedded-1, D3): `embedded::sizes::RAM_100`, asserted at compile
