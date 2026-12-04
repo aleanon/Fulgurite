@@ -69,6 +69,7 @@ echo "text: bytes from the '$FIRMWARE_PROFILE' build (gated), names from the '$F
 
 rc=0
 fail() { echo "text: $*" >&2; rc=1; }
+MEASURED=""; RODATA=""; FLASH=""
 
 # **The default agrees with the budget row** (M80/T80.0). Read the
 # `Framework .text` threshold from the doc's budget table and compare it
@@ -387,12 +388,15 @@ echo "text: $name: .text $text B of $CEILING ($pct% of budget) on '$FIRMWARE_PRO
 # measured on. Printed so docs/results-embedded.md's `release` column can
 # be re-read; no bound reads it.
 echo "text: record ($FIRMWARE_NAMES_PROFILE, not gated): $name .text $names_text B"
+MEASURED="$MEASURED $name=$text:$names_text"
+if [ "$name" = firmware ]; then
+    read -r RODATA FLASH <<<"$(size -A "$BIN" | awk '$1 == ".rodata" {r = $2} $1 == ".text" || $1 == ".rodata" || $1 == ".ARM.exidx" {f += $2} END {print r + 0, f + 0}')"
+fi
 
 # The headline: the first `| `.text` | ... | **N B** |` row of the doc,
 # which is the headline table by construction (it precedes the history).
-# It states the paint-only firmware ON THE GATED PROFILE; the others' rows
-# are cited, not held to a tolerance, because the ceiling above is their
-# gate. With FULGURITE_FIRMWARE_PROFILE naming another profile the
+# It states the paint-only firmware ON THE GATED PROFILE; the others'
+# rows, in the binaries table, are held after the loop (M96/T96.18). With FULGURITE_FIRMWARE_PROFILE naming another profile the
 # comparison would be of two different quantities, so it is skipped and
 # says so -- that run is a record, not the gate.
 [ "$name" = firmware ] || continue
@@ -416,6 +420,78 @@ if [ "$over" -eq 1 ]; then
   echo "and rewrite the headline (keeping the history below it, dated)." >&2
 fi
 done
+
+# **Every row of the binaries table, and the flash and `.rodata` rows of
+# the headline** -- M96/T96.18 (R-j-embedded-3). Until then only the
+# paint-only `.text` above was held to the doc, and the table under the
+# headline, which says it is "the current measurement", sat M92 group 8's
+# figures for two milestones (firmware_interactive 35,208 B against a
+# linked 36,126, +2.6%; the flash row 29,222 B against its own sections'
+# 28,730). The family is every binary this script builds: each must have
+# a row, its `size` figure within the tolerance, its "of 46 KB" and "left
+# under" columns the arithmetic of that figure (so they cannot go stale
+# beside it), and its `release` column within the tolerance of the names
+# build, which is Cargo's release. Skipped, and saying so, on a run that
+# built another profile.
+if [ "$FIRMWARE_PROFILE" != "$FIRMWARE_GATED_PROFILE" ]; then
+    echo "text: binaries table NOT COMPARED: this run built '$FIRMWARE_PROFILE'"
+else
+    python3 - "$DOC" "$TOLERANCE_PCT" "$CEILING_DEFAULT" "$FIRMWARE_BINS" "$MEASURED" "$RODATA" "$FLASH" "$FIRMWARE_NAMES_PROFILE" <<'PY' || rc=1
+import re, sys
+doc, tol, ceiling, bins, measured, rodata, flash, names = sys.argv[1:9]
+tol, ceiling = float(tol), int(ceiling)
+text = open(doc, encoding="utf-8").read()
+num = lambda s: int(s.replace(",", ""))
+got = {}
+for item in measured.split():
+    name, v = item.split("=")
+    g, n = v.split(":")
+    got[name] = (int(g), int(n))
+bad = 0
+def judge(what, doc_v, meas):
+    global bad
+    d = 100.0 * (meas - doc_v) / doc_v
+    ok = abs(d) <= tol
+    print(f"text: table: {what}: doc {doc_v:,} B, measured {meas:,} B (delta {d:+.2f}%, tolerance {tol:g}%)"
+          + ("" if ok else " -- STALE"))
+    if not ok:
+        bad += 1
+# The table under the headline: the first one with this header, to its
+# first blank line (the history below has tables of the same shape).
+head = "| binary | `size` (gated) | of 46 KB |"
+at = text.find(head)
+table = text[at:text.find("\n\n", at)] if at >= 0 else ""
+rows = {m[0]: m[1:] for m in re.findall(r"^\| `(firmware\w*)` \| \*\*([0-9,]+)\*\* \| ([^|]*) \| ([^|]*) \| ([^|]*) \|$", table, re.M)}
+names_list = bins.split()
+print(f"text: table: {len(rows)} binaries-table rows read for {len(names_list)} binaries built")
+for name in names_list:
+    if name not in rows:
+        print(f"text: table: `{name}` has no row in {doc}'s binaries table -- STALE"); bad += 1; continue
+    if name not in got:
+        print(f"text: table: `{name}` was not measured this run, so its row is not checked"); bad += 1; continue
+    gated, pct, left, rel = rows[name]
+    g, n = got[name]
+    judge(f"{name} size", num(gated), g)
+    want_pct = f"{100.0 * num(gated) / ceiling:.1f}%"
+    want_left = f"{ceiling - num(gated):,}"
+    if pct.strip() != want_pct or left.strip() != want_left:
+        print(f"text: table: {name}: \"of 46 KB\" {pct.strip()} and \"left under\" {left.strip()} are not the "
+              f"arithmetic of its {gated} B ({want_pct}, {want_left}) -- STALE"); bad += 1
+    judge(f"{name} {names} (the names build)", num(rel.strip()), n)
+for label, pat, meas in (("headline .rodata", r"^\| `\.rodata` \| [^|]*\| ([0-9,]+) B \|", rodata),
+                         ("headline flash image", r"^\| Flash image [^|]*\| [^|]*\| \*\*([0-9,]+) B\*\*", flash)):
+    m = re.search(pat, text, re.M)
+    if not m:
+        print(f"text: table: no {label} row in {doc} -- the parse is blind"); bad += 1; continue
+    if not meas:
+        print(f"text: table: {label}: the paint-only firmware was not measured"); bad += 1; continue
+    judge(label, num(m.group(1)), int(meas))
+if bad:
+    print(f"text: table: {bad} row(s) of {doc} off the linked firmwares -- re-measure and rewrite them "
+          "(keeping the history, dated)", file=sys.stderr)
+sys.exit(1 if bad else 0)
+PY
+fi
 
 # **A record, not a gate** (M52/T52.4, docs/plan-embedded-footprint.md §2.4):
 # the cascade-only firmware at the M13 device's `alloc` tier, where arenas

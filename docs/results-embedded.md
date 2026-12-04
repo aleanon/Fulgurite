@@ -33,8 +33,9 @@ about 1.7 times the headline's.
 **This section is the current measurement, and M52's gates cite it
 rather than restating it** (`docs/plan-embedded-footprint.md` §0 rule 3).
 `scripts/check_text.sh` holds the paint-only `.text` row below to the
-linked firmware: it fails when the build differs from it by more than
-1%. This document was caught three times with a headline a milestone
+linked firmware, and since M96/T96.18 the flash row and every row of the
+binaries table under it: it fails when the build differs from one by
+more than 1%. This document was caught three times with a headline a milestone
 behind the binary (the history is below, dated); the ceiling was gated
 and the number beside it was a habit. When a change moves `.text` past
 the tolerance, the gate asks for this table to be re-measured and
@@ -55,11 +56,11 @@ that produces real sections.
 
 | | Threshold | Measured (`size`, gated) | `release` (recorded, not gated) | |
 |---|---:|---:|---:|---|
-| `.text` | ≤ 46 KB | **17,174 B** (16.8 KB) | 32,110 B | **pass**, at 36.5% of budget; re-measured 2026-12-02 at M94c's close (`a16b624a`), when `check_text.sh` read 1.15% against its 1% tolerance. The firmware was built at each of M94's 59 commits that touch firmware-reachable code: it read 17,126 B at M64's close (`282f4ac4`), and one M94 commit moved it, `994cfc8e` (+48 B, R-h-widgets-4: a `Button`'s label is measured in the room it is painted in). The +148 B from 16,978 to 17,126 came in M62–M64, each step inside the tolerance, and is not attributed per commit here. The `release` figure is not re-measured. Before that it was 16,978 B, re-measured 2026-11-21 at M92 group 8 (T92.69 to T92.72; "M92 group 8's firmware cost" below has what moved it). It was 17,358 B (`release` 33,482) at M92/T92.96's close, 2026-11-20. It was 17,092 B (`release` 31,770) at the D15 switch, 2026-11-18. The growth is T92.96's: +668 B when a measurer's answers were first held finite (`fbc650a5`), +348 B with those checks out of line (`2ee97456`, K4 below), and 0 B for `TextInput`'s kind once it became a type (`701e84f7`). The `release` figure is T92.44's, taken before the checks moved out of line, and was not re-measured |
+| `.text` | ≤ 46 KB | **17,230 B** (16.8 KB) | 34,414 B | **pass**, at 36.6% of budget; re-measured 2026-12-04 with the binaries table below (M96/T96.18; +56 B over M95 and M96, inside the tolerance, not attributed per commit). It read 17,174 B at M94c's close (`a16b624a`), when `check_text.sh` read 1.15% against its 1% tolerance. The firmware was built at each of M94's 59 commits that touch firmware-reachable code: it read 17,126 B at M64's close (`282f4ac4`), and one M94 commit moved it, `994cfc8e` (+48 B, R-h-widgets-4: a `Button`'s label is measured in the room it is painted in). The +148 B from 16,978 to 17,126 came in M62–M64, each step inside the tolerance, and is not attributed per commit here. The `release` figure is the names build's, held since M96/T96.18 (32,110 B until then). Before that it was 16,978 B, re-measured 2026-11-21 at M92 group 8 (T92.69 to T92.72; "M92 group 8's firmware cost" below has what moved it). It was 17,358 B (`release` 33,482) at M92/T92.96's close, 2026-11-20. It was 17,092 B (`release` 31,770) at the D15 switch, 2026-11-18. The growth is T92.96's: +668 B when a measurer's answers were first held finite (`fbc650a5`), +348 B with those checks out of line (`2ee97456`, K4 below), and 0 B for `TextInput`'s kind once it became a type (`701e84f7`). The `release` figure is T92.44's, taken before the checks moved out of line, and was not re-measured |
 | `.bss` + `.data` | zero framework symbols | **1 symbol, 4 B, exempted** | the same | **pass** — the fixture's own `SINK` (`scripts/bss.allow`) |
 | `.data` | 0 B | **0 B** in all six binaries | 0 B | **pass**; asserted by `scripts/check_bss.sh` since M52/T52.3 — the interactive and bind-only builds had 4 B, one binding's cache (F-NEW-1) |
 | `.rodata` | — | 11,480 B | 13,336 B | of which the baked face is most: 9,010 B of coverage (T13.7) and 95 records of 16 B. The `size` figure is M92/T92.42's ("The baked face draws" below: the record was 24 B and the section 12,236 B); the `release` one is the D15 switch's and was not re-measured |
-| Flash image (`.text` + `.rodata` + `.ARM.exidx`) | ≤ 512 KB flash | **29,222 B** (28.5 KB) | 46,146 B | 5.6% of the part; re-measured 2026-11-20 (29,308 B at T92.42). `size -A`'s own total, which this row carried until D15 (44,167 B at M82/T82.7, on `release`), also counts `.comment`, `.ARM.attributes` and, in the gates' unstripped `size` build, 30.6 KB of `.debug_*` that never reaches the device |
+| Flash image (`.text` + `.rodata` + `.ARM.exidx`) | ≤ 512 KB flash | **28,730 B** (28.1 KB) | 47,090 B | 5.5% of the part; re-measured 2026-12-04 (M96/T96.18, R-j-embedded-3), when `scripts/check_text.sh` began holding this row to the paint-only firmware's own three sections within 1%: it read 29,222 B, which no build's sections summed to (29,308 B at T92.42). `size -A`'s own total, which this row carried until D15 (44,167 B at M82/T82.7, on `release`), also counts `.comment`, `.ARM.attributes` and, in the gates' unstripped `size` build, 30.6 KB of `.debug_*` that never reaches the device |
 | RAM, 100 nodes | ≤ 24 KB | **23,992 B** (23.4 KB): a 100-node tree of real widgets, structs 3,992 B + 100 × 200 B of state and style | the same | **pass**, at 97.6% of the row (584 B left); since M95/T95.29 (2026-12-02, R-h-embedded-1, D3) judged on `embedded::FormUi`, nine rows of ten alloc-free controls under one column with one `TextInput<InlineText<64>>`, asserted on the target at compile time (`embedded::sizes::RAM_100`) and printed and judged by `just stack` (`ram:`). Until then the row read 19.5 KB, state + style alone, and held the structs to nothing. `Style` 104 B and `NodeState` 96 B, measured at M63/T63.6 (2026-11-25) and unchanged on the target at M63/T63.3 (2026-11-26), below; a type's size, which no profile moves (a host build with `rich-style` has `Style` 108 B since T63.3, and the host's tree is 4,592 B) |
 | Stack | ≤ 4 KB | **1,328 B** a cold frame (model 1,328), at the model with 0 B to spare: corrected 2026-12-02 by M95/T95.16 (R-i-embedded-1, the owner's Q3), when `scripts/check_stack.sh` began holding this row to its reading. The frame read 1,328 B since M63 (1,320 → 1,328 at T63.6, below) while this row still said 1,288 B, read at M92/T92.96's close (2026-11-20, not attributed to a commit; 1,232 B before). Bytes are recovered only when a commit needs the room (M85's precedent) | 1,344 B, **16 B over the model** (re-measured 2026-12-04, M96/T96.18, R-j-embedded-1: the model is claimed for `size` only, "The stack, under each" below) | **pass**, measured under qemu by `just stack` since M52/T52.6, on `size` since D15 (2026-11-18), and 8 B more since M92/T92.90, the state `LayoutCx` lends a row bind (1,224 B before it); the `release` figure is M96/T96.18's ("The stack, under each" below; it read 1,296 B at M92/T92.2, 1,216 B at the T85.1 stack fix, 2026-10-06, and 1,408 B before that fix, over the model); dev 6,996 B at M52, recorded not gated — below |
 | `f64` in the frame path | zero | **0 soft-f64 symbols**, and 0 float-formatting | the same | in all six binaries (the timer firmware's arithmetic included, since M92/T92.31, and the partial update's since M92/T92.43), counted by `scripts/check_text.sh` (M52/T52.2) in both builds; the only `f64` is `observe`'s accesskit call, which needs `std` |
@@ -102,14 +103,25 @@ figure. Against `6e86c7f8`, the commit before T92.43, the five read
 Re-measured 2026-11-21 at M92 group 8's tip; what each of its tasks moved
 is "M92 group 8's firmware cost" below.
 
+**Re-measured 2026-12-04 — M96/T96.18 (R-j-embedded-3), and held since.**
+The table below sat under a section that calls itself the current
+measurement and still carried M92 group 8's figures: `firmware_interactive` read 35,208 B against a linked
+36,126 B (+2.6%), and the `release` column was older still (+5.8% to
++10.0%). Only the paint-only row of the headline was held to the build.
+`scripts/check_text.sh` now holds every row: each binary's `size` figure
+and its `release` (the names build, Cargo's release) within 1%, and its
+two percentage and headroom columns to the arithmetic of its figure. What
+moved each binary between 2026-11-21 and today is not attributed per
+commit (M62 to M96; `just firmware-delta` prints each task's own).
+
 | binary | `size` (gated) | of 46 KB | left under 47,104 B | `release` (recorded) |
 |---|---:|---:|---:|---:|
-| `firmware` | **16,978** | 36.0% | 30,126 | 32,110 |
-| `firmware_interactive` | **35,208** | 74.7% | 11,896 | 56,706 |
-| `firmware_bind` | **21,356** | 45.3% | 25,748 | 37,234 |
-| `firmware_cascade` | **19,072** | 40.5% | 28,032 | 34,378 |
-| `firmware_timer` | **20,684** | 43.9% | 26,420 | 38,154 |
-| `firmware_partial` | **37,896** | 80.5% | 9,208 | 65,984 |
+| `firmware` | **17,230** | 36.6% | 29,874 | 34,414 |
+| `firmware_interactive` | **36,146** | 76.7% | 10,958 | 61,498 |
+| `firmware_bind` | **21,882** | 46.5% | 25,222 | 39,814 |
+| `firmware_cascade` | **19,330** | 41.0% | 27,774 | 37,798 |
+| `firmware_timer` | **20,954** | 44.5% | 26,150 | 40,370 |
+| `firmware_partial` | **38,610** | 82.0% | 8,494 | 70,256 |
 
 ### `node_count` in every build — M92/T92.23 (2026-11-19)
 
