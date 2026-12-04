@@ -44,8 +44,6 @@ const TEXT_EDITORS: [&str; 4] = ["textinput", "textarea", "numberinput", "search
 /// own commit (`docs/results-review-c2108d4e.md` §7). A listed member must
 /// still be silent, so its fix removes it from here.
 const FILED: &[(&str, &str)] = &[
-    ("datepicker #picker-trigger", "R-j-close-7"),
-    ("timepicker #picker-trigger", "R-j-close-7"),
     ("datagrid #DataGrid", "R-j-close-8"),
     ("markdown #LinkedMarkdown", "R-j-close-9"),
 ];

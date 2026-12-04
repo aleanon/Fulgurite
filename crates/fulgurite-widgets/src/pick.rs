@@ -665,14 +665,65 @@ impl<const KIND: u8, const N: usize, S: TextStorage> Node for Pad<KIND, N, S> {
     /// What a screen reader and the agent are told — M57/A17.
     fn observe(
         &self,
-        _st: &[NodeState],
-        _i: usize,
-        _id: u64,
+        st: &[NodeState],
+        i: usize,
+        id: u64,
         node: &mut fulgurite::observe::accesskit::Node,
-        _extra: &mut fulgurite::observe::ObsVec<(fulgurite::observe::accesskit::NodeId, fulgurite::observe::accesskit::Node)>,
+        extra: &mut fulgurite::observe::ObsVec<(fulgurite::observe::accesskit::NodeId, fulgurite::observe::accesskit::Node)>,
     ) {
+        use fulgurite::observe::accesskit::{Node as AkNode, NodeId, Rect as AkRect, Role};
         // The pad is a grid of choices: swatches, days, times, files.
-        node.set_role(fulgurite::observe::accesskit::Role::Grid);
+        node.set_role(Role::Grid);
+        // **The cell the keyboard lit, which Enter chooses** — M96/T96.16
+        // (R-j-close-7, R-j-widgets-3's sibling): the trigger keeps focus
+        // and its arrows walk these cells, and none was published, so a
+        // reader heard nothing as they moved. One `GridCell` child, where
+        // `paint` draws it, named by what it shows and saying whether it
+        // is the chosen one, and the pad's active descendant. Only the lit
+        // cell: a month is forty-two, and the rest say nothing a key did.
+        let s = &st[i];
+        let Some(k) = self.hot.filter(|&k| k < self.cells()) else { return };
+        if s.size.w <= 0.0 || s.size.h <= 0.0 {
+            return;
+        }
+        let mut num = crate::StackText::<8>::new();
+        let label: &str = match KIND {
+            COLOR => {
+                let c = SWATCHES[k.min(SWATCHES.len() - 1)];
+                let _ = write!(num, "#{:02x}{:02x}{:02x}", c.0, c.1, c.2);
+                num.as_str()
+            }
+            DATE => match self.day_at(k) {
+                Some(d) => {
+                    let _ = write!(num, "{d}");
+                    num.as_str()
+                }
+                None => "",
+            },
+            TIME if k < 24 => {
+                let _ = write!(num, "{k}");
+                num.as_str()
+            }
+            TIME => {
+                let _ = write!(num, ":{:02}", (k - 24) * 5);
+                num.as_str()
+            }
+            _ => self.file_at(k + self.first),
+        };
+        let r = fulgurite::ops::rect_of(s);
+        let (c, row) = (k % self.cols(), k / self.cols());
+        let x = r[0] + s.pad.0 + c as f32 * self.cell_w();
+        let y = r[1] + s.pad.1 + self.head_h() + row as f32 * self.cell_h;
+        let mut cell = AkNode::new(Role::GridCell);
+        cell.set_label(label);
+        cell.set_bounds(AkRect { x0: x as f64, y0: y as f64, x1: (x + self.cell_w()) as f64, y1: (y + self.cell_h) as f64 });
+        cell.set_selected(self.is_selected(k));
+        cell.set_row_index(row);
+        cell.set_column_index(c);
+        let cid = NodeId(fulgurite::observe::instance_id(id, k as u64, 0));
+        extra.push((cid, cell));
+        node.push_child(cid);
+        node.set_active_descendant(cid);
     }
     }
 
