@@ -29,8 +29,8 @@ use std::hash::{Hash, Hasher};
 /// Runs held before the entries a frame did not use are dropped.
 pub(crate) const CAP: usize = 4096;
 
-/// Bytes held ([`Entry::bytes`]) before the entries a frame did not use
-/// are dropped — M96/T96.11 (R-j-gpu-2). **Taken from the arm** (Q3): 4,096
+/// Bytes held (each entry's map slot, its text and its placements) before
+/// the entries a frame did not use are dropped — M96/T96.11 (R-j-gpu-2). **Taken from the arm** (Q3): 4,096
 /// entries of a 1080p page's distinct runs hold 6.79 MB, so 8 MiB, the next
 /// power of two; for ordinary text the count binds first, and only runs
 /// longer than a page's are cut (`docs/results-gpu.md`, "The placed-run
