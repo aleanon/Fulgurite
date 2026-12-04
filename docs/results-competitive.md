@@ -1103,8 +1103,11 @@ within a pixel of the other's, each way.
   is why the exact pixel count that differs is large while no ink is
   stray.
 - **RAM is counted the way each holds it.** fulgurite keeps no statics
-  and no heap: its figure is the tree, `Streaming<18>` and the line
-  buffer, as `fwq` prints them. LVGL keeps its objects in a pool its
+  and no heap: its figure is the tree, the session's `InputState` and
+  `Boundaries<16>`, `Streaming<18>` and the line buffer, as `fwq` prints
+  them. The session's two were left out until M96/T96.18
+  (R-j-embedded-4), which put the ratio at 1.13 where the table's is
+  now. LVGL keeps its objects in a pool its
   configuration reserves (32 KB here): its figure is the pool's
   high-water mark after the session, its other statics and the line
   buffer, and the reservation is printed beside it.
@@ -1116,16 +1119,16 @@ within a pixel of the other's, each way.
 <!-- Written by `just compare-embedded` (benches-competitive/lvgl/run.sh) from one
      measurement. Do not edit between the markers: re-run the recipe. -->
 
-**Measured 2026-12-03 at `b38bc741`**, by `just compare-embedded`: fulgurite's `firmware_partial` and `fwq` on the `size` profile, LVGL v9.6.0 with arm-none-eabi-gcc 13.2.1 at `-Os -flto`, both under qemu 8.2.2 `-M mps2-an386`. Bytes, except the pixel rows.
+**Measured 2026-12-04 at `e15046bc`**, by `just compare-embedded`: fulgurite's `firmware_partial` and `fwq` on the `size` profile, LVGL v9.6.0 with arm-none-eabi-gcc 13.2.1 at `-Os -flto`, both under qemu 8.2.2 `-M mps2-an386`. Bytes, except the pixel rows.
 
 | | fulgurite | LVGL 9.6.0 | LVGL / fulgurite |
 |---|---:|---:|---:|
-| flash: `.text` | 38,550 | 95,216 | 2.47 |
+| flash: `.text` | 38,718 | 95,216 | 2.46 |
 | flash: `.rodata` | 12,464 | 11,226 | 0.90 |
-| **flash: the image** | 51,030 | 106,450 | 2.09 |
+| **flash: the image** | 51,198 | 106,450 | 2.08 |
 | the face, in it | 10,530 | 9,866 | 0.94 |
-| **flash less the face** | 40,500 | 96,584 | 2.38 |
-| **RAM the session holds** | 9,728 | 10,952 | 1.13 |
+| **flash less the face** | 40,668 | 96,584 | 2.37 |
+| **RAM the session holds** | 10,032 | 10,952 | 1.09 |
 | stack: the first frame | 2,384 | 4,000 | 1.68 |
 | stack: the label change | 2,264 | 2,784 | 1.23 |
 | stack: the caret shown | 2,384 | 2,980 | 1.25 |
@@ -1134,7 +1137,7 @@ within a pixel of the other's, each way.
 | px sent: the first frame | 76,800 | 76,800 | 1.00 |
 | px sent: nothing changed | 0 | 0 | - |
 
-fulgurite's RAM is the tree 3,656 B, `Streaming<18>` 952 B and the line buffer 5,120 B, with no statics and no heap. LVGL's is its pool's high-water mark 5,180 B (4,412 B still held after the session, of a 32,768 B pool the configuration reserves), 652 B of other statics and the line buffer 5,120 B. LVGL's start (`lv_init`, the display and the tree) uses 1,196 B of stack and its first frame 4,000 B; fulgurite's first frame of the same tree, the whole panel through the same partial path into its line buffer, is 2,384 B (its cold frame, a layout and a hash with nothing rasterised, is 1,328 B, and is not the matched quantity). After the session fulgurite's panel holds 0 px of ink with none of LVGL's within a pixel, and LVGL's 0 px with none of fulgurite's (bound 16 each way); 856 px differ exactly, most of them glyphs placed at different sub-pixel pens, and fulgurite inked 5,148 px to LVGL's 5,113.
+fulgurite's RAM is the tree 3,656 B, the session's input and invalidation state 304 B, `Streaming<18>` 952 B and the line buffer 5,120 B, with no statics and no heap. LVGL's is its pool's high-water mark 5,180 B (4,412 B still held after the session, of a 32,768 B pool the configuration reserves), 652 B of other statics and the line buffer 5,120 B. LVGL's start (`lv_init`, the display and the tree) uses 1,196 B of stack and its first frame 4,000 B; fulgurite's first frame of the same tree, the whole panel through the same partial path into its line buffer, is 2,384 B (its cold frame, a layout and a hash with nothing rasterised, is 1,328 B, and is not the matched quantity). After the session fulgurite's panel holds 0 px of ink with none of LVGL's within a pixel, and LVGL's 0 px with none of fulgurite's (bound 16 each way); 856 px differ exactly, most of them glyphs placed at different sub-pixel pens, and fulgurite inked 5,148 px to LVGL's 5,113.
 <!-- embedded:end -->
 
 ### Reading it
@@ -1151,7 +1154,7 @@ Each row's ratio is in the table; this says what is behind the rows.
   carries what the tree's paint calls, plus retention's hashing body for
   every `Painter` method (`docs/results-embedded.md`, "Partial update,
   assembled", has that share).
-- **RAM is close, and held differently.** fulgurite's figure is three
+- **RAM is close, and held differently.** fulgurite's figure is four
   type sizes, fixed at compile time. LVGL's is a high-water mark in a
   pool the firmware reserves up front, so what a product reserves is the
   pool, with its fragmentation, not the mark.
