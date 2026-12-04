@@ -145,8 +145,8 @@ impl Arena {
         self.len() == 0
     }
 
-    /// Size for `items` instances and (re)build the style row from
-    /// `probe`.
+    /// Size for `items` instances and (re)build the style row from the
+    /// template's `seeds`.
     ///
     /// The style row is per *template*, not per instance, which is sound
     /// only because [`crate::widget::Node::defaults`] is required to depend on the type
@@ -210,7 +210,8 @@ impl Arena {
         &self.style
     }
 
-    /// Build the style row from `probe` if it is not already sized.
+    /// Build the style row from the template's `seeds` if it is not
+    /// already sized.
     ///
     /// The cascade runs *before* the first layout, so the row must exist
     /// by then; `ensure` sizes it alongside the instances, which is too

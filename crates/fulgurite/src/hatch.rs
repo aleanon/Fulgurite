@@ -565,9 +565,10 @@ impl<W: Widget> List<W> {
         // Disjoint field borrows: `items` shared, `arena` exclusive.
         let List { items, arena, .. } = self;
         match items.first() {
-            // One probe styles every item, which is sound only because
-            // `Node::defaults` depends on the type rather than on this
-            // instance's state (F3.2).
+            // The template's seeds style every item, which is sound only
+            // because `Node::defaults` depends on the type rather than on
+            // an instance's state (F3.2); no instance is asked
+            // (M26/T26.10).
             Some(_) => arena.ensure(items.len(), W::SEEDS),
             None => arena.clear_instances(),
         }
@@ -616,7 +617,8 @@ impl<W: Widget> Widget for List<W> {
 
     /// **One seed, for the list's own node.** Its rows are off-table —
     /// they live in an arena the main cascade cannot reach — and are
-    /// styled by `cascade_arenas` from a template instance instead.
+    /// styled by `cascade_arenas` from the template's seeds instead
+    /// (`W::SEEDS`; no instance is built for it, M26/T26.10).
     const SEEDS: &'static [Seed] =
         &[Seed::new(Self::KIND, Self::type_defaults, crate::style::Fields::of(&[
             crate::style::Fields::WIDTH,
