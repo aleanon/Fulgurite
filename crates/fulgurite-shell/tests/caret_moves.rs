@@ -141,7 +141,8 @@ fn a_plain_left_during_a_composition_commits_it() {
 /// shape of `FontMetrics`' Basic path, which reports a cluster per
 /// character (`docs/results-review-282f4ac4.md` R-h-text-3). The host's
 /// stand-in measurer reports no clusters at all, so under it a press
-/// lands at the end whatever its x, and a pointer leg proves nothing.
+/// lands on a column of its fixed advance (M96/T96.15), which proves
+/// nothing about a shaped run's clusters.
 struct PerChar;
 
 impl fulgurite::cx::TextMeasure for PerChar {

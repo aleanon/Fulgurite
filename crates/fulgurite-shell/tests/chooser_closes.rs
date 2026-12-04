@@ -224,6 +224,7 @@ fn a_press_on_a_filtered_list_chooses_the_row_it_lands_on() {
     assert_eq!(h.input.focus, Some(field), "setup: the press did not focus the field");
     for _ in 0..8 {
         key(&mut h, Key::Backspace);
+        key(&mut h, Key::Delete);
     }
     h.post(Event::Text { ch: 'a' });
     h.pump();
@@ -262,6 +263,7 @@ fn after_a_choice_the_combobox_is_ready_again() {
     open(&mut h, "combo");
     for _ in 0..8 {
         key(&mut h, Key::Backspace);
+        key(&mut h, Key::Delete);
     }
     h.post(Event::Text { ch: 'a' });
     h.pump();
@@ -279,6 +281,7 @@ fn after_a_choice_the_combobox_is_ready_again() {
     // Typing first, straight after the choice — what was reported.
     for _ in 0..8 {
         key(&mut h, Key::Backspace);
+        key(&mut h, Key::Delete);
     }
     h.post(Event::Text { ch: 'c' });
     h.pump();

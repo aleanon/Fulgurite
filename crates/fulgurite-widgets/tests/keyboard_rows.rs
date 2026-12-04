@@ -119,8 +119,11 @@ fn a_filtered_combobox_walks_the_visible_rows() {
     let trigger = wid("cb") + 1;
     f.click(trigger);
     // Replace the selection with a query: "ap" shows Apple and apricot.
+    // Both ways from the caret: a press lands on the column under it
+    // (M96/T96.15, R-j-text-3), not at the end.
     for _ in 0..8 {
         f.key(Key::Backspace);
+        f.key(Key::Delete);
     }
     for ch in "ap".chars() {
         f.send(Event::Text { ch });

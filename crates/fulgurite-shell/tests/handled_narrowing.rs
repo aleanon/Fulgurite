@@ -236,13 +236,14 @@ fn a_click_driven_session_narrows_and_draws_the_same_frames() {
         post(Event::PointerDown { x: wx, y: wy, button: fulgurite::PointerButton::Left, clicks: 2 });
         post(Event::up(wx, wy));
     });
-    // `Host::pump` measures with the stand-in, which reports no clusters,
-    // so every press lands at the end: the word is "wide", and its
-    // highlight is zero-wide (`x_of` puts both ends at the run's end).
-    // The third press selects everything, which the stand-in *can* draw,
-    // so the frame is required to change.
-    println!("    selection {:?}, expected Some(8..12)", p.b.app.ui.entry.field.selection());
-    assert_eq!(p.b.app.ui.entry.field.selection(), Some(8..12), "setup: the double click did not select the word");
+    // `Host::pump` measures with the stand-in, which reports no clusters;
+    // a press lands on the column under it (M96/T96.15, R-j-text-3: it
+    // landed at the end, and this selected "wide"), so a press in the
+    // left padding takes the first word, "1234567". The third press
+    // selects everything, which is a different highlight, so the frame is
+    // required to change.
+    println!("    selection {:?}, expected Some(0..7)", p.b.app.ui.entry.field.selection());
+    assert_eq!(p.b.app.ui.entry.field.selection(), Some(0..7), "setup: the double click did not select the word");
     assert!(!p.b.last_marks().all, "a double click in a split application marked everything");
     let h2 = p.b.list.hash_from(0);
     p.step("triple click: third press", |post| {

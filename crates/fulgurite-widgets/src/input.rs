@@ -737,9 +737,29 @@ impl<S: TextBuffer, K: InputKind> TextInput<S, K> {
     /// too: one place, two offsets. A click there — or in the padding
     /// beyond it — is a click past the line's end, as it is past a
     /// left-to-right line's right end, so it lands at the end.
+    ///
+    /// **With no clusters (the stand-in), the nearest column** (M96/T96.15,
+    /// R-j-text-3): `x_of`'s inverse, so a press lands on the character
+    /// the block canvas drew there. It answered the text's end for every
+    /// press, so a click, a Shift+click and a drag all put the caret last.
     fn offset_at(&self, x: f32) -> usize {
         let cl = self.clusters.as_slice();
         let len = self.text.as_ref().len();
+        if cl.is_empty() {
+            let text = self.text.as_ref();
+            let mut best = (f32::INFINITY, len);
+            // `x_of`'s columns, counted as the walk goes rather than
+            // asked of `x_of` per character, which counts from the start.
+            let advance = if len == 0 { 0.0 } else { self.shaped_size.0 / len as f32 };
+            for (col, (b, _)) in text.char_indices().chain(core::iter::once((len, ' '))).enumerate() {
+                let at = if b >= len { self.shaped_size.0 } else { col as f32 * advance };
+                let d = (at - x).abs();
+                if d < best.0 && crate::edit::is_boundary(text, b) {
+                    best = (d, b);
+                }
+            }
+            return best.1;
+        }
         // The end of the text is a place a click can land too: only
         // cluster *starts* were candidates, so a click past the last
         // character put the caret before it (M57/B15). A measurer reports

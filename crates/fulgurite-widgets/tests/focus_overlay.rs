@@ -131,10 +131,14 @@ fn a_press_on_a_closed_chooser_focuses_its_field_and_opens_it() {
 
     // And typing now reaches the field and filters. Cleared first,
     // because typing appends at the caret like any field — the trigger
-    // holds "Apple", and appending to it matches nothing.
+    // holds "Apple", and appending to it matches nothing. Both ways from
+    // the caret, which the press put under the pointer (M96/T96.15,
+    // R-j-text-3), not at the end.
     for _ in 0..16 {
-        let ev = Event::Key { key: fulgurite::event::Key::Backspace, down: true };
-        pass::dispatch_overlaid(&mut app, &styles, &mut st, &mut input, &ov, &ev);
+        for key in [fulgurite::event::Key::Backspace, fulgurite::event::Key::Delete] {
+            let ev = Event::Key { key, down: true };
+            pass::dispatch_overlaid(&mut app, &styles, &mut st, &mut input, &ov, &ev);
+        }
     }
     for ch in ['b', 'a', 'n'] {
         let ev = Event::Text { ch };

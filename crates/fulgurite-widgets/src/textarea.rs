@@ -173,6 +173,12 @@ pub struct TextArea<S: TextBuffer = fulgurite::text::DefaultTextStorage> {
     /// places — a painted line, the caret, the selection, a click — is
     /// at its index times this.
     line_h: f32,
+    /// The font size the last layout shaped at — M96/T96.15 (R-j-text-3):
+    /// with no clusters (the `BlockMetrics` stand-in), a press and a
+    /// selection find a character at half of it a column, which is where
+    /// the block canvas draws it. Paint has its own font size; a press
+    /// does not.
+    px: f32,
     pad: (f32, f32),
     /// The caret's colour; the text colour when `None` — M25/T25.10.
     pub caret_color: Option<fulgurite::display::Color>,
@@ -224,6 +230,7 @@ impl<S: TextBuffer> Default for TextArea<S> {
             shaped_key: None,
             shaped_h: 0.0,
             line_h: 0.0,
+            px: 0.0,
             pad: (0.0, 0.0),
             caret_color: None,
             selection_color: None,
@@ -934,8 +941,34 @@ impl<S: TextBuffer> TextArea<S> {
     /// `line_ends` entry** (M96/T96.15, R-j-text-2): it ended where it
     /// started, so a soft-wrapped line's last letter and a full inline
     /// store's last character were never tinted.
+    ///
+    /// **With no clusters, the text's own lines at the stand-in's advance**
+    /// (M96/T96.15, R-j-text-3): one rect a line from the selection's
+    /// first column on it to its last, where [`paint_lines`] puts each
+    /// line's blocks. It walked the empty cluster list and painted
+    /// nothing, the selection and a composition's underline alike.
+    ///
+    /// [`paint_lines`]: TextArea::paint_lines
     fn selection_runs(&self, sel: &core::ops::Range<usize>, mut f: impl FnMut(f32, f32, fulgurite::cx::LineIx)) {
         let cl = self.clusters.as_slice();
+        if cl.is_empty() {
+            let (t, adv) = (self.text.as_ref(), self.px * 0.5);
+            let mut start = 0;
+            for (k, line) in t.split('\n').enumerate() {
+                if start > sel.end {
+                    break;
+                }
+                let end = start + line.len();
+                let (a, b) = (sel.start.max(start), sel.end.min(end));
+                if a < b {
+                    let ca = t.get(start..a).map_or(0, |l| l.chars().count());
+                    let cb = ca + t.get(a..b).map_or(0, |l| l.chars().count());
+                    f(ca as f32 * adv, cb as f32 * adv, fulgurite::cx::line_ix(k));
+                }
+                start = end + 1;
+            }
+            return;
+        }
         #[cfg(feature = "alloc")]
         crate::caret::spans(cl, sel.clone(), &self.line_ends, 0, &mut f);
         #[cfg(not(feature = "alloc"))]
@@ -1017,10 +1050,36 @@ impl<S: TextBuffer> TextArea<S> {
     /// edge are both at x 0. Only a grapheme boundary is a candidate
     /// (M91/T91.25): a press never lands inside a flag or before an
     /// accent.
+    ///
+    /// **With no clusters (the stand-in), the text's own line `y` falls
+    /// in, at the nearest column** (M96/T96.15, R-j-text-3): `caret_at`'s
+    /// inverse. It answered the text's end for every press.
     fn offset_at(&self, x: f32, y: f32) -> usize {
         let line = if self.line_h > 0.0 { fulgurite::cx::line_ix((y / self.line_h).max(0.0) as usize) } else { 0 };
         let cl = self.clusters.as_slice();
         let len = self.text.as_ref().len();
+        if cl.is_empty() {
+            let t = self.text.as_ref();
+            // The line `y` is on, or the last one below the text.
+            let (mut start, mut found) = (0, (0, ""));
+            for (k, l) in t.split('\n').enumerate() {
+                found = (start, l);
+                if k == line as usize {
+                    break;
+                }
+                start += l.len() + 1;
+            }
+            let (ls, l) = found;
+            let adv = self.px * 0.5;
+            let mut best = (f32::INFINITY, ls + l.len());
+            for (col, (b, _)) in l.char_indices().chain(core::iter::once((l.len(), ' '))).enumerate() {
+                let d = (col as f32 * adv - x).abs();
+                if d < best.0 && crate::edit::is_boundary(t, ls + b) {
+                    best = (d, ls + b);
+                }
+            }
+            return best.1;
+        }
         let mut best = (f32::INFINITY, len);
         let text = self.text.as_ref();
         for c in cl {
@@ -1121,6 +1180,7 @@ impl<S: TextBuffer> Node for TextArea<S> {
             return fulgurite::ops::hide_subtree(st, i, limits, 1);
         }
         let px = me.font_size;
+        self.px = px;
         let inner_w = own_inner_w(limits, &me);
         let key = (
             fulgurite::text::MeasureKey::new(cx, inner_w, 0.0, &me),
@@ -1217,6 +1277,7 @@ impl<S: TextBuffer> Node for TextArea<S> {
             return fulgurite::ops::hide_subtree(st, i, limits, 1);
         }
         let px = me.font_size;
+        self.px = px;
         let inner_w = own_inner_w(limits, &me);
         let key = (
             fulgurite::text::MeasureKey::new(cx, inner_w, 0.0, &me),

@@ -175,8 +175,8 @@ fn a_double_click_selects_the_word() {
     let mut m = BlockMetrics;
     let mut cx = LayoutCx::new(&mut m);
     t.layout(&mut cx, VIEW, &style, &mut st, 0);
-    // No clusters under BlockMetrics, so the click lands at the end:
-    // "three".
+    // No clusters under BlockMetrics: the click lands on the nearest
+    // column (M96/T96.15), and x 999 is past the end: "three".
     let ev = Event::PointerDown { x: 0.0, y: 0.0, button: fulgurite::PointerButton::Left, clicks: 2 };
     let mut ctx = EventCtx::for_event(0, ev);
     ctx.local = Point { x: 999.0, y: 5.0 };

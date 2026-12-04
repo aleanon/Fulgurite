@@ -14,9 +14,10 @@ use fulgurite_widgets::{TextInput};
 ///
 /// `BlockMetrics` reports **no** clusters — `TextMeasure::shape`'s
 /// default measures and says nothing — so a field laid out with it has
-/// no geometry to hit-test against, and every click lands at the end of
-/// the run. Anything testing a caret's *position* has to supply a
-/// measurer, which is what a real host does too.
+/// no clusters to hit-test against, only the stand-in's fixed column
+/// (M96/T96.15; until then every click landed at the end of the run).
+/// Anything testing a caret's position against a shaped run has to
+/// supply a measurer, which is what a real host does too.
 struct Monospace;
 
 const ADVANCE: f32 = 8.0;

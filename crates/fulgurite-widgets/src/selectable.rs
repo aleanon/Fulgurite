@@ -80,6 +80,10 @@ pub struct Selectable<S: TextStorage = &'static str> {
     /// The content box's offset in the node (padding left, top), for a
     /// pointer's local coordinates.
     pad: (f32, f32),
+    /// The font size the last layout shaped at — M96/T96.15 (R-j-text-3):
+    /// with no clusters (the `BlockMetrics` stand-in), a press finds a
+    /// character at half of it a column, where the block canvas draws it.
+    px: f32,
     anchor: usize,
     caret: usize,
 }
@@ -101,6 +105,7 @@ impl<S: TextStorage> Selectable<S> {
             shaped: None,
             rows: (0.0, 0.0),
             pad: (0.0, 0.0),
+            px: 0.0,
             anchor: 0,
             caret: 0,
         }
@@ -152,9 +157,24 @@ impl<S: TextStorage> Selectable<S> {
     /// a line's last character lands after it, at the left of a
     /// right-to-left one: M81/T81.5) — that is a grapheme boundary
     /// (M91/T91.25).
+    ///
+    /// **With no clusters (the stand-in), the nearest column** of the one
+    /// row the block canvas draws the run in (M96/T96.15, R-j-text-3): it
+    /// answered 0, so a drag selected nothing.
     fn offset_at(&self, x: f32, y: f32) -> usize {
         let cl = &self.clusters;
-        let Some(last) = cl.last() else { return 0 };
+        let Some(last) = cl.last() else {
+            let t = self.label.shown().0;
+            let adv = self.px * 0.5;
+            let mut best = (f32::INFINITY, t.len());
+            for (col, (b, _)) in t.char_indices().chain(core::iter::once((t.len(), ' '))).enumerate() {
+                let d = (col as f32 * adv - x).abs();
+                if d < best.0 && crate::edit::is_boundary(t, b) {
+                    best = (d, b);
+                }
+            }
+            return best.1;
+        };
         let (pitch, top) = self.rows;
         let max_line = last.line;
         let line = if pitch > 0.0 { ((y - top) / pitch).max(0.0) as u32 } else { 0 };
@@ -301,6 +321,7 @@ impl<S: TextStorage> Node for Selectable<S> {
         let key = (MeasureKey::new(cx, tl.max_w, tl.max_h, s), shown.len() as u32);
         if dirty || self.shaped != Some(key) {
             let (px, wt) = (s.font_size, s.font_weight);
+            self.px = px;
             self.clusters.clear();
             let run = cx.text.shape(shown, px, wt, room, &mut self.clusters);
             // Each line's end: its last character's leading edge plus that
