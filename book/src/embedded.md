@@ -173,7 +173,9 @@ shape buys). The model is a **cold frame's**, painted whole: a firmware
 that updates its panel in bands uses more, about 1.8x on the fixture's
 device tree, and holds `fulgurite::partial_stack_bytes` to its budget
 too (M95/T95.16; `docs/results-embedded.md`, "The partial path's
-model"). That check is on *depth*, through a model; a widget
+model"). Both models hold on the `size` profile, the one a firmware
+ships and `just stack` gates; Cargo's `release` profile is measured and
+runs over them (M96/T96.18). That check is on *depth*, through a model; a widget
 with a large local of its own overflows at any depth, so the stack a
 frame really uses is measured under qemu by `just stack`, and
 `docs/results-embedded.md` has the figures.

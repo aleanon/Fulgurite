@@ -61,7 +61,7 @@ that produces real sections.
 | `.rodata` | — | 11,480 B | 13,336 B | of which the baked face is most: 9,010 B of coverage (T13.7) and 95 records of 16 B. The `size` figure is M92/T92.42's ("The baked face draws" below: the record was 24 B and the section 12,236 B); the `release` one is the D15 switch's and was not re-measured |
 | Flash image (`.text` + `.rodata` + `.ARM.exidx`) | ≤ 512 KB flash | **29,222 B** (28.5 KB) | 46,146 B | 5.6% of the part; re-measured 2026-11-20 (29,308 B at T92.42). `size -A`'s own total, which this row carried until D15 (44,167 B at M82/T82.7, on `release`), also counts `.comment`, `.ARM.attributes` and, in the gates' unstripped `size` build, 30.6 KB of `.debug_*` that never reaches the device |
 | RAM, 100 nodes | ≤ 24 KB | **23,992 B** (23.4 KB): a 100-node tree of real widgets, structs 3,992 B + 100 × 200 B of state and style | the same | **pass**, at 97.6% of the row (584 B left); since M95/T95.29 (2026-12-02, R-h-embedded-1, D3) judged on `embedded::FormUi`, nine rows of ten alloc-free controls under one column with one `TextInput<InlineText<64>>`, asserted on the target at compile time (`embedded::sizes::RAM_100`) and printed and judged by `just stack` (`ram:`). Until then the row read 19.5 KB, state + style alone, and held the structs to nothing. `Style` 104 B and `NodeState` 96 B, measured at M63/T63.6 (2026-11-25) and unchanged on the target at M63/T63.3 (2026-11-26), below; a type's size, which no profile moves (a host build with `rich-style` has `Style` 108 B since T63.3, and the host's tree is 4,592 B) |
-| Stack | ≤ 4 KB | **1,328 B** a cold frame (model 1,328), at the model with 0 B to spare: corrected 2026-12-02 by M95/T95.16 (R-i-embedded-1, the owner's Q3), when `scripts/check_stack.sh` began holding this row to its reading. The frame read 1,328 B since M63 (1,320 → 1,328 at T63.6, below) while this row still said 1,288 B, read at M92/T92.96's close (2026-11-20, not attributed to a commit; 1,232 B before). Bytes are recovered only when a commit needs the room (M85's precedent) | 1,296 B | **pass**, measured under qemu by `just stack` since M52/T52.6, on `size` since D15 (2026-11-18), and 8 B more since M92/T92.90, the state `LayoutCx` lends a row bind (1,224 B before it); the `release` figure is M92/T92.2's ("The profile a consumer ships" below; it read 1,216 B at the T85.1 stack fix, 2026-10-06, and 1,408 B before that fix, over the model); dev 6,996 B at M52, recorded not gated — below |
+| Stack | ≤ 4 KB | **1,328 B** a cold frame (model 1,328), at the model with 0 B to spare: corrected 2026-12-02 by M95/T95.16 (R-i-embedded-1, the owner's Q3), when `scripts/check_stack.sh` began holding this row to its reading. The frame read 1,328 B since M63 (1,320 → 1,328 at T63.6, below) while this row still said 1,288 B, read at M92/T92.96's close (2026-11-20, not attributed to a commit; 1,232 B before). Bytes are recovered only when a commit needs the room (M85's precedent) | 1,344 B, **16 B over the model** (re-measured 2026-12-04, M96/T96.18, R-j-embedded-1: the model is claimed for `size` only, "The stack, under each" below) | **pass**, measured under qemu by `just stack` since M52/T52.6, on `size` since D15 (2026-11-18), and 8 B more since M92/T92.90, the state `LayoutCx` lends a row bind (1,224 B before it); the `release` figure is M96/T96.18's ("The stack, under each" below; it read 1,296 B at M92/T92.2, 1,216 B at the T85.1 stack fix, 2026-10-06, and 1,408 B before that fix, over the model); dev 6,996 B at M52, recorded not gated — below |
 | `f64` in the frame path | zero | **0 soft-f64 symbols**, and 0 float-formatting | the same | in all six binaries (the timer firmware's arithmetic included, since M92/T92.31, and the partial update's since M92/T92.43), counted by `scripts/check_text.sh` (M52/T52.2) in both builds; the only `f64` is `observe`'s accesskit call, which needs `std` |
 | Fixture builds and runs | yes | **yes** | yes | links for the target; runs on the host with an aborting allocator |
 
@@ -1504,9 +1504,9 @@ arm is the first that could).
 | bound update | 544 | 536 | 512 | — |
 | sweep, depth 6, cold frame | 2,072 | 1,984 | 1,600 | 2,144 |
 
-Every figure is under the model and under 4 KB in all three, so the
-model `stack_bytes` and the 4 KB budget hold on the `size` profile as
-they stand. R-g-emb-9 expected the stack to move "in an unknown
+Every figure was under the model and under 4 KB in all three at T92.2,
+so the model `stack_bytes` and the 4 KB budget held on the `size`
+profile as they stood. **On `release` they no longer do** (below). R-g-emb-9 expected the stack to move "in an unknown
 direction"; it falls under both LTO profiles.
 
 **The `release` cold frame is 1,296 B, not the 1,216 B the headline row
@@ -1515,6 +1515,31 @@ to the model (1,328 B) and to 4 KB, not to the headline, so 80 B of
 drift across M87 to M91 passed in silence and 32 B are left under the
 model. The headline row is corrected in this commit; which task spent
 the 80 B was not bisected.
+
+**Re-measured 2026-12-04 — M96/T96.18 (R-j-embedded-1, the owner's
+Q1).** `stack_bytes`' rustdoc said the model held "in a release build",
+and `just stack` judged it on `size` alone. On Cargo's `release` the
+frames now run over it, by more at each depth (about 296 B a level
+against the model's 272). The claim is narrowed to `size`, D15's
+shipping profile (the rustdoc of `stack_bytes`, `partial_stack_bytes`
+and `assert_stack_budget!`, the README and the book), and `release` is
+recorded here, not gated. `FULGURITE_FIRMWARE_PROFILE=release
+./scripts/check_stack.sh` exits 1 on these lines, and the gated run on
+`size` exits 0:
+
+| call | `release` | `size` (gated) | model |
+|---|---:|---:|---:|
+| cold frame | **1,344** | 1,328 | 1,328 |
+| warm frame | 1,160 | 1,160 | 1,328 |
+| typed character | 780 | 828 | — |
+| bound update | 552 | 568 | — |
+| sweep, depth 3, cold frame | 1,328 | 1,248 | 1,328 |
+| sweep, depth 4, cold frame | 1,584 | 1,552 | 1,600 |
+| sweep, depth 5, cold frame | **1,880** | 1,856 | 1,872 |
+| sweep, depth 6, cold frame | **2,176** | 2,104 | 2,144 |
+| partial sweep, depth 6, label change | **2,808** | 2,432 | 2,736 (partial model) |
+
+Bold is over its model. Every figure is under 4 KB on both.
 
 ### What T92.40's symbols are worth under LTO
 

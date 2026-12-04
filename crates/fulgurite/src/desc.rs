@@ -260,12 +260,20 @@ pub const STACK_BYTES_PER_LEVEL: usize = 272;
 /// none of which is a level. Fitted from the depth sweep in
 /// `docs/results-embedded.md` (M52/T52.6), whose largest residual over
 /// the slope is rounded up for toolchain headroom; `just stack` fails if
-/// a release frame stops fitting under the model.
+/// a frame on the `size` profile stops fitting under the model (Cargo's
+/// `release` profile is not held to it, [`stack_bytes`]).
 pub const STACK_BASE_BYTES: usize = 512;
 
 /// Stack a tree of `depth` levels costs, in bytes: a base plus a slope
-/// per level, **in a release build** (the dev profile's frames are
-/// several times larger; `docs/results-embedded.md` records both).
+/// per level, **on the `size` profile** — the root manifest's
+/// `[profile.size]`, D15's shipping profile, which `just stack` gates.
+///
+/// **Not on Cargo's `release` profile** (M96/T96.18, R-j-embedded-1; the
+/// owner's Q1): there the frames are measured and recorded, and they run
+/// over this model, by more at each depth; the dev profile's are several
+/// times larger. `docs/results-embedded.md`, "The stack, under each",
+/// has all three. A firmware that holds this model to its stack ships the
+/// `size` profile, or measures its own.
 ///
 /// `const`, so an application can assert its own budget at compile time
 /// rather than discovering an overflow on a device:
@@ -325,7 +333,9 @@ pub const PARTIAL_STACK_BYTES_PER_LEVEL: usize = 104;
 /// Stack one **partial update** of a tree of `depth` levels costs, in
 /// bytes, by the model: [`PARTIAL_STACK_BASE_BYTES`] plus `depth` ×
 /// [`PARTIAL_STACK_BYTES_PER_LEVEL`]. `just stack` judges the fixture's
-/// two partial updates and its depth sweep of the path against it.
+/// two partial updates and its depth sweep of the path against it, **on
+/// the `size` profile**, as [`stack_bytes`] is; `release` is recorded and
+/// runs over it at depth 6 (M96/T96.18, R-j-embedded-1).
 ///
 /// ```
 /// use fulgurite::desc::partial_stack_bytes;
@@ -346,7 +356,9 @@ pub const fn partial_stack_bytes(depth: usize) -> usize {
 /// stack compiles unless the application asks: a 40-deep tree, ~11 KB by
 /// the model, builds for thumb. This is the asking. It shares
 /// [`stack_bytes`]' limit — a model of depth, blind to a widget whose own
-/// frame grew — so `just stack`'s qemu run stays the measurement.
+/// frame grew — so `just stack`'s qemu run stays the measurement; and its
+/// profile: the model holds on the `size` profile, not on Cargo's
+/// `release` (M96/T96.18, R-j-embedded-1).
 ///
 /// **It promises a cold frame, painted whole** (M95/T95.16,
 /// R-i-embedded-2; the owner's Q2), and no more. A firmware that updates

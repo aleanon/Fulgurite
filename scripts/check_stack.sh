@@ -69,7 +69,9 @@ run() {  # run BIN -> qemu's output; exit status is qemu's
 # scripts/lib/firmware.sh): unset is the gated profile, `size` (D15). The
 # budget and the model were set on `release`, and were kept as they stood
 # because every `size` figure is under the `release` one
-# (docs/results-embedded.md, "The stack, under each").
+# (docs/results-embedded.md, "The stack, under each"). Since M96/T96.18
+# (R-j-embedded-1, the owner's Q1) the model is claimed for `size` alone:
+# `release` frames run over it, and are recorded, not gated.
 #
 # `size` sets `panic = "abort"`, which changes nothing this reads: a
 # `no_std` binary still calls its `#[panic_handler]`, and fwq's exits
