@@ -58,6 +58,7 @@ static:
     ./scripts/check_on_event_tests.sh   # M57/D2: a direct on_event test goes through the pass or says why not
     ./scripts/check_overlay_top.sh      # M96/T96.0: overlay rules about focus ask pass::top_active (the topmost non-passive overlay), Escape alone reads the last entry, and each caller has a case with a passive overlay open
     ./scripts/check_dispatch_marks.sh   # M96/T96.1: every call that dispatches uses its answer (its consumer is marked), and no Consumed length is read as a mark
+    ./scripts/check_wrappers.sh         # M96/T96.2: every hand-written container (a layout that lays out a field) has an own-size case, and every one with a widget slot a forwards case, in tests/wrapper_contract.rs
     ./scripts/check_fill_paint.sh       # M82/T82.3: every border site paints the node's fill first, and declares the bit
     ./scripts/check_shell_headless.sh   # M83/T83.0: the shell names no winit, softbuffer or wgpu (D1 b's premise)
     ./scripts/check_default_crates.sh   # M84/T84.0(c): K2 -- the default window's crates against the merge base with main (M91/T91.53), or the milestone base AGENT.md names when main contains HEAD (M95/T95.12; refuses with none): none added, the count not grown

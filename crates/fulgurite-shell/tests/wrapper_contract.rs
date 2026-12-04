@@ -1,5 +1,6 @@
-//! **Every hand-written container keeps the wrapper contract** —
-//! M96/T96.2 (`docs/plan-review-fixes-c2108d4e.md`, R-j-text-1).
+//! **Every hand-written container keeps the two wrapper contracts** —
+//! M96/T96.2 (`docs/plan-review-fixes-c2108d4e.md`, R-j-text-1,
+//! R-j-widgets-1), over the family `scripts/check_wrappers.sh` enumerates.
 //!
 //! - **Own size** (M57/B26): a wrapper lays its children out inside its
 //!   own box, not across what it was offered. Each type is put at
@@ -8,10 +9,17 @@
 //!   content, is out of flow and not asked). A `Fixed(220)` `SearchField`
 //!   once laid its field out 148 px past its own edge; R5 found
 //!   `RichTextEditor` and `Labelled` doing it after three sweeps.
+//! - **Handler forwarding**: a probe button in every slot a caller fills,
+//!   pressed at its centre, runs its handler. `PaneGrid` routed none, so a
+//!   control in any of its panes was hit and pressed and never ran.
 //!
-//! **One case per hand-written container in `fulgurite-widgets`** (a type
-//! whose `layout` lays out a field). Each case's setup is asserted: the
-//! wrapper is 200 wide, and something in it was laid out.
+//! **The family is not written here.** `scripts/check_wrappers.sh` (in
+//! `just static`) finds every type in `fulgurite-widgets` whose `layout`
+//! lays out a field, and refuses one with no `own-size: <Type>` case
+//! below; of those, every type that takes a `Widget` type parameter needs
+//! a `forwards: <Type>` case. Each case's setup is asserted: the wrapper
+//! is 200 wide, something in it was laid out, and each probe is laid out
+//! and is what a press at its centre lands on.
 
 use fulgurite::event::{App, EventCtx};
 use fulgurite::style::{Length, Patch, Rule, Selector};
@@ -86,6 +94,38 @@ fn own_size<A: App>(name: &str, app: A) -> Vec<(usize, f32)> {
     let note = if styled { "" } else { " (width not styleable)" };
     println!("{name:16} {:>5.1} wide{note}, {laid:>3} nodes laid out inside, {} past its edge {:?}", h.states[w].size.w, over.len(), over);
     over
+}
+
+/// Press every probe button at its centre and answer the ones whose
+/// handler did not run. `hits` reads the nodes the handler recorded.
+fn forwards<A: App>(name: &str, app: A, hits: fn(&A) -> &[u32]) -> Vec<u32> {
+    let mut h: Host<A> = Host::new(app, WINDOW.0, WINDOW.1);
+    // Each probe at its own size: a filling probe in `AppBar`'s leading
+    // slot spans the bar and takes the press meant for the actions'.
+    h.set_stylesheet(&[Rule::new(Selector::Class("probe-box"), Patch::new().width(Length::Shrink))]);
+    h.pump();
+    h.pump();
+    let table = <A::Tree as Widget>::SUB_TABLE;
+    let probes: Vec<usize> = (0..table.len()).filter(|&k| table[k].wid == "probe").collect();
+    assert!(!probes.is_empty(), "{name}: setup: no probe in the tree");
+    let mut dead = Vec::new();
+    for &b in &probes {
+        let s = h.states[b];
+        assert!(s.size.w > 0.0 && s.size.h > 0.0, "{name}: setup: probe {b} was not laid out ({:?})", s.size);
+        let (x, y) = (s.pos.x + s.size.w / 2.0, s.pos.y + s.size.h / 2.0);
+        let at = h.hit_at(x, y).map(|t| t.node);
+        assert_eq!(at, Some(b as u32), "{name}: setup: a press at probe {b}'s centre lands on {at:?}");
+        let before = hits(&h.app).len();
+        h.click(x, y);
+        h.pump();
+        h.pump();
+        let ran = hits(&h.app)[before..].contains(&(b as u32));
+        if !ran {
+            dead.push(b as u32);
+        }
+    }
+    println!("{name:16} {} probes pressed, {} handlers did not run {dead:?}", probes.len(), dead.len());
+    dead
 }
 
 /// One tree per wrapper: `#w` holding the wrapper, and a probe button
@@ -272,4 +312,94 @@ fn every_container_keeps_its_content_inside_its_own_box() {
         }
     }
     assert!(over.is_empty(), "laid out across the offer, not inside the own box (M57/B26):\n{}", over.join("\n"));
+}
+
+// ---- forwarding ------------------------------------------------------
+
+#[test]
+fn every_slot_forwards_its_handlers() {
+    let mut dead: Vec<String> = Vec::new();
+    let mut check = |name: &str, d: Vec<u32>| {
+        if !d.is_empty() {
+            dead.push(format!("{name}: probes {d:?} pressed and their handlers never ran"));
+        }
+    };
+    // forwards: Card
+    check("Card", forwards("Card", card::with(Card::new(card::probe())), card::hits));
+    // forwards: Glass
+    check("Glass", forwards("Glass", glass::with(Glass::new(glass::probe())), glass::hits));
+    // forwards: Labelled
+    check("Labelled", forwards("Labelled", labelled::with(Labelled::new(labelled::probe(), "Volume")), labelled::hits));
+    // forwards: Pin
+    check("Pin", forwards("Pin", pin::with(Pin::new(pin::probe(), 0.0, 0.0)), pin::hits));
+    // forwards: Pop
+    check("Pop", forwards("Pop", pop::with(Pop::new(pop::probe())), pop::hits));
+    // forwards: Tooltip
+    check("Tooltip", forwards("Tooltip", tooltip::with(Tooltip::new(tooltip::probe(), "tip")), tooltip::hits));
+    // forwards: ContextMenu
+    check("ContextMenu", forwards("ContextMenu", context_menu::with(ContextMenu::new(context_menu::probe(), &[])), context_menu::hits));
+    // forwards: ScrollView
+    check("ScrollView", forwards("ScrollView", scroll_view::with(ScrollView::new(scroll_view::probe())), scroll_view::hits));
+    // forwards: Veil
+    let mut m = Modal::new(veil::probe());
+    m.open();
+    check("Veil", forwards("Veil", veil::with(m), veil::hits));
+    // forwards: AppBar
+    check("AppBar", forwards("AppBar", app_bar::with(AppBar::with("Title", app_bar::probe(), app_bar::probe())), app_bar::hits));
+    // forwards: PullToRefresh
+    check("PullToRefresh", forwards("PullToRefresh", pull::with(PullToRefresh::new(pull::probe())), pull::hits));
+    // forwards: SplitPane
+    check("SplitPane", forwards("SplitPane", split_pane::with(SplitPane::new(split_pane::probe(), split_pane::probe())), split_pane::hits));
+    // forwards: Collapsible
+    let mut c = Collapsible::new("Section", collapsible::probe());
+    c.set_open(true);
+    check("Collapsible", forwards("Collapsible", collapsible::with(c), collapsible::hits));
+    // forwards: PaneGrid
+    let p = pane_grid::probe;
+    check("PaneGrid", forwards("PaneGrid", pane_grid::with(PaneGrid::new(p(), p(), p(), p())), pane_grid::hits));
+    // forwards: Popup
+    let mut pp = Popup::new(popup::probe());
+    pp.open = true;
+    check("Popup", forwards("Popup", popup::with(pp), popup::hits));
+    // forwards: DataGrid -- its probes are rows of an arena, not main-table
+    // nodes, so they are found by hit-testing the first row
+    check("DataGrid", grid_forwards());
+    assert!(dead.is_empty(), "a wrapper routes no handler to what it holds:\n{}", dead.join("\n"));
+}
+
+/// Press the probe button in a data grid's first row; answers the
+/// grid's index when its handler did not run.
+fn grid_forwards() -> Vec<u32> {
+    let mut h: Host<data_grid::App> = Host::new(data_grid::with(grid()), WINDOW.0, WINDOW.1);
+    h.set_stylesheet(&[Rule::new(Selector::Class("probe-box"), Patch::new().width(Length::Shrink))]);
+    h.pump();
+    h.pump();
+    let w = fulgurite::style::index_of_wid(<data_grid::Ui as Widget>::SUB_TABLE, "w").unwrap();
+    let g = h.states[w];
+    // The probe's button is node 1 of the row template (the probe column
+    // is 0). Scan the grid's area for a point that lands on it.
+    let mut at = None;
+    'scan: for dy in 0..(g.size.h as i32) {
+        for dx in 0..(g.size.w as i32) {
+            let (x, y) = (g.pos.x + dx as f32 + 0.5, g.pos.y + dy as f32 + 0.5);
+            if let Some(t) = h.hit_at(x, y) {
+                if t.inner.is_some_and(|inn| inn.node == 1) {
+                    at = Some((x + 2.0, y + 2.0, t.inner.unwrap().row));
+                    break 'scan;
+                }
+            }
+        }
+    }
+    let (x, y, row) = at.expect("DataGrid: setup: no point of the grid lands on a row's probe button");
+    let before = h.app.hits.len();
+    h.click(x, y);
+    h.pump();
+    h.pump();
+    let ran = h.app.hits.len() > before;
+    println!("{:16} row {row}'s probe pressed at ({x}, {y}): handler ran {ran}", "DataGrid");
+    if ran {
+        Vec::new()
+    } else {
+        vec![w as u32]
+    }
 }

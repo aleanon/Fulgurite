@@ -1421,13 +1421,30 @@ impl<A: Widget, B: Widget, C: Widget, D: Widget> PaneGrid<A, B, C, D> {
     }
 }
 
-impl<A: Widget, B: Widget, C: Widget, D: Widget, S> fulgurite::event::Handlers<S>
-    for PaneGrid<A, B, C, D>
+/// **Each pane's own handlers, re-based** — M96/T96.2, R-j-widgets-1.
+/// This answered `None` for every node, so a `Button`, `Toggle` or
+/// `Slider` in any pane was hit, pressed and consumed, and its handler
+/// never ran: the failure shape the handler-routing note in `surface.rs`
+/// names for `Dyn`. The grid itself (node 0, its dividers) has none.
+impl<A, B, C, D, S> fulgurite::event::Handlers<S> for PaneGrid<A, B, C, D>
+where
+    A: Widget + fulgurite::event::Handlers<S>,
+    B: Widget + fulgurite::event::Handlers<S>,
+    C: Widget + fulgurite::event::Handlers<S>,
+    D: Widget + fulgurite::event::Handlers<S>,
 {
     fn handler(
         &self,
-        _sel: fulgurite::event::NodeSel,
+        sel: fulgurite::event::NodeSel,
     ) -> Option<fn(&mut S, &EventCtx)> {
-        None
+        use fulgurite::event::NodeSel;
+        let at = |base: usize| NodeSel { i: sel.i - base, inner: sel.inner };
+        match sel.i {
+            0 => None,
+            i if i < Self::TR => self.top_left.handler(at(Self::TL)),
+            i if i < Self::BL => self.top_right.handler(at(Self::TR)),
+            i if i < Self::BR => self.bottom_left.handler(at(Self::BL)),
+            _ => self.bottom_right.handler(at(Self::BR)),
+        }
     }
 }

@@ -373,7 +373,9 @@ laying its children out across its offer instead of its own box is a
 defect, fixed in M56 for derived containers and in M57 for the
 hand-written ones (`fulgurite::ops::within_own_size`, held by
 `crates/fulgurite/tests/fixed_container.rs` and
-`crates/fulgurite-shell/tests/wrapper_own_size.rs`). The lesson
+`crates/fulgurite-shell/tests/wrapper_contract.rs`, which since M96 has
+a case for every hand-written container `scripts/check_wrappers.sh`
+finds, because each hand-written list of them had missed one). The lesson
 outlived the defect: if you are driving an application in a test,
 **assert that the action landed** — a changed count, a `handled` flag —
 and not only that two results match.
