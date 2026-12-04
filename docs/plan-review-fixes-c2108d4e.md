@@ -222,6 +222,28 @@ all eight as recommended**; the tasks that cite them build that answer.
   stay, contrary to their own note. The check's token set is Rust code
   only, and no Rust code names either variable.
 
+- **M96a batch 2 (T96.3–T96.6), built 2026-12-04, awaiting its `just ci-verify`.**
+  - **T96.3's gate (`tests/boundary_keys.rs`) enumerates every focusable
+    catalogue node, closed and opened.** It decided more than the
+    finding named: `DataGrid`, the colour, date and time pickers' pads
+    and a `Menu`'s open list let an end key bubble too. They are fixed
+    under R-j-widgets-2, as its siblings.
+  - **T96.4's static check (`check_pointer_cancel.sh`) enumerates every
+    release site** (20, 7 of them gesture receivers, each with a
+    behaviour case). It filed R-j-close-3 (`Toast`'s ×) and R-j-close-4
+    (`SearchField`'s clear). Its first `ScrollView` case passed with the
+    cancel arm deleted: a move without capture never reaches the
+    scroller, so the case now reads the stale grab through a keyboard
+    reveal, which a grab refuses.
+  - **T96.5 compares the page with the one last painted, not with the
+    key's last answer.** That covers every path that moves the palette
+    at once: its key after a handler or `on_theme`, `set_palette`, an
+    adopted application.
+  - **T96.6's test had been proving nothing** (AGENT.md's table). The
+    agent's `ui.fill` also posts a Backspace press without its release.
+    It is left as it was: Backspace is not in the held-key mask
+    (M57/A10), so nothing reads the missing release.
+
 ## Appendix — every finding, its task and its status
 
 <!-- ledger:start -->
@@ -240,13 +262,13 @@ all eight as recommended**; the tasks that cite them build that answer.
 | R-j-text-3 | S3 | T96.15 | open | |
 | R-j-text-4 | S3 | T96.15 | open | reopens R-i-text-2 in part |
 | R-j-widgets-1 | S2 | T96.2 | fixed | `ae528efd` |
-| R-j-widgets-2 | S2 | T96.3 | open | |
+| R-j-widgets-2 | S2 | T96.3 | fixed | `d0d2505a`; the gate also decided DataGrid, the pickers and the menu's list |
 | R-j-widgets-3 | S3 | T96.16 | open | |
 | R-j-widgets-4 | S4 | T96.16 | open | |
-| R-j-shell-1 | S2 | T96.5 | open | |
+| R-j-shell-1 | S2 | T96.5 | fixed | `9813c1c2` |
 | R-j-shell-2 | S3 | T96.12 | open | |
 | R-j-shell-3 | S4 | T96.10 | fixed | `2c27232b` |
-| R-j-platform-1 | S2 | T96.6 | open | |
+| R-j-platform-1 | S2 | T96.6 | fixed | `31af29c0` |
 | R-j-platform-2 | S3 | T96.16 | open | Q7 |
 | R-j-gpu-1 | S3 | T96.17 | open | Q8 |
 | R-j-gpu-2 | S2 | T96.11 | open | Q3; kill rule |
@@ -262,10 +284,10 @@ all eight as recommended**; the tasks that cite them build that answer.
 | R-j-embedded-4 | S3 | T96.18 | open | Q6 |
 | R-j-embedded-6 | S4 | T96.18 | open | plausible; Q6 |
 | R-j-embedded-7 | S4 | T96.18 | open | |
-| R-j-critic-1 | S3 | T96.4 | open | not seen by a skeptic |
-| R-j-critic-2 | S2 | T96.4 | open | not seen by a skeptic |
+| R-j-critic-1 | S3 | T96.4 | fixed | `5ba6de9b`; not seen by a skeptic |
+| R-j-critic-2 | S2 | T96.4 | fixed | `12179b26`; not seen by a skeptic |
 | R-j-close-1 | S3 | T96.9 | fixed | T96.9's sibling sweep; `3276044d` |
 | R-j-close-2 | S3 | T96.0 | fixed | `f779dc8b`; found by T96.0's overlay gate |
-| R-j-close-3 | S4 | T96.4 | open | found by T96.4's pointer-cancel gate |
-| R-j-close-4 | S3 | T96.4 | open | found by T96.4's pointer-cancel gate |
+| R-j-close-3 | S4 | T96.4 | fixed | `f7df254e`; found by T96.4's pointer-cancel gate |
+| R-j-close-4 | S3 | T96.4 | fixed | `189905d9`; found by T96.4's pointer-cancel gate |
 <!-- ledger:end -->
