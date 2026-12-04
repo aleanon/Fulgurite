@@ -1835,6 +1835,15 @@ impl<S: 'static, const LINKS: bool> Node for Markdown<S, LINKS> {
             });
             c.add_action(fulgurite::observe::accesskit::Action::Click);
             let cid = fulgurite::observe::accesskit::NodeId(fulgurite::observe::instance_id(id, n as u64, 0));
+            // **The link Down and Up made active, the one Enter follows**
+            // — M96/T96.16 (R-j-close-9, R-j-widgets-3's sibling): it was
+            // drawn and never published, so a reader heard nothing as the
+            // keys moved it. Selected, and the paragraph's active
+            // descendant.
+            if self.active == Some(n as u16) {
+                c.set_selected(true);
+                node.set_active_descendant(cid);
+            }
             extra.push((cid, c));
             node.push_child(cid);
         }

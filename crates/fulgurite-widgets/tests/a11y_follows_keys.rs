@@ -40,12 +40,11 @@ mod pinned;
 /// one widget forgot; the count skipped is printed.
 const TEXT_EDITORS: [&str; 4] = ["textinput", "textarea", "numberinput", "searchinput"];
 
-/// Siblings this sweep found on its first run, each filed and fixed in its
-/// own commit (`docs/results-review-c2108d4e.md` §7). A listed member must
-/// still be silent, so its fix removes it from here.
-const FILED: &[(&str, &str)] = &[
-    ("markdown #LinkedMarkdown", "R-j-close-9"),
-];
+/// Siblings this sweep finds, filed and not yet fixed, as `(kind #id, finding)`.
+/// A listed member must still be silent, so its fix removes it from here.
+/// Empty: the first run's three (R-j-close-7, -8, -9 in
+/// `docs/results-review-c2108d4e.md` §7) are fixed, each in its own commit.
+const FILED: &[(&str, &str)] = &[];
 
 const NAV_KEYS: [Key; 8] = [Key::Down, Key::Up, Key::Right, Key::Left, Key::Home, Key::End, Key::PageDown, Key::PageUp];
 
