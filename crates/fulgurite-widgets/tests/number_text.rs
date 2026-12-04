@@ -163,3 +163,47 @@ fn full_width_letters_are_still_refused() {
     h.pump();
     assert_eq!(h.app.ui.num.as_str(), "1.00", "a letter reached the number field");
 }
+
+/// **A change of `decimals` keeps the value** — M96/T96.15 (R-j-text-4).
+///
+/// `decimals` was a public field read at its current value: `typed()`
+/// asked whether the text was the one `set_value` wrote by formatting the
+/// value at today's `decimals`, so after `n.decimals = 3` on a field
+/// written at 2 the old "1.23" no longer matched "1.234", was parsed, and
+/// the next commit dropped the digits R-i-text-2 had kept. It is set
+/// through `set_decimals` now, which rewrites an untouched text.
+#[test]
+fn a_change_of_decimals_keeps_the_value() {
+    let mut n = NumberInput::new(1.234, 0.0, 10.0, 1.0);
+    assert_eq!(n.as_str(), "1.23", "setup: the field shows two decimals");
+    n.set_decimals(3);
+    let shown = n.as_str().to_owned();
+    n.commit();
+    println!("decimals 2 -> 3, then commit: text {shown:?} -> {:?}, value {} (want 1.234)", n.as_str(), n.value());
+    assert_eq!(n.value(), 1.234, "a change of decimals then a commit dropped the value's digits");
+    assert_eq!(shown, "1.234", "a change of decimals left the old text standing");
+    // And down: an untouched field shows fewer and keeps its value.
+    n.set_decimals(1);
+    n.commit();
+    assert_eq!((n.as_str(), n.value()), ("1.2", 1.234), "a change down lost the value");
+    // A selection is not an edit: a selected, untyped text is rewritten.
+    let mut t = NumberInput::new(1.0, 0.0, 10.0, 1.0);
+    assert!(t.select_all());
+    t.set_decimals(3);
+    assert_eq!(t.as_str(), "1.000", "a selected, untyped text was not rewritten");
+}
+
+/// **`decimals` is capped at three, and says so** — M96/T96.15
+/// (R-j-text-4): `format_fixed` wrote every count above 3 as `{:.3}`
+/// while the field read back whatever was asked, so `decimals = 5` showed
+/// "1.235" and claimed five. An `f32` holds about seven significant
+/// digits, so the cap stays; it is applied where it is set.
+#[test]
+fn decimals_past_three_are_three() {
+    let mut m = NumberInput::new(0.0, 0.0, 10.0, 1.0);
+    m.set_decimals(5);
+    m.set_value(1.23456);
+    println!("set_decimals(5): decimals() {} (want 3), text {:?}", m.decimals(), m.as_str());
+    assert_eq!(m.decimals(), 3, "a count past three is not capped where it is set");
+    assert_eq!(m.as_str(), "1.235");
+}

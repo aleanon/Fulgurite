@@ -47,7 +47,7 @@ fn host() -> Host<App> {
     app.ui.number = NumberInput::new(5.0, 0.0, 100_000.0, 1.0);
     // Whole numbers, so composed digits survive the blur's own commit
     // (which writes the value back at `decimals` places).
-    app.ui.number.decimals = 0;
+    app.ui.number.set_decimals(0);
     app.ui.number.set_value(5.0);
     let mut h = Host::new(app, 320, 300);
     h.set_stylesheet(&[

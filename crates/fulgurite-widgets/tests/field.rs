@@ -36,7 +36,7 @@ fn typed(n: &mut dyn Node, s: &str) {
 /// test can be told from a jump to an end.
 fn seeded() -> NumberInput {
     let mut n = NumberInput::new(3.0, 0.0, 10.0, 0.5);
-    n.decimals = 1;
+    n.set_decimals(1);
     n.set_value(3.0);
     n
 }

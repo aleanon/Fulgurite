@@ -55,8 +55,12 @@ pub struct NumberInput {
     pub min: f32,
     pub max: f32,
     pub step: f32,
-    /// Digits after the point when the value is written back.
-    pub decimals: u8,
+    /// Digits after the point when the value is written back, **at most
+    /// three** — through [`NumberInput::set_decimals`] since M96/T96.15
+    /// (R-j-text-4). It was a public field read at its current value, so
+    /// a change after the text was written made the untouched text look
+    /// typed, and the next commit read the shown digits back.
+    decimals: u8,
     /// Whether it had focus last frame, so `layout` can see a blur.
     was_focused: bool,
     /// What a screen reader announces this control as — M54/T54.3
@@ -101,6 +105,33 @@ impl NumberInput {
 
     pub fn value(&self) -> f32 {
         self.value
+    }
+
+    /// Digits after the point the text shows (2 by default).
+    pub fn decimals(&self) -> u8 {
+        self.decimals
+    }
+
+    /// Show `d` digits after the point, **at most three** — M96/T96.15
+    /// (R-j-text-4). An `f32` holds about seven significant digits, so
+    /// more would print noise; a larger count is three, here where it is
+    /// set, where the text used to show three while the field held five.
+    ///
+    /// **An untouched text is rewritten at the new count, and the value
+    /// keeps its digits** (R-i-text-2's rule): whether anything was typed
+    /// is asked at the count the text was written with, before it
+    /// changes. A text someone typed stays as typed.
+    pub fn set_decimals(&mut self, d: u8) -> bool {
+        let d = d.min(3);
+        if d == self.decimals {
+            return false;
+        }
+        let untouched = self.field.as_str() == format_fixed(self.value, self.decimals);
+        self.decimals = d;
+        if untouched {
+            self.field.set_str(&format_fixed(self.value, d));
+        }
+        true
     }
 
     pub fn as_str(&self) -> &str {
@@ -181,6 +212,10 @@ impl NumberInput {
 /// rounding of it until an edit, when the text is read back
 /// ([`NumberInput::set_value`]). This said "to keep the text and the
 /// value in step" until M95/T95.19.
+///
+/// A count past three is three: [`NumberInput::set_decimals`] caps it
+/// where it is set (M96/T96.15, R-j-text-4), so the field never claims
+/// more than this writes.
 fn format_fixed(v: f32, decimals: u8) -> alloc::string::String {
     use alloc::format;
     match decimals {
