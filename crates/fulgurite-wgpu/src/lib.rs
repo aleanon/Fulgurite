@@ -1286,6 +1286,9 @@ impl GpuContext {
         });
 
         if let Some(e) = pollster::block_on(scope.pop()) {
+            // The words are `scripts/gpu_skip.sh`'s FAULT (M96/T96.9,
+            // R-j-gpu-5): a shader or layout that fails validation on a
+            // working GPU is a failure, not "no adapter on this machine".
             eprintln!("fulgurite: not using {adapter_name}: its pipeline could not be made: {e}");
             return None;
         }
@@ -1497,8 +1500,18 @@ impl Gpu {
             return None;
         }
         let instance = instance(options.apis)?;
+        // M96/T96.9 (R-j-gpu-5): a surface that cannot be made says so,
+        // in words `scripts/gpu_skip.sh` files as a failure: the caller's
+        // fallback line ("no usable GPU adapter") is the same for it as for
+        // a machine with no GPU, and the two must not be one verdict.
         let surface = match window {
-            Some(w) => Some(instance.create_surface(wgpu::SurfaceTarget::DisplayAndWindow(w)).ok()?),
+            Some(w) => match instance.create_surface(wgpu::SurfaceTarget::DisplayAndWindow(w)) {
+                Ok(s) => Some(s),
+                Err(e) => {
+                    eprintln!("fulgurite: the surface could not be made: {e}");
+                    return None;
+                }
+            },
             None => None,
         };
         let ctx = Rc::new(GpuContext::open(instance, surface.as_ref(), accept_cpu, None, true, options)?);
@@ -1517,7 +1530,10 @@ impl Gpu {
     /// own**, with one line on stderr, which is [`Gpu::for_window`]: `window`
     /// is cloned for that, because the first surface made from it is
     /// dropped. `None` when the context's adapter is a CPU rasteriser and
-    /// `accept_cpu` is false ([`accept_adapter`]), as for a new context.
+    /// `accept_cpu` is false ([`accept_adapter`]), as for a new context, or
+    /// when the surface cannot be made, which says so on stderr in words
+    /// `scripts/gpu_skip.sh` files as a failure, not as no adapter
+    /// (M96/T96.9).
     /// Of `options`, the present mode and the latency are this surface's;
     /// the device is `ctx`'s, made with the options it was made with.
     pub fn for_window_in<W>(
@@ -1535,10 +1551,17 @@ impl Gpu {
             eprintln!("fulgurite: not using {}: {why}", ctx.adapter_name);
             return None;
         }
-        let surface = ctx
+        let surface = match ctx
             .instance
             .create_surface(wgpu::SurfaceTarget::DisplayAndWindow(Box::new(window.clone())))
-            .ok()?;
+        {
+            Ok(s) => s,
+            Err(e) => {
+                // As in `build` (M96/T96.9): not "no adapter".
+                eprintln!("fulgurite: the surface could not be made on {}: {e}", ctx.adapter_name);
+                return None;
+            }
+        };
         if !ctx.adapter.is_surface_supported(&surface) {
             eprintln!(
                 "fulgurite: {} cannot present to this window; it gets a GPU context of its own",
