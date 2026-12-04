@@ -504,9 +504,12 @@ pub fn paint_focus_ring<A: App>(
     let Some(f) = input.focus else { return };
     let Some(s) = states.get(f as usize) else { return };
     let table = <A::Tree as Widget>::SUB_TABLE;
-    if !overlays.is_empty() {
-        let top = overlays.at(overlays.len() - 1) as usize;
-        if !subtree_range(table, top).contains(&(f as usize)) {
+    // **The topmost non-passive overlay** — M96/T96.0, R-j-frame-2
+    // (`pass::top_active`): a tooltip opens on its control's keyboard
+    // focus, and as the topmost entry it suppressed the very ring it was
+    // shown beside.
+    if let Some(top) = pass::top_active(tree, states, overlays) {
+        if !subtree_range(table, top.node as usize).contains(&(f as usize)) {
             return;
         }
     }
@@ -760,14 +763,13 @@ impl<R: Retention, I: Invalidation, O: OverlaySink, Q: AsRef<[Event]> + AsMut<[E
     fn settle_overlay_focus<A: App>(&mut self, p: &mut Parts<'_, A>) {
         self.focus_owed = false;
         let table = <A::Tree as Widget>::SUB_TABLE;
-        let top = (!self.overlays.is_empty()).then(|| self.overlays.at(self.overlays.len() - 1));
+        // The topmost non-passive overlay (M96/T96.0, `pass::top_active`):
+        // a passive one is never focused (M95/T95.2), and one shown over a
+        // menu that closed must not keep focus from coming back.
+        let top = pass::top_active(p.app.tree(), p.states, &self.overlays).map(|at| at.node);
         let before = p.input.focus;
         match (top, self.overlay_focus) {
-            // A passive overlay is never focused (M95/T95.2,
-            // `pass::overlay_takes_focus`).
-            (Some(t), held)
-                if held.map(|(o, _)| o) != Some(t) && pass::overlay_takes_focus(p.app.tree().node(t as usize)) =>
-            {
+            (Some(t), held) if held.map(|(o, _)| o) != Some(t) => {
                 let span = subtree_range(table, t as usize);
                 if p.input.focus.is_some_and(|f| span.contains(&(f as usize))) {
                     return;
@@ -1295,13 +1297,14 @@ impl<R: Retention, I: Invalidation, O: OverlaySink, Q: AsRef<[Event]> + AsMut<[E
         // 13. An overlay opened or closed in this paint: focus owes it a
         // move, which the next pump makes (M57/A12).
         {
-            let top = (!self.overlays.is_empty()).then(|| self.overlays.at(self.overlays.len() - 1));
+            // The topmost non-passive overlay, as the settle asks it
+            // (M96/T96.0, `pass::top_active`).
+            let top = pass::top_active(p.app.tree(), p.states, &self.overlays).map(|at| at.node);
             let held = self.overlay_focus.map(|(o, _)| o);
             let table = <A::Tree as Widget>::SUB_TABLE;
             let opened = top.is_some_and(|t| {
                 let span = subtree_range(table, t as usize);
                 held != Some(t)
-                    && pass::overlay_takes_focus(p.app.tree().node(t as usize))
                     && pass::next_focusable_in(table, p.states, p.styles, None, span.clone()).is_some()
                     && !p.input.focus.is_some_and(|f| span.contains(&(f as usize)))
             });

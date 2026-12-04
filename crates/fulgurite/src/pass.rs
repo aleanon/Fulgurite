@@ -1963,6 +1963,30 @@ pub fn overlay_takes_focus(node: &dyn crate::widget::Node) -> bool {
     node.dismissal_consumes_press() || node.is_modal()
 }
 
+/// **The topmost overlay that is not passive** — M96/T96.0
+/// (R-j-frame-2): the entry the overlay rules about focus ask about,
+/// through [`overlay_takes_focus`].
+///
+/// A passive overlay (a tooltip, a toast) is drawn over everything and
+/// holds no focus, so it is never the overlay focus belongs to. The
+/// rules used to ask about the topmost entry of any kind, and a tooltip
+/// opens whenever its control has keyboard focus: so the focus ring of a
+/// tipped control was suppressed, since the tip was topmost and the
+/// control not inside it.
+///
+/// Asked by the driver's focus ring, its overlay focus settle and its
+/// frame step 13.
+pub fn top_active<W: crate::widget::Node + ?Sized, O: crate::overlay::OverlaySink>(
+    tree: &W,
+    st: &[NodeState],
+    ov: &O,
+) -> Option<crate::overlay::Deferred> {
+    (0..ov.len())
+        .rev()
+        .map(|k| ov.entry(k))
+        .find(|&at| overlay_node(tree, st, at).is_some_and(|(n, _, _)| overlay_takes_focus(n)))
+}
+
 /// Whether [`settle_overlays`] has anything to do for `ov`: an overlay
 /// with no record, or a record whose overlay closed. A host asks after
 /// painting, and wants another frame when this is `true`.
