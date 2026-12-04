@@ -58,13 +58,24 @@ fn the_shortcut_decision_routes_on_what_it_cannot_act_on() {
 // ---- M80/T80.4: Ctrl+X on a `Selectable` is a copy ---------------------
 //
 // `docs/plan-text-fit.md` puts this gate in the widgets crate's
-// `tests/selectable.rs`; it lives here because it asserts
-// `keys::clipboard_decision` for the state the drag left, and only this
-// crate can name that function (the widgets crate cannot depend on the
-// window). The rest is the plan's: a drag selects a word through a `Host`
-// with the pinned face, the decision for that state is `Cut`, and the
-// `Backspace` the window posts after a Cut is not handled, changes
-// nothing, and leaves the word to copy.
+// `tests/selectable.rs`; it lives here because it drives
+// `keys::clipboard_shortcut`, the function the window's handler calls,
+// and only this crate can name it (the widgets crate cannot depend on the
+// window). A drag selects a word through a `Local` session measuring with
+// the pinned face, the decision for that state is `Cut`, and the Cut
+// copies the word and deletes nothing.
+//
+// **And it reaches no binding** — M96/T96.6 (R-j-platform-1). The window
+// faked a Cut's delete by posting a Backspace press (and never its
+// release) whatever was focused. Read-only text does not take it, so the
+// made-up Ctrl+Backspace went on to the program's `on_key` hook and its
+// accelerators while Ctrl was held. This test used to post that
+// Backspace by hand and assert it was *not handled*, which is the very
+// condition that let it leak, and its program had neither a key hook nor
+// a menu to hear it (AGENT.md's table of tests found proving nothing).
+// Now the Cut posts its delete only to a node with a caret, as a press
+// and its release; the program here has both a key hook and a
+// Ctrl+Backspace accelerator, and neither may hear the Cut.
 
 #[path = "../../fulgurite-shell/tests/fonts/pinned.rs"]
 mod pinned;
@@ -72,75 +83,190 @@ mod pinned;
 mod selectable_cut {
     use fulgurite::display::Color;
     use fulgurite::event::{Event, Key, Mods, PointerButton};
+    use fulgurite::menu::{MenuEntry, MenuMask, MenuSection};
     use fulgurite::style::{Patch, Rule, Selector};
-    use fulgurite::{App as DeriveApp, StaticTree, TextMeasure};
+    use fulgurite::{App as DeriveApp, StaticTree, TextMeasure, Widget};
+    use fulgurite_shell::fonts::{FaceRef, FontSource};
+    use fulgurite_shell::program::{application, KeyOutcome, Program};
+    use fulgurite_shell::session::{Crashing, Local, Session};
     use fulgurite_shell::text::{FontMetrics, FontStack};
-    use fulgurite_shell::Host;
-    use fulgurite_widgets::Selectable;
-    use fulgurite_winit::keys::{clipboard_decision, Clip, Os, Shortcut};
+    use fulgurite_widgets::{Selectable, TextInput};
+    use fulgurite_winit::keys::{clipboard_decision, clipboard_shortcut, Clip, ClipText, Os, Shortcut};
 
     use super::pinned;
 
     const TEXT: &str = "copy this word";
+    const FIELD: &str = "cut this word";
+    /// The accelerator a Cut's made-up Backspace pressed: an application's
+    /// "delete word" or "delete item".
+    const DELETE_WORD: u32 = 7;
+    const EDIT: [MenuEntry; 1] = [MenuEntry::new("Delete word", DELETE_WORD).accel(Key::Backspace, Mods::CTRL)];
+    const SECTIONS: [MenuSection; 1] = [MenuSection { title: "Edit", entries: &EDIT }];
 
     #[derive(StaticTree, Default)]
-    #[widget(column, spacing = 0.0)]
+    #[widget(column, spacing = 8.0)]
     struct Ui {
         #[widget_id("sel")]
         sel: Selectable<String>,
+        #[widget_id("field")]
+        field: TextInput<String>,
+    }
+
+    /// What the application's hooks heard.
+    #[derive(Default)]
+    struct Heard {
+        keys: Vec<(Key, Mods)>,
+        menu: Vec<u32>,
     }
 
     #[derive(DeriveApp, Default)]
     struct Page {
         #[tree]
         ui: Ui,
+        #[state]
+        heard: Heard,
+    }
+
+    fn on_key(h: &mut Heard, key: Key, mods: Mods) -> KeyOutcome {
+        h.keys.push((key, mods));
+        KeyOutcome::Ignored
+    }
+
+    fn on_menu(h: &mut Heard, id: u32) -> KeyOutcome {
+        h.menu.push(id);
+        KeyOutcome::Handled
+    }
+
+    fn boot() -> Page {
+        let mut a = Page::default();
+        a.ui.sel.label.set(TEXT.to_owned());
+        a.ui.field = TextInput::new(FIELD);
+        a
+    }
+
+    fn program() -> Program<Page> {
+        static SHEET: [Rule; 1] = [Rule::new(Selector::Id("sel"), Patch::new().color(Color(0, 0, 0, 255)))];
+        application(boot)
+            .size(400, 120)
+            .style(&SHEET[..])
+            .fonts(FontSource::listed(FaceRef::from_static(pinned::bytes()), None))
+            .on_key(on_key)
+            .menu(&SECTIONS, |_: &Heard| MenuMask::ALL)
+            .on_menu(on_menu)
+    }
+
+    /// A clipboard that is not the desktop's.
+    struct Fake(Option<String>);
+    impl ClipText for Fake {
+        fn read(&mut self) -> Option<String> {
+            self.0.clone()
+        }
+        fn write(&mut self, text: &str) {
+            self.0 = Some(text.to_owned());
+        }
+    }
+
+    fn pump(s: &mut Local<Page, Crashing>) -> bool {
+        s.frame(0.0, 400, 120)
+    }
+
+    /// Drag across `text[from..to]` of node `wid`, whose text is `text`.
+    /// The caller asserts the selection it made: a frame answers whether it
+    /// ran, not whether the drag was taken.
+    fn drag(s: &mut Local<Page, Crashing>, m: &mut FontMetrics, wid: &str, text: &str, from: usize, to: usize) {
+        let i = fulgurite::style::index_of_wid(<Ui as Widget>::SUB_TABLE, wid).expect("a part");
+        let st = s.host.states[i];
+        let x_at = |m: &mut FontMetrics, n: usize| st.pos.x + st.pad.0 + m.measure_weighted(&text[..n], 16.0, 400.0, f32::INFINITY).w;
+        let y = st.pos.y + st.size.h / 2.0;
+        let (a, b) = (x_at(m, from), x_at(m, to));
+        s.post(Event::PointerDown { x: a, y, button: PointerButton::Left, clicks: 1 });
+        pump(s);
+        s.post(Event::PointerMove { x: b, y });
+        pump(s);
+        s.post(Event::up(b, y));
+        pump(s);
+    }
+
+    /// Ctrl+X as the window handles it: the modifier held, the clipboard
+    /// shortcut, a frame, the modifier let go.
+    fn ctrl_x(s: &mut Local<Page, Crashing>, clip: &mut Fake) -> bool {
+        s.post(Event::Modifiers(Mods::CTRL));
+        pump(s);
+        let consumed = clipboard_shortcut(s, Some(Key::Char('x')), Mods::CTRL, Os::Other, clip);
+        pump(s);
+        s.post(Event::Modifiers(Mods::NONE));
+        pump(s);
+        consumed
     }
 
     #[test]
     fn ctrl_x_on_a_selectable_copies_and_deletes_nothing() {
-        let font = FontStack::from_bytes(pinned::bytes(), None).expect("the pinned face parses");
-        let mut a = Page::default();
-        a.ui.sel.label.set(TEXT.to_owned());
-        let mut h: Host<Page> = Host::new(a, 400, 80);
-        h.set_stylesheet(&[Rule::new(Selector::Id("sel"), Patch::new().color(Color(0, 0, 0, 255)))]);
-        let mut m = FontMetrics::new(font);
-        h.pump_with(&mut m);
-        let i = fulgurite::style::index_of_wid(<Ui as fulgurite::Widget>::SUB_TABLE, "sel").expect("#sel");
-        let st = h.states[i];
-        let x_at = |m: &mut FontMetrics, n: usize| st.pos.x + st.pad.0 + m.measure_weighted(&TEXT[..n], 16.0, 400.0, f32::INFINITY).w;
-        let y = st.pos.y + st.size.h / 2.0;
-        let (from, to) = (x_at(&mut m, "copy ".len()), x_at(&mut m, "copy this".len()));
-        h.post(Event::PointerDown { x: from, y, button: PointerButton::Left, clicks: 1 });
-        let down = h.pump_with(&mut m);
-        h.post(Event::PointerMove { x: to, y });
-        let moved = h.pump_with(&mut m);
-        h.post(Event::up(to, y));
-        h.pump_with(&mut m);
-        let word = h.copy().map(str::to_owned);
+        let mut s: Local<Page, Crashing> = Local::from_program(program(), Crashing);
+        fulgurite_shell::fonts::lend(&mut s);
+        pump(&mut s);
+        let mut m = FontMetrics::new(FontStack::from_bytes(pinned::bytes(), None).expect("the pinned face parses"));
+        drag(&mut s, &mut m, "sel", TEXT, "copy ".len(), "copy this".len());
+        let word = s.copy();
         // The window's decision, from what the window reads: focus and the
         // session's copy.
         let decision = clipboard_decision(Shortcut {
             mods: Mods::CTRL,
             key: Some(Key::Char('x')),
-            focused: h.input.focus.is_some(),
+            focused: s.has_focus(),
             selection: word.is_some(),
             clipboard: false,
             os: Os::Other,
         });
-        println!("setup: drag handled {down}/{moved}, focus {:?} (#sel is {i}), selection {word:?}, decision {decision:?}", h.input.focus);
-        assert!(down && moved, "setup: the drag was not handled");
+        println!("setup: focus {:?}, selection {word:?}, decision {decision:?}", s.focus());
         assert_eq!(word.as_deref(), Some("this"), "setup: the drag did not select the word");
         assert_eq!(decision, Some(Clip::Cut), "setup: the window would not treat Ctrl+X as a Cut here");
 
-        // What `Win::clipboard_shortcut` posts after setting the clipboard.
-        h.post(Event::Key { key: Key::Backspace, down: true });
-        let handled = h.pump_with(&mut m);
-        let text = h.app.ui.sel.as_str().to_owned();
-        let still = h.copy().map(str::to_owned);
-        println!("Backspace after the Cut: handled {handled} (want false); text {text:?} (want {TEXT:?}); copy {still:?} (want \"this\")");
-        assert!(!handled, "the Cut's Backspace was handled by read-only text");
-        assert_eq!(text, TEXT, "the Cut changed the text");
-        assert_eq!(still.as_deref(), Some("this"), "the Cut's Backspace dropped the selection");
+        let mut clip = Fake(None);
+        let consumed = ctrl_x(&mut s, &mut clip);
+        let text = s.host.app.ui.sel.as_str().to_owned();
+        let still = s.copy();
+        let (keys, menu) = (s.host.app.heard.keys.clone(), s.host.app.heard.menu.clone());
+        println!(
+            "Ctrl+X on the label: consumed {consumed} (want true); clipboard {:?} (want \"this\"); text {text:?} (want {TEXT:?}); \
+             copy {still:?} (want \"this\"); on_key heard {keys:?} (want []); accelerators ran {menu:?} (want [])",
+            clip.0
+        );
+        assert!(consumed, "Ctrl+X with a selection was not consumed as a Cut");
+        assert_eq!(clip.0.as_deref(), Some("this"), "the Cut did not copy the word");
+        assert_eq!(text, TEXT, "the Cut changed read-only text");
+        assert_eq!(still.as_deref(), Some("this"), "the Cut dropped the selection");
+        assert!(keys.is_empty(), "the Cut's delete reached the application's key hook: {keys:?}");
+        assert!(menu.is_empty(), "the Cut's delete ran an accelerator: {menu:?}");
+    }
+
+    /// Accept: in a field the Cut deletes the selection, as one press and
+    /// its release, and the next real Backspace is a press (nothing left
+    /// held) that deletes one character. The hooks hear none of it.
+    #[test]
+    fn ctrl_x_in_a_field_deletes_the_selection_and_leaves_no_key_held() {
+        let mut s: Local<Page, Crashing> = Local::from_program(program(), Crashing);
+        fulgurite_shell::fonts::lend(&mut s);
+        pump(&mut s);
+        let mut m = FontMetrics::new(FontStack::from_bytes(pinned::bytes(), None).expect("the pinned face parses"));
+        drag(&mut s, &mut m, "field", FIELD, "cut ".len(), "cut this".len());
+        assert_eq!(s.copy().as_deref(), Some("this"), "setup: the drag did not select the word in the field");
+        let mut clip = Fake(None);
+        let consumed = ctrl_x(&mut s, &mut clip);
+        let after_cut = s.host.app.ui.field.as_str().to_owned();
+        s.post(Event::Key { key: Key::Backspace, down: true });
+        s.post(Event::Key { key: Key::Backspace, down: false });
+        pump(&mut s);
+        let after_bs = s.host.app.ui.field.as_str().to_owned();
+        let heard = (s.host.app.heard.keys.clone(), s.host.app.heard.menu.clone());
+        println!(
+            "Ctrl+X in the field: consumed {consumed}; clipboard {:?}; text {after_cut:?} (want \"cut  word\"); \
+             a Backspace after it: {after_bs:?} (want \"cut word\"); hooks heard {heard:?} (want ([], []))",
+            clip.0
+        );
+        assert!(consumed && clip.0.as_deref() == Some("this"), "the field's Cut did not copy");
+        assert_eq!(after_cut, "cut  word", "the field's Cut did not delete the selection");
+        assert_eq!(after_bs, "cut word", "the Backspace after a Cut did not delete one character (a key left held?)");
+        assert!(heard.0.is_empty() && heard.1.is_empty(), "a field's Cut reached the application's hooks: {heard:?}");
     }
 }
 

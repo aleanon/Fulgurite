@@ -122,7 +122,8 @@ impl ClipText for crate::Clipboard {
 ///
 /// [`clipboard_decision`] decides whether it is a shortcut at all. A copy
 /// or a cut consumes the key whenever the focused node answers a
-/// selection. **A paste consumes it only when the focused node took the
+/// selection; a cut deletes only in a node with a caret (M96/T96.6), so
+/// on read-only text it is a copy and posts no key at all. **A paste consumes it only when the focused node took the
 /// paste** ([`Session::paste`] answered `Some`; `docs/plan-desktop-integration.md`,
 /// X3): before, Ctrl+V with a `Button` or a menu bar focused and text on
 /// the clipboard was swallowed, so an Edit menu's Paste accelerator never
@@ -161,11 +162,18 @@ pub fn clipboard_shortcut(session: &mut dyn Session, key: Option<Key>, mods: Mod
             if let Some(text) = copied {
                 clip.write(&text);
             }
-            if decision == Some(Clip::Cut) {
-                // Cut is copy plus the delete the field already does: one
-                // edit path, so the caret and the shaped cache cannot
-                // disagree with a bespoke one.
+            // Cut is copy plus the delete the field already does: one
+            // edit path, so the caret and the shaped cache cannot disagree
+            // with a bespoke one. **Only to a node with a caret, and as a
+            // press and its release** (M96/T96.6, R-j-platform-1): a
+            // node that cannot delete (a `Selectable`, a read-only field)
+            // declined the made-up Backspace, which then went on to the
+            // program's `on_key` and a Ctrl+Backspace accelerator while
+            // Ctrl was held, and the press was never released. A caret is
+            // the question a paste's line ending asks (M94/T94.7).
+            if decision == Some(Clip::Cut) && session.caret_rect().is_some() {
                 session.post(fulgurite::Event::Key { key: Key::Backspace, down: true });
+                session.post(fulgurite::Event::Key { key: Key::Backspace, down: false });
             }
             true
         }

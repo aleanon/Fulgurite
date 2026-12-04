@@ -1491,6 +1491,7 @@ while proving nothing:
 | every test vs. a container's own background (M27/T27.3) | the journal folded a container's signature from its *children's*, so every container looked busy whenever anything under it moved — **one defect hid the other**, and no test could have seen the second while the first stood |
 | `shaping.rs`'s substitution test (M26/T26.17 #13) | it names substitution in its title and never triggers one: every system face has U+2212 and U+2014, so the fall-through it claims to cover is dead. Found by an injection that disabled substitution and left it green |
 | M38's review and its re-triage (2026-09-23/24) | 79 rows: 74, plus a dated addendum of 5 -- see `docs/results-deep-review.md` §4, which owns the tally and names each one's injection |
+| `clipboard_shortcut.rs::ctrl_x_on_a_selectable_copies_and_deletes_nothing` (M80/T80.4; repaired by M96/T96.6) | asserted the Cut's made-up Backspace was *not handled* by read-only text, which is the very condition that let it reach the program's key hook and a Ctrl+Backspace accelerator, and its program had neither to hear it |
 
 **Three were caught by injecting a fault; three by printing the measured
 number beside the bound and seeing the gap.** Neither method is
