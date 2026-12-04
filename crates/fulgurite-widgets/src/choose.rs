@@ -567,6 +567,9 @@ impl<const N: usize, S: TextStorage> Node for OptionList<N, S> {
             // leaves the list must not choose — every menu in every
             // toolkit commits on release, and choosing on the press also
             // closes the list under the finger that is still down.
+            // pointer-cancel: the release chooses and the press holds
+            // nothing, so a cancel (which never reaches here as a release)
+            // has nothing to undo (M96/T96.4).
             Event::PointerUp { .. } => match self.row_at(cx.local.y - self.pad_top) {
                 Some(idx) => {
                     self.picked = Some(idx);

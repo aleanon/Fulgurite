@@ -462,6 +462,8 @@ impl Node for CommandList {
                 self.hot = self.row_at(cx.local.y - self.pad_top);
                 was != self.hot
             }
+            // pointer-cancel: the release chooses and the press holds
+            // nothing, so a cancel has nothing to undo (M96/T96.4).
             // **On the release**, as every menu commits; a release over a
             // disabled row (or the padding) is the menu's and chooses
             // nothing, so the list stays open.

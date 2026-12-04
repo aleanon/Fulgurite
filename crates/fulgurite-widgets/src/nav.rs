@@ -879,7 +879,8 @@ pub struct PullToRefresh<W: Widget> {
     /// Set when `pull` crosses `threshold`; cleared by `take_triggered`.
     triggered: bool,
     /// Where a pointer drag started, less the pull it started from — set
-    /// by a press, cleared by the release (M57/B40).
+    /// by a press, cleared by the release (M57/B40) or a cancel, which
+    /// also springs the pull back without arming (M96/T96.4).
     drag_from: Option<f32>,
     /// **Held open while the application refreshes** — M57/B40. Set it
     /// when you take the trigger, clear it when the work is done; while it
@@ -1111,6 +1112,17 @@ impl<W: Widget> Node for PullToRefresh<W> {
             Event::PointerUp { .. } => {
                 self.drag_from = None;
                 self.release()
+            }
+            // **A cancel springs back and refreshes nothing** (M96/T96.4,
+            // R-j-critic-2): a primary touch's `Cancel` (a system gesture,
+            // a palm) reaches the capture holder as this, and it was
+            // ignored, so the content stayed held down and armed and the
+            // next plain tap fired a refresh the user had cancelled.
+            Event::PointerCancel { .. } => {
+                let held = self.drag_from.take().is_some();
+                let moved = self.pull != 0.0;
+                self.pull = 0.0;
+                held || moved
             }
             _ => false,
         }

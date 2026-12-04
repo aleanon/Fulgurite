@@ -592,6 +592,8 @@ impl Event {
     /// Which button, for the events that carry one; [`PointerButton::Left`]
     /// otherwise — a key event has no button and no caller should ask.
     pub fn button(&self) -> PointerButton {
+        // pointer-cancel: a getter, not a gesture; a cancel carries no
+        // button and answers `Left`, the pointer it cancels (M96/T96.4).
         match *self {
             Event::PointerDown { button, .. } | Event::PointerUp { button, .. } => button,
             _ => PointerButton::Left,

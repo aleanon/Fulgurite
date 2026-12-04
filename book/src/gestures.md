@@ -35,7 +35,11 @@ the pointer events a mouse would have sent: a move and a press on
 `Begin`, a move on `Move`, a release on `End`. That is why a tap presses
 a `Button` although no widget handles touch itself. A `Cancel` becomes
 `Event::PointerCancel`, which ends the gesture and activates nothing: a
-cancelled tap is not a click. Other fingers never drive the pointer.
+cancelled tap is not a click. The capture holder is told, and every widget
+that keeps state from a press drops it there: a cancelled pull springs
+back without refreshing, a cancelled scrub drops its preview
+(`scripts/check_pointer_cancel.sh` holds every release site to a cancel,
+M96/T96.4). Other fingers never drive the pointer.
 
 **A lifted finger is over nothing.** After the release, or the cancel,
 the host posts `Event::PointerLeft`, the event a pointer leaving the

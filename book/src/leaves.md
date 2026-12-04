@@ -142,7 +142,8 @@ runs only on activation and a captured release activates nothing:
 
 A drag moves the knob without seeking, and its release seeks: a seek
 restarts the feed, and one per pointer move would restart it sixty times
-a second. What a frame costs on the frame thread (no allocation) and what
+a second. A cancelled drag (a touch the system took back) drops
+its preview and seeks nothing (M96/T96.4). What a frame costs on the frame thread (no allocation) and what
 the software backend holds at 1280 × 720 are in `docs/results-images.md`
 T84.8.
 

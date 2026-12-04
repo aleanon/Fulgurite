@@ -836,6 +836,8 @@ impl<const KIND: u8, const N: usize, S: TextStorage> Node for Pad<KIND, N, S> {
             // **On the release**, the way every menu commits — and for
             // the same reason `OptionList` does (T27.9): a press that
             // drags off the cell must not choose it.
+            // pointer-cancel: the release chooses and the pad takes no
+            // press, so a cancel has nothing to undo (M96/T96.4).
             Event::PointerUp { .. } => {
                 if KIND == DATE && cx.local.y - pad.top < self.head() {
                     // **Only the arrows page** — M57/B17. Any press in the
@@ -1269,6 +1271,8 @@ impl<const KIND: u8, const N: usize, S: TextStorage> Node for Picker<KIND, N, S>
             // node's own index (`node(1)` is `self`), so a release aimed
             // at it arrives with `node == target`; one bubbled up from the
             // pad does not.
+            // pointer-cancel: the release toggles and the press holds
+            // nothing, so a cancel has nothing to undo (M96/T96.4).
             Event::PointerUp { .. } | Event::Key { key: Key::Enter | Key::Space, down: true }
                 if cx.target != cx.node =>
             {

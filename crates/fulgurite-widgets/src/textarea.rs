@@ -1361,6 +1361,9 @@ impl<S: TextBuffer> Node for TextArea<S> {
                 let at = self.at_pointer(cx);
                 core::mem::replace(&mut self.caret, at) != at
             }
+            // pointer-cancel: what a drag selected stays selected, and the
+            // release only drops an empty anchor, which equals the caret
+            // and is reset by the next press (M96/T96.4).
             Event::PointerUp { .. } => {
                 if self.selection().is_none() {
                     self.anchor = None;

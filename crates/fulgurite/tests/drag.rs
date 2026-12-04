@@ -158,6 +158,7 @@ fn the_payload_is_in_the_type_not_boxed() {
 /// drop and handed the payload over at a point the user never released
 /// on. Prints the phase and the payload after the cancel and after the
 /// next tap.
+// cancel: Drag (scripts/check_pointer_cancel.sh)
 #[test]
 fn a_cancel_ends_a_drag_and_drops_nothing() {
     let mut d: Drag<u32> = Drag::default();

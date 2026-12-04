@@ -1239,6 +1239,9 @@ impl<S: TextBuffer, K: InputKind> Node for TextInput<S, K> {
             // selection: `selection()` already reports `None` for a
             // zero-width range, and dropping the anchor here keeps
             // `anchor.is_some()` meaning "there is a selection".
+            // pointer-cancel: what a drag selected stays selected, and the
+            // release only drops an empty anchor, which equals the caret
+            // and is reset by the next press (M96/T96.4).
             Event::PointerUp { .. } => {
                 if self.selection().is_none() {
                     self.anchor = None;

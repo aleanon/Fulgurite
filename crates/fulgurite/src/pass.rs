@@ -712,6 +712,8 @@ fn secondary<S: crate::event::App, O: crate::overlay::OverlaySink>(
     consumed: &mut Consumed,
 ) -> Option<bool> {
     use crate::event::{Event, PointerButton};
+    // pointer-cancel: a cancel is the primary pointer's, and goes to the
+    // capture in `dispatch_at` before this is asked (M96/T96.4).
     let (x, y) = match *ev {
         Event::PointerDown { x, y, button, .. } | Event::PointerUp { x, y, button } if button != PointerButton::Left => (x, y),
         _ => return None,

@@ -628,7 +628,11 @@ impl<R: Widget + Default + Node + 'static, D: 'static, const C: usize, H: TextSt
                 let grab = self.drag.unwrap_or(0.0);
                 self.scroll_thumb_to(cx.local.y - self.header - grab)
             }
-            Event::PointerUp { .. } if self.drag.is_some() => {
+            // A cancel lets go of the thumb as a release does (M96/T96.4,
+            // R-j-critic-2's sibling): the drag survived it, and the next
+            // press on a cell, which gives the grid the pointer again,
+            // scrolled the rows by the thumb's mapping.
+            Event::PointerUp { .. } | Event::PointerCancel { .. } if self.drag.is_some() => {
                 self.drag = None;
                 true
             }

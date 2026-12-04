@@ -285,7 +285,8 @@ impl Node for SeekTrack {
     ///
     /// Consuming the press captures the pointer, so the drag keeps
     /// arriving after it leaves the track, and the release is the
-    /// track's too. Enter and Space are consumed and do nothing: the
+    /// track's too; a cancel drops the drag's preview and seeks nothing.
+    /// Enter and Space are consumed and do nothing: the
     /// track's handler is `on_seek`, and an activation reaching it would
     /// hand it no fraction.
     fn on_event(&mut self, ev: &Event, cx: &EventCtx) -> bool {
@@ -308,6 +309,10 @@ impl Node for SeekTrack {
                 self.seek(f)
             }
             // ANCHOR_END: seek
+            // **A cancel drops the preview and seeks nothing** (M96/T96.4,
+            // R-j-critic-2's sibling): the knob stayed at the cancelled
+            // drag's point, drawn there instead of the video's position.
+            Event::PointerCancel { .. } => self.preview.take().is_some(),
             Event::Key { key: Key::Left | Key::Down, down: true } => self.seek(self.value - self.step),
             Event::Key { key: Key::Right | Key::Up, down: true } => self.seek(self.value + self.step),
             Event::Key { key: Key::PageDown, down: true } => self.seek(self.value - self.step * 10.0),

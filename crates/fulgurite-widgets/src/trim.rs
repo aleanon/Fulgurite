@@ -571,6 +571,9 @@ impl<T: TextStorage, S: 'static> Node for Chip<T, S> {
         let over = self.removable && cx.local.x >= self.width - self.pad_right - self.extra();
         match ev {
             Event::PointerDown { .. } => self.on_x = over,
+            // pointer-cancel: `on_x` is read only when a click activates,
+            // and an activation needs a press on the chip, which sets it
+            // afresh (M96/T96.4).
             Event::PointerUp { .. } => self.on_x &= over,
             Event::Key { .. } => self.on_x = false,
             _ => {}
