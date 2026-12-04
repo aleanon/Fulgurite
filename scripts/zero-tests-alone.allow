@@ -37,6 +37,7 @@ fulgurite-shell/textarea_visible: `cfg(feature = "fonts")`, off in the crate's d
 fulgurite-shell/textarea_wheel: `cfg(feature = "fonts")`, off in the crate's default build
 fulgurite-shell/trailing_newline_caret: `cfg(feature = "fonts")`, off in the crate's default build
 fulgurite-wgpu/shader: `cfg(feature = "shader")`, off in the crate's default build
+fulgurite-widgets/a11y_follows_keys: `cfg(feature = "a11y")`, off in the crate's default build
 fulgurite-widgets/a11y_roles: `cfg(feature = "a11y")`, off in the crate's default build
 fulgurite-widgets/divider_a11y: `cfg(feature = "a11y")`, off in the crate's default build
 fulgurite-widgets/pane_grid_keyboard_divider: `cfg(feature = "a11y")`, off in the crate's default build
