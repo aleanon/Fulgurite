@@ -182,3 +182,68 @@ fn an_inline_text_area_carries_one_cluster_array() {
         assert_eq!(cluster, 12, "a leaf-tier cluster is not 12 bytes");
     }
 }
+
+/// A full note: eight bytes in eight, so the measurer's end cluster is
+/// the one the store refuses.
+#[derive(StaticTree, Default)]
+#[widget(column)]
+struct FullNoteUi {
+    note: TextArea<InlineText<8>>,
+}
+
+/// The rects a node paints in one colour, on the leaf tier, where there
+/// is no `DisplayList` to record into.
+struct Tints(Vec<fulgurite::display::Rect>, fulgurite::display::Color);
+
+impl fulgurite::display::Painter for Tints {
+    fn rect(&mut self, r: fulgurite::display::Rect, c: fulgurite::display::Color) {
+        if c == self.1 {
+            self.0.push(r);
+        }
+    }
+    fn text_run(&mut self, _: fulgurite::display::Rect, _: &str, _: f32, _: f32, _: u8, _: fulgurite::style::TextLook, _: fulgurite::display::Color) {}
+    fn rounded_rect(&mut self, _: fulgurite::display::Rect, _: fulgurite::display::Color, _: f32) {}
+    fn shadow(&mut self, _: fulgurite::display::Rect, _: f32, _: f32, _: Option<fulgurite::desc::Point>, _: fulgurite::display::Color) {}
+    fn stroked_rect(&mut self, _: fulgurite::display::Rect, _: fulgurite::display::Color, _: f32, _: f32) {}
+    fn line(&mut self, _: fulgurite::desc::Point, _: fulgurite::desc::Point, _: f32, _: fulgurite::display::Color) {}
+    fn gradient(&mut self, _: fulgurite::display::Rect, _: fulgurite::display::Stops, _: fulgurite::display::GradShape, _: f32) {}
+    fn image(&mut self, _: fulgurite::display::Rect, _: fulgurite::display::ImageId, _: fulgurite::display::Color, _: u32) {}
+    fn glass(&mut self, _: fulgurite::display::Rect, _: f32, _: fulgurite::display::Material) {}
+    fn push_clip(&mut self, _: fulgurite::display::Rect) {}
+    fn pop_clip(&mut self) {}
+    fn fills(&self) -> &[fulgurite::style::Fill] {
+        &[]
+    }
+    fn path(&mut self, _: &[fulgurite::display::PathEl], _: fulgurite::display::Affine, _: fulgurite::display::PathPaint) {}
+}
+
+/// **A full inline text area tints its last character on the leaf tier**
+/// — M96/T96.15 (R-j-text-2). With no allocator the area keeps no line
+/// ends, only where the last character a full store kept ends
+/// (`cut_end`); before it the select-all tint over a full
+/// `TextArea<InlineText<8>>` stopped one character short.
+#[test]
+fn a_full_leaf_text_area_tints_its_last_character() {
+    use fulgurite::widget::Node;
+    const TINT: fulgurite::display::Color = fulgurite::display::Color(1, 2, 3, 255);
+    let mut note = TextArea::new("abcdefgh");
+    note.selection_color = Some(TINT);
+    let mut ui = FullNoteUi { note };
+    let mut st = [NodeState::default(); FullNoteUi::NODE_COUNT];
+    let mut sty = [Style::default(); FullNoteUi::NODE_COUNT];
+    pass::default_styles_into(&ui, &mut sty);
+    let mut face = embedded::face::FACE;
+    {
+        let mut cx = fulgurite::cx::LayoutCx::new(&mut face);
+        pass::layout_with(&mut ui, &mut cx, &sty, &mut st, VIEW);
+    }
+    assert_eq!(ui.note.as_str().len(), 8, "setup: the note is not full");
+    assert!(ui.note.select_all(), "setup: nothing to select");
+    let want = fulgurite::TextMeasure::measure(&mut face, "abcdefgh", st[1].font_size, f32::INFINITY).w;
+    let mut p = Tints(Vec::new(), TINT);
+    ui.note.paint(&st, 1, &mut p);
+    let got: f32 = p.0.iter().map(|r| r[2] - r[0]).sum();
+    println!("leaf TextArea<InlineText<8>> full: tint {:?} covers {got} px (want {want}, the text's width, within the 1 px a lone character measures apart from the run)", p.0);
+    assert!(want > 0.0, "setup: the face measured nothing");
+    assert!((got - want).abs() < 1.0, "a full leaf text area does not tint its last character: {got} of {want}");
+}

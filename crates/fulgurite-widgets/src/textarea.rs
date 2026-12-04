@@ -138,6 +138,25 @@ pub struct TextArea<S: TextBuffer = fulgurite::text::DefaultTextStorage> {
     /// [`TextMeasure::lines_differ`]: fulgurite::TextMeasure::lines_differ
     /// [`TextBuffer::Scratch`]: fulgurite::text::TextBuffer::Scratch
     relined: S::Scratch,
+    /// **Where each line's last character ends** — M96/T96.15
+    /// (R-j-text-2): one entry per line, `caret::spans`' `ends`. A
+    /// cluster carries only its leading edge, and the last one on a
+    /// soft-wrapped line has its successor on the next line, so without
+    /// this the last letter of every wrapped line was never tinted nor
+    /// underlined while composing. `Selectable::line_ends`' twin, built
+    /// the same way when the text is shaped.
+    #[cfg(feature = "alloc")]
+    line_ends: alloc::vec::Vec<f32>,
+    /// **Where the last character a full cluster store kept ends**, and
+    /// its line — M96/T96.15 (R-j-text-2), on the tier with no
+    /// allocator: a full `InlineClusters<N>` refused the end cluster, so
+    /// the text's last character had no trailing edge (M91's R-l-4, which
+    /// `TextInput` answers with its run's width). `None` when the store
+    /// was not cut short. **A soft-wrapped line's end is not kept on this
+    /// tier**: there is no allocator to hold one per line, so its last
+    /// letter stays untinted there; with `alloc`, `line_ends` holds them.
+    #[cfg(not(feature = "alloc"))]
+    cut_end: Option<(fulgurite::cx::LineIx, f32)>,
     /// What `clusters` was shaped from: the text's length beside the
     /// [`MeasureKey`](fulgurite::text::MeasureKey) every text memo
     /// builds (M45/T45.2), with the *inner* width as its limit — a text
@@ -198,6 +217,10 @@ impl<S: TextBuffer> Default for TextArea<S> {
             label: fulgurite::widget::SpokenName::NONE,
             clusters: S::Clusters::default(),
             relined: S::Scratch::default(),
+            #[cfg(feature = "alloc")]
+            line_ends: alloc::vec::Vec::new(),
+            #[cfg(not(feature = "alloc"))]
+            cut_end: None,
             shaped_key: None,
             shaped_h: 0.0,
             line_h: 0.0,
@@ -907,10 +930,64 @@ impl<S: TextBuffer> TextArea<S> {
     /// selection is one rect per visually contiguous span
     /// ([`crate::caret::spans`]). It was each line's lowest to highest
     /// selected x, which over `abc שלום` tinted the unselected letters
-    /// between the two parts. A line's last cluster ends where it starts
-    /// (its trailing edge is on no cluster of the line), as before.
+    /// between the two parts. **A line's last character ends at its
+    /// `line_ends` entry** (M96/T96.15, R-j-text-2): it ended where it
+    /// started, so a soft-wrapped line's last letter and a full inline
+    /// store's last character were never tinted.
     fn selection_runs(&self, sel: &core::ops::Range<usize>, mut f: impl FnMut(f32, f32, fulgurite::cx::LineIx)) {
-        crate::caret::spans(self.clusters.as_slice(), sel.clone(), &[], &mut f);
+        let cl = self.clusters.as_slice();
+        #[cfg(feature = "alloc")]
+        crate::caret::spans(cl, sel.clone(), &self.line_ends, 0, &mut f);
+        #[cfg(not(feature = "alloc"))]
+        {
+            let one = self.cut_end.map(|(_, x)| [x]);
+            let ends: &[f32] = one.as_ref().map_or(&[], |a| a);
+            crate::caret::spans(cl, sel.clone(), ends, self.cut_end.map_or(0, |(l, _)| l), &mut f);
+        }
+    }
+
+    /// Fill `line_ends` (or `cut_end`) from the clusters just shaped —
+    /// M96/T96.15 (R-j-text-2). A line's end is its last cluster's
+    /// leading edge plus that character's width, to the left when it
+    /// runs right to left, as `Selectable` measures it. Only a line whose
+    /// last cluster is a character costs a measurement: one ended by a
+    /// `'\n'`, or by the text's end, ends where that cluster is.
+    fn measure_line_ends(&mut self, cx: &mut LayoutCx, px: f32, weight: f32) {
+        let text = self.text.as_ref();
+        let cl = self.clusters.as_slice();
+        let end_of = |cx: &mut LayoutCx, k: usize| {
+            let c = cl[k];
+            let to = cl.get(k + 1).map_or(text.len(), |n| n.byte as usize);
+            let ch = text.get(c.byte as usize..to).unwrap_or("").trim_end_matches(['\n', '\r']);
+            let w = if ch.is_empty() { 0.0 } else { cx.text.measure_weighted(ch, px, weight, f32::INFINITY).w };
+            if c.rtl { c.x - w } else { c.x + w }
+        };
+        #[cfg(feature = "alloc")]
+        {
+            self.line_ends.clear();
+            for k in 0..cl.len() {
+                let c = cl[k];
+                if cl.get(k + 1).is_some_and(|n| n.line == c.line) {
+                    continue;
+                }
+                while self.line_ends.len() < c.line as usize {
+                    self.line_ends.push(c.x);
+                }
+                let e = end_of(cx, k);
+                self.line_ends.push(e);
+            }
+        }
+        #[cfg(not(feature = "alloc"))]
+        {
+            // Cut short: the store is full and its last cluster is not the
+            // text's end, which a measurer always reports.
+            self.cut_end = match cl.last() {
+                Some(c) if fulgurite::cx::GlyphSink::is_full(&self.clusters) && (c.byte as usize) < text.len() => {
+                    Some((c.line, end_of(cx, cl.len() - 1)))
+                }
+                _ => None,
+            };
+        }
     }
 
     /// Where a pointer event landed, in byte offsets.
@@ -1086,6 +1163,7 @@ impl<S: TextBuffer> Node for TextArea<S> {
                 }
                 self.line_h = fulgurite::cx::pitch(me.line_height, px);
             }
+            self.measure_line_ends(cx, px, me.font_weight);
             self.shaped_key = Some(key);
         }
 

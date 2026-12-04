@@ -782,7 +782,7 @@ impl<S: TextBuffer, K: InputKind> TextInput<S, K> {
         if cl.is_empty() {
             return f(self.x_of(range.start), self.x_of(range.end));
         }
-        crate::caret::spans(cl, range, &[self.shaped_size.0], &mut |a, b, _| f(a, b));
+        crate::caret::spans(cl, range, &[self.shaped_size.0], 0, &mut |a, b, _| f(a, b));
     }
 }
 

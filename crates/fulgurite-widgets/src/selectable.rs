@@ -196,7 +196,7 @@ impl<S: TextStorage> Selectable<S> {
     /// tinted the unselected letters between the parts. A row's last
     /// character ends at its `line_ends` entry.
     fn tint_rows(&self, sel: core::ops::Range<usize>, mut f: impl FnMut(f32, f32, fulgurite::cx::LineIx)) {
-        crate::caret::spans(&self.clusters, sel, &self.line_ends, &mut f);
+        crate::caret::spans(&self.clusters, sel, &self.line_ends, 0, &mut f);
     }
 }
 

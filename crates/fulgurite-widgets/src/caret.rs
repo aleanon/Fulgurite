@@ -48,7 +48,9 @@ const TOUCH: f32 = 0.5;
 /// the x of the cluster after it in the list — which at a direction
 /// change is the ending run's trailing insertion point, so the edge
 /// exists — on the same line, and the line's entry in `ends` when the
-/// line ends there (its leading edge when `ends` has none). Whether that
+/// line ends there (its leading edge when `ends` has none). `ends[0]` is
+/// line `first`'s, so a caller that knows one line's end alone passes
+/// that line and a one-entry slice. Whether that
 /// edge lies left or right of the leading one is the cluster's `rtl`, so
 /// a span is the min and max of the two. Consecutive clusters whose spans
 /// meet join one rect; a span that does not starts another, so selecting
@@ -60,7 +62,13 @@ const TOUCH: f32 = 0.5;
 /// Not generic, on purpose: `TextInput` is in every firmware binary and
 /// paints its selection and its composing underline through this, so one
 /// copy serves all three widgets (`docs/results-embedded.md` M81/T81.5).
-pub(crate) fn spans(cl: &[Cluster], sel: core::ops::Range<usize>, ends: &[f32], f: &mut dyn FnMut(f32, f32, fulgurite::cx::LineIx)) {
+pub(crate) fn spans(
+    cl: &[Cluster],
+    sel: core::ops::Range<usize>,
+    ends: &[f32],
+    first: fulgurite::cx::LineIx,
+    f: &mut dyn FnMut(f32, f32, fulgurite::cx::LineIx),
+) {
     // `cur` grows in source order; a finished one waits in `held` one
     // step, so a run that ends against the span before it (a whole word
     // selected after its neighbour) still joins it.
@@ -75,7 +83,7 @@ pub(crate) fn spans(cl: &[Cluster], sel: core::ops::Range<usize>, ends: &[f32], 
         }
         let trail = match next {
             Some(n) if n.line == c.line => n.x,
-            _ => ends.get(c.line as usize).copied().unwrap_or(c.x),
+            _ => c.line.checked_sub(first).and_then(|l| ends.get(l as usize)).copied().unwrap_or(c.x),
         };
         let s = Span(c.x.min(trail), c.x.max(trail), c.line);
         cur = Some(match cur {
