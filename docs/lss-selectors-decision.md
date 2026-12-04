@@ -187,9 +187,17 @@ the core (`examples/showcase`, `max_by_key`) is unaffected.
   id.
 - `LOW_RULES` lists the rules that need no id, in sheet order, up to
   32. That is today's list, plus any complex rule that needs no id.
-- A node without an id walks that list, and any other node walks the
-  whole sheet. A sheet with more than 32 such rules walks the whole
-  sheet for every node, as today.
+  **Since M96/T96.13 (R-j-style-3) the list starts after the sheet's
+  first rule that needs an id**: the rules before it are walked as a
+  slice and need no list.
+- A node without an id walks that slice and that list, and any other node
+  walks the whole sheet. A sheet with more than 32 such rules after its
+  first id rule walks the rest of the sheet for every unnamed node,
+  passing over each id rule by one byte test. Until T96.13 the list began
+  at rule 0, so a sheet with more than 32 no-id rules in all walked every
+  id rule for every node: the showcase's own sheet did (130 rules, 76 of
+  them), and one rule past the 32nd cost every id rule again
+  (`docs/results-frame-cost.md`, "The showcase's real sheet").
 - Within either walk, a rule that needs a class is passed over for a
   node without classes, by one byte test.
 - `Id("")` needs no id, so it is on the list and still matches every

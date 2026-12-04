@@ -5049,9 +5049,13 @@ pub fn cascade_with(
     cascade_range(table, seeds, sheet, palette, out, 0..table.len(), None, live);
 }
 
-/// How many rules that need no id [`cascade_range`] lists, so a node
-/// without an id need not step over the rules that need one (M92/T92.63):
-/// 64 B of stack. A sheet with more walks every rule for every node.
+/// How many rules that need no id [`cascade_range`] lists **after the
+/// sheet's first rule that needs one**, so a node without an id need not
+/// step over the rules that do (M92/T92.63): 64 B of stack. The rules
+/// before that one are walked as a slice and need no list
+/// ([`Prepared::head`], M96/T96.13). Past this, a node without an id walks
+/// the rest of the sheet passing over each id rule by one byte test, so
+/// one rule more costs one rule more, not every id rule again.
 const LOW_RULES: usize = 32;
 
 /// [`cascade_with`], restricted to a range of the table.
@@ -5075,6 +5079,15 @@ fn cascade_range(
 /// same walk, which [`restyle_states`] lists its state rules from
 /// (M62/T62.7a); the cascade's is empty.
 struct Prepared {
+    /// **How many rules lead the sheet before the first that needs an id**
+    /// — M96/T96.13 (R-j-style-3). A node without an id walks these as a
+    /// slice. The list below began at rule 0, so a sheet with more than
+    /// [`LOW_RULES`] rules needing no id listed nothing: the showcase's
+    /// (130 rules, 76 of them) walked all 54 of its id rules for every node,
+    /// and one `Kind` rule added past the 32nd cost every id rule again
+    /// (`docs/results-frame-cost.md`, "The showcase's real sheet").
+    head: usize,
+    /// The rules after [`Prepared::head`] that need no id, in sheet order.
     low: [u16; LOW_RULES],
     n_low: usize,
     any_class: u8,
@@ -5095,17 +5108,24 @@ impl Prepared {
         // needs a class is passed over for a node without classes, by one
         // byte test. A rule *needs* what its subject carries; an ancestor's
         // parts do not count.
-        let mut p = Prepared { low: [0u16; LOW_RULES], n_low: 0, any_class: 0 };
+        let mut p = Prepared { head: 0, low: [0u16; LOW_RULES], n_low: 0, any_class: 0 };
+        let mut led = true;
         for (k, r) in sheet.iter().enumerate() {
             // Whether any rule needs a class: a sheet with none never tests
             // for one, as a sheet with no `Class` rule skipped that level
             // before.
             p.any_class |= r.selector.needs() & NEEDS_CLASS;
             if r.selector.needs() & NEEDS_ID == 0 {
-                if p.n_low < LOW_RULES && k <= u16::MAX as usize {
-                    p.low[p.n_low] = k as u16;
+                if led {
+                    p.head = k + 1;
+                } else {
+                    if p.n_low < LOW_RULES && k <= u16::MAX as usize {
+                        p.low[p.n_low] = k as u16;
+                    }
+                    p.n_low += 1;
                 }
-                p.n_low += 1;
+            } else {
+                led = false;
             }
             each(k, r);
         }
@@ -5137,8 +5157,7 @@ fn cascade_nodes(
     // (M26/T26.6). A compound selector has more levels than four, and
     // `#card.wide` is an id rule and a class rule at once, so the order
     // became the sheet's property instead of the loop's.
-    let (low, n_low, any_class) = (&prep.low, prep.n_low, prep.any_class);
-    let listed = n_low <= LOW_RULES;
+    let any_class = prep.any_class;
     // **`:disabled` is two-phase** (M64/T64.6, Q7): the walk below
     // resolves `disabled` with every `:disabled` part unmet, and a node it
     // resolved disabled is walked once more from its seed with the part
@@ -5167,8 +5186,8 @@ fn cascade_nodes(
             #[cfg(feature = "alloc")]
             disabled: false,
         };
-        if d.wid.is_empty() && listed {
-            apply_matching(low[..n_low].iter().map(|&k| &sheet[k as usize]), lacks, d, kind, &at, &mut s, palette);
+        if d.wid.is_empty() {
+            apply_unnamed(sheet, prep, lacks, d, kind, &at, &mut s, palette);
         } else {
             apply_matching(sheet.iter(), lacks, d, kind, &at, &mut s, palette);
         }
@@ -5241,8 +5260,8 @@ fn disabled_phase(sheet: Stylesheet, prep: &Prepared, palette: &Palette, seed: &
     let mut s = seed.style(palette);
     let at = Pos { disabled: true, ..*at };
     let d = &at.table[at.i];
-    if d.wid.is_empty() && prep.n_low <= LOW_RULES {
-        apply_matching(prep.low[..prep.n_low].iter().map(|&k| &sheet[k as usize]), lacks, d, seed.kind, &at, &mut s, palette);
+    if d.wid.is_empty() {
+        apply_unnamed(sheet, prep, lacks, d, seed.kind, &at, &mut s, palette);
     } else {
         apply_matching(sheet.iter(), lacks, d, seed.kind, &at, &mut s, palette);
     }
@@ -5251,6 +5270,41 @@ fn disabled_phase(sheet: Stylesheet, prep: &Prepared, palette: &Palette, seed: &
     // it.
     s.disabled = true;
     s
+}
+
+/// The walk of a node without an id — M92/T92.63, M96/T96.13: the sheet's
+/// leading rules that need no id as a slice, then the listed ones after
+/// them, or, past [`LOW_RULES`], the rest of the sheet with each id rule
+/// passed over by one byte test. Every rule it skips needs an id, so it
+/// applies what a walk of the whole sheet would, in the same order.
+///
+/// **It returns after the slice when nothing follows it.** Without that a
+/// sheet whose no-id rules all lead it (the showcase's) paid the empty
+/// list's walk on every node, +8.6% on its 76 rules; and the first shape
+/// tried, the list kept from rule 0 beside a slice walk out of line, slowed
+/// the 2-rule sheet by a fifth (`docs/results-frame-cost.md`, "The
+/// showcase's real sheet").
+#[inline(always)]
+#[allow(clippy::too_many_arguments)]
+fn apply_unnamed(
+    sheet: Stylesheet,
+    prep: &Prepared,
+    lacks: u8,
+    d: &NodeDesc,
+    kind: &str,
+    at: &Pos<'_>,
+    s: &mut Style,
+    palette: &Palette,
+) {
+    apply_matching(sheet[..prep.head].iter(), lacks, d, kind, at, s, palette);
+    if prep.n_low == 0 {
+        return;
+    }
+    if prep.n_low <= LOW_RULES {
+        apply_matching(prep.low[..prep.n_low].iter().map(|&k| &sheet[k as usize]), lacks, d, kind, at, s, palette);
+    } else {
+        apply_matching(sheet[prep.head..].iter(), lacks | NEEDS_ID, d, kind, at, s, palette);
+    }
 }
 
 /// Apply each of `rules` that matches the node, in order — the cascade's
@@ -5986,6 +6040,26 @@ pub struct Restyled {
 /// whether one names it; a sheet with more asks every rule (64 B of stack).
 const STATE_RULES: usize = 32;
 
+/// Whether `r` is one of the state rules [`restyle_states`] lists.
+#[inline(always)]
+fn is_state_rule(r: &Rule) -> bool {
+    matches!(r.selector, Selector::Complex(c) if !c.states.is_empty())
+}
+
+/// **What the cascade's fixed-size lists hold for `sheet`, against what
+/// they can** — M96/T96.13 (R-j-style-3). `[(no-id rules listed after the
+/// first id rule, LOW_RULES), (state rules, STATE_RULES)]`, counted by the
+/// same walk the cascade makes ([`Prepared::of`]). A sheet past a list's
+/// capacity still styles correctly and pays more per node;
+/// `fulgurite-shell`'s `tests/sheet_lists.rs` holds every sheet in the
+/// repository inside both. Not API.
+#[doc(hidden)]
+pub fn cascade_lists(sheet: Stylesheet) -> [(usize, usize); 2] {
+    let mut states = 0;
+    let prep = Prepared::of(sheet, |_, r| states += usize::from(is_state_rule(r)));
+    [(prep.n_low, LOW_RULES), (states, STATE_RULES)]
+}
+
 /// **Re-cascade what a change of interaction can restyle, and mark it** —
 /// M62/T62.7a (`docs/lss-selectors-decision.md` §3.3).
 ///
@@ -6032,13 +6106,11 @@ pub fn restyle_states<W: crate::widget::Widget + ?Sized>(
     let mut listed = [0u16; STATE_RULES];
     let mut n_listed = 0usize;
     let prep = Prepared::of(sheet, |k, r| {
-        if let Selector::Complex(c) = r.selector {
-            if !c.states.is_empty() {
-                if n_listed < STATE_RULES && k <= u16::MAX as usize {
-                    listed[n_listed] = k as u16;
-                }
-                n_listed += 1;
+        if is_state_rule(r) {
+            if n_listed < STATE_RULES && k <= u16::MAX as usize {
+                listed[n_listed] = k as u16;
             }
+            n_listed += 1;
         }
     });
     let names = |i: usize, set: StateSet| -> bool {

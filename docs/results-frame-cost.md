@@ -1078,7 +1078,12 @@ list. That needs an API (a row mark, or a generation per item, as
 
 **The cascade** (R-g-frame-9), `benches --bin cascade`, the showcase
 sheet's three `Kind` rules and R − 3 `Id` rules over Ten10, which
-carries no ids; ns:
+carries no ids; ns. *(Corrected 2026-12-04, M96/T96.13, R-j-style-3: the
+"showcase-shaped sheet" below is a synthetic 27-rule sheet, 24 `Id` and
+3 `Kind`, kept as K62.1's arm. It does not resemble the showcase, whose
+`showcase.lss` lowers to 130 rules, 76 of them needing no id, which put
+it past the 32-entry list this fix introduced, so the reference
+application never took the skip; "The showcase's real sheet" below.)*
 
 | sheet | parent | with the fix |
 |---|---|---|
@@ -1105,6 +1110,60 @@ The frame arm, the same session: `idle (floor)` 52.95 µs against a
 parent maximum of 80.90, `ALL rows: +paint` 1,256.7 against 1,429.1, `+render (damage)` 72.35
 against 74.60, `+paint (culled)` 18.80 against 20.90 (a `List` row: the
 halved cull).
+
+### The showcase's real sheet (M96/T96.13, R-j-style-3, 2026-12-04)
+
+The skip above lists at most 32 rules that need no id (`LOW_RULES`, 64 B
+of stack), and a sheet with more walked every rule for every node.
+`examples/showcase/showcase.lss` lowers to **130 rules, 76 of them needing
+no id**, so the reference application never took it, and one rule past the
+32nd cost every id rule again. `benches --bin cascade`'s `t96.13` rows read
+the file itself (`lss::load_str`, its split asserted) on Ten10, thread CPU
+clock, µs.
+
+**The fix.** A node without an id walks the sheet's leading rules that
+need no id as a slice, then the list holds only the no-id rules *after* the
+first id rule (the showcase has none), and past that list too the rest of
+the sheet, passing over each id rule by one byte test. A walk that has
+nothing after the slice returns there.
+
+Base (`c0408f76`), fix and a control (the base's binary again), eight whole
+runs of the bin interleaved, pinned to one core, load 4 to 12; median (min..max) of
+the eight run medians:
+
+| row | base | fix | control |
+|---|---:|---:|---:|
+| `showcase.lss` 76/54 | 222.15 (221.68..224.10) | **140.53** (139.83..236.90) | 222.11 |
+| `showcase.lss`'s 76 no-id rules alone (the floor) | 141.44 (139.71..220.36) | 140.77 (139.50..238.41) | 141.55 |
+| cliff 31 + 54 | 44.35 (44.27..67.48) | 44.77 | 44.36 |
+| cliff 32 + 54 | 45.29 (45.14..70.51) | 45.86 | 45.38 |
+| cliff 33 + 54 | **78.09** (77.64..125.41) | **46.45** | 78.39 |
+| K62.1: Ten10 2 Kind | 14.96 (14.73..16.14) | 15.28 | 14.86 |
+| K62.1: Ten10 showcase-shaped | 17.86 (17.44..26.58) | 17.93 | 17.55 |
+| K62.1: Named10 6 simple | 23.05 (22.95..23.93) | 23.13 | 23.11 |
+
+- **K96.13a holds**: each K62.1 row's fix median inside the base's spread.
+- **K96.13b holds**: the 76/54 row recovers 81.61 µs (−36.7%) against the
+  base's spread of 2.42 µs; it now costs what its 76 no-id rules cost
+  alone.
+- **K96.13c holds**: the step from 32 to 33 no-id rules is +0.60 µs against
+  the 31→32 step's +1.09 (it was +32.81 on the base).
+- `firmware_interactive` −252 B and `firmware_cascade` −152 B of `.text`
+  (`just firmware-delta c0408f76`, `size`); `just stack`'s cascade line
+  648 → 640 B.
+
+**Two shapes were measured and not shipped.** The first walked the slice
+and then the (empty) list on every node: the showcase row read 153.68,
+but the floor **+8.6%** (141.83 → 154.11, six interleaved rounds), the
+empty list's walk on 901 nodes. The second kept the list from rule 0 and
+moved the long-sheet walk out of line: the list path itself slowed, Ten10's
+2-rule sheet 14.99 → 18.83 and the 31+54 cliff row 44.66 → 64.55 (single
+runs). The shipped walk returns after the slice when nothing follows.
+
+**Every sheet in the repository fits both lists now**
+(`crates/fulgurite-shell/tests/sheet_lists.rs`: 47 sheets in 62 `.lss`
+files, counted by the cascade's own walk, `cascade_lists`); `restyle_states`'s
+32-entry state-rule list is the other one, and no sheet comes near it.
 
 ### A marked list's rows (T92.70, R-g-frame-7's open half)
 
