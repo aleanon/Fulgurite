@@ -160,17 +160,29 @@ impl NodeDesc {
 
     /// Stamp style classes, and [`NodeDesc::DYN_CLASSES`] when one of them
     /// is dynamic (M64/T64.8).
+    ///
+    /// **At most [`Classes::MAX`](crate::style::Classes::MAX) dynamic ones**
+    /// (M96/T96.18, R-j-style-5): a dynamic class is one of the four bits
+    /// of [`StateSet::DYNAMIC`](crate::style::StateSet::DYNAMIC), and a
+    /// fifth shifted past bit 15. The derive refuses a fifth on a field;
+    /// this refuses it for a hand-written node, at compile time where the
+    /// node is a `const`, which is every table.
     pub const fn with_classes(mut self, classes: &'static [&'static str]) -> Self {
         self.classes = classes;
         self.flags &= !Self::DYN_CLASSES;
-        let mut k = 0;
+        let (mut k, mut dynamic) = (0, 0);
         while k < classes.len() {
             let b = classes[k].as_bytes();
             if !b.is_empty() && b[0] == crate::style::DYN_PREFIX {
                 self.flags |= Self::DYN_CLASSES;
+                dynamic += 1;
             }
             k += 1;
         }
+        assert!(
+            dynamic <= crate::style::Classes::MAX,
+            "a node declares at most Classes::MAX (4) dynamic classes"
+        );
         self
     }
 

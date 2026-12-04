@@ -2643,7 +2643,9 @@ impl StateSet {
     /// in. At most [`Classes::MAX`] a node.
     pub const DYNAMIC: StateSet = StateSet(0xF000);
 
-    /// The dynamic class in slot `k` (below [`Classes::MAX`]).
+    /// The dynamic class in slot `k` (below [`Classes::MAX`], which
+    /// [`NodeDesc::with_classes`](crate::desc::NodeDesc::with_classes)
+    /// holds a node to).
     pub const fn dynamic(k: usize) -> StateSet {
         StateSet(1 << (12 + k))
     }
@@ -2793,11 +2795,19 @@ const fn is_dyn_of(entry: &str, name: &str) -> bool {
 }
 
 /// The slot of `name` among node `d`'s dynamic classes, if it declares it.
+///
+/// **Never past [`Classes::MAX`]** (M96/T96.18, R-j-style-5):
+/// [`NodeDesc::with_classes`] refuses a fifth, and a node written as a
+/// struct literal past it gets no slot rather than a shift past bit 15.
 fn dyn_slot(d: &NodeDesc, name: &str) -> Option<usize> {
     if d.flags & NodeDesc::DYN_CLASSES == 0 {
         return None;
     }
-    d.classes.iter().filter(|c| c.as_bytes().first() == Some(&DYN_PREFIX)).position(|c| is_dyn_of(c, name))
+    d.classes
+        .iter()
+        .filter(|c| c.as_bytes().first() == Some(&DYN_PREFIX))
+        .position(|c| is_dyn_of(c, name))
+        .filter(|&k| k < Classes::MAX)
 }
 
 /// **Where the pointer, the press and the focus are**, as the cascade
@@ -6736,4 +6746,53 @@ fn cascade_arenas(node: &mut dyn crate::widget::Node, sheet: Stylesheet, palette
     // over; the shape that fixes it is an arena walk that yields owned
     // handles, which is F4.4's territory.
     done
+}
+
+/// **A node's dynamic classes stop at [`Classes::MAX`]** — M96/T96.18
+/// (R-j-style-5). `StateSet::dynamic(k)` is `1 << (12 + k)` on a `u16`, and
+/// the derive caps a field at four, but [`NodeDesc::with_classes`] is public
+/// and counted nothing: a hand-written node declaring a fifth dynamic class
+/// shifted past bit 15 in `named_bits` (a debug build panics on the
+/// overflow; a release build masks it and reads the hovered bit).
+#[cfg(all(test, feature = "alloc", feature = "rich-style"))]
+mod dynamic_class_cap_tests {
+    use super::{named_bits, Classes, Patch, Rule, Selector, StateSet, Stylesheet};
+    use crate::desc::NodeDesc;
+
+    const FOUR: &[&str] = &["\u{1f}a", "\u{1f}b", "\u{1f}c", "\u{1f}d"];
+    const FIVE: &[&str] = &["\u{1f}a", "\u{1f}b", "\u{1f}c", "\u{1f}d", "\u{1f}e"];
+
+    fn bits(classes: &'static [&'static str], name: &'static str) -> StateSet {
+        let d = NodeDesc::EMPTY.with_classes(classes);
+        let rules = [Rule::new(Selector::Class(name), Patch::new())];
+        named_bits(Stylesheet::new(&rules), &d, "Label")
+    }
+
+    /// The accept direction: the fourth is slot 3, bit 15.
+    #[test]
+    fn four_dynamic_classes_are_slots_zero_to_three() {
+        assert_eq!(Classes::MAX, 4);
+        let d = bits(FOUR, "d");
+        println!("the fourth dynamic class names bits {:#06x} (want {:#06x})", d.bits(), StateSet::dynamic(3).bits());
+        assert_eq!(d, StateSet::dynamic(3));
+    }
+
+    /// A node built as a struct literal past the cap, which `with_classes`
+    /// never saw, gets no slot for the fifth: no bit, not bit `k - 4`.
+    #[test]
+    fn a_literal_node_past_the_cap_names_no_bit_for_the_fifth() {
+        let d = NodeDesc { classes: FIVE, flags: NodeDesc::DYN_CLASSES, ..NodeDesc::EMPTY };
+        let rules = [Rule::new(Selector::Class("e"), Patch::new())];
+        let e = named_bits(Stylesheet::new(&rules), &d, "Label");
+        println!("a literal node's fifth dynamic class names bits {:#06x} (want 0)", e.bits());
+        assert_eq!(e, StateSet::NONE);
+    }
+
+    /// The refusal: a fifth is refused where the node is declared, by name.
+    #[test]
+    #[should_panic(expected = "at most Classes::MAX (4) dynamic classes")]
+    fn a_fifth_dynamic_class_is_refused_where_the_node_is_declared() {
+        let e = bits(FIVE, "e");
+        println!("the fifth dynamic class names bits {:#06x}", e.bits());
+    }
 }
