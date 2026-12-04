@@ -15,8 +15,11 @@
 //!
 //! **Cleared with the glyph atlas** whenever the painter is replaced or
 //! its generation moves, the same rule the atlas follows for its keys.
-//! Bounded: once it holds more than [`CAP`] runs, the entries the last
-//! frame did not use are dropped at the start of the next.
+//! Bounded by count **and by bytes** (M96/T96.11, R-j-gpu-2): once it
+//! holds more than [`CAP`] runs or more than [`BUDGET`] bytes, the entries
+//! the last frame did not use are dropped at the start of the next. The
+//! count alone let one 2,000-character run whose text changed every frame
+//! keep 186.8 MB (`docs/results-gpu.md`, "The placed-run cache's bytes").
 
 use fulgurite::style::TextLook;
 use fulgurite::text::{Placement, TextPaint};
@@ -25,6 +28,17 @@ use std::hash::{Hash, Hasher};
 
 /// Runs held before the entries a frame did not use are dropped.
 pub(crate) const CAP: usize = 4096;
+
+/// Bytes held ([`Entry::bytes`]) before the entries a frame did not use
+/// are dropped — M96/T96.11 (R-j-gpu-2). **Taken from the arm** (Q3): 4,096
+/// entries of a 1080p page's distinct runs hold 6.79 MB, so 8 MiB, the next
+/// power of two; for ordinary text the count binds first, and only runs
+/// longer than a page's are cut (`docs/results-gpu.md`, "The placed-run
+/// cache's bytes"). Past it a frame's own runs are still kept, so a frame
+/// larger than the budget places each run once, as below it; the next
+/// eviction waits until the cache is twice what that one kept, so such a
+/// frame does not walk the map on every frame.
+pub const BUDGET: usize = 8 << 20;
 
 struct Entry {
     text: Box<str>,
@@ -50,9 +64,14 @@ impl Entry {
 
 #[derive(Default)]
 pub(crate) struct Runs {
+    // bound: [`BUDGET`] bytes and [`CAP`] entries, past either of which
+    // `begin_frame` drops what the last frame did not use (M96/T96.11).
     map: HashMap<u64, Entry>,
     /// The sum of every entry's [`Entry::bytes`] — M96/T96.11.
     bytes: usize,
+    /// What the last eviction kept, in bytes: the next waits for twice it
+    /// when that is above [`BUDGET`].
+    kept: usize,
     frame: u64,
     /// Every run asked of the painter, for the arm's other side and for
     /// the injection that shows the cache is what a test counts.
@@ -63,6 +82,7 @@ impl Runs {
     pub(crate) fn clear(&mut self) {
         self.map.clear();
         self.bytes = 0;
+        self.kept = 0;
     }
 
     /// The bytes the entries hold — M96/T96.11 (R-j-gpu-2), reported as
@@ -71,9 +91,10 @@ impl Runs {
         self.bytes
     }
 
-    /// One frame begins: past [`CAP`], what the last frame did not use goes.
+    /// One frame begins: past [`CAP`] or [`BUDGET`], what the last frame did
+    /// not use goes.
     pub(crate) fn begin_frame(&mut self) {
-        if self.map.len() > CAP {
+        if self.map.len() > CAP || self.bytes > BUDGET.max(2 * self.kept) {
             let last = self.frame;
             let mut freed = 0;
             self.map.retain(|_, e| {
@@ -84,6 +105,7 @@ impl Runs {
                 keep
             });
             self.bytes -= freed;
+            self.kept = self.bytes;
         }
         self.frame += 1;
     }

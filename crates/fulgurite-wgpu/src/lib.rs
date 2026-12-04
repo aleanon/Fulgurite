@@ -76,6 +76,9 @@ pub mod atlas;
 #[cfg(feature = "shader")]
 mod custom;
 mod runs;
+/// The placed-run cache's byte budget — M96/T96.11 (R-j-gpu-2): `runs.rs`'s
+/// `BUDGET`, which says where the figure comes from.
+pub use runs::BUDGET as RUN_CACHE_BUDGET;
 #[cfg(feature = "shader")]
 pub use custom::ShaderStats;
 
@@ -415,6 +418,8 @@ pub struct Gpu {
     /// rather than inserted again, so an animating image costs one upload
     /// per change and never fills the atlas (K84d); a size change inserts
     /// again, and the orphaned space goes with the next reset.
+    // bound: fixed-size entries, one an image slot, emptied with the image
+    // atlas (`reset_images`).
     image_frames: HashMap<ImageKey, u32>,
     /// The frame each id's own slot was **written or confirmed at during
     /// this draw** (P1). Every `write_texture` lands before the frame's
@@ -422,6 +427,7 @@ pub struct Gpu {
     /// samples would leave both quads showing the last upload; a second
     /// command at another frame takes [`ImageSlot::Alt`] instead. Cleared
     /// at the head of every build of the frame.
+    // bound: fixed-size entries, cleared every frame.
     image_drawn: HashMap<ImageKey, u32>,
     /// Every image-atlas entry **this build of the frame sampled**, hit
     /// or inserted (M91/T91.61, R-wgpu-9). Cleared with `image_drawn`;
@@ -455,7 +461,8 @@ pub struct Gpu {
     paint_generation: u32,
     /// **Each text run's placements, kept across frames** — M92/T92.82
     /// (R-g-gpu-13, `runs.rs`), cleared with the glyph atlas whenever the
-    /// painter or its generation changes.
+    /// painter or its generation changes; bounded by count and by bytes
+    /// (M96/T96.11).
     runs: runs::Runs,
     /// Where `Cmd::Image` is resolved to pixels: **the window's store**,
     /// consulted after the frame's own since M84/T84.6

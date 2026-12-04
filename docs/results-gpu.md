@@ -1016,7 +1016,8 @@ runs alone is 0.54 to 0.57 ms, and the per-glyph walk the rest. Built: a
 per-renderer cache of each run's placements (`src/runs.rs`), keyed on
 the run's text, size, weight, line pitch, alignment and wrap width,
 cleared with the glyph atlas when the painter or its generation changes,
-bounded at 4,096 runs (past it, what the last frame did not use goes).
+bounded at 4,096 runs (past it, what the last frame did not use goes;
+and, since M96/T96.11, at 8 MiB, below).
 The walk runs unchanged on the kept placements, so the pixels cannot
 move, and a run whose rect moves is still a hit. Runs that read alike
 share one entry: the test page's six runs are two.
@@ -1080,7 +1081,36 @@ The review's RSS reading (+164 MB) is the same quantity seen from the
 process. **The budget is taken from this arm** (Q3): 4,096 entries of the
 steady page's runs hold 4,096 × 1,657 B = 6.79 MB, so a byte bound at the
 next power of two, **8 MiB**, binds before the count only for runs longer
-than the page's. The fix's figures follow when it is built.
+than the page's.
+
+**Built** (`runs.rs`, `BUDGET`): past 4,096 entries *or* 8 MiB, what the
+last frame did not use goes; the next eviction waits until the cache is
+twice what that one kept, so a single frame larger than the budget does
+not walk the map on every frame.
+
+| arm | base | fix |
+|---|---:|---:|
+| the changing run, peak over 4,100 frames | 186.8 MB | **8.43 MB** |
+| the same at 1,000 / 2,000 / 3,000 / 4,000 frames | 45.6 / 91.2 / 136.8 / 182.4 MB | 3.65 / 7.53 / 3.06 / 6.93 MB |
+| the 1080p page's working set | 0.298 MB | 0.298 MB |
+
+- **The gate** (`tests/run_cache.rs`,
+  `a_long_run_changing_every_frame_keeps_the_cache_under_its_byte_budget`,
+  in `just gpu`): 400 frames, peak 8,433,040 B against a bound of
+  8,434,144 B (the budget plus one 45,536 B entry), the last run kept (0
+  placed when drawn again). Injection, the byte condition removed from
+  `begin_frame`: peak 18,230,960 B, red by name.
+- **The kill rule held.** The steady page's draw to the submit on the
+  thread CPU clock, one run of 21 frames a side, interleaved eight rounds,
+  binaries at paths of one length, load 8.7 to 13.7 (a CI run beside it):
+
+  | side | median | spread |
+  |---|---:|---:|
+  | base | 0.4188 ms | 0.3971..0.6685 |
+  | fix | 0.4136 ms | 0.4048..0.6729 |
+  | control (the base's binary again) | 0.4027 ms | 0.3974..0.4251 |
+
+  The fix lies inside the base's spread, and placed 0 runs again.
 
 ### The adaptive tint once per panel — R-g-gpu-9, 2026-11-28
 

@@ -62,6 +62,7 @@ static:
     ./scripts/check_pointer_cancel.sh   # M96/T96.4: every function that handles a pointer release handles its cancel or says why not, and every gesture receiver that does has a `// cancel: <Type>` behaviour case
     ./scripts/check_arena_mut.sh   # M96/T96.14: every `arena_mut` answers by its index alone, so an empty arena owner still shows the sheet lint its template
     ./scripts/check_frame_take.sh   # M96/T96.12: a buffer the frame path keeps is drained in place or put back, never taken and freed
+    ./scripts/check_cache_bounds.sh # M96/T96.11: every map a renderer keeps across frames says what bounds its bytes
     ./scripts/check_fill_paint.sh       # M82/T82.3: every border site paints the node's fill first, and declares the bit
     ./scripts/check_shell_headless.sh   # M83/T83.0: the shell names no winit, softbuffer or wgpu (D1 b's premise)
     ./scripts/check_default_crates.sh   # M84/T84.0(c): K2 -- the default window's crates against the merge base with main (M91/T91.53), or the milestone base AGENT.md names when main contains HEAD (M95/T95.12; refuses with none): none added, the count not grown

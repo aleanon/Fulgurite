@@ -79,6 +79,8 @@ pub fn byte_len(w: u32, h: u32) -> Option<usize> {
 /// silently blank image.
 #[derive(Clone, Debug, Default)]
 pub struct ImageStore {
+    // bound: the application's own images, one entry an id it inserted;
+    // not a cache, nothing is kept the application did not give.
     map: HashMap<ImageId, Entry>,
 }
 

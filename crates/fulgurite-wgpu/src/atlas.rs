@@ -48,6 +48,8 @@ pub struct Atlas<K> {
     shelf_h: u32,
     /// Next free x on that shelf.
     pen: u32,
+    // bound: fixed-size entries, at most one a packed slot, so the atlas's
+    // texels; emptied by `reset`.
     map: HashMap<K, Slot>,
 }
 

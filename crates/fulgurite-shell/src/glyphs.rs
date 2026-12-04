@@ -71,6 +71,8 @@ pub struct CacheStats {
 /// counted as `uncached`: a cache that dropped glyphs to keep a zero
 /// would be the GPU atlas's defect (M51, R9-F1), on purpose avoided.
 pub(crate) struct GlyphCache {
+    // bound: fixed-size entries, emptied with the arena when either is
+    // full (above).
     index: std::collections::HashMap<GlyphKey, (u32, u16, u16), GlyphHash>,
     arena: Vec<u8>,
     stats: CacheStats,
@@ -246,6 +248,8 @@ struct KeptRun {
 /// painter's generation, drops it (`Canvas::set_font`).
 #[derive(Default)]
 pub(crate) struct RunStore {
+    // bound: the store's bytes (`begin`, M95/T95.25), which count this
+    // index's entries.
     heads: std::collections::HashMap<u64, u32, GlyphHash>,
     runs: Vec<KeptRun>,
     texts: String,

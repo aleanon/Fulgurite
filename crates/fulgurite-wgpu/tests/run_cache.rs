@@ -11,7 +11,9 @@
 //! 2. the pixels are the uncached renderer's, byte for byte, on the first
 //!    frame, the repeated one, the edited one and a moved one;
 //! 3. a new painter places every run again: a cache kept across
-//!    `set_painter` would draw the old painter's placements.
+//!    `set_painter` would draw the old painter's placements;
+//! 4. the cache's bytes stay under its budget when a long run changes
+//!    every frame (M96/T96.11, R-j-gpu-2).
 //!
 //! Skips without an adapter under a plain `cargo test`; `just gpu` sets
 //! FULGURITE_REQUIRE_GPU=1, under which a missing adapter fails.
@@ -157,4 +159,52 @@ fn a_new_painter_places_every_run_again() {
     );
     assert_eq!(placed, DISTINCT, "a new painter placed {placed} of {DISTINCT} distinct runs");
     assert_eq!(differ, 0, "a new painter's frame differs from a fresh renderer's in {differ} px");
+}
+
+/// **A long run that changes every frame keeps the cache under its byte
+/// budget** — M96/T96.11 (R-j-gpu-2). The cache was bounded by count only:
+/// a 2,000-character run whose text changed each frame added a 45.6 KB
+/// entry a frame until 4,096 were held, 186.8 MB (`docs/results-gpu.md`,
+/// "The placed-run cache's bytes"). 400 frames cross the budget twice
+/// over; the peak must stay within the budget plus one frame's entry, and
+/// the last run must still be kept (a hit on the frame after it).
+#[test]
+fn a_long_run_changing_every_frame_keeps_the_cache_under_its_byte_budget() {
+    let (w, h) = (800u32, 600u32);
+    let Some(mut g) = Gpu::headless(w, h) else {
+        let _ = gpu();
+        return;
+    };
+    g.set_font(Some(&dejavu()));
+    let body: String = "abcdefghij klmnopqrst ".chars().cycle().take(1990).collect();
+    let frame = |f: u32| {
+        let mut l = DisplayList::new();
+        l.rect([0.0, 0.0, w as f32, h as f32], Color(255, 255, 255, 255));
+        l.text([4.0, 4.0, w as f32 - 4.0, h as f32 - 4.0], &format!("{body}{f:>10}"), 12.0, Color(0, 0, 0, 255));
+        l
+    };
+    let (mut peak, mut entry) = (0u64, 0u64);
+    for f in 0..400u32 {
+        let before = g.atlas_stats().run_bytes;
+        g.render_scene(Scene::whole(&frame(f), w, h));
+        let after = g.atlas_stats().run_bytes;
+        if f == 0 {
+            entry = after - before;
+        }
+        peak = peak.max(after);
+    }
+    let placed = g.atlas_stats().runs_placed;
+    g.render_scene(Scene::whole(&frame(399), w, h));
+    let again = g.atlas_stats().runs_placed - placed;
+    let budget = fulgurite_wgpu::RUN_CACHE_BUDGET as u64;
+    println!(
+        "a 2,000-char run changed each frame, 400 frames: peak {peak} B, bound {} B (budget {budget} + one entry {entry}); \
+         {placed} runs placed; the last run drawn again placed {again} (bound 0)",
+        budget + entry
+    );
+    assert!(entry > 40_000, "setup: one entry is {entry} B, so the run is not the long one");
+    assert!(400 * entry > 2 * budget, "setup: 400 entries ({} B) do not cross the budget twice", 400 * entry);
+    assert_eq!(placed, 400, "setup: {placed} of 400 frames placed their run");
+    assert_eq!(again, 0, "the last frame's run was not kept: drawing it again placed {again}");
+    assert!(peak <= budget + entry, "the cache held {peak} B, over its budget {budget} plus one entry {entry}");
 }
