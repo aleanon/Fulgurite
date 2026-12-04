@@ -437,3 +437,54 @@ fn an_opacity_rule_is_reported_where_the_build_does_not_apply_one() {
         );
     }
 }
+
+/// **An arena owner with no rows still shows the lint its template** —
+/// M96/T96.14 (`docs/plan-review-fixes-c2108d4e.md`, R-j-style-2).
+///
+/// `List::arena_mut` began with `items.first()?`, left over from the
+/// template-instance era M26/T26.10 removed: an empty list answered no
+/// arena, so a rule styling its rows was reported `Unmatched` (W1010) at
+/// startup, when such lists are usually empty, and stayed reported after
+/// rows arrived — while `include_lss!` accepted the same rule through
+/// `ARENA_NAMES`. Each owner is linted empty and with one row, and both
+/// must agree; the one-row leg is the setup check that the rule reaches the
+/// template at all. The family is every `fn arena_mut`, which
+/// `scripts/check_arena_mut.sh` holds to answering by its index alone.
+#[test]
+fn an_arena_owner_with_no_rows_still_shows_its_template() {
+    use fulgurite::hatch::List;
+
+    #[derive(StaticTree, Default)]
+    #[widget(column, spacing = 0.0)]
+    struct WithList {
+        list: List<Fixed>,
+    }
+    #[derive(StaticTree, Default)]
+    #[widget(column, spacing = 0.0)]
+    struct WithRepeat {
+        rows: Repeat<Fixed, ()>,
+    }
+    fn run<W: fulgurite::Widget>(mut ui: W, sheet: &[Rule]) -> Vec<SheetFinding> {
+        let mut out = Vec::new();
+        lint_sheet_deep(&mut ui, Stylesheet::new(sheet), &mut |f| out.push(f));
+        out
+    }
+    let rule = [Rule::new(Selector::Kind("fixed"), Patch::new().color(INK))];
+    let cases: [(&str, Vec<SheetFinding>, Vec<SheetFinding>); 2] = [
+        (
+            "List",
+            run(WithList { list: List::new(Vec::new()) }, &rule),
+            run(WithList { list: List::new(vec![Fixed::default()]) }, &rule),
+        ),
+        (
+            "Repeat",
+            run(WithRepeat { rows: Repeat::new(0, 10.0, bind) }, &rule),
+            run(WithRepeat { rows: Repeat::new(1, 10.0, bind) }, &rule),
+        ),
+    ];
+    for (name, empty, one) in &cases {
+        println!("{name}: empty {empty:?}, one row {one:?}");
+        assert!(one.is_empty(), "setup: a `{name}` with one row shows its template to the lint");
+        assert!(empty.is_empty(), "an empty `{name}` hid its template from the lint: {empty:?}");
+    }
+}

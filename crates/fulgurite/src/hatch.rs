@@ -646,10 +646,15 @@ impl<W: Widget> Node for List<W> {
         if a != 0 {
             return None;
         }
-        let List { items, arena, .. } = self;
-        let t = items.first()?;
+        // **By its index alone, never by its rows** — M96/T96.14
+        // (R-j-style-2). This began `items.first()?`, left from the
+        // template-instance era M26/T26.10 removed: an empty list answered
+        // no arena, so the sheet lint never saw its template and reported
+        // a rule styling its rows `W1010` Unmatched, at startup, when such
+        // lists are usually empty. `scripts/check_arena_mut.sh` holds
+        // every `arena_mut` to this.
+        let List { arena, .. } = self;
         arena.ensure_style(W::SEEDS);
-        let _ = t;
         Some(crate::arena::ArenaMut {
             table: W::SUB_TABLE,
             style: arena.style_mut(),
