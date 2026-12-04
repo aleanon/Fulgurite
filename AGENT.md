@@ -1369,7 +1369,14 @@ found" section rather than silently replacing itself.
     and costs with kill rules; M96d text, agent, GPU and embedded truth.
   - **Base: `c2108d4e`**, the review's commit (K2's milestone base).
   - **Questions Q1–Q8 DECIDED 2026-12-04, all as recommended** (§4). `python3
-    scripts/check_review_ledger.py m96` holds its ledger. Nothing is built.
+    scripts/check_review_ledger.py m96` holds its ledger.
+  - **M96b DONE 2026-12-04: `just ci-verify c2335015` green** (38 steps, 0
+    failed, 0 skipped) on its first run, the first record held to T96.7's
+    rules (the run's own skip acceptance, the full step set, the driver's
+    blob). `ci.sh` clears eleven inherited tool variables, `gpu_skip.sh`
+    tells a failed pipeline from no adapter (R-j-close-1: three legs read
+    the words themselves), and the shadow oracle names all 23 `NodeState`
+    fields (it compared 10).
 
 Unsequenced: ~~`docs/plan-harness.md`.~~ — **M12 DONE 2026-09-20.**
 T12.3 and T12.4 landed 2026-09-04; T12.1 (a locator and expectation API,
