@@ -425,3 +425,9 @@ Asked 2026-12-03 with the plan (`docs/plan-review-fixes-c2108d4e.md` §4).
 
 Defects found while building or closing M96 are filed here as
 `R-j-close-<n>`, each with a ledger row in M96's appendix.
+
+**R-j-close-1: Three GPU legs judge "no adapter" by the window's words themselves, and skip on a pipeline that failed.** S3, confirmed, shown by the selftest's sweep. `scripts/tasks_drive.py`, `scripts/present_rate.sh`, `scripts/device_lost.sh`. Filed by T96.9's sibling sweep of R-j-gpu-5.
+
+- **Claim.** T95.15 put the verdict on a GPU leg in `scripts/gpu_skip.sh`, and T96.9 taught it that a pipeline or surface the window could not make is a failure even though the fallback line follows. `tasks_drive.py`'s GPU leg, `present_rate.sh`'s GPU leg and `device_lost.sh`'s GPU-only leg never asked it: each matched `no usable GPU adapter` or `no backend for the window` in the log and exited 77, so a WGSL regression on a working GPU was still an accepted skip there under FULGURITE_ALLOW_SKIP=1.
+- **Showing.** `scripts/gpu_skip.sh --selftest` sweeps the tracked scripts for the no-adapter words outside `gpu_skip.sh`; one line reading them for another reason (`present_rate.sh`'s refusal leg, which wants the line) is listed with its reason.
+- **Evidence.** At `dc3f3ff4` the sweep named 5 lines in the three scripts. On the review's pipeline log, `tasks_drive.py`'s regex answered "skipped (77): no usable GPU adapter".

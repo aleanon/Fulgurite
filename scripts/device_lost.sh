@@ -55,8 +55,13 @@ $LAUNCH --leg no-software --exe target/live/showcase-gpu-only-debug --arg "$entr
     --env "FULGURITE_AGENT_ADDR=127.0.0.1:$free" \
     --stop wait --timeout 60 --expect-exit 1
 log=target/live/device-lost-no-software.log
-if grep -q 'no backend for the window' "$log"; then
-    echo "device-lost [no-software]: NOT MEASURED -- no GPU adapter opened: $(grep -m1 'no backend for the window' "$log"); skipped (77)"
+# A skip only when scripts/gpu_skip.sh calls it one (M96, R-j-close-1): a
+# pipeline or surface the window could not make is a failure, though the
+# same no-adapter line follows it. Its FAIL verdict here only means "not a
+# skip"; the checks below judge the leg.
+v=0; why=$(scripts/gpu_skip.sh "$log" 1) || v=$?
+if [ "$v" = 77 ]; then
+    echo "device-lost [no-software]: NOT MEASURED -- $why"
     exit 77
 fi
 destroyed=$(grep -c 'FULGURITE_GPU_LOSE_AFTER: destroying the device' "$log" || true)

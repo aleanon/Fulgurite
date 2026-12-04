@@ -246,4 +246,5 @@ Nothing yet.
 | R-j-embedded-7 | S4 | T96.18 | open | |
 | R-j-critic-1 | S3 | T96.4 | open | not seen by a skeptic |
 | R-j-critic-2 | S2 | T96.4 | open | not seen by a skeptic |
+| R-j-close-1 | S3 | T96.9 | open | T96.9's sibling sweep |
 <!-- ledger:end -->

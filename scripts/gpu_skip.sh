@@ -85,7 +85,28 @@ if [ "${1:-}" = --selftest ]; then
             bad=$((bad + 1))
         fi
     done
-    echo "gpu-skip selftest: 8 canned verdicts and ${#phrases[@]} phrases, $bad wrong (bound 0)"
+    # The sibling sweep (M96/T96.9's, R-j-close-1): no other script judges
+    # a GPU leg by the no-adapter words itself. One that does skips on a
+    # pipeline failure, which is the defect T96.9 fixed here. A line that
+    # reads the words for another reason is listed in SWEEP_ALLOW with it.
+    SWEEP_ALLOW='scripts/present_rate.sh:present-rate-refusal.log'  # the refusal leg WANTS the line: a GPU-only build asked for the software canvas must say why
+    sweep=$(cd "$here" && git ls-files -co --exclude-standard scripts \
+        | grep -vE '^scripts/(gpu_skip\.sh|selftest/plants/)' \
+        | xargs grep -nE "$NO_ADAPTER" 2>/dev/null || true)
+    nsib=0
+    while IFS= read -r hit; do
+        [ -n "$hit" ] || continue
+        f=${hit%%:*}
+        ok=0
+        for a in $SWEEP_ALLOW; do
+            [ "$f" = "${a%%:*}" ] && [[ $hit == *"${a#*:}"* ]] && ok=1
+        done
+        [ "$ok" = 1 ] && continue
+        echo "gpu-skip selftest: $hit -- judges a GPU leg by the no-adapter words itself: WRONG, ask scripts/gpu_skip.sh"
+        nsib=$((nsib + 1))
+    done <<<"$sweep"
+    bad=$((bad + nsib))
+    echo "gpu-skip selftest: 8 canned verdicts, ${#phrases[@]} phrases and a sweep of scripts/ ($nsib reading the words themselves), $bad wrong (bound 0)"
     [ "$bad" -eq 0 ]
     exit
 fi

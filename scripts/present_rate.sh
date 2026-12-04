@@ -96,10 +96,16 @@ $LAUNCH --leg gpu --exe target/live/showcase-gpu-only --arg "$entry" \
     -- python3 scripts/present_rate.py {port} gpu
 rc=$?
 set -e
-if [ "$rc" -ne 0 ] && grep -q 'no backend for the window' target/live/present-rate-gpu.log; then
+if [ "$rc" -ne 0 ]; then
     # No adapter, and nothing to fall back to: the window did not open.
-    echo "present-rate [gpu]: NOT MEASURED -- no GPU adapter opened, and the GPU-only build has no fallback: $(grep -m1 'no backend for the window' target/live/present-rate-gpu.log); skipped (77)"
-    exit 77
+    # scripts/gpu_skip.sh decides (M96, R-j-close-1): a pipeline or surface
+    # the window could not make is a failure, though the same line follows.
+    v=0; why=$(scripts/gpu_skip.sh target/live/present-rate-gpu.log "$rc") || v=$?
+    if [ "$v" = 77 ]; then
+        echo "present-rate [gpu]: NOT MEASURED -- the GPU-only build has no fallback: $why"
+        exit 77
+    fi
+    echo "present-rate [gpu]: $why"
+    exit "$v"
 fi
-[ "$rc" -eq 0 ] || exit "$rc"
 echo "present-rate: both backends, one build each, and the refusal"

@@ -41,15 +41,15 @@ if backend == "gpu":
     started = [l for l in gpu_log.splitlines() if l.startswith("fulgurite: ") and "(" in l]
     print(f"  ..  startup line {started[:1]} (must name 'gpu (')")
     if not any(l.startswith("fulgurite: gpu (") for l in started):
-        # A skip only when the window said it had no adapter
-        # (scripts/gpu_skip.sh's pattern, M95/T95.15); a window that is
-        # on another backend for another reason is a failure.
-        said = re.search(r"no usable GPU adapter|no backend for the window", gpu_log)
-        if not said:
-            print("tasks-drive[gpu]: FAIL -- the window is not on the GPU and never said it had no adapter")
-            sys.exit(1)
-        print(f"tasks-drive[gpu]: no adapter on this machine -- skipped (77): {said.group(0)}")
-        sys.exit(77)
+        # A skip only when scripts/gpu_skip.sh calls it one (M95/T95.15;
+        # M96, R-j-close-1: this read its words itself, so a pipeline the
+        # window could not make, which prints the same line after it, was
+        # a skip here); a window that is on another backend for another
+        # reason is a failure.
+        v = subprocess.run([os.path.join(os.path.dirname(os.path.abspath(__file__)), "gpu_skip.sh"),
+                            "target/live/tasks-drive-gpu.log", "1"], capture_output=True, text=True)
+        print(f"tasks-drive[gpu]: {v.stdout.strip()}")
+        sys.exit(77 if v.returncode == 77 else 1)
 
 # M39/T39.1 (R14-F1): a browser's no-cors POST, byte for byte, spawns
 # nothing -- run before this script's own connection opens, and with the
