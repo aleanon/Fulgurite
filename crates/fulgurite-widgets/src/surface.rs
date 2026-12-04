@@ -884,7 +884,8 @@ impl<S: TextStorage> Node for Toast<S> {
         }
     }
 
-    /// A press and release on the × hide it; anything else is declined,
+    /// A press and release on the × hide it, and a cancel between them
+    /// forgets the press; anything else is declined,
     /// so a tip or a toast without one takes nothing from what is under.
     fn on_event(&mut self, ev: &fulgurite::Event, cx: &fulgurite::EventCtx) -> bool {
         match ev {
@@ -895,6 +896,13 @@ impl<S: TextStorage> Node for Toast<S> {
             fulgurite::Event::PointerUp { .. } => {
                 let hit = core::mem::take(&mut self.on_close) && self.on_x(cx.local.x);
                 hit && self.hide()
+            }
+            // **A cancel forgets the press** (M96/T96.4, R-j-close-3): it
+            // stayed latched, so a later release over the × from a press
+            // that began elsewhere closed the toast.
+            fulgurite::Event::PointerCancel { .. } => {
+                self.on_close = false;
+                false
             }
             _ => false,
         }
