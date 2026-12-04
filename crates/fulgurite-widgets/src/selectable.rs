@@ -384,8 +384,12 @@ impl<S: TextStorage> Node for Selectable<S> {
         // Ground, then the tint, then the glyphs: a highlight painted after
         // the run would hide the text it marks.
         self.label.paint_ground(st, i, out);
-        if let Some(sel) = self.selection() {
-            let s = &st[i];
+        // **Not when hidden** (R-j-close-6): the tint is placed from the
+        // node's position at the row pitch, not clipped to its box, so a
+        // hidden selectable with a selection (size 0x0) painted a band of
+        // tint where it would have been.
+        let s = &st[i];
+        if let Some(sel) = self.selection().filter(|_| s.size.w > 0.0 && s.size.h > 0.0) {
             let r = fulgurite::ops::rect_of(s);
             let (ox, oy) = (r[0] + s.pad.0, r[1] + s.pad.1);
             let (pitch, top) = self.rows;

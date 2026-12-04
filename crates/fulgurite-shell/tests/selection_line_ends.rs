@@ -229,3 +229,25 @@ fn every_caller_of_caret_spans_has_a_case() {
         );
     }
 }
+
+/// **A hidden `Selectable` paints no selection** — R-j-close-6, found when
+/// R-j-close-5 gave the stand-in a tint and `style_reads`' hidden probe
+/// (`hides_its_subtree`, which selects all first) inked it. The tint was
+/// painted from the node's position at the row pitch whatever its size,
+/// so under any measurer that reports clusters a hidden selectable with
+/// a selection inked a band of tint where it would have been.
+#[test]
+fn a_hidden_selectable_paints_no_selection() {
+    let mut h = wrapped();
+    assert!(h.app.ui.s.select_all(), "setup: nothing to select");
+    h.pump_with(&mut Wrap);
+    let shown = covered(&rects_of(&h.app.ui.s, &h.states, 2, TINT));
+    h.set_stylesheet(&[Rule::new(Selector::Id("s"), Patch::new().visible(false))]);
+    h.pump_with(&mut Wrap);
+    let st = h.states[2];
+    let hidden = rects_of(&h.app.ui.s, &h.states, 2, TINT);
+    println!("selectable tint shown {shown} px; hidden (size {:?}) {hidden:?} covers {} px (want 0)", st.size, covered(&hidden));
+    assert!(shown > 0.0, "setup: the shown selectable tinted nothing");
+    assert_eq!((st.size.w, st.size.h), (0.0, 0.0), "setup: the selectable was not hidden");
+    assert!(hidden.is_empty(), "a hidden selectable painted its selection: {hidden:?}");
+}
