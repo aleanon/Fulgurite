@@ -1549,9 +1549,11 @@ impl<S: TextBuffer> Node for TextArea<S> {
         let (pl, pt, _, _) = s.pad;
         let (cx, cy) = self.caret_at(s.font_size);
         // Where `paint` draws it, held against the box's right edge the
-        // same way (M95/T95.5).
+        // same way (M95/T95.5), and **inside the box** (M97/T97.3,
+        // R-k-widgets-text-4, Q11): a box narrower than its left padding
+        // put the caret back past the right edge by the final `max`.
         let w = crate::input::CARET_W;
-        let x = (s.pos.x + pl + cx).min(s.pos.x + s.size.w - w).max(s.pos.x + pl);
+        let x = crate::input::caret_x_in(s.pos.x + pl + cx, s.pos.x, s.size.w);
         let top = s.pos.y + pt + cy - self.scroll;
         Some([x, top, x + w, top + self.line_h])
     }

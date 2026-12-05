@@ -21,10 +21,12 @@ mod catalogue;
 use fulgurite::event::Composition;
 use fulgurite::widget::{Node, Widget};
 
-#[test]
-fn every_composing_node_answers_caret_rect_inside_its_box() {
+/// The catalogue laid out `width` logical px wide; every focusable node
+/// offered a `Preedit`, laid out again, and asked for its caret. Answers
+/// (nodes that composed with a box, failures, boxless).
+fn judge(width: f32) -> (usize, Vec<String>, Vec<String>) {
     let mut ui = catalogue::build();
-    let _ = catalogue::frame(&mut ui, 800.0);
+    let _ = catalogue::frame(&mut ui, width);
     let table = <catalogue::Ui as Widget>::SUB_TABLE;
     let mut composed = Vec::new();
     for (i, d) in table.iter().enumerate() {
@@ -33,7 +35,7 @@ fn every_composing_node_answers_caret_rect_inside_its_box() {
         }
     }
     // Laid out again, so each caret is measured against the composed text.
-    let (_, st, _) = catalogue::frame(&mut ui, 800.0);
+    let (_, st, _) = catalogue::frame(&mut ui, width);
     let mut failed = Vec::new();
     let mut boxless = Vec::new();
     for &i in &composed {
@@ -49,24 +51,75 @@ fn every_composing_node_answers_caret_rect_inside_its_box() {
             continue;
         }
         match n.caret_rect(&st, i) {
-            None => failed.push(format!("{name}: composed and answered None")),
+            None => failed.push(format!("{name} at {width} px: composed and answered None")),
             Some(r) => {
                 let inside = r[0] >= b[0] && r[2] <= b[2] && r[1] >= b[1] && r[3] <= b[3] && r[2] > r[0];
-                println!("  {name:<34} caret {r:?} in box {b:?}: {}", if inside { "inside" } else { "OUTSIDE" });
+                println!("  {width:>6} px  {name:<34} caret {r:?} in box {b:?}: {}", if inside { "inside" } else { "OUTSIDE" });
                 if !inside {
-                    failed.push(format!("{name}: caret {r:?} outside its box {b:?}"));
+                    failed.push(format!("{name} at {width} px: caret {r:?} outside its box {b:?}"));
                 }
             }
         }
     }
-    let judged = composed.len() - boxless.len();
-    println!(
-        "composed {} of {} focusable nodes, {judged} with a box (bound >= 5; boxless, not judged: {boxless:?}); \
-         failed {} (bound 0)",
-        composed.len(),
-        table.iter().filter(|d| d.is_focusable()).count(),
-        failed.len()
-    );
-    assert!(judged >= 5, "setup: only {judged} nodes with a box took a Preedit");
-    assert!(failed.is_empty(), "composing nodes with no caret: {failed:?}");
+    (composed.len() - boxless.len(), failed, boxless)
+}
+
+/// **At 800 px, and squeezed** — M97/T97.3 (R-k-widgets-text-4, Q11): at
+/// a window 40, 90 and 151 px wide, at scale 1 and 2 (so 20 to 151 logical
+/// px), a field is offered less than its own padding, and its caret must
+/// still be inside its box. Only 800 px was judged, where every field has
+/// room, so `TextInput`'s unclamped caret and `TextArea`'s clamp that put
+/// it back at the padding never showed.
+#[test]
+fn every_composing_node_answers_caret_rect_inside_its_box() {
+    let table = <catalogue::Ui as Widget>::SUB_TABLE;
+    let mut failed = Vec::new();
+    let mut at_800 = 0;
+    for (window, scale) in [(800.0, 1.0), (40.0, 1.0), (90.0, 1.0), (151.0, 1.0), (40.0, 2.0), (90.0, 2.0), (151.0, 2.0)] {
+        let width: f32 = window / scale;
+        let (judged, f, boxless) = judge(width);
+        println!(
+            "window {window} px at scale {scale} ({width} logical): {judged} composed with a box \
+             (boxless, not judged: {boxless:?}); failed {} (bound 0)",
+            f.len()
+        );
+        if window == 800.0 {
+            at_800 = judged;
+        }
+        failed.extend(f);
+    }
+    println!("focusable nodes {}; composed with a box at 800 px {at_800} (bound >= 5)", table.iter().filter(|d| d.is_focusable()).count());
+    assert!(at_800 >= 5, "setup: only {at_800} nodes with a box took a Preedit");
+    assert!(failed.is_empty(), "composing nodes with no caret, or one outside the box: {failed:#?}");
+}
+
+/// **A box narrower than its own left padding** — M97/T97.3
+/// (R-k-widgets-text-4, Q11), for `TextArea` and `TextInput` laid out by
+/// hand: no catalogue width offers a `TextArea` less than its padding, and
+/// `TextArea`'s clamp ended with `.max(left + padding)`, which put the
+/// caret back right of the box. Prints each caret beside its box.
+#[test]
+fn a_box_narrower_than_its_padding_keeps_the_caret_inside() {
+    use fulgurite::NodeState;
+    use fulgurite_widgets::{TextArea, TextInput};
+    let st = [NodeState {
+        pos: fulgurite::Point { x: 40.0, y: 10.0 },
+        size: fulgurite::Size { w: 3.5, h: 30.0 },
+        pad: (8.0, 4.0, 8.0, 4.0),
+        font_size: 14.0,
+        ..NodeState::default()
+    }];
+    let b = [40.0, 10.0, 43.5, 40.0];
+    let mut failed = Vec::new();
+    let area = TextArea::<String>::new("abc");
+    let input = TextInput::<String>::new("abc");
+    for (name, r) in [("TextArea", area.caret_rect(&st, 0)), ("TextInput", input.caret_rect(&st, 0))] {
+        let r = r.expect("a field answers a caret");
+        let inside = r[0] >= b[0] && r[2] <= b[2];
+        println!("  {name:<10} caret x {:.2}..{:.2} in box x {:.2}..{:.2}: {}", r[0], r[2], b[0], b[2], if inside { "inside" } else { "OUTSIDE" });
+        if !inside {
+            failed.push(format!("{name}: caret {r:?} outside {b:?}"));
+        }
+    }
+    assert!(failed.is_empty(), "{failed:#?}");
 }

@@ -943,5 +943,5 @@ navigation keys T97.1 names; nothing in the plan contradicts Q1–Q13.
 | R-k-embedded-docs-goals-3 | S3 | T97.16 | open | read only: show red first |
 | R-k-critic-1 | S3 | T97.19 | open | unverified, read only: show red first; Q14 (a) |
 | R-k-close-1 | S3 | T97.2 | fixed | `d69b2cf4`: pass 2's activation records no taker; T97.0 Reveal x Key 18/82, ActDefault 16/18 to 0 |
-| R-k-close-2 | S3 | T97.3 | open | filed by T97.0's filter column: `TextArea::compose` keeps a tab |
+| R-k-close-2 | S3 | T97.3 | fixed | `998d44f1`: `TextArea::compose` keeps a tab; T97.0 Filter x Preedit/Commit 4/12 to 0 |
 <!-- ledger:end -->

@@ -822,6 +822,17 @@ const SINGLE_LINE: Constraints =
 /// `place` reserves what the padding cannot hold (M80/T80.5).
 pub(crate) const CARET_W: f32 = 1.0;
 
+/// **A caret's left edge held inside its node's box** — M97/T97.3
+/// (R-k-widgets-text-4, the owner's Q11): `x` clamped to
+/// `left..=left + width - CARET_W`, so the reported caret never passes the
+/// box's right edge and never leaves it to the left; a box narrower than
+/// the caret answers its own left edge. What `caret_rect` reports for
+/// [`TextInput`] and [`TextArea`](crate::TextArea), where an input
+/// method opens its candidate window.
+pub(crate) fn caret_x_in(x: f32, left: f32, width: f32) -> f32 {
+    x.min(left + width - CARET_W).max(left)
+}
+
 /// A selection highlight derived from the foreground colour at low alpha
 /// — **the default until M64/T64.12**, when the palette's `selection` role
 /// replaced it (a theme can now set it, `@theme { selection: … }`); kept
@@ -1305,8 +1316,12 @@ impl<S: TextBuffer, K: InputKind> Node for TextInput<S, K> {
         if self.read_only {
             return None;
         }
-        let inner = self.line_box(st.get(i)?);
-        let x = inner[0] - self.scroll + self.caret_x();
+        let s = st.get(i)?;
+        let inner = self.line_box(s);
+        // Inside the box (M97/T97.3, R-k-widgets-text-4, Q11): a field
+        // squeezed below its padding answered a caret right of its box,
+        // and the candidate window opened there.
+        let x = caret_x_in(inner[0] - self.scroll + self.caret_x(), s.pos.x, s.size.w);
         Some([x, inner[1], x + CARET_W, inner[3]])
     }
 
