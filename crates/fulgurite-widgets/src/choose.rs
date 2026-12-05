@@ -1025,7 +1025,10 @@ impl<const KIND: u8, const N: usize, S: TextStorage> Node for Chooser<KIND, N, S
             // so the table's shape does not depend on the kind.
             fulgurite::ops::hide_subtree(st, i + Self::TRIGGER, limits, 1)
         } else {
-            self.trigger.layout(cx, limits, style, st, i + Self::TRIGGER)
+            // **Inside its own box** — M97/T97.5, R-k-close-6, M57/B26's
+            // rule: the field was offered `limits`, so a `Fixed(45)`
+            // chooser in a 90 px column held a field wider than itself.
+            self.trigger.layout(cx, fulgurite::ops::within_own_size(limits, &me), style, st, i + Self::TRIGGER)
         };
         // Flipping above clears the trigger (M57/A18).
         self.list.above_by = t.h;
