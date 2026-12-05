@@ -17,8 +17,8 @@
 - **The review built nothing.** Its probes are under
   `target/review-probes/r6-*` and are not committed.
 - **The appendix is the ledger**, held by
-  `python3 scripts/check_review_ledger.py m97` in `just static`. Every row
-  is `open`.
+  `python3 scripts/check_review_ledger.py m97` in `just static`, which
+  prints its counts by status.
 - **What R6 says about M96:** no M96 fix reopened. But six of the family
   gates M96 added are regex scans, and a regex enumerates spellings, not
   behaviour (R6 §3 A). Each scan's positive control notices only an
@@ -1059,6 +1059,60 @@ navigation keys T97.1 names; nothing in the plan contradicts Q1–Q13.
   already asks [`top_active`]; an action refused there never reaches the
   pass, so neither pass 1 nor the activation handler runs. A refused
   action answers unhandled.
+- **T97.9: rustc and clippy close three of the five spellings, not all.**
+  With the dispatch entries `#[must_use]` and `let_underscore_must_use`
+  denied, `let _ =`, `let _: bool =` and a bare multi-line call are red at
+  compile time; `_ =` and `let _x =` stay green under both lints, which is
+  the plan's probe reproduced. So the scan stays (Q9) and reads statements,
+  not lines. Denied crate-wide in core, the lint fired on 28 unrelated
+  `Result` discards, so it is denied in core's `pass` and `driver`, and
+  crate-wide in the shell.
+- **T97.10: the plan's named plants have nothing to plant in.** `Slider`
+  and `SplitPane`'s divider have no release or cancel arm of their own; the
+  receivers a dead cancel arm turns red are `PullToRefresh` (2) and
+  `Toast`'s × (4). The sweep's press points cannot reach a scrollbar's
+  thumb (`DataGrid`, `ScrollView`) or `SearchField`'s × (inside its
+  padding), which stayed green with their arms deleted, so their
+  `// cancel: <Type>` markers stay. The sweep's control filed R-k-close-14.
+- **T97.11: the rule is judged where it can differ.** With one overlay the
+  topmost entry and the topmost active one are the same node, so the trap
+  column runs every case a second time with a passive tip open inside the
+  modal; a `top_active` that answers any kind is red only in that pass.
+- **T97.12: a warm-up shorter than a store's cap measures it filling.**
+  The GPU leg's first reading, 500 warm frames, fired at 5.06x on the
+  placed runs: `runs.rs` evicts past 4,096 entries, so the warm figure was
+  a store still growing to its bound, not a defect. The warm-up is twice
+  the cap, and the churn 20,000 frames, because a store that never evicts
+  grows linearly and over a long warm-up read 2.29x, a hair over 2x. Both
+  legs read the heap above what was live before the renderer existed:
+  the face and the images, 19.8 MB on the canvas, would otherwise have
+  hidden a few bytes a frame. The widened scan found six stores with no
+  `bound:` line and no defect among them.
+- **T97.13: "changed a frame" is read from the damage, not `pump`'s
+  answer.** `pump` answers whether an event was consumed, and a wheel over
+  a repeater with no viewport was consumed and moved nothing. The arm
+  scrolls a 120 px viewport over rows whose bind writes text, and each arm
+  reads the frame's damage outside the count; all eleven damage 40 of 40.
+  The widened scan (78 files, five spellings) required a reason at twelve
+  sites, none a frame buffer; `spawn.rs`'s `run_pending` allocates one
+  batch `Vec` per call with spawns pending, which its reason says.
+- **T97.14: the owners are found, not listed.** `arena_owners.rs` takes
+  every type with a `fn arena_mut` body from the source (six) and refuses
+  one with no row; the scan skips the trait's own default (`_a`).
+- **T97.15: not reproduced.** With the fonts hidden as
+  `scripts/fonts_masked.sh` hides them (an empty tmpfs over
+  `/usr/share/fonts`, 0 entries asserted) and `FULGURITE_REQUIRE_GPU=1`,
+  `parity` and `alloc` ran 36 tests on the RTX 4070 and failed 6 by name
+  on `.expect("a real face")`: `just gpu`'s first nextest line goes red,
+  so its fonts are already required by the tests that read them. Nothing
+  was changed.
+- **T97.16: a slope raised alone is not the fix.** With 304 B a level and
+  the old intercepts, depth 3 held 96 B (cold) and 640 B (partial) the
+  model did not need, and the partial path's 512 B-local plants passed
+  under that headroom. Both intercepts are refitted to keep depth 3 at
+  what M52 and M95 judged (416 and 1,512). The partial path's real slope
+  is 281 to 294 B, not 104; the constant is the cold one, 304. The stop
+  rule did not fire.
 
 ## Appendix — every finding, its task and its status
 
@@ -1073,7 +1127,7 @@ navigation keys T97.1 names; nothing in the plan contradicts Q1–Q13.
 | R-k-core-style-lss-2 | S3 | T97.24 | open | bare `#` |
 | R-k-core-style-lss-3 | S3 | T97.24 | open | unterminated `/*` |
 | R-k-core-style-lss-4 | S3 | T97.26 | open | kill rule; descendant backtracking |
-| R-k-core-style-lss-5 | S3 | T97.14 | open | `check_arena_mut.sh` spellings |
+| R-k-core-style-lss-5 | S3 | T97.14 | fixed | `79aa7f43`: arena_owners.rs builds every owner empty and filled (six, found from the source); three plants in `List` red there and in the scan |
 | R-k-core-style-lss-6 | S4 | T97.24 | open | Q13 |
 | R-k-widgets-text-1 | S3 | T97.3 | fixed | `563ce8ed`: compose skips the single-line filter; T97.0 Filter x Preedit/Commit 10/12 to 4/12 (the rest R-k-close-2) |
 | R-k-widgets-text-2 | S3 | T97.25 | open | in no group of R6 §6 |
@@ -1085,8 +1139,8 @@ navigation keys T97.1 names; nothing in the plan contradicts Q1–Q13.
 | R-k-widgets-other-4 | S4 | T97.5 | fixed | `44870475`: a pad painted its cells past a narrow box; T97.5 Paint x Resize 4 to 0 |
 | R-k-widgets-other-5 | S3 | T97.7 | fixed | `69633ebd`: shown red at `67254732` (an action on a closable toast: handled false, shown); the × is a focusable part (Q12); reach Key and ActDefault to 0 on it |
 | R-k-shell-1 | S3 | T97.3 | fixed | `c566e511`: `caret_rect` skips `live_focus`; T97.0 Live x Caret 24/132 to 0 |
-| R-k-shell-2 | S3 | T97.12 | open | `check_cache_bounds.sh` spellings |
-| R-k-shell-3 | S3 | T97.13 | open | `check_frame_take.sh` spellings |
+| R-k-shell-2 | S3 | T97.12 | fixed | `2caab115`: churn gates on the canvas (1.001x; 5.406x with the run store never evicting) and the GPU (heap 0.967x, runs 0.940x; 3.310x and 3.600x); three plants red by name |
+| R-k-shell-3 | S3 | T97.13 | fixed | `0d340017`: alloc_gate's eleven per-variant arms, 0 and 0 both strategies; each red alone on a take-and-free on its own path (320 and 320); four spellings red by name |
 | R-k-shell-4 | S4 | T97.30 | open | plausible; kill rule; Q7 |
 | R-k-shell-5 | S4 | T97.28 | open | kill rule on the cost half; Q10 |
 | R-k-platform-1 | S3 | T97.8 | fixed | `d0e48358`: a pointer move is tracked under the panic screen (`WindowInput`, `WhileFailed::Track`); unit 1 to 0, live cursor leg red to green on Xephyr |
@@ -1099,13 +1153,13 @@ navigation keys T97.1 names; nothing in the plan contradicts Q1–Q13.
 | R-k-agent-reload-macros-3 | S4 | T97.22 | open | `#[widget_class]` names |
 | R-k-agent-reload-macros-4 | S4 | T97.23 | open | read only: show red first |
 | R-k-gates-1 | S3 | T97.4 | fixed | `d63709b6`: `boundary_keys` judges every page key a row lists; the review's plant red there (PageUp 0/24, PageDown 0/12) and in the matrix |
-| R-k-gates-2 | S3 | T97.9 | open | `check_dispatch_marks.sh` spellings |
-| R-k-gates-3 | S3 | T97.10 | open | `check_pointer_cancel.sh` spellings |
-| R-k-gates-4 | S3 | T97.15 | open | read only: show red first |
-| R-k-gates-5 | S4 | T97.11 | open | `check_overlay_top.sh` spellings |
-| R-k-embedded-docs-goals-1 | S2 | T97.16 | open | Q3; stop rule |
-| R-k-embedded-docs-goals-2 | S2 | T97.16 | open | Q3 |
-| R-k-embedded-docs-goals-3 | S3 | T97.16 | open | read only: show red first |
+| R-k-gates-2 | S3 | T97.9 | fixed | `89d09903`: the four dispatch entries are `#[must_use]`, `let_underscore_must_use` denied; the scan reads statements; five spellings red by name, HEAD's scan green on each |
+| R-k-gates-3 | S3 | T97.10 | fixed | `e36cf673`: event_matrix's `cancel` sweep (218 cases); a dead cancel arm red in PullToRefresh (2) and Toast's x (4); the scan reads `if let` and `let .. else` |
+| R-k-gates-4 | S3 | T97.15 | not-reproduced | fonts masked by `fonts_masked.sh`'s mechanism, `FULGURITE_REQUIRE_GPU=1` on the RTX 4070: `parity` and `alloc` 6 of 36 FAILED on `.expect("a real face")`, so `just gpu` goes red, not green |
+| R-k-gates-5 | S4 | T97.11 | fixed | `e527ca68`: the trap column runs with a passive tip open over the modal; `top_active` answering any kind red, Key 16, ActDefault 132, ActFocus 132; six spellings red by name |
+| R-k-embedded-docs-goals-1 | S2 | T97.16 | fixed | `d1d84094`: depths 3-16 swept cold and partial; cold 4,288 B at depth 13 against 4,048 modelled; slope 304 for both |
+| R-k-embedded-docs-goals-2 | S2 | T97.16 | fixed | `d1d84094`: the partial path's slope is 304, not 104 (fits 281-294 B a level); intercept 1,512 |
+| R-k-embedded-docs-goals-3 | S3 | T97.16 | fixed | `d1d84094`: HEAD's four gate lines fit 287 B a level against the rustdoc's 272; reproduced, now fitted and held by `check_stack.sh` |
 | R-k-critic-1 | S3 | T97.19 | open | unverified, read only: show red first; Q14 (a) |
 | R-k-close-1 | S3 | T97.2 | fixed | `d69b2cf4`: pass 2's activation records no taker; T97.0 Reveal x Key 18/82, ActDefault 16/18 to 0 |
 | R-k-close-2 | S3 | T97.3 | fixed | `998d44f1`: `TextArea::compose` keeps a tab; T97.0 Filter x Preedit/Commit 4/12 to 0 |
@@ -1120,5 +1174,5 @@ navigation keys T97.1 names; nothing in the plan contradicts Q1–Q13.
 | R-k-close-11 | S3 | T97.7 | fixed | `0a8377f9` (Tabs, BottomNav, NavigationRail), `ff0fb703` (Pagination), `d514661d` (Tree), `af75d949` (MenuBar): each publishes and takes the actions a press's effect has (steps, a click, Expand and Collapse), only where they act; reach x ActDefault 16 to 0, `KNOWN` empty |
 | R-k-close-12 | S4 | M97a | fixed | `ff2c00bc`: process-wide counters read across a span their binary's sibling tests advance: the walk count (per thread now) and `font_coverage`'s maps and parses (its tests serialised) |
 | R-k-close-13 | S4 | M97a | fixed | `1087bb9b`: `seam-node-count-gated` gates `ToastClose`'s hand-written `node_count` as the old trait would; red for another reason (E0407) to red by name |
-| R-k-close-14 | S4 | T97.10 | open | the seek track seeked on a release no press of its own began |
+| R-k-close-14 | S4 | T97.10 | fixed | `b6ff05a4`: the release seeks only when it takes its own press's preview; the sweep's control 4 to 0, `CANCEL_KNOWN` empty |
 <!-- ledger:end -->
