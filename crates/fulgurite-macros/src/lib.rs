@@ -2115,7 +2115,51 @@ fn reload_mode(field: &syn::Field) -> syn::Result<ReloadMode> {
     Ok(mode)
 }
 
+/// **A type-level `#[reload(..)]` takes `crate = path` and nothing else**
+/// — M97/T97.22 (R-k-agent-reload-macros-2). A reload mode is a field's
+/// (`reload_mode`); on the struct or enum, `#[reload(keep)]` reads as
+/// "keep the whole type", and before T97.22 it compiled and did nothing,
+/// as any other argument did, against the crate root's "each key once,
+/// and nothing ignored" (M55/T55.2). A bare `#[reload]` and an empty
+/// `#[reload()]` name nothing and are refused too.
+fn refuse_type_level_reload(attrs: &[syn::Attribute]) -> syn::Result<()> {
+    use proc_macro2::TokenTree as Tt;
+    for attr in attrs {
+        if !attr.path().is_ident("reload") {
+            continue;
+        }
+        let list = attr.meta.require_list().map_err(|_| {
+            syn::Error::new_spanned(attr, "a bare `#[reload]` on a type names nothing: it takes `crate = path` only")
+        })?;
+        if list.tokens.is_empty() {
+            return Err(syn::Error::new_spanned(attr, "an empty `#[reload()]` on a type names nothing: it takes `crate = path` only"));
+        }
+        let mut segment: Vec<Tt> = Vec::new();
+        let tokens: Vec<Tt> = list.tokens.clone().into_iter().collect();
+        for (k, tt) in tokens.iter().enumerate() {
+            let end = matches!(tt, Tt::Punct(p) if p.as_char() == ',');
+            if !end {
+                segment.push(tt.clone());
+            }
+            if end || k + 1 == tokens.len() {
+                let is_crate = matches!(segment.first(), Some(Tt::Ident(i)) if i == "crate")
+                    && matches!(segment.get(1), Some(Tt::Punct(p)) if p.as_char() == '=');
+                if !is_crate {
+                    let at: Ts2 = if segment.is_empty() { tt.clone().into() } else { segment.iter().cloned().collect() };
+                    return Err(syn::Error::new_spanned(
+                        at,
+                        "a type's `#[reload(..)]` takes `crate = path` only: a reload mode (`keep`, `fresh`, `reset`) goes on a field",
+                    ));
+                }
+                segment.clear();
+            }
+        }
+    }
+    Ok(())
+}
+
 fn expand_reloadable(input: DeriveInput) -> syn::Result<Ts2> {
+    refuse_type_level_reload(&input.attrs)?;
     let name = &input.ident;
     let name_str = name.to_string();
     if let Data::Enum(data) = &input.data {

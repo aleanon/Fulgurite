@@ -76,7 +76,9 @@
 //! two container modes, `spacing` twice, a second `#[widget_id]` on a
 //! field, `tick` twice, two reload modes — is an error, not a silent
 //! overwrite; so are `#[tree]` or `#[state]` with arguments, an empty or
-//! struct-level `#[widget_id]`, and a `StaticTree` attribute on an enum.
+//! struct-level `#[widget_id]`, a `StaticTree` attribute on an enum, and
+//! a type-level `#[reload(..)]` with anything but `crate = path`
+//! (M97/T97.22).
 //!
 //! `#[bind]` also takes `with = f` for a `fn(&mut Target, &Source)`
 //! projection, and extra format arguments after the string — evaluated

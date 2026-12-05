@@ -1,0 +1,5 @@
+error: a bare `#[reload]` on a type names nothing: it takes `crate = path` only
+ --> tests/ui/fail_reload_on_struct_bare.rs:6:1
+  |
+6 | #[reload]
+  | ^^^^^^^^^

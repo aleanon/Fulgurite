@@ -1,0 +1,5 @@
+error: a type's `#[reload(..)]` takes `crate = path` only: a reload mode (`keep`, `fresh`, `reset`) goes on a field
+ --> tests/ui/fail_reload_on_struct_unknown.rs:7:10
+  |
+7 | #[reload(utter_nonsense = 5, fresh)]
+  |          ^^^^^^^^^^^^^^^^^^
