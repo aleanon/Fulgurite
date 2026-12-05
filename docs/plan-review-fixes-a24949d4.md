@@ -889,6 +889,17 @@ navigation keys T97.1 names; nothing in the plan contradicts Q1–Q13.
   No widget takes `Action::Default` in `on_event`; it reaches an
   application handler, which writes application state. The cell is
   `Na` with that reason, and 57 cells are judged, not 58.
+- **T97.3's "the filter paste applies" cannot reach the leaf firmware.**
+  `edit::printable` is the `editing` feature's, and `check_text.sh`
+  forbids it in `firmware_interactive` and `firmware_partial`; applied
+  unconditionally it linked there and moved two headlines past 1%. With
+  `editing` compose strips as paste does; without it, a composition
+  carrying a control character is refused whole.
+- **T97.3 found `TextArea::compose` keeping a tab** (R-k-close-2), the
+  review's finding's multi-line sibling, filed and fixed in its own
+  commit. `caret_rect.rs`'s catalogue widths never offer a `TextArea`
+  less than its padding, so its half of R-k-widgets-text-4 is shown red
+  by a hand-laid box beside the sweep.
 - **T97.1: the trap is in `overlaid`, not `dispatch_at`'s Action arm.**
   `dispatch_at` is handed no overlay list, and `overlaid` is where Tab
   already asks [`top_active`]; an action refused there never reaches the
