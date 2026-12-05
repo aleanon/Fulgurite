@@ -41,6 +41,15 @@
 //!   keeps (read back by Ctrl+A and `Host::copy`). Every focused node with
 //!   a caret is a field.
 //! - **marked** — the two strategies agree after every input.
+//! - **own** — key ownership (M97/T97.4): every focusable node, closed
+//!   and open, walked through the arrows and the page keys. A key its
+//!   kind's row in `tests/catalogue/keys.rs` lists never leaves the
+//!   control (focus stays, the page stays, nothing open closes); a key
+//!   the row says it takes is consumed by some press of the kind; a key
+//!   some press consumed is in the row; and every focusable kind has a
+//!   row. The row is the enumeration, so a control that drops a key
+//!   altogether is still judged. It replaced `owns_arrows.rs`, a list of
+//!   eight (R-k-widgets-other-2).
 //!
 //! **How each variant arrives.** Pointer, key, text and action go through
 //! `Host::post`; composition through `Host::compose`, paste through
@@ -49,13 +58,15 @@
 //! no dispatch in between. So those cells judge the `Host` entry point,
 //! not the pass.
 //!
-//! **Known members** ([`KNOWN`]) are cells red on an open finding. A known
-//! cell must still be red: once its fix lands the entry is removed in the
-//! same commit, so the table can only shrink. Prints every cell with its
-//! cases and failures (bound 0, or > 0 for a known cell).
+//! **Known members** ([`KNOWN`]) are cells red on an open finding, each
+//! with a text its failures carry, so one cell holds several members and
+//! each is judged alone. A known member must still be red: once its fix
+//! lands the entry is removed in the same commit, so the table can only
+//! shrink. Prints every cell with its cases and failures (bound 0, or > 0
+//! for each known member and 0 for the rest).
 //!
-//! The key-ownership, own-box and reach columns land with the tasks that
-//! close their known members (T97.4, T97.5 and T97.7).
+//! The own-box and reach columns land with the tasks that close their
+//! known members (T97.5 and T97.7).
 
 // A test target is its own crate root, so the library's Android allow of
 // `missing_const_for_thread_local` does not reach it (R-g-close-62; the
@@ -196,9 +207,10 @@ enum Rl {
     Rehover,
     Filter,
     Marked,
+    Own,
 }
 
-const RULES: [Rl; 6] = [Rl::Trap, Rl::Live, Rl::Reveal, Rl::Rehover, Rl::Filter, Rl::Marked];
+const RULES: [Rl; 7] = [Rl::Trap, Rl::Live, Rl::Reveal, Rl::Rehover, Rl::Filter, Rl::Marked, Rl::Own];
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 enum V {
@@ -257,6 +269,7 @@ const QUERY: &str = "a query: it changes no state";
 const POINTER_REHOVERS: &str = "a pointer event re-tracks hover itself";
 const NO_TEXT: &str = "carries no text";
 const NOT_FOCUS: &str = "reaches the node under it, not the focus";
+const NOT_KEY: &str = "not a key: ownership is of the navigation keys a focused control is pressed with";
 
 /// **The table.** Every (rule, variant) pair appears once.
 const CELLS: &[(Rl, V, C)] = &[
@@ -372,11 +385,38 @@ const CELLS: &[(Rl, V, C)] = &[
     (Rl::Marked, V::Scale, By("rehover")),
     (Rl::Marked, V::Insets, By("rehover")),
     (Rl::Marked, V::Density, By("rehover")),
+    // key ownership: an owned key never leaves the control
+    (Rl::Own, V::Down, Na(NOT_KEY)),
+    (Rl::Own, V::Up, Na(NOT_KEY)),
+    (Rl::Own, V::Move, Na(NOT_KEY)),
+    (Rl::Own, V::Wheel, Na(NOT_KEY)),
+    (Rl::Own, V::Key, By("keys")),
+    (Rl::Own, V::Text, Na("a character, not a navigation key: the filter column's")),
+    (Rl::Own, V::Preedit, Na(NOT_KEY)),
+    (Rl::Own, V::Commit, Na(NOT_KEY)),
+    (Rl::Own, V::Paste, Na(NOT_KEY)),
+    (Rl::Own, V::ActDefault, Na(NOT_KEY)),
+    (Rl::Own, V::ActFocus, Na(NOT_KEY)),
+    (Rl::Own, V::Caret, Na(QUERY)),
+    (Rl::Own, V::Copy, Na(QUERY)),
+    (Rl::Own, V::Resize, Na(NOT_INPUT)),
+    (Rl::Own, V::Scale, Na(NOT_INPUT)),
+    (Rl::Own, V::Insets, Na(NOT_INPUT)),
+    (Rl::Own, V::Density, Na(NOT_INPUT)),
 ];
 
-/// **Cells red on an open finding.** Each must still be red; its fix
-/// removes the line.
-const KNOWN: &[(Rl, V, &str)] = &[
+/// **Cells red on an open finding**: the cell, the finding, and a text
+/// every one of its failures carries (a kind and an author id), so one
+/// cell can hold more than one open member and each is judged on its
+/// own. Each must still be red; its fix removes the line. A failure in a
+/// known cell that no line's text matches fails as any other.
+const KNOWN: &[(Rl, V, &str, &str)] = &[
+    (Rl::Own, V::Key, "R-k-widgets-other-1", "datagrid #DataGrid"),
+    (Rl::Own, V::Key, "R-k-widgets-other-1", "tabs #Tabs"),
+    (Rl::Own, V::Key, "R-k-widgets-other-1", "bottomnav #BottomNav"),
+    (Rl::Own, V::Key, "R-k-widgets-other-1", "navigationrail #NavigationRail"),
+    (Rl::Own, V::Key, "R-k-close-3", "repeat"),
+    (Rl::Own, V::Key, "R-k-close-4", "optionlist"),
 ];
 
 fn cell(r: Rl, v: V) -> C {
@@ -392,7 +432,7 @@ fn every_cell_is_decided() {
         }
     }
     assert_eq!(CELLS.len(), RULES.len() * VARIANTS.len(), "CELLS has a cell outside the axes");
-    for &(r, v, id) in KNOWN {
+    for &(r, v, id, _) in KNOWN {
         assert!(matches!(cell(r, v), By(_)), "{id}: known member {r:?} x {v:?} is in a cell that is not judged");
     }
     for &(r, v, c) in CELLS {
@@ -429,12 +469,12 @@ impl Out {
                 continue;
             }
             let (cases, fails) = self.cells.get(&(r, v)).map(|e| (e.0, e.1.clone())).unwrap_or_default();
-            let known = KNOWN.iter().find(|k| k.0 == r && k.1 == v).map(|k| k.2);
+            let known: Vec<(&str, &str)> = KNOWN.iter().filter(|k| k.0 == r && k.1 == v).map(|k| (k.2, k.3)).collect();
             println!(
                 "  {r:?} x {v:?}: cases {cases}, failures {} (bound {}){}",
                 fails.len(),
-                if known.is_some() { "> 0" } else { "0" },
-                known.map_or(String::new(), |k| format!(" known {k}"))
+                if known.is_empty() { "0" } else { "> 0 for each known member, 0 for the rest" },
+                if known.is_empty() { String::new() } else { format!(" known {known:?}") }
             );
             for f in fails.iter().take(6) {
                 println!("      {f}");
@@ -445,12 +485,16 @@ impl Out {
             if cases == 0 {
                 bad.push(format!("{r:?} x {v:?}: setup: no case judged"));
             }
-            match known {
-                Some(k) if fails.is_empty() => {
-                    bad.push(format!("{r:?} x {v:?}: known member {k} is green now: remove it from KNOWN"))
+            for (k, text) in &known {
+                let n = fails.iter().filter(|f| f.contains(text)).count();
+                println!("      known {k} ({text:?}): {n} failures");
+                if n == 0 {
+                    bad.push(format!("{r:?} x {v:?}: known member {k} ({text:?}) is green now: remove it from KNOWN"));
                 }
-                None if !fails.is_empty() => bad.push(format!("{r:?} x {v:?}: {} failures, first: {}", fails.len(), fails[0])),
-                _ => {}
+            }
+            let rest: Vec<&String> = fails.iter().filter(|f| !known.iter().any(|(_, t)| f.contains(t))).collect();
+            if !rest.is_empty() {
+                bad.push(format!("{r:?} x {v:?}: {} failures, first: {}", rest.len(), rest[0]));
             }
         }
         // The two strategies must agree on every input of every test, not
@@ -1249,3 +1293,263 @@ fn filter() {
     assert!(fields.len() >= 3, "setup: only {} fields with a caret found", fields.len());
     out.finish("filter");
 }
+
+// ---- key ownership ----------------------------------------------------------
+
+/// The keys a control may own, walked in pairs: the first key twelve
+/// times, the second twelve, the first twelve again, which walks any
+/// catalogue control to both ends and presses past them. Each node is
+/// walked twice, the pairs in this order both times (so a `Tree` has a
+/// lit row before its Left and Right), once from each key of a pair.
+const WALKS: [(Key, Key); 4] = [(Key::Up, Key::Down), (Key::Left, Key::Right), (Key::Home, Key::End), (Key::PageUp, Key::PageDown)];
+const PRESSES: usize = 12;
+
+/// Gives the catalogue's three controls that a column lays out at no
+/// height one, so each is walked as a user would meet it.
+fn keys_rules() -> Vec<Rule> {
+    ["SplitPane", "PaneGrid", "NavigationRail"]
+        .into_iter()
+        .map(|w| Rule::new(Selector::Id(w), Patch::new().height(Length::Fixed(120.0))))
+        .collect()
+}
+
+/// One press, as one side saw it.
+#[derive(Debug, PartialEq)]
+struct Press {
+    took: bool,
+    opened: bool,
+    kept: bool,
+    what: String,
+}
+
+fn press<I: Invalidation>(s: &mut Side<I>, k: Key, f: usize) -> Press {
+    let (sc, o0) = (s.scroll(), s.h.open_overlays());
+    let took = s.key(k);
+    let (sa, oa, fa) = (s.scroll(), s.h.open_overlays(), s.h.input.focus);
+    let opened = oa > o0;
+    Press {
+        took,
+        opened,
+        kept: fa == Some(f as u32) && sa == sc && oa == o0,
+        what: format!("handled {took}, focus {f} -> {fa:?}, page scroll {sc} -> {sa}, open overlays {o0} -> {oa}"),
+    }
+}
+
+/// What the key walks found, kept across nodes: every kind seen, and the
+/// keys some press of it consumed.
+#[derive(Default)]
+struct Keys {
+    kinds: BTreeMap<(&'static str, bool), std::collections::BTreeSet<String>>,
+    walks: usize,
+}
+
+/// Walk `f` (already focused, `place` puts it back) through [`WALKS`],
+/// from `a` first when `fwd`, judging each press against `f`'s row.
+/// One walk: the node, its name, whether what it opens is open, and
+/// which key of each pair goes first.
+struct Walk<'a> {
+    f: usize,
+    who: &'a str,
+    open: bool,
+    fwd: bool,
+}
+
+/// An application change that opens something from code.
+type Opener = fn(&mut MatApp);
+
+fn walk(p: &mut Pair, out: &mut Out, keys: &mut Keys, w: Walk, place: &mut dyn FnMut(&mut Pair) -> bool) {
+    use catalogue::keys::row;
+    let Walk { f, who, open, fwd } = w;
+    let kind = p.b.h.app.ui.node(f).kind_name();
+    let seen = keys.kinds.entry((kind, open)).or_default();
+    let Some(r) = row(kind, open) else {
+        out.case(Rl::Own, V::Key, Some(format!("{who}: kind {kind:?} (open {open}) has no row in tests/catalogue/keys.rs")));
+        return;
+    };
+    keys.walks += 1;
+    for (a, b) in WALKS {
+        let (a, b) = if fwd { (a, b) } else { (b, a) };
+        for (n, k) in std::iter::repeat_n(a, PRESSES).chain(std::iter::repeat_n(b, PRESSES)).chain(std::iter::repeat_n(a, PRESSES)).enumerate() {
+            let pr = each!(p, s => press(s, k, f));
+            let listed = r.takes.contains(&k) || r.holds.contains(&k);
+            let page = fulgurite_widgets::scroll::PAGE_KEYS.contains(&k);
+            for (side, pr) in [("boundaries", &pr.0), ("everything", &pr.1)] {
+                let consumed = pr.opened || (pr.took && pr.kept);
+                if consumed {
+                    seen.insert(format!("{k:?}"));
+                }
+                let fail = if listed {
+                    // An owned key never leaves: an arrow may die in the
+                    // control at its edge (`Node::owns_arrows`), a page
+                    // key must be taken there, or a scroller at its own
+                    // end would hide the bubble.
+                    (!(pr.opened || pr.kept && (pr.took || !page)))
+                        .then(|| format!("{side}: {who}: {k:?} (press {n}, in its row) left the control: {}", pr.what))
+                } else if consumed {
+                    Some(format!("{side}: {who}: {k:?} (press {n}) was taken, and it is not in its row: {}", pr.what))
+                } else {
+                    // An arrow a navigation control does not list is its
+                    // group's: held in place, it is a hold the row does
+                    // not say (a button answering `owns_arrows`, which
+                    // stops a toolbar being walked). A page key kept
+                    // unhandled is a scroller at its end declining.
+                    (!page && pr.kept && !pr.took)
+                        .then(|| format!("{side}: {who}: {k:?} (press {n}) was held, and it is not in its row: {}", pr.what))
+                };
+                out.case(Rl::Own, V::Key, fail);
+            }
+            // Put the walk back where it was: whatever opened is shut,
+            // and a focus or a page that moved is restored.
+            let opened = pr.0.opened || pr.1.opened;
+            if opened {
+                each!(p, s => s.key(Key::Escape));
+            }
+            if (opened || !(pr.0.kept && pr.1.kept)) && !place(p) {
+                return;
+            }
+        }
+        p.marked(out, V::Key, &format!("{who} after the {a:?}/{b:?} walk"));
+    }
+}
+
+/// **The key-ownership column** — M97/T97.4 (R-k-widgets-other-1,
+/// R-k-widgets-other-2, R-k-gates-1). Every focusable node of the
+/// catalogue, closed and open, is walked through the arrows and the page
+/// keys; its kind's row in `tests/catalogue/keys.rs` says which it takes
+/// and which it holds. A key in the row never leaves the control (focus
+/// stays, the page stays, nothing it opened closes); a key it takes is
+/// consumed by some press of the kind; a key some press consumed is in
+/// the row; and every focusable kind has a row. The enumeration is the
+/// catalogue's table, not the presses, so a control that drops a key
+/// altogether is judged (R-k-gates-1's blind spot).
+#[test]
+fn keys() {
+    use catalogue::keys::KEY_ROWS;
+    let mut out = Out::default();
+    let mut keys = Keys::default();
+    let probe = Pair::new(keys_rules());
+    let cands = candidates(&probe.b);
+    // Every focusable kind, whatever its size: each must have a row.
+    let all: std::collections::BTreeSet<&str> =
+        catalogue_span().filter(|&i| T[i].is_focusable()).map(|i| probe.b.h.app.ui.node(i).kind_name()).collect();
+    drop(probe);
+    for kind in &all {
+        let none = catalogue::keys::row(kind, false).is_none() && catalogue::keys::row(kind, true).is_none();
+        out.case(Rl::Own, V::Key, none.then(|| format!("focusable kind {kind:?} has no row in tests/catalogue/keys.rs")));
+    }
+    let mut opened = Vec::new();
+    for &c in &cands {
+        for fwd in [true, false] {
+            let mut p = Pair::new(keys_rules());
+            let who = name(&p.b, c);
+            let mut place = |p: &mut Pair| {
+                let ok = each!(p, s => {
+                    s.focus(c);
+                    let (v, r) = (s.view(), s.shown(c));
+                    let at = r[1] - v[1] + s.scroll();
+                    s.scroll_to((at - 100.0).max(0.0));
+                    s.h.input.focus == Some(c as u32) && s.h.open_overlays() == 0
+                });
+                ok == (true, true)
+            };
+            assert!(place(&mut p), "setup: {who} could not be focused");
+            walk(&mut p, &mut out, &mut keys, Walk { f: c, who: &who, open: false, fwd }, &mut place);
+        }
+        // Open, where a key opens something (Enter, Space or Down, the
+        // first that does), and walk whatever holds focus once it is open.
+        for opener in [Key::Enter, Key::Space, Key::Down] {
+            let open = |p: &mut Pair| {
+                let ok = each!(p, s => {
+                    s.focus(c);
+                    let (v, r) = (s.view(), s.shown(c));
+                    let at = r[1] - v[1] + s.scroll();
+                    s.scroll_to((at - 100.0).max(0.0));
+                    s.key(opener);
+                    (s.h.open_overlays(), s.h.input.focus)
+                });
+                (ok.0 == ok.1 && ok.0 .0 > 0).then_some(ok.0 .1).flatten()
+            };
+            let mut probe = Pair::new(keys_rules());
+            let Some(f) = open(&mut probe) else { continue };
+            drop(probe);
+            for fwd in [true, false] {
+                let mut p = Pair::new(keys_rules());
+                let who = format!("{} (open by {opener:?} on {})", name(&p.b, f as usize), name(&p.b, c));
+                let mut place = |p: &mut Pair| open(p) == Some(f);
+                assert!(place(&mut p), "setup: {who} did not open twice alike");
+                if fwd {
+                    opened.push(who.clone());
+                }
+                walk(&mut p, &mut out, &mut keys, Walk { f: f as usize, who: &who, open: true, fwd }, &mut place);
+            }
+            break;
+        }
+    }
+    // What opens from code alone: a `Menu` has no trigger (M57/B23), and
+    // a `Select` is controlled (M33), so the application opens it. The
+    // open state's new focusable nodes are walked.
+    let by_code: [(&str, Opener); 2] = [
+        ("Menu", |a| {
+            a.ui.page.content.cat.menu.open();
+        }),
+        ("Select", |a| a.ui.page.content.cat.select.open()),
+    ];
+    for (what, how) in by_code {
+        let open = move |p: &mut Pair| {
+            each!(p, s => {
+                how(&mut s.h.app);
+                s.h.invalidate_all();
+                s.pump();
+                s.pump();
+            });
+        };
+        let mut probe = Pair::new(keys_rules());
+        open(&mut probe);
+        let fresh: Vec<usize> = candidates(&probe.b).into_iter().filter(|k| !cands.contains(k)).collect();
+        assert!(!fresh.is_empty(), "setup: opening the {what} from code laid out no new focusable node");
+        drop(probe);
+        for &f in &fresh {
+            for fwd in [true, false] {
+                let mut p = Pair::new(keys_rules());
+                let who = format!("{} ({what} open from code)", name(&p.b, f));
+                let mut place = |p: &mut Pair| {
+                    if p.b.h.open_overlays() == 0 {
+                        open(p);
+                    }
+                    let ok = each!(p, s => {
+                        s.focus(f);
+                        s.h.input.focus == Some(f as u32) && s.h.open_overlays() > 0
+                    });
+                    ok == (true, true)
+                };
+                assert!(place(&mut p), "setup: {who} could not be focused");
+                if fwd {
+                    opened.push(who.clone());
+                }
+                walk(&mut p, &mut out, &mut keys, Walk { f, who: &who, open: true, fwd }, &mut place);
+            }
+        }
+    }
+    // Every row's takes were consumed by some press of its kind in its
+    // state; every row is a kind the catalogue has, and was walked.
+    for r in KEY_ROWS {
+        let seen = keys.kinds.get(&(r.kind, r.open));
+        if !all.contains(r.kind) {
+            out.case(Rl::Own, V::Key, Some(format!("row {:?} names no focusable kind of the catalogue", r.kind)));
+        }
+        if seen.is_none() {
+            out.case(Rl::Own, V::Key, Some(format!("row {:?} (open {}) was never walked", r.kind, r.open)));
+        }
+        for k in r.takes {
+            let ok = seen.is_some_and(|s| s.contains(&format!("{k:?}")));
+            out.case(Rl::Own, V::Key, (!ok).then(|| format!("{}: {k:?} is in its row and no press of it consumed it (consumed {:?})", r.kind, seen)));
+        }
+    }
+    for ((k, o), s) in &keys.kinds {
+        println!("  kind {k} (open {o}): consumed {s:?}");
+    }
+    println!("keys: {} focusable kinds, {} rows, {} walks; opened {opened:?}", all.len(), KEY_ROWS.len(), keys.walks);
+    assert!(keys.walks >= 60, "setup: only {} walks", keys.walks);
+    out.finish("keys");
+}
+

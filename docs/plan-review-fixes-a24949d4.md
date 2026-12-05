@@ -900,6 +900,25 @@ navigation keys T97.1 names; nothing in the plan contradicts Q1–Q13.
   commit. `caret_rect.rs`'s catalogue widths never offer a `TextArea`
   less than its padding, so its half of R-k-widgets-text-4 is shown red
   by a hand-laid box beside the sweep.
+- **T97.4: the key table is per kind *and state*.** A picker's trigger
+  holds its arrows and lets Home and End go closed, and walks its pad by
+  all of them open; one row per kind could not say both. The rows are
+  `(kind, open)`, and the column walks every opener's open state (the
+  first of Enter, Space or Down that opens, and the `Menu` and `Select`
+  from code, which nothing else opened: `boundary_keys.rs` never judged
+  an open `Select`).
+- **T97.4: the column filed two members in the open states**:
+  R-k-close-3 (an open `Select`'s list lets its page keys bubble at an
+  end, in core's `Repeat`, which T96.3 never reached) and R-k-close-4 (a
+  reveal from inside a popup scrolls the page behind it a few pixels a
+  press). Neither shows in `boundary_keys.rs`, whose host has no
+  scroller and never opened a `Select`.
+- **T97.4: three of the matrix's known members share one cell.** Each
+  `KNOWN` line now carries a text its failures carry (a kind and author
+  id), so each member is judged alone, and a failure no line's text
+  matches fails the cell as any other. The plants were chosen so their
+  failures carry no member's text: a dropped `DataGrid` key is red as
+  "`datagrid`: PageUp is in its row and no press of it consumed it".
 - **T97.1: the trap is in `overlaid`, not `dispatch_at`'s Action arm.**
   `dispatch_at` is handed no overlay list, and `overlaid` is where Tab
   already asks [`top_active`]; an action refused there never reaches the
@@ -955,4 +974,6 @@ navigation keys T97.1 names; nothing in the plan contradicts Q1–Q13.
 | R-k-critic-1 | S3 | T97.19 | open | unverified, read only: show red first; Q14 (a) |
 | R-k-close-1 | S3 | T97.2 | fixed | `d69b2cf4`: pass 2's activation records no taker; T97.0 Reveal x Key 18/82, ActDefault 16/18 to 0 |
 | R-k-close-2 | S3 | T97.3 | fixed | `998d44f1`: `TextArea::compose` keeps a tab; T97.0 Filter x Preedit/Commit 4/12 to 0 |
+| R-k-close-3 | S3 | T97.4 | open | an open `Select`'s list lets the page keys bubble at its ends; T97.4 Own x Key 272 |
+| R-k-close-4 | S3 | T97.4 | open | a reveal walks past a popup into the page's scroller; T97.4 Own x Key 162 |
 <!-- ledger:end -->

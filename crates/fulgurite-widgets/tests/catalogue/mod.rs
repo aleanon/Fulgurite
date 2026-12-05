@@ -7,6 +7,8 @@
 //! to say and something to paint.
 #![allow(dead_code, clippy::field_reassign_with_default)]
 
+pub mod keys;
+
 use fulgurite::prelude::*;
 use fulgurite_widgets::prelude::*;
 use fulgurite_widgets::{
