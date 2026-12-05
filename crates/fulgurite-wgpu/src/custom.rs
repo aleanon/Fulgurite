@@ -101,6 +101,7 @@ pub(crate) struct Shaders {
     buf: Option<wgpu::Buffer>,
     cap: u64,
     /// The lines the last [`Gpu::set_shaders`] printed, one per refusal.
+    /// bound: one line per shader the last `set_shaders` table refused, replaced on the next call.
     refused: Vec<String>,
     stats: ShaderStats,
 }

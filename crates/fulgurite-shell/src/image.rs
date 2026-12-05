@@ -51,6 +51,7 @@ use fulgurite::display::{ImageId, ImageSource};
 struct Entry {
     w: u32,
     h: u32,
+    /// bound: one entry's decoded frames, `w × h × 4` each, for an image the application installed; dropped with the entry.
     frames: Vec<Vec<u8>>,
     /// How many times [`ImageStore::replace`] has overwritten this id:
     /// the frame a stream's command paints next (M84/T84.6).
@@ -261,6 +262,7 @@ mod decode {
         pub h: u32,
         /// One `w × h × 4` buffer per frame. A PNG has one; a GIF's are
         /// composited (the module rustdoc says how).
+        /// bound: the decoded file's own frames, `w × h × 4` each, handed to the caller.
         pub frames: Vec<Vec<u8>>,
         /// Each frame's delay in milliseconds, as encoded (a GIF stores
         /// hundredths of a second; a PNG's single frame has 0). Not

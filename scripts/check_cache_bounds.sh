@@ -12,6 +12,10 @@
 # application owns, a per-frame clear). A count alone is a bound on bytes
 # only when every entry is one size, and the line says so.
 #
+# Since M97/T97.12 (R-k-shell-2) sets and buffer-owning `Vec`s count too,
+# behind any wrapper (`WRAP` below), and the behaviour is the churn gate,
+# crates/fulgurite-shell/tests/churn.rs and crates/fulgurite-wgpu/tests/churn.rs.
+#
 # Prints `cache-bounds: N maps (B say their bound)`. A positive control
 # refuses fewer than 6, so a broken scan cannot pass empty.
 set -euo pipefail
@@ -20,7 +24,15 @@ cd "$(dirname "$0")/.."
 python3 - <<'PY'
 import glob, re, sys
 
-field = re.compile(r'^\s*(?:pub(?:\([^)]*\))?\s+)?(\w+)\s*:\s*(?:std::collections::)?(?:HashMap|BTreeMap)<')
+# Since M97/T97.12 (R-k-shell-2) a store is any of these, behind any
+# wrapper (`Mutex<..>`, `RefCell<..>`, `Option<..>`, `Arc<..>`, ...): a
+# map or a set, or a `Vec` whose element owns a buffer (`Vec<(u64,
+# Vec<u8>)>`, a `Vec<String>`), which grows as a map does. A plain `Vec` of
+# values is a frame's scratch, cleared and reused, and is not read here.
+WRAP = r'(?:(?:std::sync::|std::cell::|std::rc::|core::cell::|alloc::sync::)?(?:Mutex|RwLock|RefCell|Cell|Option|Arc|Rc|Box)\s*<\s*)*'
+KIND = (r'(?:std::collections::|alloc::collections::)?(?:HashMap|BTreeMap|HashSet|BTreeSet)<'
+        r'|(?:std::vec::|alloc::vec::)?Vec<(?=[^;]*\b(?:Vec|String|Box)\b)')
+field = re.compile(r'^\s*(?:pub(?:\([^)]*\))?\s+)?(\w+)\s*:\s*' + WRAP + r'(?:' + KIND + r')')
 n, said, bad = 0, 0, []
 for path in sorted(glob.glob("crates/fulgurite-wgpu/src/**/*.rs", recursive=True) + glob.glob("crates/fulgurite-shell/src/**/*.rs", recursive=True)):
     lines = open(path, encoding="utf-8").read().split("\n")

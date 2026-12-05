@@ -262,6 +262,13 @@ required-features = ["shadow-oracle"]
 name = "window_programs"
 required-features = ["fonts"]
 
+# M97/T97.12 (R-k-shell-2): the churn gate counts the live heap through a
+# process-wide allocator, so it is a binary of one test; it draws text, which
+# needs a face (`fonts`).
+[[test]]
+name = "churn"
+required-features = ["fonts"]
+
 # M91/T91.43: a second window's and a hot library's session read their
 # `.lss` live. `OpenProgram` is `fonts`'s; the hot case also wants
 # `reload`.

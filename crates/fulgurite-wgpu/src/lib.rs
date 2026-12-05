@@ -432,6 +432,7 @@ pub struct Gpu {
     /// Every image-atlas entry **this build of the frame sampled**, hit
     /// or inserted (M91/T91.61, R-wgpu-9). Cleared with `image_drawn`;
     /// its capacity is kept, so a warm frame allocates nothing for it.
+    // bound: fixed-size entries, cleared every frame with `image_drawn`.
     image_used: HashSet<ImageSlot>,
     /// The last frame gave up on the image atlas, and nothing has orphaned
     /// space in it since (M91/T91.61, R-wgpu-9). With every resident entry

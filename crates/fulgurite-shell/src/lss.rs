@@ -40,6 +40,7 @@ use fulgurite_lss::lower::{self, Val};
 /// Why a sheet could not be read: every error, as `file:line:col: message`.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct LssError {
+    /// bound: one sheet read's errors, handed to the caller; no frame keeps it.
     pub messages: Vec<String>,
 }
 

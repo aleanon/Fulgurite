@@ -107,6 +107,7 @@ pub struct Shape {
 pub struct Report {
     pub measured: Vec<Run>,
     /// `(index, text, why)` for a run whose ground could not be named.
+    /// bound: a report, built once per `text_contrast` call and handed to the caller; no frame keeps it.
     pub unmeasured: Vec<(usize, String, &'static str)>,
     /// Runs wholly outside the clip in force: never seen. A run that
     /// straddles the clip's edge is measured on its visible part.
