@@ -247,3 +247,50 @@ fn tab_walks<I: fulgurite::invalidate::Invalidation>(strategy: &str) {
         assert_eq!(h.app.ui.pop.open, anchor == Anchor::WindowBottom, "{strategy}, {anchor:?}: Tab");
     }
 }
+
+/// **A closable toast closes without a pointer** — M97/T97.7
+/// (R-k-widgets-other-5, Q12). Its × was a band of the toast's box that
+/// only a press could reach: nothing took focus, so Tab never reached it,
+/// and an assistive technology's click (`Action::Default`) was declined.
+/// The × is a focusable part when the toast is closable, and a toast
+/// without one has nothing a keyboard can land on.
+#[test]
+fn a_closable_toast_closes_by_tab_and_enter_and_by_an_action() {
+    closes_without_a_pointer::<fulgurite::invalidate::Boundaries<256>>("boundaries");
+    closes_without_a_pointer::<fulgurite::invalidate::Everything>("everything");
+}
+
+fn closes_without_a_pointer<I: fulgurite::invalidate::Invalidation>(strategy: &str) {
+    use fulgurite::event::{Action, Key};
+    for closable in [true, false] {
+        // Tab, then Enter.
+        let mut h = host_with::<I>(closable);
+        h.post(Event::Key { key: Key::Tab, down: true });
+        h.pump();
+        let focus = h.input.focus;
+        h.post(Event::Key { key: Key::Enter, down: true });
+        let entered = h.pump();
+        h.post(Event::Key { key: Key::Enter, down: false });
+        h.pump();
+        let by_key = !h.app.ui.pop.content.t.is_shown();
+        // An action on the toast's own node, as an AT's click arrives.
+        let mut a = host_with::<I>(closable);
+        let node = fulgurite::style::index_of_wid(<Ui as Widget>::SUB_TABLE, "toast").unwrap() as u32;
+        let at = fulgurite::style::index_of_wid(<Ui as Widget>::SUB_TABLE, "toast").unwrap();
+        let close = (at + 1..<Ui as Widget>::SUB_TABLE.len()).find(|&k| <Ui as Widget>::SUB_TABLE[k].is_focusable());
+        a.post(Event::Action { node: close.map_or(node, |k| k as u32), action: Action::Default });
+        let acted = a.pump();
+        let by_action = !a.app.ui.pop.content.t.is_shown();
+        println!(
+            "{strategy}, closable {closable}: Tab focused {focus:?} (the ×'s node {close:?}), Enter handled {entered}, closed {by_key}; action handled {acted}, closed {by_action}"
+        );
+        if closable {
+            assert!(focus.is_some() && focus.map(|f| f as usize) == close, "Tab did not reach the ×");
+            assert!(by_key, "Enter on the × left the toast shown");
+            assert!(by_action, "an action on the × left the toast shown");
+        } else {
+            assert_eq!(focus, None, "Tab focused a toast with no ×");
+            assert!(!by_key && !by_action && !acted, "a toast with no × closed");
+        }
+    }
+}

@@ -257,6 +257,8 @@ fn the_label_holding_widgets_measure_again_when_their_labels_change() {
     assert!(n > 0, "a new scale was served from the memo");
 
     let mut toast: fulgurite_widgets::Toast<String> = fulgurite_widgets::Toast::new("Saved".into());
+    // A toast is two nodes, its × a part (M97/T97.7).
+    let mut st = vec![NodeState::default(); 2];
     one_more(&mut toast, &mut st);
     toast.text = "Saved, and then some".into();
     let n = one_more(&mut toast, &mut st);

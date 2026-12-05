@@ -1014,7 +1014,7 @@ navigation keys T97.1 names; nothing in the plan contradicts Q1–Q13.
 | R-k-widgets-other-2 | S3 | T97.4 | fixed | `5c24a46b`: `owns_arrows.rs`'s eight replaced by T97.0's key-ownership column over 31 focusable kinds; plants `Tree::owns_arrows` deleted (256) and a `Button` owning arrows (864) |
 | R-k-widgets-other-3 | S3 | T97.1 | fixed | `98f89117`: veil passes navigation keys; T97.0 Trap x Key 12/112 to 0 |
 | R-k-widgets-other-4 | S4 | T97.5 | fixed | `44870475`: a pad painted its cells past a narrow box; T97.5 Paint x Resize 4 to 0 |
-| R-k-widgets-other-5 | S3 | T97.7 | open | read only: show red first; Q12 |
+| R-k-widgets-other-5 | S3 | T97.7 | open | shown red at `67254732` (an action on a closable toast: handled false, shown); Q12 |
 | R-k-shell-1 | S3 | T97.3 | fixed | `c566e511`: `caret_rect` skips `live_focus`; T97.0 Live x Caret 24/132 to 0 |
 | R-k-shell-2 | S3 | T97.12 | open | `check_cache_bounds.sh` spellings |
 | R-k-shell-3 | S3 | T97.13 | open | `check_frame_take.sh` spellings |

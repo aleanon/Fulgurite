@@ -56,6 +56,8 @@ pub const KEY_ROWS: &[Row] = &[
     r("collapsible", false, NONE, NONE, GROUP),
     r("chip", false, NONE, NONE, GROUP),
     r("selectable", false, NONE, NONE, GROUP),
+    // A closable toast's × (M97/T97.7): Enter and Space close it.
+    r("toast-close", false, NONE, NONE, GROUP),
     r("slider", false, ALL, NONE, "slider.rs: arrows move the value, the page keys by a tenth, Home and End to the ends"),
     r("rangeslider", false, ALL, NONE, "range.rs: arrows move the focused handle, the page keys by a tenth, Home and End to the ends"),
     r("videotrack", false, ALL, NONE, "video.rs: arrows seek by a step, the page keys by ten, Home and End to the ends"),

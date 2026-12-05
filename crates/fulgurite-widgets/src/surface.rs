@@ -681,7 +681,12 @@ impl<S: 'static, W: Widget> Node for Pop<S, W> {
 ///   the application knows to ask for a frame. The plan's alternative, a
 ///   M28 job returned by `show`, needs the application's timer set and a
 ///   message type for one widget's countdown.
-/// - **can be closed**: with `closable`, a × at its right hides it.
+/// - **can be closed**: with `closable`, a × at its right hides it. The ×
+///   is a part of its own (`toast-close`, a focusable node with no
+///   stylesheet id): Tab reaches it and Enter or Space closes, and it is
+///   announced as a button that takes a click (M97/T97.7,
+///   R-k-widgets-other-5, Q12). Without `closable` the part lays out at
+///   no size, so nothing focuses or announces it.
 /// - **floats**: put it in a [`crate::popup::Popup`] with
 ///   [`crate::popup::Anchor::WindowBottom`] to overlay the bottom centre
 ///   of the window rather than take a place in the flow. Keep the popup's
@@ -704,6 +709,10 @@ pub struct Toast<S: TextStorage = &'static str> {
     pad_right: f32,
     /// The text's measured size — M92/T92.69 (R-g-widgets-1).
     measured: fulgurite::text::FoldedText,
+    /// The ×'s node (M97/T97.7).
+    close: ToastClose,
+    /// Where the ×'s column starts, in window coordinates, from `place`.
+    close_x: f32,
 }
 
 impl<S: TextStorage + Default> Default for Toast<S> {
@@ -717,7 +726,7 @@ impl<S: TextStorage> Toast<S> {
     pub const CLOSE_W: f32 = 20.0;
 
     pub fn new(text: S) -> Self {
-        Toast { text, closable: false, hidden: false, remaining: None, on_close: false, width: 0.0, pad_right: 0.0, measured: fulgurite::text::FoldedText::new() }
+        Toast { text, closable: false, hidden: false, remaining: None, on_close: false, width: 0.0, pad_right: 0.0, measured: fulgurite::text::FoldedText::new(), close: ToastClose, close_x: f32::INFINITY }
     }
 
     /// Show it — for `ms` milliseconds, or until hidden when `None` (or
@@ -780,13 +789,92 @@ impl<S: TextStorage> Toast<S> {
     }
 }
 
+/// **The ×, as a node a keyboard and a reader reach** — M97/T97.7
+/// (R-k-widgets-other-5). The toast lays it out, places it, paints it and
+/// decides its hits and its activation (`Toast::on_event`); this answers
+/// what the part is: a button named "Close" that takes a click.
+#[derive(Default)]
+pub struct ToastClose;
+
+impl ToastClose {
+    /// Its seed's defaults: none of its own, the toast paints it.
+    fn type_defaults() -> Style {
+        Style { width: Length::Shrink, height: Length::Shrink, ..Style::default() }
+    }
+}
+
+impl Node for ToastClose {
+    /// Laid out by its toast (`Toast::layout`), never on its own.
+    fn layout(&mut self, _cx: &mut LayoutCx, limits: Constraints, _style: &[Style], st: &mut [NodeState], i: usize) -> Size {
+        st[i].constraints = limits;
+        st[i].size
+    }
+
+    fn place(&mut self, at: Point, _style: &[Style], st: &mut [NodeState], i: usize) {
+        st[i].pos = at;
+    }
+
+    /// Painted by its toast, as two strokes.
+    fn paint(&self, _st: &[NodeState], _i: usize, _out: &mut dyn Painter) {}
+
+    /// Hit through its toast, which owns the band it sits in.
+    fn hit(&self, _st: &[NodeState], _i: usize, _x: f32, _y: f32) -> Option<fulgurite::Hit> {
+        None
+    }
+
+    fn kind_name(&self) -> &'static str {
+        "toast-close"
+    }
+
+    fn defaults(&self) -> Style {
+        Self::type_defaults()
+    }
+
+    fn node(&self, _i: usize) -> &dyn Node {
+        self
+    }
+
+    fn node_mut(&mut self, _i: usize) -> &mut dyn Node {
+        self
+    }
+
+    /// One node: the table's subtree at the × (M48/T48.7).
+    fn node_count(&self) -> usize {
+        1
+    }
+
+    fulgurite::a11y_items! {
+    /// A button named "Close" that takes a click (Q12).
+    fn observe(
+        &self,
+        _st: &[NodeState],
+        _i: usize,
+        _id: u64,
+        node: &mut fulgurite::observe::accesskit::Node,
+        _extra: &mut fulgurite::observe::ObsVec<(fulgurite::observe::accesskit::NodeId, fulgurite::observe::accesskit::Node)>,
+    ) {
+        node.set_role(fulgurite::observe::accesskit::Role::Button);
+        node.set_label("Close");
+        node.add_action(fulgurite::observe::accesskit::Action::Click);
+    }
+    }
+}
+
+impl<S: TextStorage> Toast<S> {
+    /// The ×'s node, relative to the toast's.
+    const CLOSE: usize = 1;
+}
+
 impl<S: TextStorage> Widget for Toast<S> {
     const ARENA_NAMES: fulgurite::widget::ArenaNames = fulgurite::widget::ArenaNames::NONE;
-    const NODE_COUNT: usize = 1;
-    const DEPTH: usize = 1;
+    const NODE_COUNT: usize = 2;
+    const DEPTH: usize = 2;
     const IS_RIGID: bool = false;
+    // No id on the ×: a part id lives on the type's table, so a toast and
+    // a tooltip's tip in one tree would carry it twice (`W1011`). A sheet
+    // reaches it by kind, `toast-close`.
     const SUB_TABLE: &'static [NodeDesc] =
-        &[NodeDesc::new(0, NO_PARENT, 0, 0, 0)];
+        &[NodeDesc::new(1, NO_PARENT, 0, 1, NodeDesc::CONTAINER), NodeDesc::new(0, 0, 0, 0, NodeDesc::FOCUSABLE)];
     const KIND: &'static str = "toast";
     const SEEDS: &'static [Seed] = &[Seed::new(
         <Toast<S> as Widget>::KIND,
@@ -810,7 +898,10 @@ impl<S: TextStorage> Widget for Toast<S> {
         Fields::PRESSED_DIM,
         Fields::HOVER_DIM,
         Fields::TRANSITION,
-    ])).with_roles(fulgurite::style::SeedRoles::NONE.color(fulgurite::style::Role::Page).background(fulgurite::style::Role::Text))];
+    ])).with_roles(fulgurite::style::SeedRoles::NONE.color(fulgurite::style::Role::Page).background(fulgurite::style::Role::Text)),
+    // The ×: the toast lays it out and paints it, so a sheet can switch it
+    // off and nothing else.
+    Seed::new("toast-close", ToastClose::type_defaults, Fields::of(&[Fields::VISIBLE]))];
 
     /// Dark on light, which is the convention every toolkit shares and
     /// the inverse of everything else in this crate — a toast is a
@@ -844,7 +935,7 @@ impl<S: TextStorage> Node for Toast<S> {
     ) -> Size {
         let me = style[i];
         if !me.visible || self.hidden {
-            return fulgurite::ops::hide_subtree(st, i, limits, 1);
+            return fulgurite::ops::hide_subtree(st, i, limits, Self::NODE_COUNT);
         }
         // M92/T92.69 (R-g-widgets-1): its text is a public field, so the
         // memo keys on the bytes, as `Badge`'s does.
@@ -863,8 +954,55 @@ impl<S: TextStorage> Node for Toast<S> {
         let s = fulgurite::ops::resolve_self(limits, &me, content);
         self.width = s.w;
         self.pad_right = me.padding.right;
+        // The ×'s box is its column inside the right padding, the whole
+        // height (`on_x`'s band); without `closable`, or switched off by a
+        // sheet, it has no size, so Tab and a reader pass it by.
+        let x = &mut st[i + Self::CLOSE];
+        x.constraints = limits;
+        x.size = if self.closable && style[i + Self::CLOSE].visible {
+            Size { w: Self::CLOSE_W, h: s.h }
+        } else {
+            Size::default()
+        };
+        x.disabled = me.disabled || style[i + Self::CLOSE].disabled;
         fulgurite::ops::record_painted(st, i, limits, s, &me)
     }
+
+    fn place(&mut self, at: Point, _style: &[Style], st: &mut [NodeState], i: usize) {
+        st[i].pos = at;
+        let x0 = at.x + self.width - self.pad_right - self.extra();
+        self.close_x = x0;
+        st[i + Self::CLOSE].pos = Point { x: x0, y: at.y };
+    }
+
+    /// The ×'s band answers with the ×'s node, so a press there focuses it
+    /// as a press on any control does; the rest is the toast's.
+    fn hit(&self, st: &[NodeState], i: usize, x: f32, y: f32) -> Option<fulgurite::Hit> {
+        if !fulgurite::hit::contains(&st[i], x, y) {
+            return None;
+        }
+        let local = Point { x: x - st[i].pos.x, y: y - st[i].pos.y };
+        let node = if self.on_x(local.x) && st[i + Self::CLOSE].size.w > 0.0 { i + Self::CLOSE } else { i };
+        Some(fulgurite::Hit { node: node as u32, inner: None, local })
+    }
+
+    fn kind_name(&self) -> &'static str {
+        <Self as Widget>::KIND
+    }
+
+    fn defaults(&self) -> Style {
+        <Self as Widget>::type_defaults()
+    }
+
+    fn node(&self, k: usize) -> &dyn Node {
+        if k == Self::CLOSE { &ToastClose } else { self }
+    }
+
+    fn node_mut(&mut self, k: usize) -> &mut dyn Node {
+        if k == Self::CLOSE { &mut self.close } else { self }
+    }
+
+    fulgurite::node_count!();
 
     fn paint(&self, st: &[NodeState], i: usize, out: &mut dyn Painter) {
         if st[i].size.w <= 0.0 || st[i].size.h <= 0.0 {
@@ -892,17 +1030,33 @@ impl<S: TextStorage> Node for Toast<S> {
     }
 
     /// A press and release on the × hide it, and a cancel between them
-    /// forgets the press; anything else is declined,
-    /// so a tip or a toast without one takes nothing from what is under.
+    /// forgets the press; so do Enter or Space on the focused × and a
+    /// click action on it or on the toast (M97/T97.7, Q12). Anything else
+    /// is declined, so a tip or a toast without one takes nothing from
+    /// what is under.
+    ///
+    /// The × is its own node, so a press on it reaches this through the
+    /// walk with the × as `target`, and that, not `local` (the target's),
+    /// says where it landed.
     fn on_event(&mut self, ev: &fulgurite::Event, cx: &fulgurite::EventCtx) -> bool {
+        let on_x = self.closable && cx.target == cx.node + Self::CLOSE as u32;
         match ev {
             fulgurite::Event::PointerDown { .. } => {
-                self.on_close = self.on_x(cx.local.x);
+                self.on_close = on_x;
                 self.on_close
             }
-            fulgurite::Event::PointerUp { .. } => {
-                let hit = core::mem::take(&mut self.on_close) && self.on_x(cx.local.x);
+            // The release comes to whichever node the press captured, with
+            // that node's `target`, so it is judged by where it is: inside
+            // the ×'s column, as `place` put it.
+            fulgurite::Event::PointerUp { x, .. } => {
+                let hit = core::mem::take(&mut self.on_close) && self.closable && *x >= self.close_x;
                 hit && self.hide()
+            }
+            fulgurite::Event::Key { key: fulgurite::event::Key::Enter | fulgurite::event::Key::Space, down: true } => {
+                on_x && self.hide()
+            }
+            fulgurite::Event::Action { action: fulgurite::event::Action::Default, .. } => {
+                (on_x || (self.closable && cx.target == cx.node)) && self.hide()
             }
             // **A cancel forgets the press** (M96/T96.4, R-j-close-3): it
             // stayed latched, so a later release over the × from a press
@@ -931,8 +1085,6 @@ impl<S: TextStorage> Node for Toast<S> {
         node.set_live(fulgurite::observe::accesskit::Live::Polite);
     }
     }
-
-    fulgurite::leaf_common!(Toast<S>, 0);
 
 }
 

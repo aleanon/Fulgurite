@@ -121,6 +121,8 @@ const ROWS: &[Row] = &[
     // MenuItem child each.
     row("MenuBar", "MenuBar", Role::MenuBar, false),
     row("Toast", "Toast", Role::Status, false),
+    // M97/T97.7 (Q12): a closable toast's ×, the node after the toast's.
+    row("Toast+1", "ToastClose", Role::Button, true),
     row("Tooltip", "Tooltip", Role::Group, false),
     row("Modal", "Veil", Role::Dialog, false),
     row("Sheet", "Veil", Role::Dialog, false),
@@ -197,11 +199,20 @@ fn snapshot(ui: &mut Ui) -> BTreeMap<&'static str, AkNode> {
     let by_id: BTreeMap<u64, AkNode> = out.into_iter().map(|(i, n)| (i.0, n)).collect();
     let mut m = BTreeMap::new();
     for r in ROWS {
-        let i = fulgurite::style::index_of_wid(table, r.wid).unwrap_or_else(|| panic!("setup: no #{}", r.wid));
+        let i = at_wid(table, r.wid).unwrap_or_else(|| panic!("setup: no #{}", r.wid));
         let n = by_id.get(&(i as u64 + 1)).unwrap_or_else(|| panic!("#{} was not emitted", r.wid));
         m.insert(r.wid, n.clone());
     }
     m
+}
+
+/// `#id`, or `id+k` for a part with no id of its own `k` nodes after it
+/// (a toast's ×, M97/T97.7).
+fn at_wid(table: &[fulgurite::desc::NodeDesc], wid: &str) -> Option<usize> {
+    match wid.split_once('+') {
+        Some((id, k)) => fulgurite::style::index_of_wid(table, id).map(|i| i + k.parse::<usize>().unwrap()),
+        None => fulgurite::style::index_of_wid(table, wid),
+    }
 }
 
 fn describe(r: &Row, n: &AkNode) -> String {
@@ -326,7 +337,7 @@ fn the_focusable_node_of_a_named_control_carries_the_name() {
     let by_id: BTreeMap<u64, AkNode> = out.into_iter().map(|(i, n)| (i.0, n)).collect();
     let (mut bad, mut checked) = (Vec::new(), 0);
     for r in ROWS.iter().filter(|r| r.named) {
-        let i = fulgurite::style::index_of_wid(table, r.wid).unwrap_or_else(|| panic!("setup: no #{}", r.wid));
+        let i = at_wid(table, r.wid).unwrap_or_else(|| panic!("setup: no #{}", r.wid));
         let control = by_id.get(&(i as u64 + 1)).and_then(|n| n.label().map(str::to_string));
         for k in fulgurite::style::subtree_range(table, i) {
             if table[k].flags & fulgurite::NodeDesc::FOCUSABLE == 0 {
@@ -430,7 +441,7 @@ fn every_published_action_is_handled() {
         if published.is_empty() {
             continue;
         }
-        let i = fulgurite::style::index_of_wid(table, r.wid).unwrap();
+        let i = at_wid(table, r.wid).unwrap();
         let mut handled = Vec::new();
         for a in &published {
             let mut all = true;

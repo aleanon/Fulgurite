@@ -231,8 +231,8 @@ fn the_tip_does_not_take_the_pointer() {
 #[test]
 fn a_toast_paints_text_on_a_filled_pill() {
     let mut t: Toast = Toast::new("saved");
-    let styles = vec![<Toast as Widget>::type_defaults()];
-    let mut st = vec![NodeState::default()];
+    let styles = vec![<Toast as Widget>::type_defaults(); <Toast as Widget>::NODE_COUNT];
+    let mut st = vec![NodeState::default(); <Toast as Widget>::NODE_COUNT];
     let mut m = fulgurite::cx::BlockMetrics;
     let mut cx = fulgurite::LayoutCx::new(&mut m);
     Node::layout(&mut t, &mut cx, VIEW, &styles, &mut st, 0);
@@ -264,8 +264,9 @@ fn a_toast_paints_text_on_a_filled_pill() {
 /// against the height the box gave it).
 fn text_room<W: Widget + Node>(w: &mut W, extra: f32, max_w: f32) -> ((f32, f32), (f32, f32)) {
     use fulgurite::TextMeasure;
-    let styles = vec![<W as Widget>::type_defaults()];
-    let mut st = vec![NodeState::default()];
+    // One row per node of its table: a toast has its × (M97/T97.7).
+    let styles = vec![<W as Widget>::type_defaults(); W::NODE_COUNT];
+    let mut st = vec![NodeState::default(); W::NODE_COUNT];
     let mut m = fulgurite::cx::BlockMetrics;
     {
         let mut cx = fulgurite::LayoutCx::new(&mut m);

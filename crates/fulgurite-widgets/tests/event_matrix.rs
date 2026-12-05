@@ -530,8 +530,6 @@ const CELLS: &[(Rl, V, C)] = &[
 /// own. Each must still be red; its fix removes the line. A failure in a
 /// known cell that no line's text matches fails as any other.
 const KNOWN: &[(Rl, V, &str, &str)] = &[
-    (Rl::Reach, V::Key, "R-k-widgets-other-5", "toast #Toast"),
-    (Rl::Reach, V::ActDefault, "R-k-widgets-other-5", "toast #Toast"),
     (Rl::Reach, V::ActDefault, "R-k-close-11", "menubar #MenuBar"),
     (Rl::Reach, V::ActDefault, "R-k-close-11", "tabs #Tabs"),
     (Rl::Reach, V::ActDefault, "R-k-close-11", "bottomnav #BottomNav"),
