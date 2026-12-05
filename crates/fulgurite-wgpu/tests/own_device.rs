@@ -265,7 +265,9 @@ fn a_texture_no_view_can_write_unencoded_is_refused_by_type() {
 /// a texture whose format is not a float colour (an integer or a depth
 /// format) or that is multisampled cannot be its target. Each was a panic
 /// from the caller's device (wgpu's default handler) before T97.18: in
-/// `create_render_pipeline`, or at the frame encoder's finish. Each case runs on a fresh renderer under
+/// `create_render_pipeline`, or at the frame encoder's finish. So was a
+/// texture whose default view is not one 2D image -- more than one mip
+/// level or layer, or 3D (R-k-close-17, found by this test's first draft). Each case runs on a fresh renderer under
 /// `catch_unwind`, so one panic does not hide the next, and the accepting
 /// case runs in the same session.
 #[test]
@@ -289,6 +291,9 @@ fn every_texture_class_the_blit_cannot_write_is_refused_by_type() {
         case("four samples", wgpu::TextureFormat::Rgba8Unorm, 4, 1, 1, d2),
         case("a depth format", wgpu::TextureFormat::Depth32Float, 1, 1, 1, d2),
         case("a depth-stencil format", wgpu::TextureFormat::Depth24PlusStencil8, 1, 1, 1, d2),
+        case("two mip levels", wgpu::TextureFormat::Rgba8Unorm, 1, 2, 1, d2),
+        case("two layers", wgpu::TextureFormat::Rgba8Unorm, 1, 1, 2, d2),
+        case("a 3D texture", wgpu::TextureFormat::Rgba8Unorm, 1, 1, 2, wgpu::TextureDimension::D3),
     ];
     let accepted = [
         case("plain Rgba8Unorm", wgpu::TextureFormat::Rgba8Unorm, 1, 1, 1, d2),

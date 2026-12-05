@@ -3385,8 +3385,10 @@ impl Gpu {
     /// `docs/plan-review-fixes-a24949d4.md`): the blit's shader writes a
     /// float colour into one single-sampled image, so an integer or a
     /// depth/stencil format is [`BlitError::NotFloatColor`] and a
-    /// multisampled texture [`BlitError::Multisampled`]. Each was a panic
-    /// from the caller's device handler (`tests/own_device.rs`).
+    /// multisampled texture [`BlitError::Multisampled`]. A texture whose
+    /// default view is not one 2D image (more than one mip level or layer,
+    /// or 3D) is [`BlitError::NotOneImage`] (R-k-close-17). Each was a
+    /// panic from the caller's device handler (`tests/own_device.rs`).
     pub fn blit_to(&mut self, target: &wgpu::Texture) -> Result<(), BlitError> {
         if !target.usage().contains(wgpu::TextureUsages::RENDER_ATTACHMENT) {
             return Err(BlitError::NotRenderTarget { format: target.format() });
@@ -3396,6 +3398,13 @@ impl Gpu {
         }
         if target.sample_count() != 1 {
             return Err(BlitError::Multisampled { format: target.format(), samples: target.sample_count() });
+        }
+        if target.mip_level_count() != 1 || target.depth_or_array_layers() != 1 || target.dimension() != wgpu::TextureDimension::D2 {
+            return Err(BlitError::NotOneImage {
+                format: target.format(),
+                mips: target.mip_level_count(),
+                layers: target.depth_or_array_layers(),
+            });
         }
         if self.ctx.is_lost() {
             return Ok(());
@@ -3827,6 +3836,17 @@ pub enum BlitError {
         /// Its sample count.
         samples: u32,
     },
+    /// The texture's default view is not one 2D image: it has more than
+    /// one mip level or layer, or is 3D (M97/T97.18, R-k-close-17). Make
+    /// the target a single 2D image, or blit into one and copy.
+    NotOneImage {
+        /// The texture's format.
+        format: wgpu::TextureFormat,
+        /// Its mip level count.
+        mips: u32,
+        /// Its depth or array layer count.
+        layers: u32,
+    },
 }
 
 impl core::fmt::Display for BlitError {
@@ -3846,6 +3866,11 @@ impl core::fmt::Display for BlitError {
             BlitError::Multisampled { format, samples } => {
                 write!(f, "a {format:?} texture with {samples} samples cannot be blitted into: the blit writes one sample")
             }
+            BlitError::NotOneImage { format, mips, layers } => write!(
+                f,
+                "a {format:?} texture with {mips} mip levels and {layers} layers (or 3D) is not one 2D image, which the \
+                 blit writes"
+            ),
         }
     }
 }

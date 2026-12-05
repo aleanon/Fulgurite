@@ -1190,4 +1190,5 @@ navigation keys T97.1 names; nothing in the plan contradicts Q1–Q13.
 | R-k-close-14 | S4 | T97.10 | fixed | `b6ff05a4`: the release seeks only when it takes its own press's preview; the sweep's control 4 to 0, `CANCEL_KNOWN` empty |
 | R-k-close-15 | S4 | T97.12 | fixed | `82004274`: the judge reads a file, not a pipe; reproducer 20 of 20 missed to 0, `build/gpu-hidden` red by name |
 | R-k-close-16 | S4 | M97b | fixed | `3313a3f0`: `agent_transport`'s window child: the wait ends when it exits, and its exit status and stderr tail are printed; injection 63.0 s and no reason to 3.2 s with exit 3 and its message |
+| R-k-close-17 | S4 | T97.18 | open | a mipmapped, layered or 3D `blit_to` target panicked |
 <!-- ledger:end -->
