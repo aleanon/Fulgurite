@@ -9,6 +9,10 @@
 > **M97a DONE 2026-12-05: `just ci-verify 02ff0e2b` green** (38 steps, 0
 > failed, 0 skipped). The run at `fdc8f049` failed `selftest-build` on one
 > plant a T97.7 part node blinded (R-k-close-13).
+> **M97b DONE 2026-12-05: `just ci-verify d8f6c0f7` green** (38 steps, 0
+> failed, 0 skipped). The run at `bc89a2ae` failed `dev-shape` on one
+> `agent_transport` window that never answered and left no reason
+> (R-k-close-16: it says why now).
 > **Revised 2026-12-05 after an adversarial review of this plan: 25
 > findings, 7 blocking, 12 should-fix, 6 nits (§6).**
 

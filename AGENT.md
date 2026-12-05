@@ -1426,6 +1426,18 @@ found" section rather than silently replacing itself.
     fixed, 27 open (M97b–d). The run at `fdc8f049` failed `selftest-build`:
     T97.7's `ToastClose` writes `node_count` by hand, which the seam plant
     did not gate (R-k-close-13).
+  - **M97b DONE 2026-12-05: `just ci-verify d8f6c0f7` green** (38 steps, 0
+    failed, 0 skipped). The spelling-bound scans are behavioural or read
+    statements now: dispatch entries are `#[must_use]`, the matrix sweeps
+    cancels (218 cases) and the trap under a passive tooltip,
+    `arena_owners.rs` finds every owner, `alloc_gate` has an arm per event
+    variant, and churn gates hold the canvas's and GPU's retained stores
+    flat. The stack model's slopes are 304 B a level to depth 16 (the
+    partial path was modelled at 104). R-k-gates-4 is not reproduced (`just
+    gpu` already fails without fonts). Filed R-k-close-14..16; the run at
+    `bc89a2ae` failed one `agent_transport` window that never answered,
+    unattributed, and the test now prints why a child did not. Ledger: 40
+    fixed, 1 not reproduced, 17 open (M97c, M97d).
 
 Unsequenced: ~~`docs/plan-harness.md`.~~ — **M12 DONE 2026-09-20.**
 T12.3 and T12.4 landed 2026-09-04; T12.1 (a locator and expectation API,
