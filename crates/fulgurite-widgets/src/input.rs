@@ -426,6 +426,12 @@ impl<S: TextBuffer, K: InputKind> TextInput<S, K> {
             fulgurite::event::Composition::Cancel => return had.is_some(),
             fulgurite::event::Composition::Preedit(t) | fulgurite::event::Composition::Commit(t) => t,
         };
+        // **The single-line filter a paste applies** — M97/T97.3,
+        // R-k-widgets-text-1: an input method's commit (or preedit) of
+        // "line one\nline two\t!" kept both control characters in a
+        // field typing and paste keep them out of.
+        let kept = crate::edit::printable(text, false);
+        let text: &str = &kept;
         if text.is_empty() {
             return had.is_some();
         }

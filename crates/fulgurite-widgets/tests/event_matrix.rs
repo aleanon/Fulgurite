@@ -57,6 +57,11 @@
 //! The key-ownership, own-box and reach columns land with the tasks that
 //! close their known members (T97.4, T97.5 and T97.7).
 
+// A test target is its own crate root, so the library's Android allow of
+// `missing_const_for_thread_local` does not reach it (R-g-close-62; the
+// reason is at the library root's attribute, R-g-close-54).
+#![cfg_attr(target_os = "android", allow(clippy::missing_const_for_thread_local))]
+
 mod catalogue;
 
 use std::collections::BTreeMap;
@@ -372,8 +377,8 @@ const CELLS: &[(Rl, V, C)] = &[
 /// **Cells red on an open finding.** Each must still be red; its fix
 /// removes the line.
 const KNOWN: &[(Rl, V, &str)] = &[
-    (Rl::Filter, V::Preedit, "R-k-widgets-text-1"),
-    (Rl::Filter, V::Commit, "R-k-widgets-text-1"),
+    (Rl::Filter, V::Preedit, "R-k-close-2"),
+    (Rl::Filter, V::Commit, "R-k-close-2"),
 ];
 
 fn cell(r: Rl, v: V) -> C {
