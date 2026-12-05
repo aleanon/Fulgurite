@@ -220,7 +220,10 @@ impl<S: 'static, const SHAPE: u8> Node for Toggle<S, SHAPE> {
         // always [`Toggle::mark`]. Nothing draws a mark when off — a
         // checkbox has no tick, a radio no dot — and the switch's knob is
         // drawn in both states, so it takes the mark too.
-        let (body, mark) = if self.on { (s.fg, self.mark) } else { (s.bg, self.mark) };
+        // The mark is the widget's own colour, so it is faded here when the
+        // control is disabled (M97/T97.6, R-k-close-9).
+        let mark = fulgurite::ops::shown(s, self.mark);
+        let (body, mark) = if self.on { (s.fg, mark) } else { (s.bg, mark) };
         match SHAPE {
             SWITCH => {
                 out.rounded_rect(r, body, h / 2.0);

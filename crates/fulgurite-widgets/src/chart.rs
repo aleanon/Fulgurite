@@ -453,7 +453,8 @@ impl<const KIND: u8, const N: usize> Node for Chart<KIND, N> {
                     }
                     let frac = v / total;
                     let series = if self.series.is_empty() { &WEDGES[..] } else { self.series };
-                    let colour = series[k % series.len()];
+                    // Faded with a disabled chart (M97/T97.6, R-k-close-9).
+                    let colour = fulgurite::ops::shown(s, series[k % series.len()]);
                     // **Rounded, not truncated, and the last one closes the
                     // ring** — M57/B32. Truncating each boundary and summing
                     // fractions in f32, which ends just short of 1.0, left
@@ -555,7 +556,7 @@ impl<const KIND: u8, const N: usize> Node for Chart<KIND, N> {
 impl<const KIND: u8, const N: usize> Chart<KIND, N> {
     fn paint_axes(&self, s: &NodeState, r: [f32; 4], plot: [f32; 4], out: &mut dyn Painter) {
         let ink = s.border_color;
-        let faint = Color(ink.0, ink.1, ink.2, 0x40);
+        let faint = fulgurite::ops::shown(s, Color(ink.0, ink.1, ink.2, 0x40));
         let ph = plot[3] - plot[1];
         // Ticks: a faint rule across the plot, and the value at the left.
         for t in 0..=self.ticks {
@@ -598,7 +599,7 @@ impl<const KIND: u8, const N: usize> Chart<KIND, N> {
         // Black or white, whichever reads on the pill: its colour is the
         // palette's muted text, light on a dark page and dark on a light.
         let lum = 0.2126 * pill.0 as f32 + 0.7152 * pill.1 as f32 + 0.0722 * pill.2 as f32;
-        let text = if lum > 140.0 { Color(0, 0, 0, 0xff) } else { Color(0xff, 0xff, 0xff, 0xff) };
+        let text = fulgurite::ops::shown(s, if lum > 140.0 { Color(0, 0, 0, 0xff) } else { Color(0xff, 0xff, 0xff, 0xff) });
         out.rounded_rect([left, top, left + w, top + h], pill, h / 2.0);
         out.text([left + 6.0, top + 4.0, left + w, top + h], label, s.font_size, text);
     }

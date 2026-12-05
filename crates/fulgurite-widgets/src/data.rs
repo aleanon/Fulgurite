@@ -366,7 +366,8 @@ impl Node for Pagination {
             out.line(Point { x: tail, y: mid - k }, Point { x: tip, y: mid }, 2.0, col);
             out.line(Point { x: tip, y: mid }, Point { x: tail, y: mid + k }, 2.0, col);
         };
-        let dim = Color(s.fg.0, s.fg.1, s.fg.2, 0x60);
+        // Faded with a disabled pagination (M97/T97.6, R-k-close-9).
+        let dim = fulgurite::ops::shown(s, Color(s.fg.0, s.fg.1, s.fg.2, 0x60));
         arrow(out, r[0] + each / 2.0, true, if self.page == 0 { dim } else { s.fg });
         arrow(
             out,

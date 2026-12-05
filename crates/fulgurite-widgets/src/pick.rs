@@ -820,7 +820,8 @@ impl<const KIND: u8, const N: usize, S: TextStorage> Node for Pad<KIND, N, S> {
                     out.rounded_rect([sw[0] - 3.0, sw[1] - 3.0, sw[2] + 3.0, sw[3] + 3.0], s.fg, 8.0);
                     out.rounded_rect([sw[0] - 1.5, sw[1] - 1.5, sw[2] + 1.5, sw[3] + 1.5], s.bg, 6.5);
                 }
-                out.rounded_rect(sw, SWATCHES[k.min(SWATCHES.len() - 1)], 5.0);
+                // Faded with a disabled pad (M97/T97.6, R-k-close-9).
+                out.rounded_rect(sw, fulgurite::ops::shown(s, SWATCHES[k.min(SWATCHES.len() - 1)]), 5.0);
                 continue;
             }
             // On the stack, or the name itself: nothing here allocates
@@ -1256,7 +1257,7 @@ impl<const KIND: u8, const N: usize, S: TextStorage> Node for Picker<KIND, N, S>
             let mut x = r[0] + s.pad.0;
             if KIND == COLOR {
                 // The swatch *is* the value; the hex is the label.
-                let c = SWATCHES[self.pad.content.color.min(SWATCHES.len() - 1)];
+                let c = fulgurite::ops::shown(s, SWATCHES[self.pad.content.color.min(SWATCHES.len() - 1)]);
                 let mid = (r[1] + r[3]) / 2.0;
                 out.rounded_rect([x, mid - 8.0, x + 16.0, mid + 8.0], c, 4.0);
                 x += 24.0;

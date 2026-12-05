@@ -410,7 +410,8 @@ impl<S: TextStorage> Node for Selectable<S> {
             let r = fulgurite::ops::rect_of(s);
             let (ox, oy) = (r[0] + s.pad.0, r[1] + s.pad.1);
             let (pitch, top) = self.rows;
-            let tint = self.selection_color.unwrap_or(self.theme_selection);
+            // Faded with a disabled selectable (M97/T97.6, R-k-close-9).
+            let tint = fulgurite::ops::shown(s, self.selection_color.unwrap_or(self.theme_selection));
             self.tint_rows(sel, |x0, x1, line| {
                 let y = oy + top + line as f32 * pitch;
                 out.rect([ox + x0, y, ox + x1, y + pitch], tint);

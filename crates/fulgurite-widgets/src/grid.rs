@@ -470,8 +470,9 @@ impl<R: Widget + Default + Node + 'static, D: 'static, const C: usize, H: TextSt
         if r[2] <= r[0] || r[3] <= r[1] {
             return;
         }
-        let tint = |a: u8| Color(s.fg.0, s.fg.1, s.fg.2, a);
-        let accent = |a: u8| Color(s.border_color.0, s.border_color.1, s.border_color.2, a);
+        // Faded with a disabled grid (M97/T97.6, R-k-close-9).
+        let tint = |a: u8| fulgurite::ops::shown(s, Color(s.fg.0, s.fg.1, s.fg.2, a));
+        let accent = |a: u8| fulgurite::ops::shown(s, Color(s.border_color.0, s.border_color.1, s.border_color.2, a));
         let rule = tint(0x33);
         let each = self.column_width(r[2] - r[0]);
         let (c0, body_top) = (r[0] + self.gutter, r[1] + self.header);

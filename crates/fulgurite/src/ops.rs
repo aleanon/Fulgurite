@@ -1324,6 +1324,21 @@ fn settle_limited(st: &mut [NodeState], i: usize, min_w: f32, max_w: f32, min_h:
 /// transition table, and a layout that reset it would end a transition
 /// early. Where the build honours an opacity ([`HONOURS_OPACITY`]) it
 /// stamps the node's fade into bits 16–23 (M63/T63.4), keeping the rest.
+/// **A colour a widget paints of its own, as node `s` shows it** — M97/T97.6
+/// (R-k-close-9). [`record_painted`] fades the colours a node's state
+/// carries to 40% of their alpha when it is disabled; a check mark, a
+/// knob, a chart's series, a swatch, a stripe derived from `fg` at an alpha
+/// of its own is not in that state, and was drawn live on a faded control.
+/// Every such colour goes through here.
+#[inline]
+pub fn shown(s: &NodeState, c: crate::display::Color) -> crate::display::Color {
+    if s.disabled {
+        crate::display::Color(c.0, c.1, c.2, (c.3 as u16 * 2 / 5) as u8)
+    } else {
+        c
+    }
+}
+
 /// **An arena's rows, faded as their disabled owner's** — M97/T97.6
 /// (R-k-core-style-lss-1). The cascade carries `disabled` down the main
 /// table (`style::cascade_nodes`), and a row is not on it: its style row is
