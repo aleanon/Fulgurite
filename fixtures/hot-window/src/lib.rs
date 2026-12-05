@@ -220,8 +220,9 @@ fn on_inc(t: &mut Tally, _: &EventCtx) {
 fn boot() -> Counter {
     let mut c = Counter { ui: Ui::default(), tally: Tally::default(), store: Default::default() };
     let ink = pic_ink();
-    c.store.insert(PIC, 8, 8, vec![ink.iter().copied().cycle().take(8 * 8 * 4).collect()]);
+    let at = c.store.insert(PIC, 8, 8, vec![ink.iter().copied().cycle().take(8 * 8 * 4).collect()]);
     c.ui.pic = Image::new(PIC, fulgurite::desc::Size { w: 8.0, h: 8.0 });
+    c.ui.pic.frame = at.unwrap_or(0);
     c.ui.pic.fit = fulgurite_widgets::Fit::Stretch;
     c.ui.pic.tint = fulgurite::Color(0xff, 0xff, 0xff, 0xff);
     c.ui.inc.label = "+";

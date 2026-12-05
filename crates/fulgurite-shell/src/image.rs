@@ -36,13 +36,17 @@
 //!
 //! **Which frame a store answers.** The frame is in the command since
 //! M84/T84.2 (`fulgurite::Cmd::Image`), and [`ImageSource::image`]
-//! takes it: a store answers `frames[frame % len]`, so an animated
-//! image's tick writes the widget's `frame` and the next present draws
-//! that frame, and a stream (one frame, overwritten by
-//! [`ImageStore::replace`]) answers its latest pixels whatever counter
-//! the command carries.
+//! takes it: a store answers `frames[(frame - base) % len]`, where `base`
+//! is the frame [`ImageStore::insert`] answered (0 for an id's first
+//! insert), so an animated image's tick writes the widget's `frame` and
+//! the next present draws that frame, and a stream (one frame,
+//! overwritten by [`ImageStore::replace`]) answers its latest pixels
+//! whatever counter the command carries. **Both answer the frame to paint
+//! at** (M97/T97.19): new pixels under an id are answered at a frame no
+//! renderer can hold the old ones under.
 
 use std::collections::HashMap;
+use std::sync::atomic::{AtomicU32, Ordering};
 
 use fulgurite::display::{ImageId, ImageSource};
 
@@ -53,10 +57,43 @@ struct Entry {
     h: u32,
     /// bound: one entry's decoded frames, `w × h × 4` each, for an image the application installed; dropped with the entry.
     frames: Vec<Vec<u8>>,
-    /// How many times [`ImageStore::replace`] has overwritten this id:
-    /// the frame a stream's command paints next (M84/T84.6).
-    version: u32,
+    /// The frame these pixels were answered at by [`ImageStore::insert`]
+    /// or [`ImageStore::replace`]: frame `base + k` is `frames[k % len]`.
+    base: u32,
+    /// The highest frame this id was answered at or asked for: what a
+    /// renderer may hold under `(id, frame)`, so the next insert or
+    /// replace answers past it (M97/T97.19).
+    last: Mark,
 }
+
+/// A frame number a renderer may have read, raised by
+/// [`ImageSource::image`] through `&self` (a banded canvas asks from
+/// several threads, so it is atomic).
+#[derive(Debug, Default)]
+struct Mark(AtomicU32);
+
+impl Mark {
+    fn new(v: u32) -> Self {
+        Mark(AtomicU32::new(v))
+    }
+    fn get(&self) -> u32 {
+        self.0.load(Ordering::Relaxed)
+    }
+}
+
+impl Clone for Mark {
+    fn clone(&self) -> Self {
+        Mark::new(self.get())
+    }
+}
+
+impl PartialEq for Mark {
+    fn eq(&self, other: &Self) -> bool {
+        self.get() == other.get()
+    }
+}
+
+impl Eq for Mark {}
 
 /// **`w × h × 4`, or `None` when it does not fit a `usize`** -- M92/T92.48
 /// (R-g-robust-7). On a 32-bit target the product wraps at 2³⁰ pixels,
@@ -83,6 +120,9 @@ pub struct ImageStore {
     // bound: the application's own images, one entry an id it inserted;
     // not a cache, nothing is kept the application did not give.
     map: HashMap<ImageId, Entry>,
+    // bound: one frame number per id the application removed, so an id
+    // inserted again answers past what a renderer may hold (M97/T97.19).
+    retired: HashMap<ImageId, u32>,
 }
 
 impl ImageStore {
@@ -91,18 +131,44 @@ impl ImageStore {
         Self::default()
     }
 
-    /// Hold `frames` (each `w × h × 4` bytes) under `id`, replacing what
-    /// it held. `false`, and nothing stored, when there are no frames, a
-    /// side is zero, or a frame's length is not `w × h × 4` -- which no
-    /// frame's is when that product does not fit a `usize`
-    /// ([`byte_len`]).
-    pub fn insert(&mut self, id: ImageId, w: u32, h: u32, frames: Vec<Vec<u8>>) -> bool {
-        let Some(want) = byte_len(w, h) else { return false };
-        if w == 0 || h == 0 || frames.is_empty() || frames.iter().any(|f| f.len() != want) {
-            return false;
+    /// **The frame `id`'s next pixels are answered at**: past every frame
+    /// it was answered at or asked for, so no renderer holds new pixels'
+    /// `(id, frame)` from old ones. `fresh` for an id the store has never
+    /// held.
+    fn next(&self, id: ImageId, fresh: u32) -> u32 {
+        match self.map.get(&id) {
+            Some(e) => e.last.get().wrapping_add(1),
+            None => self.retired.get(&id).map_or(fresh, |l| l.wrapping_add(1)),
         }
-        self.map.insert(id, Entry { w, h, frames, version: 0 });
-        true
+    }
+
+    /// Hold `frames` (each `w × h × 4` bytes) under `id`, replacing what
+    /// it held, and answer **the frame to paint it at** (M97/T97.19,
+    /// R-k-critic-1, decision Q14 (a) of
+    /// `docs/plan-review-fixes-a24949d4.md`), as [`ImageStore::replace`]
+    /// does. `None`, and nothing stored, when there are no frames, a side
+    /// is zero, or a frame's length is not `w × h × 4` -- which no frame's
+    /// is when that product does not fit a `usize` ([`byte_len`]).
+    ///
+    /// **The answer goes into the widget's `frame`** (an animation paints
+    /// `answer + k` for its frame `k`). A renderer keys an image on the
+    /// command's `(id, frame)` -- the GPU atlas caches by it, and the
+    /// change journal damages only a command that changed -- so new
+    /// pixels painted at an old frame stay stale on both. An id the store
+    /// has never held answers 0, so a first insert painted at the
+    /// widget's default frame is drawn; every later insert of the same id,
+    /// even after [`ImageStore::remove`], answers past every frame it was
+    /// answered at or a renderer asked for.
+    #[must_use = "the frame to paint the image at: painting an older one draws stale pixels"]
+    pub fn insert(&mut self, id: ImageId, w: u32, h: u32, frames: Vec<Vec<u8>>) -> Option<u32> {
+        let want = byte_len(w, h)?;
+        if w == 0 || h == 0 || frames.is_empty() || frames.iter().any(|f| f.len() != want) {
+            return None;
+        }
+        let base = self.next(id, 0);
+        self.retired.remove(&id);
+        self.map.insert(id, Entry { w, h, frames, base, last: Mark::new(base) });
+        Some(base)
     }
 
     /// **A stream's next picture** — overwrite `id` with one frame of
@@ -113,9 +179,10 @@ impl ImageStore {
     /// next present repaint the image: damage is decided from the command
     /// (`Cmd::Image` carries the frame), and the GPU atlas caches by
     /// `(id, frame)`, so new pixels under an unchanged frame would stay
-    /// stale on both. It counts this id's replacements from 1, wrapping;
-    /// the stored entry holds one frame, so the store answers these
-    /// pixels for any frame the command carries.
+    /// stale on both. It answers past every frame this id was answered at
+    /// or asked for (an id never held answers 1), wrapping; the stored
+    /// entry holds one frame, so the store answers these pixels for any
+    /// frame the command carries.
     ///
     /// The buffer is reused when the size is unchanged, so a steady stream
     /// allocates nothing here. `None`, and the store unchanged, when the
@@ -125,31 +192,40 @@ impl ImageStore {
         if w == 0 || h == 0 || Some(pixels.len()) != byte_len(w, h) {
             return None;
         }
-        let version = match self.map.get_mut(&id) {
+        let base = self.next(id, 1);
+        match self.map.get_mut(&id) {
             Some(e) if e.w == w && e.h == h && e.frames.len() == 1 => {
                 e.frames[0].copy_from_slice(pixels);
-                e.version = e.version.wrapping_add(1);
-                e.version
+                e.base = base;
+                e.last = Mark::new(base);
             }
-            prev => {
-                let version = prev.map_or(0, |e| e.version).wrapping_add(1);
-                self.map.insert(id, Entry { w, h, frames: vec![pixels.to_vec()], version });
-                version
+            _ => {
+                self.retired.remove(&id);
+                self.map.insert(id, Entry { w, h, frames: vec![pixels.to_vec()], base, last: Mark::new(base) });
             }
-        };
-        Some(version)
+        }
+        Some(base)
     }
 
     /// Hold a decoded image under `id`. Behind the shell's `image`
     /// feature, beside the decoders that produce one.
+    /// The frame to paint it at, as [`ImageStore::insert`] answers.
     #[cfg(feature = "image")]
-    pub fn insert_decoded(&mut self, id: ImageId, img: DecodedImage) -> bool {
+    #[must_use = "the frame to paint the image at: painting an older one draws stale pixels"]
+    pub fn insert_decoded(&mut self, id: ImageId, img: DecodedImage) -> Option<u32> {
         self.insert(id, img.w, img.h, img.frames)
     }
 
-    /// Stop holding `id`. Whether it was held.
+    /// Stop holding `id`. Whether it was held. The frames it was answered
+    /// at are remembered, so inserting it again answers past them.
     pub fn remove(&mut self, id: ImageId) -> bool {
-        self.map.remove(&id).is_some()
+        match self.map.remove(&id) {
+            Some(e) => {
+                self.retired.insert(id, e.last.get());
+                true
+            }
+            None => false,
+        }
     }
 
     /// `id`'s size and every frame it holds, in order.
@@ -169,12 +245,16 @@ impl ImageStore {
 }
 
 impl ImageSource for ImageStore {
-    /// The id's frame `frame % len` (the module rustdoc says why), or
+    /// The id's frame `(frame - base) % len`, where `base` is the frame
+    /// its pixels were answered at (the module rustdoc says why), or
     /// `None` for an id the store does not hold. Never out of range: an
     /// entry holds at least one frame ([`ImageStore::insert`] refuses
-    /// none).
+    /// none). The frame asked is remembered, so the next insert or
+    /// replace of `id` answers past it.
     fn image(&self, id: ImageId, frame: u32) -> Option<(u32, u32, &[u8])> {
-        self.map.get(&id).map(|e| (e.w, e.h, &e.frames[frame as usize % e.frames.len()][..]))
+        let e = self.map.get(&id)?;
+        e.last.0.fetch_max(frame, Ordering::Relaxed);
+        Some((e.w, e.h, &e.frames[frame.wrapping_sub(e.base) as usize % e.frames.len()][..]))
     }
 }
 

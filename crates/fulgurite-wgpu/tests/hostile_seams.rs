@@ -223,3 +223,41 @@ fn an_image_source_answering_zero_sizes_draws_nothing_for_them_on_both_backends(
         assert_eq!(n, sw, "frame {f} inked {n} px on the GPU against the canvas's {sw}");
     }
 }
+
+/// **R-k-critic-1, the GPU's half** (M97/T97.19): an id re-inserted into
+/// the shell's own `ImageStore` is drawn with its new pixels on the next
+/// frame. The atlas keys an image on `(id, frame)`, so a re-insert must
+/// move the frame the command carries: `insert` answers the frame to
+/// paint at (decision Q14 (a)). Before T97.19 it answered a `bool`, and
+/// the re-inserted id drawn at frame 0 read the old red.
+#[test]
+fn a_reinserted_image_id_is_drawn_with_its_new_pixels_on_the_gpu() {
+    use fulgurite_shell::image::ImageStore;
+    let Some(mut g) = gpu() else { return };
+    let red = [220u8, 30, 30, 255].repeat(16);
+    let blue = [30u8, 60, 220, 255].repeat(16);
+    let mut store = ImageStore::new();
+    assert_eq!(store.insert(ImageId(1), 4, 4, vec![red]), Some(0), "setup: a first insert answers 0");
+    let frame_of = |f: u32| {
+        let mut l = DisplayList::new();
+        l.rect([0.0, 0.0, W as f32, H as f32], Color(255, 255, 255, 255));
+        l.image([8.0, 8.0, 40.0, 40.0], ImageId(1), Color(255, 255, 255, 255), f);
+        l
+    };
+    let draw = |g: &mut Gpu, store: &ImageStore, f: u32| {
+        let list = frame_of(f);
+        let mut scene = Scene::whole(&list, W, H);
+        scene.images = Some(store);
+        g.render_scene(scene);
+        let px = g.read_rgba();
+        let p = ((24 * W + 24) * 4) as usize;
+        <[u8; 4]>::try_from(&px[p..p + 4]).unwrap()
+    };
+    let first = draw(&mut g, &store, 0);
+    assert_eq!(first, [220, 30, 30, 255], "setup: the first insert did not draw");
+    // The frame `insert` answers is the one to paint (Q14 (a)).
+    let at = store.insert(ImageId(1), 4, 4, vec![blue]).expect("a 4x4 image fits");
+    let after = draw(&mut g, &store, at);
+    println!("GPU: id 1 re-inserted as blue, drawn at the answered frame {at}: centre {after:?} (want [30, 60, 220, 255])");
+    assert_eq!(after, [30, 60, 220, 255], "a re-inserted id kept its old pixels on the GPU");
+}

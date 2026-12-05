@@ -165,14 +165,14 @@ fn app_store(b: &Both) -> Option<&dyn ImageSource> {
 
 fn both() -> Both {
     let mut store = ImageStore::new();
-    assert!(store.insert(ImageId(1), SIDE, SIDE, vec![fill(RED)]));
+    assert!(store.insert(ImageId(1), SIDE, SIDE, vec![fill(RED)]).is_some());
     Both { ui: ui(ImageId(1), ImageId(2)), store, bad: Default::default() }
 }
 
 fn window_store() -> ImageStore {
     let mut w = ImageStore::new();
-    assert!(w.insert(ImageId(1), SIDE, SIDE, vec![fill(BLUE)]));
-    assert!(w.insert(ImageId(2), SIDE, SIDE, vec![fill(GREEN)]));
+    assert!(w.insert(ImageId(1), SIDE, SIDE, vec![fill(BLUE)]).is_some());
+    assert!(w.insert(ImageId(2), SIDE, SIDE, vec![fill(GREEN)]).is_some());
     w
 }
 
@@ -222,4 +222,122 @@ fn a_panicking_images_raises_the_screen_and_the_session_answers_none() {
     assert!(!during, "a session showing M36's screen handed over the application's store");
     assert!(s.retry(), "this build recovers");
     assert!(s.images().is_some(), "after the retry the session does not answer the store again");
+}
+
+// ---- re-insert -----------------------------------------------------------
+
+/// A still in miniature: each message is a colour, written into the store
+/// with `insert`, over an id the store already holds.
+struct Still {
+    ui: Ui,
+    store: ImageStore,
+    applied: u32,
+}
+
+impl App for Still {
+    type State = Self;
+    fn state_mut(&mut self) -> &mut Self {
+        self
+    }
+    type Tree = Ui;
+    type Msg = [u8; 4];
+    fn tree(&self) -> &Ui {
+        &self.ui
+    }
+    fn tree_mut(&mut self) -> &mut Ui {
+        &mut self.ui
+    }
+    fn apply(this: &mut Self, c: [u8; 4]) -> bool {
+        this.applied += 1;
+        // The frame `insert` answers is the one to paint (Q14 (a)).
+        match this.store.insert(ImageId(1), SIDE, SIDE, vec![fill(c)]) {
+            Some(frame) => {
+                this.ui.a.frame = frame;
+                true
+            }
+            None => false,
+        }
+    }
+    fn images(&self) -> Option<&dyn ImageSource> {
+        Some(&self.store)
+    }
+}
+
+/// **R-k-critic-1, the canvas's half** (M97/T97.19): re-inserting an id
+/// the store holds reaches the next present, under both invalidation
+/// strategies, and damages exactly the image's box. `insert` answers the
+/// frame to paint at (decision Q14 (a)): before T97.19 it answered a
+/// `bool`, the command did not change, and the present damaged 0 px and
+/// kept the old red under both strategies. *Injection:* `insert` answers
+/// the id's old frame -- the same 0 px and red.
+fn a_reinserted_id_reaches_the_next_present<I: fulgurite::invalidate::Invalidation>(name: &str) {
+    let mut store = ImageStore::new();
+    assert_eq!(store.insert(ImageId(1), SIDE, SIDE, vec![fill(RED)]), Some(0), "setup: a first insert answers 0");
+    let app = Still { ui: ui(ImageId(1), ImageId(9)), store, applied: 0 };
+    let mut host: Host<Still, fulgurite::retain::Incremental, I> = Host::new(app, W, H);
+    let mut screen = Offscreen::new(W, H, None);
+    host.pump();
+    screen.present(&mut host, PAGE);
+    let at = |screen: &Offscreen, host: &Host<Still, fulgurite::retain::Incremental, I>| {
+        let st = &host.states[1];
+        let (x, y) = ((st.pos.x + st.size.w / 2.0) as u32, (st.pos.y + st.size.h / 2.0) as u32);
+        let p = ((y * W + x) * 4) as usize;
+        <[u8; 4]>::try_from(&screen.canvas.pixels[p..p + 4]).unwrap()
+    };
+    assert_eq!(at(&screen, &host), RED, "setup: {name}: the first insert did not reach the first present");
+    host.sender().send(BLUE).expect("the inbox takes a message");
+    host.pump();
+    let t = screen.present(&mut host, PAGE);
+    let after = at(&screen, &host);
+    let px = t.damaged_px.unwrap_or(0);
+    println!(
+        "{name}: after re-inserting id 1 as blue: applied {}, a.frame {}, centre {after:?} (want {BLUE:?}); \
+         damaged {px} px against the image's box {} px",
+        host.app.applied,
+        host.app.ui.a.frame,
+        (host.states[1].size.w * host.states[1].size.h) as u64,
+    );
+    let rect = (host.states[1].size.w * host.states[1].size.h) as u64;
+    assert_eq!(host.app.applied, 1, "setup: {name}: apply did not run");
+    assert_eq!(after, BLUE, "{name}: a re-inserted id kept its old pixels on the next present (damaged {px} px)");
+    assert_eq!(px, rect, "{name}: re-inserting one image damaged {px} px, not its box of {rect} px");
+}
+
+#[test]
+fn a_reinserted_id_reaches_the_next_present_under_boundaries() {
+    a_reinserted_id_reaches_the_next_present::<fulgurite::invalidate::Boundaries<256>>("Boundaries");
+}
+
+#[test]
+fn a_reinserted_id_reaches_the_next_present_under_everything() {
+    a_reinserted_id_reaches_the_next_present::<fulgurite::invalidate::Everything>("Everything");
+}
+
+/// **An insert answers past every frame a renderer may hold** (M97/T97.19):
+/// an animation painted at frame 7 of an id, a re-insert, a remove and an
+/// insert again each answer a frame no renderer has read the id's old
+/// pixels under, and the new pixels are the store's answer for it.
+/// *Injection:* the store forgets a removed id's frames -- the insert after
+/// the remove answers 0, a frame the renderer read the first pixels under.
+#[test]
+fn an_insert_answers_past_every_frame_asked_for_even_after_a_remove() {
+    let mut s = ImageStore::new();
+    let id = ImageId(4);
+    assert_eq!(s.insert(id, SIDE, SIDE, vec![fill(RED), fill(GREEN)]), Some(0), "a first insert answers 0");
+    // A renderer reads the animation at frames 0..=7.
+    for f in 0..=7 {
+        assert!(s.image(id, f).is_some());
+    }
+    assert_eq!(s.image(id, 7).map(|(_, _, p)| p[..4].to_vec()), Some(GREEN.to_vec()), "frame 7 is frame 1 of two");
+    let a = s.insert(id, SIDE, SIDE, vec![fill(BLUE)]).expect("fits");
+    let b = {
+        assert!(s.remove(id));
+        s.insert(id, SIDE, SIDE, vec![fill(RED)]).expect("fits")
+    };
+    let c = s.replace(id, SIDE, SIDE, &fill(GREEN)).expect("fits");
+    println!("insert after frame 7 was read: {a} (want > 7); after a remove: {b} (want > {a}); replace: {c} (want > {b})");
+    assert!(a > 7, "a re-insert answered frame {a}, which a renderer read the old pixels under");
+    assert!(b > a, "an insert after a remove answered frame {b}, not past {a}");
+    assert!(c > b, "a replace answered frame {c}, not past {b}");
+    assert_eq!(s.image(id, c).map(|(_, _, p)| p[..4].to_vec()), Some(GREEN.to_vec()), "the answered frame draws the new pixels");
 }

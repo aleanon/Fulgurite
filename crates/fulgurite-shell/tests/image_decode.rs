@@ -208,7 +208,7 @@ fn every_truncation_is_an_error_and_never_a_panic() {
 fn a_store_holds_what_it_was_given_and_answers_the_frame_asked_for() {
     let d = decode_gif(&four_frame_gif(), MAX_DECODED_BYTES).unwrap();
     let mut s = ImageStore::new();
-    assert!(s.insert_decoded(ImageId(3), d.clone()), "a decoded GIF is refused");
+    assert!(s.insert_decoded(ImageId(3), d.clone()).is_some(), "a decoded GIF is refused");
     let (w, h, first) = s.image(ImageId(3), 0).expect("the id is held");
     let held = s.frames(ImageId(3)).map_or(0, |(_, _, f)| f.len());
     println!("store: {w}x{h}, answers {} bytes, holds {held} frames", first.len());
@@ -224,9 +224,9 @@ fn a_store_holds_what_it_was_given_and_answers_the_frame_asked_for() {
     assert_eq!(at(5).as_deref(), Some(&d.frames[1][..]), "frame 5 did not wrap to frame 1 (5 % 4)");
     assert!(s.image(ImageId(4), 0).is_none(), "an id the store does not hold answered");
     // Refusals: a short frame, a zero side, no frames.
-    assert!(!s.insert(ImageId(5), 2, 2, vec![vec![0; 15]]), "a short frame was stored");
-    assert!(!s.insert(ImageId(5), 0, 2, vec![vec![]]), "a zero-width image was stored");
-    assert!(!s.insert(ImageId(5), 2, 2, vec![]), "an image with no frames was stored");
+    assert!(s.insert(ImageId(5), 2, 2, vec![vec![0; 15]]).is_none(), "a short frame was stored");
+    assert!(s.insert(ImageId(5), 0, 2, vec![vec![]]).is_none(), "a zero-width image was stored");
+    assert!(s.insert(ImageId(5), 2, 2, vec![]).is_none(), "an image with no frames was stored");
     assert!(s.image(ImageId(5), 0).is_none(), "a refused insert left something behind");
     // A stream's next picture replaces in place, and answers the frame to
     // paint it at (M84/T84.6): 1, then 2, and a refused one moves nothing.

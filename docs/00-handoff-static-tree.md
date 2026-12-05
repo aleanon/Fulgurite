@@ -2129,7 +2129,11 @@ remains** — which is why §10 Step 1 is the kill criterion.
    command stream: `Recording::image` and `Cmd::hash_into` fold the frame,
    so writing `Image::frame` repaints exactly that image's rect, where a
    source that changed pixels behind an unchanged command was never asked
-   again. `ImageStore` answers `frames[frame % len]`. The GPU atlas keys
+   again. `ImageStore` answers `frames[(frame - base) % len]`, where
+   `base` is the frame its `insert` or `replace` answered: **both answer
+   the frame to paint at** (M97/T97.19, R-k-critic-1, Q14 (a)), past every
+   frame the id was answered at or asked for, so a re-inserted id is
+   repainted and not served from a stale `(id, frame)`. The GPU atlas keys
    an id's slot on its frame and rewrites a same-size frame **in place**,
    inserting again only on a size change; a second frame of one id in one
    draw takes a side slot. `wire::VERSION` is 5. Numbers, including the

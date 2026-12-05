@@ -102,7 +102,11 @@ not be if the widget owned a decoder.
 Decoding is the desktop shell's, behind its default-off `image` feature
 (M84): `decode_png` and `decode_gif` turn a file's bytes into RGBA8
 frames, and an `ImageStore` — which needs no decoder, so it is there
-without the feature — holds them by id and is what a renderer asks. A
+without the feature — holds them by id and is what a renderer asks.
+Its `insert`, like its `replace`, answers the frame to paint the image
+at, which goes into the widget's `frame`: a renderer keys an image on
+its id and frame, so new pixels under an old frame would not be redrawn
+(`docs/results-images.md`, T97.19). A
 GIF frame may cover only part of the picture and say what happens to it
 afterwards, so the decoder composites each frame over what the previous
 one left before handing it out, and every frame it returns is a whole

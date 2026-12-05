@@ -600,7 +600,7 @@ fn random_single_commands_are_the_desktops_bytes() {
     let (wf, hf) = (w as f32, h as f32);
     let mut store = ImageStore::new();
     let px: Vec<u8> = (0..7 * 5 * 4).map(|i| (i * 37 % 256) as u8).collect();
-    store.insert(ImageId(1), 7, 5, vec![px]);
+    assert_eq!(store.insert(ImageId(1), 7, 5, vec![px]), Some(0), "setup: a first insert answers frame 0");
     let page = Color(255, 255, 255, 255);
     let names = ["rect", "rounded", "stroked", "shadow", "line", "image", "rect"];
     let (mut differing, mut past, mut worst, mut first) = ([0usize; 7], 0usize, 0u8, None);

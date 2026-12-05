@@ -843,7 +843,7 @@ fn an_animated_image_allocates_nothing() {
     let frames: Vec<Vec<u8>> = (0..4u8)
         .map(|k| [60 * k, 200 - 40 * k, 90, 255].iter().copied().cycle().take((S * S * 4) as usize).collect())
         .collect();
-    assert!(store.insert(ImageId(3), S, S, frames), "setup: the store refused four 32 px frames");
+    assert!(store.insert(ImageId(3), S, S, frames).is_some(), "setup: the store refused four 32 px frames");
     let mut app = GifApp { spin: fulgurite::anim::Playback::new(&[100; 4]), ..Default::default() };
     app.ui.img = Image::new(ImageId(3), fulgurite::desc::Size { w: S as f32, h: S as f32 });
     let mut host: Host<_, Incremental> = Host::new(app, 120, 80);

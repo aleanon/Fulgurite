@@ -43,14 +43,14 @@ fn the_image_store_refuses_a_size_whose_byte_length_wraps() {
     let mut store = ImageStore::new();
     let id = ImageId(1);
     let took = store.insert(id, 65_536, 65_536, vec![vec![]]);
-    println!("insert(65536, 65536, one frame of 0 bytes) -> {took} on a {b}-bit usize (want false)");
-    assert!(!took, "the store holds a 65536 x 65536 image of 0 bytes");
+    println!("insert(65536, 65536, one frame of 0 bytes) -> {took:?} on a {b}-bit usize (want None)");
+    assert!(took.is_none(), "the store holds a 65536 x 65536 image of 0 bytes");
     assert!(store.is_empty(), "setup: a refused insert stores nothing");
     let version = store.replace(id, 65_536, 65_536, &[]);
     println!("replace(65536, 65536, 0 bytes) -> {version:?} (want None)");
     assert!(version.is_none(), "the store replaced an image with a 65536 x 65536 one of 0 bytes");
     // The gate accepts good input: the same call with a size that fits.
-    assert!(store.insert(id, 2, 2, vec![vec![0; 16]]), "a 2 x 2 image of 16 bytes was refused");
+    assert_eq!(store.insert(id, 2, 2, vec![vec![0; 16]]), Some(0), "a 2 x 2 image of 16 bytes was refused");
     assert_eq!(store.replace(id, 2, 2, &[7; 16]), Some(1), "a 2 x 2 replacement was refused");
 }
 

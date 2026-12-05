@@ -629,3 +629,23 @@ pixel of a 40000 × 40000 frame is at byte 6,399,999,996, which the
 `u32` form put at 2,105,032,700 (the assertion is red by name with the
 `u32` form injected). On a 32-bit target `byte_len` refuses such a frame
 first.
+
+## M97/T97.19 — a re-inserted id is repainted (2026-12-05)
+
+R-k-critic-1 (`docs/results-review-a24949d4.md`): `ImageStore::insert`
+replaced an id's pixels and answered a `bool`, and nothing it stored
+reached a command, so the `Cmd::Image` was byte-identical. The change
+journal damaged nothing and the GPU atlas served its `(id, frame)` slot.
+Decision Q14 (a): `insert` answers the frame to paint at, as `replace`
+does, past every frame the id was answered at or a renderer asked for
+(`image` raises a per-id mark), and a removed id's mark is kept.
+
+| re-inserting id 1 (red to blue) | before | after |
+|---|---|---|
+| canvas, `Boundaries<256>` (`tests/app_images.rs`) | red kept, 0 px damaged | blue, 1,600 px damaged (the 40 × 40 box, 1.00×) |
+| canvas, `Everything` | red kept, 0 px damaged | blue, 1,600 px damaged |
+| GPU, RTX 4070 (`fulgurite-wgpu/tests/hostile_seams.rs`) | red kept | blue |
+
+An animation read at frames 0 to 7, then a re-insert, a remove and an
+insert, and a replace answer 8, 9 and 10; with a removed id's mark
+forgotten, the insert after the remove answered 0.

@@ -1154,8 +1154,9 @@ pub fn spin() -> &'static fulgurite_shell::image::DecodedImage {
 /// hand a copy to their canvas, so they draw what the window draws.
 pub fn images() -> fulgurite_shell::image::ImageStore {
     let mut store = fulgurite_shell::image::ImageStore::new();
-    let ok = store.insert_decoded(SPIN, spin().clone());
-    debug_assert!(ok, "the decoded GIF is refused by the store");
+    // A first insert answers frame 0, which `spin_image` paints from.
+    let at = store.insert_decoded(SPIN, spin().clone());
+    debug_assert_eq!(at, Some(0), "the decoded GIF is refused by the store");
     store
 }
 
