@@ -2368,6 +2368,15 @@ impl Canvas {
                 });
             }
         });
+        // **Every worker's scratch as large as the largest** -- R-k-close-19.
+        // Which strips a worker draws is the scheduler's choice, so a
+        // worker that drew only light strips, or none, could be handed the
+        // heaviest one many frames later and grow its own scratch then: a
+        // steady screen allocating in a band worker whenever the machine
+        // was busy (`tests/alloc_gate_threads.rs` failed 10 runs of 60
+        // under twice the core count of busy loops). Raised here, on the
+        // frame thread, a buffer grows only when the pool's largest does.
+        level_scratch(&mut self.bands[..workers]);
         true
     }
 
@@ -2857,6 +2866,34 @@ impl Div {
         } else {
             (s / self.n) as u16
         }
+    }
+}
+
+/// R-k-close-19's mechanism, with the scheduling set by the test: one
+/// worker's scratch grown by a heavy strip, the others light or untouched.
+#[cfg(all(test, feature = "threads"))]
+mod level_tests {
+    use super::{level_scratch, GlassScratch, PathScratch};
+
+    fn caps(b: &[(GlassScratch, PathScratch)]) -> Vec<[usize; 2]> {
+        b.iter().map(|(g, p)| [g.acc.capacity(), p.mask.capacity()]).collect()
+    }
+
+    #[test]
+    fn every_worker_scratch_is_levelled_to_the_largest_exactly_and_once() {
+        let mut bands: Vec<(GlassScratch, PathScratch)> = (0..3).map(|_| Default::default()).collect();
+        // Worker 0 drew the heaviest strip; worker 1 a lighter one and
+        // still holds it (len 150 of 200); worker 2 drew nothing.
+        bands[0].1.mask.reserve_exact(300);
+        bands[0].0.acc.reserve_exact(64);
+        bands[1].1.mask.reserve_exact(200);
+        bands[1].1.mask.resize(150, 0);
+        level_scratch(&mut bands);
+        let first = caps(&bands);
+        println!("after one level: {first:?} (want every row [64, 300])");
+        assert!(first.iter().all(|&c| c == [64, 300]), "a worker's scratch is not the pool's largest, exactly: {first:?}");
+        level_scratch(&mut bands);
+        assert_eq!(caps(&bands), first, "a second level with nothing grown changed a capacity");
     }
 }
 
@@ -3357,6 +3394,37 @@ pub struct PathScratch {
     /// `(start, end, closed)` ranges into `pts`, one per subpath.
     subs: Vec<(u32, u32, bool)>,
     mask: Vec<u8>,
+}
+
+/// Raise every scratch in `bands` to the largest capacity any of them
+/// holds, buffer by buffer -- R-k-close-19 (see the call in the banded
+/// raster). Allocates only when one is below the pool's largest.
+#[cfg(feature = "threads")]
+fn level_scratch(bands: &mut [(GlassScratch, PathScratch)]) {
+    // `reserve_exact`: `reserve` may round up past the request (to twice
+    // the old capacity), which raised the pool's largest every frame and
+    // allocated in all of them -- 33 a frame against the budget's 25.
+    fn grow<T>(v: &mut Vec<T>, cap: usize) {
+        if v.capacity() < cap {
+            v.reserve_exact(cap - v.len());
+        }
+    }
+    let mut most = [0usize; 7];
+    for (g, p) in bands.iter() {
+        let caps = [g.a.capacity(), g.b.capacity(), g.acc.capacity(), p.acc.capacity(), p.pts.capacity(), p.subs.capacity(), p.mask.capacity()];
+        for (m, c) in most.iter_mut().zip(caps) {
+            *m = (*m).max(c);
+        }
+    }
+    for (g, p) in bands.iter_mut() {
+        grow(&mut g.a, most[0]);
+        grow(&mut g.b, most[1]);
+        grow(&mut g.acc, most[2]);
+        grow(&mut p.acc, most[3]);
+        grow(&mut p.pts, most[4]);
+        grow(&mut p.subs, most[5]);
+        grow(&mut p.mask, most[6]);
+    }
 }
 
 /// Rasterise a path's coverage into a `w × h` mask whose pixel `(i, j)`

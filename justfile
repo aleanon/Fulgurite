@@ -702,6 +702,9 @@ threads:
     # M92/T92.65: a store with no image drawn still bands, counted.
     ./scripts/tests_ran.sh cargo test -q -p fulgurite-shell --features threads,fonts,raster-counters --test banded a_store_with_no_image_drawn_still_bands -- --nocapture
     cargo test -q -p fulgurite-shell --features threads,fonts,raster-counters --test alloc_gate_threads -- --nocapture
+    # R-k-close-19: every worker's scratch levelled to the pool's largest,
+    # so a busy machine's strip order cannot make a worker grow its own.
+    ./scripts/tests_ran.sh cargo test -q -p fulgurite-shell --features threads --lib level_tests -- --nocapture
     # M92/T92.64: the row kernels against the per-pixel reference, banded.
     cargo test -q -p fulgurite-shell --features threads,fonts,raster-counters --test blend_rows -- --nocapture
     # M50/T50.5: reachable from the window crate (R6-F5).

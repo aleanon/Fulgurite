@@ -32,7 +32,11 @@
 //! and frees as many. That bound is exact. A worker's own code — marked by
 //! `software::in_band_worker`, a test-only counter (`raster-counters`) —
 //! is bound at zero, so an allocation a worker adds on any thread fails
-//! it.
+//! it. That bound held only on an idle machine until R-k-close-19: which
+//! strips a worker draws is the scheduler's choice, so under load a worker
+//! could meet its heaviest strip late and grow its own scratch then (10
+//! runs of 60 failed beside twice the core count of busy loops). Every
+//! worker's scratch is now levelled to the pool's largest after a frame.
 //!
 //! **What is neither**: `std`'s stack-overflow handler keeps a registry of
 //! running threads, a `BTreeMap` that each spawned thread enters as it
