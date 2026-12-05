@@ -1,0 +1,5 @@
+error: an empty class name: no selector can name it
+ --> tests/ui/fail_widget_class_empty.rs:9:20
+  |
+9 |     #[widget_class("")]
+  |                    ^^

@@ -337,7 +337,12 @@ fn parse_struct_classes(attrs: &[syn::Attribute]) -> syn::Result<Ts2> {
                 syn::punctuated::Punctuated::<ClassName, syn::Token![,]>::parse_terminated(input)?;
             for c in names {
                 match c {
-                    ClassName::Static(n) => out.push(n),
+                    ClassName::Static(n, span) => {
+                        if out.contains(&n) {
+                            return Err(syn::Error::new(span, format!("the class `{n}` is declared twice on this container")));
+                        }
+                        out.push(n)
+                    }
                     // M64/T64.8: a derived container keeps no field the
                     // derive could answer the bits from.
                     ClassName::Dynamic(_, span) => {
@@ -373,7 +378,15 @@ fn parse_classes(f: &syn::Field) -> syn::Result<(Ts2, bool)> {
                 syn::punctuated::Punctuated::<ClassName, syn::Token![,]>::parse_terminated(input)?;
             for c in names {
                 match c {
-                    ClassName::Static(n) => out.push(n),
+                    // M97/T97.22 (R-k-agent-reload-macros-3): a static
+                    // name after a dynamic one of the same name was pushed
+                    // unchecked, and its always-on copy defeated the toggle.
+                    ClassName::Static(n, span) => {
+                        if dynamic.contains(&n) || out.contains(&n) {
+                            return Err(syn::Error::new(span, format!("the class `{n}` is declared twice on this field")));
+                        }
+                        out.push(n)
+                    }
                     ClassName::Dynamic(ns, span) => {
                         for n in ns {
                             if dynamic.contains(&n) || out.contains(&n) {
@@ -403,7 +416,7 @@ fn parse_classes(f: &syn::Field) -> syn::Result<(Ts2, bool)> {
 /// M64/T64.8, `dynamic("pos", "neg")`: classes the widget turns on and off
 /// at run time.
 enum ClassName {
-    Static(String),
+    Static(String, proc_macro2::Span),
     Dynamic(Vec<String>, proc_macro2::Span),
 }
 
@@ -419,17 +432,34 @@ impl syn::parse::Parse for ClassName {
                 return Ok(ClassName::Dynamic(names.into_iter().map(|n| n.0).collect(), kw.span()));
             }
         }
-        Ok(ClassName::Static(input.parse::<StaticName>()?.0))
+        let span = input.span();
+        Ok(ClassName::Static(input.parse::<StaticName>()?.0, span))
     }
 }
 
 /// A plain class name, a string literal or a bare identifier.
+///
+/// **Not empty, and no whitespace** (M97/T97.22,
+/// R-k-agent-reload-macros-3): no selector can name `""`, and `.two
+/// words` is two selectors, so either class would be styled by no rule.
+/// `#[widget_id("")]` is refused for the same reason (M55).
 struct StaticName(String);
 
 impl syn::parse::Parse for StaticName {
     fn parse(input: syn::parse::ParseStream) -> syn::Result<Self> {
         if input.peek(syn::LitStr) {
-            Ok(StaticName(input.parse::<syn::LitStr>()?.value()))
+            let lit = input.parse::<syn::LitStr>()?;
+            let v = lit.value();
+            if v.is_empty() {
+                return Err(syn::Error::new_spanned(lit, "an empty class name: no selector can name it"));
+            }
+            if v.chars().any(char::is_whitespace) {
+                return Err(syn::Error::new_spanned(
+                    lit,
+                    format!("the class name `{v}` holds whitespace: `.{v}` would be more than one selector, so no rule can name it"),
+                ));
+            }
+            Ok(StaticName(v))
         } else if input.peek(syn::Ident) {
             Ok(StaticName(input.parse::<syn::Ident>()?.to_string()))
         } else {

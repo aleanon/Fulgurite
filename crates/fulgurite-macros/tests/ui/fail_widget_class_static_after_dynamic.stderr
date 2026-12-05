@@ -1,0 +1,5 @@
+error: the class `pos` is declared twice on this field
+  --> tests/ui/fail_widget_class_static_after_dynamic.rs:10:36
+   |
+10 |     #[widget_class(dynamic("pos"), "pos")]
+   |                                    ^^^^^

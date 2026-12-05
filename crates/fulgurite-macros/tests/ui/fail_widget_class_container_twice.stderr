@@ -1,0 +1,5 @@
+error: the class `card` is declared twice on this container
+ --> tests/ui/fail_widget_class_container_twice.rs:8:24
+  |
+8 | #[widget_class("card", "card")]
+  |                        ^^^^^^
