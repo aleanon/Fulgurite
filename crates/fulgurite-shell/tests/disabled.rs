@@ -323,8 +323,17 @@ mod field {
 
 // --- every catalogue kind inside a disabled column: M97/T97.6 -------------
 
+/// Not with this crate's `shader`: the catalogue's `ShaderView` is behind
+/// `cfg(feature = "shader")`, which here names the shell's feature, and a
+/// dev-dependency cannot turn the widgets' on with it. The default run,
+/// where the gate is judged, builds it.
+#[cfg(not(feature = "shader"))]
 #[path = "../../fulgurite-widgets/tests/catalogue/mod.rs"]
 mod catalogue;
+
+#[cfg(not(feature = "shader"))]
+mod form {
+use super::*;
 use fulgurite::Node as _;
 
 /// The whole catalogue inside one column, `#form`: what a form section
@@ -513,4 +522,5 @@ fn every_kind_in_a_disabled_column_is_off_and_looks_it() {
         println!("  {b}");
     }
     assert!(rest.is_empty() && wrong.is_empty(), "{} failures inside a disabled column that no known member carries, {wrong:?}; first: {:?}", rest.len(), rest.first());
+}
 }
