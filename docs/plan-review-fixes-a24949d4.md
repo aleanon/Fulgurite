@@ -1241,6 +1241,14 @@ verdicts land there; what building found is below.
   that it lays out more than the base's large-frame arm is the trade Q7
   measures, not a firing.
 
+- **T97.27: a kill-rule row that measured the allocator.** The keystroke
+  row ran after the select-all paint and read +34% with the fix, which
+  executes none of its code there. The 1.1 ms was glibc's dynamic mmap
+  threshold, raised by the base's large display lists and never by the
+  fix's; pinned, the two agree. The row now runs first on its own host.
+  An arm's earlier rows are part of its later rows' setup, and the
+  allocator's state is not reset between them.
+
 ## Appendix — every finding, its task and its status
 
 <!-- ledger:start -->

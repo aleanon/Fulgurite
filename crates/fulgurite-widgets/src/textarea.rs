@@ -956,16 +956,30 @@ impl<S: TextBuffer> TextArea<S> {
     /// [`paint_lines`]: TextArea::paint_lines
     fn selection_runs(&self, sel: &core::ops::Range<usize>, mut f: impl FnMut(f32, f32, fulgurite::cx::LineIx)) {
         let cl = self.clusters.as_slice();
+        // **Only the lines in view** (M97/T97.27, R-k-widgets-text-3): the
+        // window `paint_lines` paints, from the scroll and the box height
+        // layout recorded. Every selected line was a rect, on screen or
+        // not: 1,000 rects for select-all in 62 KB, where 21 lines show
+        // (`docs/results-costs-m97d.md`). Without a line height every line
+        // is line 0, and the window is everything.
+        let (first, last) = if self.line_h > 0.0 {
+            (
+                fulgurite::num::floor(self.scroll / self.line_h).max(0.0) as u32,
+                fulgurite::num::ceil((self.scroll + self.view_h) / self.line_h).max(0.0) as u32,
+            )
+        } else {
+            (0, u32::MAX)
+        };
         if cl.is_empty() {
             let (t, adv) = (self.text.as_ref(), self.px * 0.5);
             let mut start = 0;
             for (k, line) in t.split('\n').enumerate() {
-                if start > sel.end {
+                if start > sel.end || k as u64 > last as u64 {
                     break;
                 }
                 let end = start + line.len();
                 let (a, b) = (sel.start.max(start), sel.end.min(end));
-                if a < b {
+                if a < b && k as u64 >= first as u64 {
                     let ca = t.get(start..a).map_or(0, |l| l.chars().count());
                     let cb = ca + t.get(a..b).map_or(0, |l| l.chars().count());
                     f(ca as f32 * adv, cb as f32 * adv, fulgurite::cx::line_ix(k));
@@ -974,13 +988,22 @@ impl<S: TextBuffer> TextArea<S> {
             }
             return;
         }
+        // The clusters of lines `first..=last`, by bisection as
+        // `paint_lines` finds them, and one more -- the next line's first --
+        // so the last shown cluster's trailing edge is read from the
+        // line's end exactly as before, with the selection cut at that
+        // cluster so it is not tinted itself.
+        let a = cl.partition_point(|c| fulgurite::cx::line_u32(c.line) < first);
+        let b = a + cl[a..].partition_point(|c| fulgurite::cx::line_u32(c.line) <= last);
+        let cut = cl.get(b).map_or(sel.end, |c| sel.end.min(c.byte as usize));
+        let (cl, sel) = (&cl[a..(b + 1).min(cl.len())], sel.start..cut);
         #[cfg(feature = "alloc")]
-        crate::caret::spans(cl, sel.clone(), &self.line_ends, 0, &mut f);
+        crate::caret::spans(cl, sel, &self.line_ends, 0, &mut f);
         #[cfg(not(feature = "alloc"))]
         {
             let one = self.cut_end.map(|(_, x)| [x]);
             let ends: &[f32] = one.as_ref().map_or(&[], |a| a);
-            crate::caret::spans(cl, sel.clone(), ends, self.cut_end.map_or(0, |(l, _)| l), &mut f);
+            crate::caret::spans(cl, sel, ends, self.cut_end.map_or(0, |(l, _)| l), &mut f);
         }
     }
 

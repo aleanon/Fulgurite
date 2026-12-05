@@ -26,16 +26,16 @@ use fulgurite::cx::Cluster;
 /// sequence, which a grapheme step never stops at) falls back to the
 /// first cluster after it, as every reader did before.
 pub(crate) fn at(cl: &[Cluster], at: usize) -> Option<&Cluster> {
-    let mut hit = None;
-    for c in cl {
-        let b = c.byte as usize;
-        if b == at {
-            hit = Some(c);
-        } else if b > at {
-            break;
-        }
+    // **By bisection** (M97/T97.27, R-k-widgets-text-3): the list is in
+    // source order, so the clusters at or before `at` are a prefix. A
+    // linear walk here was paid by every focused paint of a `TextArea` and
+    // every `TextInput::x_of`, 17 µs a paint with the caret at the end of
+    // 62 KB (`docs/results-costs-m97d.md`).
+    let k = cl.partition_point(|c| c.byte as usize <= at);
+    match k.checked_sub(1).map(|j| &cl[j]) {
+        Some(c) if c.byte as usize == at => Some(c),
+        _ => cl.get(k),
     }
-    hit.or_else(|| cl.iter().find(|c| c.byte as usize >= at))
 }
 
 /// Two spans that meet or overlap on one line are one.

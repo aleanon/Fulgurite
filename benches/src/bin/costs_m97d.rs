@@ -13,9 +13,9 @@
 //!
 //! - `textarea` (T97.27, R-k-widgets-text-3): a 62 KB `TextArea` (1,000
 //!   lines) in a 300 px box under the pinned face; one paint into a
-//!   `DisplayList` with everything selected, with nothing selected, and
-//!   focused with the caret at the end; and a keystroke typed, laid out
-//!   and painted.
+//!   `DisplayList` focused with the caret at the end, with nothing
+//!   selected and with everything selected; and a keystroke typed, laid
+//!   out and painted, which runs first (see [`textarea`]).
 //! - `panic` (T97.28, R-k-shell-5): `failure_frame` at 800 × 600 under the
 //!   pinned face, for the 257,827-byte message an `assert_eq!` on a
 //!   20,000-element `Vec` prints, and for a short one.
@@ -64,33 +64,32 @@ fn paint(h: &Host<App>) -> (usize, usize) {
     (dl.cmds.len(), dl.cmds.iter().filter(|c| matches!(c, Cmd::Rect { .. })).count())
 }
 
+/// The area holding [`doc`], laid out once in a 300 px box.
+fn area(doc: &str, m: &mut FontMetrics) -> Host<App> {
+    let mut a = App::default();
+    a.ui.ta = TextArea::new(doc);
+    let mut h: Host<App> = Host::new(a, 600, 400);
+    h.set_stylesheet(&[Rule::new(Selector::Id("ta"), Patch::new().height(Length::Fixed(300.0)).font_size(14.0))]);
+    h.pump_with(m);
+    h
+}
+
+fn doc() -> String {
+    "The quick brown fox jumps over the lazy dog, again and again.\n".repeat(1000)
+}
+
 fn textarea() {
     let font = face();
     let mut m = FontMetrics::new(font);
-    let doc = "The quick brown fox jumps over the lazy dog, again and again.\n".repeat(1000);
-    let mut a = App::default();
-    a.ui.ta = TextArea::new(&doc);
-    let mut h: Host<App> = Host::new(a, 600, 400);
-    h.set_stylesheet(&[Rule::new(Selector::Id("ta"), Patch::new().height(Length::Fixed(300.0)).font_size(14.0))]);
-    h.pump_with(&mut m);
-    let plain = paint(&h);
-    h.app.ui.ta.select_all();
-    h.invalidate_all();
-    h.pump_with(&mut m);
-    let all = paint(&h);
-    println!(
-        "textarea: {} bytes, 300 px box; nothing selected {} commands / {} rects, all selected {} / {}",
-        doc.len(),
-        plain.0,
-        plain.1,
-        all.0,
-        all.1
-    );
-    bench_cpu("t97.27 paint, all selected", 2_100, || paint(&h).0 as u64);
-    h.app.ui.ta.clear_selection();
-    h.invalidate_all();
-    h.pump_with(&mut m);
-    bench_cpu("t97.27 paint, nothing selected", 21_000, || paint(&h).0 as u64);
+    let doc = doc();
+    // **The keystroke row first, on its own host.** Laying the area out
+    // frees large blocks every keystroke, and glibc's malloc raises its
+    // mmap threshold when a large block is freed: a row that runs after
+    // the select-all paint (1,021 commands a list, on the base) inherits
+    // the threshold that paint left, and one after the fix's 38-command
+    // lists does not -- 1.1 ms a keystroke apart, with the fix executing
+    // none of its code there (`docs/results-costs-m97d.md`, T97.27).
+    let mut h = area(&doc, &mut m);
     h.post(Event::Key { key: fulgurite::event::Key::Tab, down: true });
     h.post(Event::Key { key: fulgurite::event::Key::Tab, down: false });
     h.pump_with(&mut m);
@@ -106,6 +105,23 @@ fn textarea() {
     let typed = h.app.ui.ta.as_str().len() - before;
     println!("textarea: {typed} keystrokes landed (setup > 0)");
     assert!(typed > 0, "setup: no keystroke reached the area");
+
+    let mut h = area(&doc, &mut m);
+    let plain = paint(&h);
+    bench_cpu("t97.27 paint, nothing selected", 21_000, || paint(&h).0 as u64);
+    h.app.ui.ta.select_all();
+    h.invalidate_all();
+    h.pump_with(&mut m);
+    let all = paint(&h);
+    println!(
+        "textarea: {} bytes, 300 px box; nothing selected {} commands / {} rects, all selected {} / {}",
+        doc.len(),
+        plain.0,
+        plain.1,
+        all.0,
+        all.1
+    );
+    bench_cpu("t97.27 paint, all selected", 2_100, || paint(&h).0 as u64);
 }
 
 /// What `assert_eq!` prints for two 20,000-element vectors.

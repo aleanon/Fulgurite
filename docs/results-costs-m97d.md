@@ -148,6 +148,46 @@ for the keystroke inside the base's spread (eight invocations a side,
 interleaved with the control); and `tests/alloc_gate.rs`' text arms at
 their bounds.
 
+**Verdict: fixed; the kill rule holds.** `selection_runs` tints the
+lines `paint_lines` paints, found by bisection from the scroll and the
+box height layout recorded, plus the next line's first cluster so the
+last shown cluster's trailing edge is read as before; `caret::at` bisects.
+The gate, select-all in 1,000 numbered lines: **17 rects for 17 painted
+lines at the end** (where select-all puts the caret) and 20 for 20
+scrolled to the middle, against 1,000 at the base; injection, the window
+widened back to the whole document: 1,000 over 19, red by name; and the
+trailing cluster dropped: the last painted line untinted, red by name.
+(The bound's "at the top" above is the end: select-all reveals the
+caret.)
+
+**A row that measured the allocator, not the code.** The first run put
+the keystroke row after the select-all paint, and the fix read 4.33 ms
+against the base's 3.24, +34%, with the fix executing none of its code
+there. Its layout stage alone was 1.1 ms slower. The cause is glibc's
+dynamic mmap threshold. Laying the area out frees large blocks on every
+keystroke, and malloc raises the threshold when an mmapped block is
+freed. The base's 1,021-command lists had raised it before the row ran;
+the fix's 38-command lists never did. With the threshold pinned
+(`GLIBC_TUNABLES=glibc.malloc.mmap_threshold=33554432`), the two read
+3.23 and 3.19 ms. So the row now runs first, on its own host. **The
+number it leaves is real**: a 62 KB area pays about 1.1 ms a keystroke
+in mmap churn on an allocator nothing else has warmed. That is the
+layout's cost, not T97.27's, and it is recorded here, not fixed.
+
+| row (ns, eight invocations a side, interleaved) | base | fix | control |
+|---|---:|---:|---:|
+| paint, all selected | 145,862 / 146,763 / 150,729 | 3,063 / **3,147** / 3,236 | 145,937 / 146,422 / 147,059 |
+| paint, nothing selected | 488 / 524 / 554 | 522 / **548** / 656 | 517 / 538 / 579 |
+| paint, focused, caret at end | 16,099 / 16,147 / 16,608 | 529 / **562** / 596 | 16,093 / 16,118 / 16,189 |
+| keystroke + layout + paint | 4,306,407 / 4,379,954 / 4,435,800 | 4,261,288 / **4,328,103** / 4,356,321 | 4,373,894 / 4,402,614 / 4,571,535 |
+
+Each cell is min / median / max; the control is the base's binary again.
+The nothing-selected paint and the keystroke medians are inside the
+base's spread. `tests/alloc_gate.rs` is green the way `just` runs it
+(`fonts`: 28 arms; `fonts,shaping`: 31). `just firmware-delta c1d536e3`:
+`firmware_interactive` .text +24 B (bound 550), `firmware` +32, four
+others +24, `firmware_data` +0; `.rodata` +0 on all seven.
+
 ## T97.28 — R-k-shell-5: the panic screen wraps the whole message
 
 **The claim.** `failure_frame` wraps the whole message and emits a
