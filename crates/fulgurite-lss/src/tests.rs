@@ -147,6 +147,10 @@ const REFUSED: &[(&str, &str, &str, u32, u32)] = &[
     ("token twice", "@tokens { x: 1px; x: 2px; }", "token `$x` is defined twice (first at 1:11)", 1, 19),
     ("stray brace", "}", "unmatched `}`", 1, 1),
     ("unclosed", "#t { color: #ffffff;", "expected `}` before the end of the file", 1, 21),
+    // M97/T97.24, R-k-core-style-lss-2: a bare `#` lowered to `Id("")`,
+    // which the core reads as "every unnamed node", refused as a bare `.`.
+    ("empty id", "# { color: #ff0000; }", "expected an id after `#`", 1, 1),
+    ("empty id in a chain", "#a # { color: #ff0000; }", "expected an id after `#`", 1, 1),
 ];
 
 #[test]
@@ -1648,3 +1652,68 @@ fn function_arguments_nest_to_a_bound() {
     println!("f( nested {} deep: {at:?}", crate::parser::MAX_FN_DEPTH);
     assert!(!at.iter().any(|m| m.contains("nest")), "nesting at the bound was refused for its depth: {at:?}");
 }
+
+
+/// **Every name-bearing part of the grammar refuses an empty name** —
+/// M97/T97.24's sibling sweep after R-k-core-style-lss-2. The kinds are
+/// enumerated by exhaustive matches over [`Part`] and [`Item`], so a part
+/// or an at-rule added later does not compile until it says what its
+/// empty name is (or that it has none). Not a differential of the two
+/// lowerings: both call `compile`, so one would agree on every case.
+#[test]
+fn every_name_bearing_part_refuses_an_empty_name() {
+    // A selector part's empty spelling, or `None` for a part with no name.
+    fn part(p: &Part) -> Option<&'static str> {
+        match p {
+            Part::Id(_) => Some("# { color: #ff0000; }"),
+            Part::Class(_) => Some(". { color: #ff0000; }"),
+            Part::State(_) => Some("#t: { color: #ff0000; }"),
+            // A kind is an identifier, which the lexer never reads empty.
+            Part::Kind(_) => None,
+            Part::Any => None,
+        }
+    }
+    // An item's empty name.
+    fn item(i: &Item) -> Option<&'static str> {
+        match i {
+            // A rule's names are its parts'.
+            Item::Rule(_) => None,
+            Item::Tokens(_) => Some("@tokens { : 1px; }"),
+            Item::Sheet(_) => Some("@sheet { #t { color: #ff0000; } }"),
+            Item::Theme(_) => Some("@theme { accent: #000000; }"),
+            Item::Fills(_) => Some("@fills { : linear-gradient(#000000, #ffffff); }"),
+            Item::Media(_) => Some("@media () { #t { color: #ff0000; } }"),
+        }
+    }
+    let parts = [Part::Id("t".into()), Part::Class("c".into()), Part::State("hovered".into()), Part::Kind("label".into()), Part::Any];
+    let sheet = ok("@tokens { gap: 1px; }\n@sheet s { #t { color: #ff0000; } }\n@theme dark { accent: #000000; }\n\
+                    @fills { g: linear-gradient(#000000, #ffffff); }\n@media (min-width: 4px) { #t { color: #ff0000; } }\n#t { color: #ff0000; }");
+    let mut cases: Vec<(String, &str)> = Vec::new();
+    cases.extend(parts.iter().filter_map(|p| part(p).map(|c| (format!("part {p:?}"), c))));
+    cases.extend(sheet.items.iter().filter_map(|i| item(i).map(|c| (format!("item {}", item_name(i)), c))));
+    // A token reference and an at-rule are spelled by sigil alone.
+    cases.push(("token reference".into(), "@tokens { gap: 1px; }\n#t { padding: $; }"));
+    cases.push(("at-rule".into(), "@ { }"));
+    let mut wrong = Vec::new();
+    for (what, src) in &cases {
+        match crate::compile(src) {
+            Ok(s) => wrong.push(format!("{what}: `{src}` compiled, to {s:?}")),
+            Err(e) => println!("{what:>26}: {}", e[0].at("t.lss")),
+        }
+    }
+    println!("{} empty-name cases, {} compiled (bound 0)", cases.len(), wrong.len());
+    assert!(cases.len() >= 9, "setup: the enumeration found {} cases", cases.len());
+    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+}
+
+fn item_name(i: &Item) -> &'static str {
+    match i {
+        Item::Rule(_) => "rule",
+        Item::Tokens(_) => "@tokens",
+        Item::Sheet(_) => "@sheet",
+        Item::Theme(_) => "@theme",
+        Item::Fills(_) => "@fills",
+        Item::Media(_) => "@media",
+    }
+}
+

@@ -954,6 +954,14 @@ impl Parser {
             self.err(span, "expected a class name after `.`");
             return None;
         }
+        // M97/T97.24 (R-k-core-style-lss-2): a bare `#` was `Id("")`, which
+        // the core reads as "needs no id" -- every unnamed node -- so a live
+        // sheet recoloured them all while `include_lss!` refused it with a
+        // misleading message.
+        if written.iter().any(|(c, _)| c.iter().any(|p| matches!(p, Part::Id(i) if i.is_empty()))) {
+            self.err(span, "expected an id after `#`: a bare `#` names no node");
+            return None;
+        }
         let (parts, _) = written.pop().expect("one compound at least");
         let ancestors = written
             .into_iter()
