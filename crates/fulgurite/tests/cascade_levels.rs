@@ -362,9 +362,12 @@ fn selector(r: &mut Rng) -> Selector {
         2 => Selector::Kind(KINDS[r.below(3)]),
         3 => Selector::Any,
         4 | 5 => Selector::Complex(Box::leak(Box::new(Complex::new(compound(r), &[])))),
-        // M62/T62.6: up to two steps, of either combinator.
+        // M62/T62.6: up to two steps, of either combinator; up to four
+        // since M97/T97.26, so a chain long enough to walk to the root from
+        // a holding ancestor and still have steps left is common, which is
+        // where the matcher's early exit (`Never`) answers.
         _ => {
-            let steps: Vec<Step> = (0..1 + r.below(2))
+            let steps: Vec<Step> = (0..1 + r.below(4))
                 .map(|_| if r.below(2) == 0 { Step::child(compound(r)) } else { Step::descendant(compound(r)) })
                 .collect();
             Selector::Complex(Box::leak(Box::new(Complex::new(compound(r), leak(steps)))))

@@ -4952,7 +4952,7 @@ fn matches_dyn(sel: &Selector, d: &NodeDesc, kind: &str, at: &Pos<'_>) -> bool {
 /// nodes fail the subject. A sheet with no combinator never calls it.
 #[inline(never)]
 fn steps_from(steps: &[Step], at: &Pos<'_>) -> bool {
-    steps_match(steps, *at)
+    steps_match(steps, *at) == Chain::Matched
 }
 
 /// Every part of a compound on one node. Out of line, so the four simple
@@ -4994,6 +4994,21 @@ fn holds_but_states(parts: &[Simple], d: &NodeDesc, kind: &str) -> bool {
     })
 }
 
+/// What placing a selector's steps from one node answered — M97/T97.26
+/// (R-k-core-style-lss-4), the three outcomes a CSS engine's matcher
+/// keeps.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Chain {
+    Matched,
+    /// Not from here: a descendant step further out may try a farther
+    /// ancestor (a child step's parent did not hold).
+    Restart,
+    /// Not from here **nor from anything farther out**: a step walked to
+    /// the root without the rest matching, and a farther placement of any
+    /// step before it leaves the rest fewer ancestors, never more.
+    Never,
+}
+
 /// `steps`, nearest first, from the node at `at`: **right to left, with
 /// backtracking** (`docs/lss-selectors-decision.md` §2.3). A child step
 /// tests the parent alone; a descendant step tries each ancestor whose
@@ -5001,22 +5016,33 @@ fn holds_but_states(parts: &[Simple], d: &NodeDesc, kind: &str) -> bool {
 /// nearest such ancestor need not be the one the rest matches from —
 /// `.x > .y .z` where only a farther `.y` has an `.x` parent. Recursion is
 /// one level per step, at most [`MAX_STEPS`].
-fn steps_match(steps: &[Step], at: Pos<'_>) -> bool {
-    let Some((step, rest)) = steps.split_first() else { return true };
+///
+/// **A descendant step stops at [`Chain::Never`]** (M97/T97.26): without
+/// it every holding ancestor was retried whatever the rest had answered,
+/// so a selector whose farthest compound no node carries explored on the
+/// order of C(depth, steps) placements a node — 431,909
+/// `compound_matches` calls for one cascade of a depth-20 chain, where the
+/// walk to the root is linear (`docs/results-costs-m97d.md`).
+fn steps_match(steps: &[Step], at: Pos<'_>) -> Chain {
+    let Some((step, rest)) = steps.split_first() else { return Chain::Matched };
     let mut up = at.parent();
     match step.combinator {
         Combinator::Child => match up {
-            Some(p) => p.holds(step.parts) && steps_match(rest, p),
-            None => false,
+            Some(p) if p.holds(step.parts) => steps_match(rest, p),
+            Some(_) => Chain::Restart,
+            None => Chain::Never,
         },
         Combinator::Descendant => {
             while let Some(p) = up {
-                if p.holds(step.parts) && steps_match(rest, p) {
-                    return true;
+                if p.holds(step.parts) {
+                    match steps_match(rest, p) {
+                        Chain::Restart => {}
+                        done => return done,
+                    }
                 }
                 up = p.parent();
             }
-            false
+            Chain::Never
         }
     }
 }
@@ -6879,7 +6905,7 @@ mod descendant_tests {
 
     /// One cascade over a `depth` chain: (`compound_matches` calls, nodes
     /// the rule matched).
-    pub(super) fn chain(depth: usize) -> (u64, usize) {
+    pub(super) fn cascade_chain(depth: usize) -> (u64, usize) {
         let table: Vec<NodeDesc> = (0..depth)
             .map(|i| {
                 let parent = if i == 0 { NO_PARENT } else { (i - 1) as u32 };
@@ -6896,15 +6922,16 @@ mod descendant_tests {
         (calls, out.iter().filter(|s| s.radius == 3.0).count())
     }
 
-    /// The arm: calls per cascade at each depth, printed beside a bound
-    /// linear in depth per node, `nodes × (depth + steps + 1)`.
+    /// The gate: calls per cascade at each depth, at most a bound linear
+    /// in depth per node, `nodes × (depth + steps + 1)`, printed beside it.
     #[test]
     fn descendant_matching_on_a_deep_chain_counts_its_calls() {
-        for depth in [8usize, 12, 16, 20] {
-            let (calls, matched) = chain(depth);
+        for depth in [8usize, 16, 24, 32, 40, 48] {
+            let (calls, matched) = cascade_chain(depth);
             let bound = (depth * (depth + STEPS.len() + 1)) as u64;
             std::println!("depth {depth:2}: {calls} compound_matches calls per cascade (bound {bound}), {matched} nodes matched");
             assert_eq!(matched, 0, "setup: the rule names a `.x` no node carries");
+            assert!(calls <= bound, "depth {depth}: {calls} compound_matches calls for one cascade, over {bound}: descendant matching backtracks");
         }
     }
 }

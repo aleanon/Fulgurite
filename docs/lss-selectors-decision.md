@@ -338,6 +338,14 @@ work, and it could refuse only the part of the problem the build can see.
   descendant step tries each ancestor whose compound matches and
   recurses on the rest. A greedy walk is wrong for `.x > .y .z` when the
   nearest `.y` ancestor has no `.x` parent and a farther one does.
+  **And it stops when nothing farther can match** (M97/T97.26,
+  R-k-core-style-lss-4): a descendant step that walked to the root, or a
+  child step at the root, fails the whole selector, not only that
+  placement, as a CSS engine's "not matched globally" does; a child step
+  whose parent fails lets the descendant step before it try a farther
+  ancestor. Without it a selector whose farthest compound no node
+  carries backtracked through C(depth, steps) placements a node: 253 ms
+  for one cascade of a depth-32 chain (`docs/results-costs-m97d.md`).
 - **A chain has at most 8 steps.** Recursion depth is the step count, so
   the cap bounds the matcher's stack on every target. The lowering
   refuses a ninth step at `file:line:col`, and the const constructor

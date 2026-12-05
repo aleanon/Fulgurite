@@ -1217,6 +1217,19 @@ verdicts land there; what building found is below.
   run: 255 at depth 8 and 431,909 at 20 at the base, against a bound of
   nodes × (depth + steps + 1) written before the fix.
 
+- **T97.26: an inert rebuild must move what it controls for.** The
+  first fix read +2.0% on a simple-sheet row that never calls the
+  matcher, outside the base's spread, with two "inert" controls inside
+  it; those controls were unused functions the linker dropped, so every
+  address stayed where it was. Controls that move the hot cascade loop
+  (a never-taken branch in `steps_from`, putting `cascade_range` at the
+  fix's address and 64 B past it) move the simple rows by −7.0% to +3.8%,
+  and the fix lies inside them on every row: the kill rule holds against
+  placement, not against the base's binary alone, which on
+  `showcase-shaped` reads +2.3%. Recorded in
+  `docs/results-costs-m97d.md` with all four sides, for the owner to read
+  as a ruling on the rule's wording.
+
 ## Appendix — every finding, its task and its status
 
 <!-- ledger:start -->

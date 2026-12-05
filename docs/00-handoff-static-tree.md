@@ -1047,7 +1047,8 @@ a `const fn` at build time for a hand-written sheet and sorted, stably,
 where a host takes one, and the cascade walks it once per node
 (`docs/lss-selectors-decision.md` §1). **AMENDED 2026-11-23 (M62/T62.6):**
 the child and descendant combinators, matched right to left with
-backtracking, at most eight steps; a chain crosses from a template's root
+backtracking, at most eight steps (the backtracking stops once a step has
+walked to the root, M97/T97.26); a chain crosses from a template's root
 to its arena's owner, so `#list > Row` styles a repeater's rows (option
 (a), §2 of the record); there is no sibling combinator, which the scoped
 cascade's soundness needs. **AMENDED 2026-11-23 (M62/T62.7a):** the input
