@@ -988,6 +988,25 @@ navigation keys T97.1 names; nothing in the plan contradicts Q1–Q13.
   either step selects the first row, so removing `Increment` alone left
   the reach cell green and only `every_published_action_is_handled`
   went red; the reach injection removes both.
+- **M97a's close: a counter read across a span is a counter its siblings
+  can move (R-k-close-12).** `cargo test` runs a binary's tests on
+  threads; nextest, which `just dev-shape` uses, gives each its own
+  process, so a race of this shape is invisible there and live under
+  `scripts/test_crates.sh`. Swept by reading every test that reads a
+  process-wide counter (`text_counters`, `glyphs_rasterised`,
+  `face_files_read`, `coverage_reads`, `faces_parsed`, `glyphs_drawn`,
+  `band_strips_drawn`, and the walk counter): two raced, the walk count
+  and `font_coverage.rs`, and both were shown red as an order. The rest
+  hold an equality or upper bound only under a lock every advancing
+  sibling also takes (`banded.rs`, `subpixel_phase.rs`,
+  `textarea_visible.rs`, `font_heap.rs`, `alloc_gate.rs`'s truetype and
+  complex arms), are alone in their binary (`selectable_idle.rs`), read
+  a counter no sibling advances (`basic_placements.rs`'s `complex`,
+  `markdown_m69.rs`'s `measured`: its siblings measure with
+  `BlockMetrics`), or bound it only from below (`font_fallback.rs`,
+  `glyph_placement.rs`, `text_align.rs`, `line_height.rs`,
+  `text_containment.rs`, `text_decoration.rs`, `damage_scale.rs`,
+  `parity.rs`), which a sibling can only help.
 - **T97.6: the fade reaches the node through the cascade, neither of the
   plan's two routes.** A flag layout carries down needed every
   hand-written leaf's `record_painted` to see it (no `LayoutCx` there),
@@ -1084,5 +1103,6 @@ navigation keys T97.1 names; nothing in the plan contradicts Q1–Q13.
 | R-k-close-8 | S4 | T97.6 | fixed | `d04c86f5`: a disabled node's shadow was drawn at full strength; T97.6 gate 24 to 0 |
 | R-k-close-9 | S4 | T97.6 | fixed | `fe5c9081`: nine kinds painted colours their faded state did not carry; T97.6 gate 44 to 0 |
 | R-k-close-10 | S3 | T97.7 | fixed | `67254732`: Tab dismissed a window-anchored popup (a toast) as if it were a menu |
-| R-k-close-11 | S3 | T97.7 | fixed | `0a8377f9` (Tabs, BottomNav, NavigationRail), `ff0fb703` (Pagination), `d514661d` (Tree) and the MenuBar's commit after them: each publishes and takes the actions a press's effect has (steps, a click, Expand and Collapse), only where they act; reach x ActDefault 16 to 0, `KNOWN` empty |
+| R-k-close-11 | S3 | T97.7 | fixed | `0a8377f9` (Tabs, BottomNav, NavigationRail), `ff0fb703` (Pagination), `d514661d` (Tree), `af75d949` (MenuBar): each publishes and takes the actions a press's effect has (steps, a click, Expand and Collapse), only where they act; reach x ActDefault 16 to 0, `KNOWN` empty |
+| R-k-close-12 | S4 | M97a | open | process-wide counters read across a span their binary's sibling tests advance: the walk count (per thread now) and `font_coverage`'s maps and parses (its tests serialised) |
 <!-- ledger:end -->

@@ -1250,32 +1250,45 @@ impl<const N: usize, S: TextStorage> Iterator for Shown<'_, N, S> {
     }
 }
 
-/// **Rows examined by a visibility walk** — M95/T95.22 (R-i-widgets-3),
-/// counted only in this crate's own tests, so the arm is a count of work
-/// and not a clock (`docs/results-costs-m95d.md`).
-#[cfg(test)]
-static WALK_STEPS: core::sync::atomic::AtomicUsize = core::sync::atomic::AtomicUsize::new(0);
+#[cfg(all(test, feature = "std"))]
+std::thread_local! {
+    /// **Rows examined by a visibility walk** — M95/T95.22 (R-i-widgets-3),
+    /// counted only in this crate's own tests, so the arm is a count of work
+    /// and not a clock (`docs/results-costs-m95d.md`).
+    ///
+    /// **Per thread** (M97, R-k-close-12): the test harness runs this crate's
+    /// unit tests on parallel threads, and a process-wide count took a sibling
+    /// test's walks into a measurement, so the linearity bound failed when one
+    /// landed inside it. A thread counts only its own walks.
+    static WALK_STEPS: core::cell::Cell<usize> = const { core::cell::Cell::new(0) };
+}
 
 #[inline(always)]
 fn walk_step() {
-    #[cfg(test)]
-    WALK_STEPS.fetch_add(1, core::sync::atomic::Ordering::Relaxed);
+    #[cfg(all(test, feature = "std"))]
+    WALK_STEPS.with(|c| c.set(c.get() + 1));
 }
 
 #[cfg(all(test, feature = "std"))]
 mod tests {
     use super::*;
-    use core::sync::atomic::Ordering;
 
     /// One `visible()`, a `row_at` at the last row, a `key(End)` (the
     /// walk and the reveal) and, with `alloc`, one paint: the rows a
     /// visibility walk examined for one root and `n - 1` open children.
     fn steps<const N: usize>(n: usize) -> usize {
+        steps_beside::<N>(n, || ())
+    }
+
+    /// [`steps`], with `beside` run after the count is read and before the
+    /// walks it counts: the place a concurrent test's walk would land.
+    fn steps_beside<const N: usize>(n: usize, beside: impl FnOnce()) -> usize {
         let mut t: Tree<N> = Tree::new((0..n).map(|i| Branch::new("row", u8::from(i > 0))));
         t.height = 600.0;
         t.content_h = n as f32 * t.row_h;
         t.selected = Some(0);
-        let before = WALK_STEPS.load(Ordering::Relaxed);
+        let before = WALK_STEPS.with(core::cell::Cell::get);
+        beside();
         assert_eq!(t.visible(), n, "setup: every row is visible");
         assert_eq!(t.row_at((n - 1) as f32 * t.row_h + 1.0), Some(n - 1), "setup: row_at reached the last row");
         assert!(t.key(Key::End), "setup: End moved the selection");
@@ -1288,7 +1301,7 @@ mod tests {
             t.paint(&st, 0, &mut out);
             assert!(out.cmds.len() > n, "setup: the paint drew every row ({} cmds)", out.cmds.len());
         }
-        WALK_STEPS.load(Ordering::Relaxed) - before
+        WALK_STEPS.with(core::cell::Cell::get) - before
     }
 
     /// **The walk is linear in the rows** — M95/T95.22 (R-i-widgets-3).
@@ -1302,6 +1315,31 @@ mod tests {
         let ratio = b as f64 / a as f64;
         std::println!("walk steps: n=1000 {a}, n=4000 {b}, ratio {ratio:.2} (bound 5)");
         assert!(ratio <= 5.0, "the visibility walk is superlinear: {a} -> {b} steps, ratio {ratio:.2} > 5");
+    }
+
+    /// **Another thread's walk is not counted** — M97 (R-k-close-12).
+    /// The count was one process-wide static, and the test harness runs
+    /// this binary's tests on parallel threads, so a sibling test walking
+    /// a tree while [`the_visibility_walk_is_linear_in_the_rows`] measured
+    /// added its rows to the measurement, and the ratio failed when one
+    /// landed in it (once in four runs, seen). Set up as an order, not a
+    /// race: a thread walks a tree of 50 rows and is joined inside the
+    /// measured span.
+    #[test]
+    fn a_walk_on_another_thread_is_not_counted() {
+        let alone = steps::<200>(200);
+        let mut other = 0;
+        let beside = steps_beside::<200>(200, || {
+            other = std::thread::spawn(|| {
+                let t: Tree<64> = Tree::new((0..50).map(|i| Branch::new("other", u8::from(i > 0))));
+                t.shown().count()
+            })
+            .join()
+            .expect("the other thread's walk");
+        });
+        std::println!("walk steps for n=200: alone {alone}, with a 50-row walk on another thread {beside} (want equal; that walk showed {other} rows)");
+        assert_eq!(other, 50, "setup: the other thread's walk did not run");
+        assert_eq!(beside, alone, "another thread's walk was counted: {alone} -> {beside}");
     }
 
     /// **The forward walk shows exactly the rows `is_visible` does** —

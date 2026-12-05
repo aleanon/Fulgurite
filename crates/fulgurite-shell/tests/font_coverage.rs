@@ -26,6 +26,18 @@ mod pinned;
 
 const PINNED: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fonts/DejaVuSans.ttf");
 
+/// **One test at a time** — M97 (R-k-close-12). `coverage_reads` and
+/// `faces_parsed` are process-wide and the harness runs these tests on
+/// threads, so a sibling's maps and parses landed inside
+/// `a_stack_parses_no_fallback_it_does_not_draw_from`'s span (shown red
+/// as an order: 13 maps looked for against 3, and 3 faces parsed against
+/// 0). Every test here holds it, since every one of them asks for maps.
+static ONE: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
+fn one() -> std::sync::MutexGuard<'static, ()> {
+    ONE.lock().unwrap_or_else(|e| e.into_inner())
+}
+
 /// Ask the map and the parsed face about every `char`: (characters the
 /// parsed face has, disagreements, the first few).
 fn compare(face: &FaceRef, bytes: &[u8], index: u32) -> (usize, usize, Vec<char>) {
@@ -48,6 +60,7 @@ fn compare(face: &FaceRef, bytes: &[u8], index: u32) -> (usize, usize, Vec<char>
 
 #[test]
 fn the_map_answers_as_the_parsed_face_does() {
+    let _one = one();
     let bytes = pinned::bytes();
     for (what, face) in [("a file", FaceRef::file(PINNED)), ("bytes", FaceRef::from_static(bytes))] {
         let (has, wrong, first) = compare(&face, bytes, 0);
@@ -62,6 +75,7 @@ fn the_map_answers_as_the_parsed_face_does() {
 /// file, and a font cut off inside its table directory.
 #[test]
 fn what_is_not_a_face_has_no_map() {
+    let _one = one();
     let bytes = pinned::bytes();
     assert!(Coverage::of(&FaceRef::from_static(b"not a face at all")).is_none());
     assert!(Coverage::of(&FaceRef::Bytes { bytes: bytes.into(), index: 1 }).is_none(), "a single face has no face 1");
@@ -93,6 +107,7 @@ fn what_is_not_a_face_has_no_map() {
 /// (the missing file's refusal is remembered too), and nothing is parsed.
 #[test]
 fn a_stack_parses_no_fallback_it_does_not_draw_from() {
+    let _one = one();
     let bytes = pinned::bytes();
     let stack = FontStack::from_bytes(bytes, None).expect("parses").with_fallbacks(&[("/nonexistent/face.ttf", 0), (PINNED, 0), (PINNED, 0)]);
     let before: u32 = faces_parsed().iter().map(|(_, n)| n).sum();
@@ -125,6 +140,7 @@ const SYSTEM: &[(&str, u32)] = &[
 
 #[test]
 fn the_systems_maps_answer_as_their_parsed_faces_do() {
+    let _one = one();
     let installed: Vec<(&str, u32)> = SYSTEM.iter().copied().filter(|(p, _)| std::path::Path::new(p).exists()).collect();
     let collection = installed.iter().any(|(p, i)| p.ends_with(".ttc") && *i > 0);
     if installed.len() < 3 || !collection {

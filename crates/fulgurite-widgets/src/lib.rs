@@ -54,6 +54,11 @@
 
 #![cfg_attr(not(feature = "std"), no_std)]
 #![forbid(unsafe_code)]
+// The test build's walk counter is a `thread_local!` (`data.rs`, M97,
+// R-k-close-12), and on Android clippy reports every `const { .. }`
+// initializer of one from inside std's expansion (R-g-close-54; the reason
+// is at the core's attribute). Allowed there and nowhere else.
+#![cfg_attr(target_os = "android", allow(clippy::missing_const_for_thread_local))]
 
 // **`alloc`, for the one widget that holds a growable string.**
 // `NumberInput` owns a `TextInput<String>`, because a number field's
