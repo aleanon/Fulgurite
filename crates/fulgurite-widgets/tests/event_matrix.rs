@@ -355,7 +355,11 @@ const CELLS: &[(Rl, V, C)] = &[
     (Rl::Marked, V::Preedit, By("reveal")),
     (Rl::Marked, V::Commit, By("reveal")),
     (Rl::Marked, V::Paste, By("reveal")),
-    (Rl::Marked, V::ActDefault, By("pointer")),
+    (
+        Rl::Marked,
+        V::ActDefault,
+        Na("no widget takes a default action itself (none matches `Action::Default` in `on_event`); it runs an application handler, which writes application state and changes no node's state here: the 33 defaults the pointer test made changed none, so a judged cell compared frames in which nothing happened"),
+    ),
     (Rl::Marked, V::ActFocus, By("reveal")),
     (Rl::Marked, V::Caret, Na(QUERY)),
     (Rl::Marked, V::Copy, Na(QUERY)),
@@ -852,10 +856,9 @@ fn trap() {
 
 // ---- pointer, for marking ----------------------------------------------------
 
-/// **The consumer-marked column for the pointer and activation**: a move
-/// over, a press on and a release on every catalogue control in the
-/// window, then a default action on every control, with nothing open, so
-/// each one hovers, presses and activates what it is over.
+/// **The consumer-marked column for the pointer**: a move over, a press on
+/// and a release on every catalogue control in the window, with nothing
+/// open, so each one hovers, presses and activates what it is over.
 #[test]
 fn pointer() {
     let mut out = Out::default();
@@ -877,18 +880,6 @@ fn pointer() {
         each!(p, s => s.ev(Event::up(x, y)));
         p.marked(&mut out, V::Up, &format!("release on {who}"));
         // Whatever the press opened is closed again, from the same place.
-        each!(p, s => s.key(Key::Escape));
-    }
-    // And a default action on every control, where it is: what a press
-    // activates, an assistive technology activates too.
-    for &c in &cands {
-        let who = name(&p.b, c);
-        each!(p, s => {
-            s.h.action(c as u32, Action::Default);
-            s.pump();
-            s.pump()
-        });
-        p.marked(&mut out, V::ActDefault, &format!("a default action on {who}"));
         each!(p, s => s.key(Key::Escape));
     }
     println!("pointer: {over} of {} catalogue controls in the window", cands.len());
