@@ -13,6 +13,10 @@
 > failed, 0 skipped). The run at `bc89a2ae` failed `dev-shape` on one
 > `agent_transport` window that never answered and left no reason
 > (R-k-close-16: it says why now).
+> **M97c DONE 2026-12-05: `just ci-verify 189f7a25` green** (38 steps, 0
+> failed, 0 skipped). Its first run failed `present-rate`'s nested Xephyr,
+> which could not open the host display: CI's `:73` had held 42,652 render
+> device handles since 2026-12-03, and the same commit passed on a fresh one.
 > **Revised 2026-12-05 after an adversarial review of this plan: 25
 > findings, 7 blocking, 12 should-fix, 6 nits (§6).**
 

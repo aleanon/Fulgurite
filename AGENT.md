@@ -1438,6 +1438,19 @@ found" section rather than silently replacing itself.
     `bc89a2ae` failed one `agent_transport` window that never answered,
     unattributed, and the test now prints why a child did not. Ledger: 40
     fixed, 1 not reproduced, 17 open (M97c, M97d).
+  - **M97c DONE 2026-12-05: `just ci-verify 189f7a25` green** (38 steps, 0
+    failed, 0 skipped). A hostile `TextPaint` and `ImageSource` hold the
+    canvas and GPU to parity (an empty glyph bitmap drew no ink on the GPU
+    and reset its atlas every frame); `blit_to` refuses a target it cannot
+    write; `ImageStore::insert` answers the frame to paint at (Q14 (a)); a
+    restored widget enum keeps its booted variant (Q2 (b)); every derive
+    attribute refuses an unknown key, a duplicate and an empty list
+    (`check_derive_attr_cases.py`); `.lss` refuses a bare `#`, an unclosed
+    comment and numbers the core would clamp. API breaks: `BlitError`'s
+    three variants, `insert` -> `Option<u32>`, `TestApp::press` fails on an
+    unhandled key. Filed R-k-close-17, -18. The first run failed on CI's
+    own display (its Xephyr had leaked 42,652 render-device handles over
+    two days), not on code: **restart `:73` between long series of runs.**
 
 Unsequenced: ~~`docs/plan-harness.md`.~~ — **M12 DONE 2026-09-20.**
 T12.3 and T12.4 landed 2026-09-04; T12.1 (a locator and expectation API,
