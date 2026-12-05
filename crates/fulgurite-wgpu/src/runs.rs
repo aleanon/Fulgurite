@@ -72,6 +72,10 @@ pub(crate) struct Runs {
     /// What the last eviction kept, in bytes: the next waits for twice it
     /// when that is above [`BUDGET`].
     kept: usize,
+    /// What the last eviction kept, in entries: the next waits for twice
+    /// it when that is above [`CAP`] — M97/T97.29 (R-k-gpu-5), the byte
+    /// term's hysteresis given to the count term.
+    kept_n: usize,
     frame: u64,
     /// `begin_frame`'s walks over the map — M97/T97.29's arm
     /// (R-k-gpu-5, `docs/results-costs-m97d.md`).
@@ -86,6 +90,7 @@ impl Runs {
         self.map.clear();
         self.bytes = 0;
         self.kept = 0;
+        self.kept_n = 0;
     }
 
     /// The bytes the entries hold — M96/T96.11 (R-j-gpu-2), reported as
@@ -95,9 +100,14 @@ impl Runs {
     }
 
     /// One frame begins: past [`CAP`] or [`BUDGET`], what the last frame did
-    /// not use goes.
+    /// not use goes. **Each term waits for twice what the last eviction
+    /// kept** when that is above its bound (M97/T97.29, R-k-gpu-5): a page
+    /// of more than [`CAP`] distinct runs keeps them all, since the last
+    /// frame used every one, and with the count term bare the map stayed
+    /// above it and was walked on every frame — 99 walks in 100 frames of
+    /// 5,000 runs (`docs/results-costs-m97d.md`).
     pub(crate) fn begin_frame(&mut self) {
-        if self.map.len() > CAP || self.bytes > BUDGET.max(2 * self.kept) {
+        if self.map.len() > CAP.max(2 * self.kept_n) || self.bytes > BUDGET.max(2 * self.kept) {
             let last = self.frame;
             self.walks += 1;
             let mut freed = 0;
@@ -110,6 +120,7 @@ impl Runs {
             });
             self.bytes -= freed;
             self.kept = self.bytes;
+            self.kept_n = self.map.len();
         }
         self.frame += 1;
     }
@@ -205,11 +216,33 @@ mod tests {
         (c.walks, again, c.map.len())
     }
 
-    /// The arm: walks over 100 frames of a 5,000-run page, printed.
+    /// The gate: a page past the cap walks the map at most twice in 100
+    /// frames, printed beside the bound, and places no run again.
     #[test]
-    fn a_page_past_the_cap_walks_the_map() {
+    fn a_page_past_the_cap_walks_the_map_once() {
         let (walks, again, held) = page(5_000, 100);
-        println!("5,000 distinct runs (CAP {CAP}) for 100 frames: {walks} walks, {again} runs placed again, {held} held");
-        assert_eq!(again, 0, "setup: a page past the cap placed {again} runs again");
+        println!("5,000 distinct runs (CAP {CAP}) for 100 frames: {walks} walks (bound 2), {again} runs placed again, {held} held");
+        assert_eq!(again, 0, "a page past the cap placed {again} runs again");
+        assert!(walks <= 2, "a page of 5,000 runs walked the cache's map {walks} times in 100 frames (bound 2)");
+    }
+
+    /// The accept direction: pages of 5,000 runs that change every frame
+    /// are still evicted, the map never holding more than three pages.
+    #[test]
+    fn pages_past_the_cap_that_change_are_still_evicted() {
+        let mut paint = One(vec![Placement { key: GlyphKey { px_bits: 0, index: 1, face: 0, phase: 0 }, x: 0.0, y: 0.0, w: 1, h: 1 }]);
+        let mut c = Runs::default();
+        let mut out = Vec::new();
+        let mut most = 0;
+        for f in 0..40u32 {
+            c.begin_frame();
+            for k in 0..5_000 {
+                c.place(&mut paint, &format!("frame {f} run {k}"), 12.0, 400.0, 0, TextLook::START, 600.0, &mut out);
+            }
+            most = most.max(c.map.len());
+        }
+        println!("40 frames of 5,000 new runs: at most {most} entries held (bound 15,000), {} walks", c.walks);
+        assert!(most <= 15_000, "the cache held {most} entries of pages that change every frame (bound three pages, 15,000)");
+        assert!(c.walks >= 10, "setup: pages that change every frame were walked only {} times", c.walks);
     }
 }

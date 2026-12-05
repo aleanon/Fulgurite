@@ -1115,7 +1115,10 @@ than the page's.
 **Built** (`runs.rs`, `BUDGET`): past 4,096 entries *or* 8 MiB, what the
 last frame did not use goes; the next eviction waits until the cache is
 twice what that one kept, so a single frame larger than the budget does
-not walk the map on every frame.
+not walk the map on every frame. *(Corrected by M97/T97.29, R-k-gpu-5:
+that held for the byte term only. A page of more than 4,096 distinct
+runs kept them all and walked the map on 99 frames of 100, until the
+count term was given the same rule, `docs/results-costs-m97d.md`.)*
 
 | arm | base | fix |
 |---|---:|---:|

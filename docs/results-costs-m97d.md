@@ -274,6 +274,23 @@ entries stay under three frames' worth).
 with the control: the fix inside the base's spread, and 0 runs placed
 again.
 
+**Verdict: fixed; the kill rule holds.** The count term waits for twice
+what the last eviction kept, as the byte term already did (`kept_n`).
+The gate (`runs.rs`' unit tests, in `just gpu`): **1 walk in 100
+frames** (bound 2), 0 runs placed again; and pages of 5,000 runs that
+change every frame still evicted, at most 15,000 entries (bound three
+pages) over 20 walks in 40 frames. Injections: the count term bare
+again, 99 walks over 2, red by name; `kept_n` never lowered by a walk,
+75,000 entries over 15,000, red by name.
+
+| `gpu_costs runs`, the steady 1080p page (ms, CPU clock, eight a side interleaved, RTX 4070) | min | median | max | placed again |
+|---|---:|---:|---:|---:|
+| base | 0.3992 | 0.4022 | 0.4191 | 0 |
+| fix | 0.3970 | **0.3996** | 0.4036 | 0 |
+| control | 0.3981 | 0.4000 | 0.4220 | 0 |
+
+The fix's median is inside the base's spread. `just gpu` is green.
+
 ## T97.30 — R-k-shell-4: the kept-run store never comes back down
 
 **The claim.** `RunStore::begin` empties the store when it holds more
