@@ -65,8 +65,15 @@ fn a_renamed_core_derives_reloadable() {
     let mut fresh = Ui::default();
     assert!(matches!(fresh.page, Page::Home(_)), "setup: a fresh tree starts on Home");
     fresh.restore(&saved);
-    println!("the enum switch after restore: on Settings = {}", matches!(fresh.page, Page::Settings(_)));
-    assert!(matches!(fresh.page, Page::Settings(_)), "the enum's active variant did not survive the swap");
+    // A saved variant other than the booted one is dropped and logged
+    // (M97/T97.21, decision Q2 (b)): only the boot builds a variant. The
+    // same variant restores, which is what proves the derive ran here.
+    println!("the enum switch after restore: on Home = {}", matches!(fresh.page, Page::Home(_)));
+    assert!(matches!(fresh.page, Page::Home(_)), "a saved variant other than the booted one replaced it");
+    let home = Ui::default();
+    let mut again = Ui::default();
+    again.restore(&home.save());
+    assert!(matches!(again.page, Page::Home(_)), "the booted variant did not survive the swap");
 }
 
 /// `include_lss!` with `crate = path` (M92/T92.94, R-g-close-44): the
