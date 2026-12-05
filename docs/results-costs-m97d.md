@@ -335,3 +335,36 @@ laying out more runs than the *base's* arm (b) is the trade Q7 measures
 (a large frame's runs no longer kept for good), recorded, not a firing.
 If it fires, the retention is documented in the rustdoc and here, and
 the row closes `measured`.
+
+**Verdict: fixed; the kill rule holds.** The bound is half as much again
+as the most one raster read in this epoch of 256 rasters or the last
+(`RunStore::EPOCH`). It used to be the most over the canvas's life. A
+reset whose buffers keep more than four times the bound shrinks them to
+what first use reserves. The gate (`tests/banded.rs`,
+`the_kept_runs_come_back_down_after_one_large_frame`): over the last 500
+of 1,500 label frames after the large one, **peak 41,140 B** (bound
+82,280; the same frames with no large frame 41,140), **held 67,840 B at
+the end** (bound 135,680; 67,840). The base read 5,394,298 B and
+10,112,282 B. Injections: the epoch never rolls gives 5,394,298 B over
+82,280, red by name; no shrink on reset gives held 10,064,666 B over
+135,680, red by name. `tests/alloc_gate.rs` is green under `fonts` (28)
+and `fonts,shaping` (31): a steady screen's buffers never exceed four
+times its bound, so they never shrink.
+
+| arm (eight invocations a side, interleaved) | runs laid out, base / fix | CPU ms, base min / median / max | fix median | control median |
+|---|---:|---:|---:|---:|
+| (a) no large frame | 14,802 / 14,802 | 673.9 / 678.2 / 684.6 | **682.8** | 676.8 |
+| (b) after the large frame | 10,000 / **14,802** | 673.4 / 677.9 / 683.4 | 682.2 | 677.2 |
+| (c) partial rasters | 29,163 / 29,163 | 69.0 / 70.5 / 71.9 | 72.7 | 69.5 |
+
+(a) and (c) lay out exactly the base's runs. (a)'s CPU median is inside
+the base's spread. (b) lays out what (a) does over its last 10,000
+frames: the store comes back to the screen it is showing. That is
+4,802 more than the base's (b), which kept the large frame's runs for
+good: the trade Q7 measures, recorded. Arm (b) at the end: 15,211 B
+kept and 67,840 B held, against 3,223,787 and 10,778,906 at the base.
+**Two readings outside a spread that the rule does not time, recorded**:
+(a)'s median is 0.4% over the control's maximum (680.1), and (c)'s,
+72.7 ms, is 1.1% over the base's maximum (71.9). `begin` adds a counter
+and a comparison to every raster, and the partial arm rasters 20,000
+times in 72 ms.

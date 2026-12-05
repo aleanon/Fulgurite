@@ -672,3 +672,64 @@ fn a_frame_over_the_glyph_cache_is_counted_and_a_larger_cache_holds_it() {
         "a cache given room for the frame still lost glyphs"
     );
 }
+
+/// **The kept-run store comes back down after one large frame** —
+/// M97/T97.30 (R-k-shell-4, Q7, `docs/results-costs-m97d.md`). The bound
+/// was half as much again as the most one raster had *ever* read, so one
+/// frame of a 200,000-character run kept 5 MB of runs, and the buffers
+/// under them, for the canvas's life under a screen of small labels. Two
+/// canvases draw the same 1,500 frames of 50 labels (one changing), the
+/// second after one large frame: over the last 500, the second's peak
+/// bytes, and the capacity its buffers keep at the end, are at most twice
+/// the first's.
+#[cfg(feature = "fonts")]
+#[test]
+fn the_kept_runs_come_back_down_after_one_large_frame() {
+    use fulgurite_shell::text::FontStack;
+
+    let stack = FontStack::from_bytes(face(), None).expect("the pinned face parses");
+    let _one = one();
+    let (w, h) = (320u32, 600u32);
+    let whole = [0.0, 0.0, w as f32, h as f32];
+    let labels = |count: u32| {
+        let mut l = DisplayList::new();
+        for k in 0..50u32 {
+            let y = 2.0 + k as f32 * 11.5;
+            let text = if k == 49 { format!("count {count}") } else { format!("label {k}") };
+            l.text([4.0, y, 300.0, y + 11.0], &text, 10.0, Color(0, 0, 0, 255));
+        }
+        l
+    };
+    let arm = |spike: bool| {
+        let mut c = Canvas::with_font(w, h, &stack);
+        c.render_within(&labels(0), whole);
+        if spike {
+            let big: String = (0..200_000).map(|i| char::from(b'a' + (i % 26) as u8)).collect();
+            let mut l = DisplayList::new();
+            l.text(whole, &big, 14.0, Color(0, 0, 0, 255));
+            c.render_within(&l, whole);
+        }
+        let after = c.kept_run_stats();
+        let mut peak = 0;
+        for f in 1..=1500u32 {
+            c.render_within(&labels(f), whole);
+            if f > 1000 {
+                peak = peak.max(c.kept_run_stats().bytes);
+            }
+        }
+        (after, peak, c.kept_run_stats())
+    };
+    let (_, plain_peak, plain) = arm(false);
+    let (big, peak, end) = arm(true);
+    let (bytes_bound, held_bound) = (2 * plain_peak, 2 * plain.held);
+    println!(
+        "after the large frame: {} B kept, {} B held; over the last 500 of 1,500 label frames: peak {peak} B (bound {bytes_bound}, \
+         the same frames with no large one {plain_peak}), held at the end {} B (bound {held_bound}, with no large one {}); \
+         resets {} and {}",
+        big.bytes, big.held, end.held, plain.held, end.resets, plain.resets
+    );
+    assert!(big.bytes > 20 * plain_peak, "setup: the large frame kept only {} B", big.bytes);
+    assert!(plain.resets >= 1, "setup: the label frames never emptied the store ({plain:?})");
+    assert!(peak <= bytes_bound, "1,500 frames after one large frame the store keeps {peak} B (bound {bytes_bound})");
+    assert!(end.held <= held_bound, "1,500 frames after one large frame the store's buffers hold {} B (bound {held_bound})", end.held);
+}

@@ -145,6 +145,10 @@ by the bytes it keeps (placements, keys and text), against half as much
 again as the most bytes one raster read, with a floor of
 `RunStore::FLOOR` placements and the keys and text first use reserves
 room for. A run's bytes count when a raster reads it, hit or miss.
+*(Amended by M97/T97.30, R-k-shell-4: "the most bytes one raster read"
+is now the most in the last one to two epochs of 256 rasters, not over
+the canvas's life, and a reset gives back capacity above four times the
+bound; `docs/results-costs-m97d.md`.)*
 
 | | letters peak | letters resets | spaces peak | spaces resets | bound |
 |---|---|---|---|---|---|

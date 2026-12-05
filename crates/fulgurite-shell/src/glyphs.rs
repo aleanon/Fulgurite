@@ -240,8 +240,9 @@ struct KeptRun {
 ///
 /// **Bounded by what a frame shows.** The store empties itself, between
 /// rasters and never during one, when it holds more than half as much
-/// again as the most bytes one raster has read (and more than
-/// [`RunStore::FLOOR_BYTES`]). **Bytes, not placements** (M95/T95.25,
+/// again as the most bytes one raster has read lately — in this epoch of
+/// [`RunStore::EPOCH`] rasters or the last (M97/T97.30) — and more than
+/// [`RunStore::FLOOR_BYTES`]. **Bytes, not placements** (M95/T95.25,
 /// R-i-shell-3): a run's text and key are kept as well as its
 /// placements, and a run that inks nothing (whitespace) places none, so a
 /// bound on placements alone let distinct blank runs grow the store
@@ -259,9 +260,13 @@ pub(crate) struct RunStore {
     texts: String,
     pub(crate) placed: Vec<Placement>,
     /// Bytes of kept runs read by the raster in progress
-    /// ([`RunStore::kept_bytes`]), and the most any one raster read.
+    /// ([`RunStore::kept_bytes`]); the most one raster read in this epoch
+    /// of [`RunStore::EPOCH`] rasters, and in the epoch before it.
     touched: usize,
     high: usize,
+    prev: usize,
+    /// Rasters begun in this epoch.
+    rasters: u32,
     stats: RunStats,
 }
 
@@ -278,6 +283,13 @@ impl RunStore {
     /// and text first use reserves room for (`run_miss`).
     const FLOOR_BYTES: usize =
         Self::FLOOR * core::mem::size_of::<Placement>() + Self::FLOOR / 4 * Self::RUN_BYTES + Self::FLOOR * 4;
+
+    /// Rasters in an epoch: **the bound remembers the most one raster read
+    /// over the last one to two epochs**, not over the canvas's life
+    /// (M97/T97.30, R-k-shell-4, Q7). A screen that rasters its whole
+    /// working set at least once an epoch keeps the bound it had; one large
+    /// frame is forgotten 256 to 512 rasters later.
+    const EPOCH: u32 = 256;
 
     /// What one kept run holds: its placements, its key and its text.
     const fn kept_bytes(placements: u32, text: u32) -> usize {
@@ -299,12 +311,38 @@ impl RunStore {
 
     /// Before a raster's runs are asked for: the one moment the store may
     /// empty itself, since a raster's runs index into it.
+    ///
+    /// **The bound decays** (M97/T97.30, R-k-shell-4, Q7): it is half as
+    /// much again as the most one raster read in this epoch or the last
+    /// ([`RunStore::EPOCH`]), where it was the most any raster had ever
+    /// read, so one frame of a 200,000-character run kept 5 MB of runs and
+    /// 9 MB of buffers for good under a screen of small labels
+    /// (`docs/results-costs-m97d.md`). **And a reset gives capacity back**
+    /// when its buffers keep more than four times the bound: they are
+    /// shrunk to what first use reserves, so a store that grew for one frame
+    /// does not keep that frame's buffers. A store whose buffers grew to its
+    /// own bound never shrinks, so a steady screen allocates nothing
+    /// (`tests/alloc_gate.rs`).
     pub(crate) fn begin(&mut self) {
         self.high = self.high.max(self.touched);
         self.touched = 0;
-        if self.stats().bytes > Self::FLOOR_BYTES.max(self.high + self.high / 2) {
+        self.rasters += 1;
+        if self.rasters >= Self::EPOCH {
+            self.prev = self.high;
+            self.high = 0;
+            self.rasters = 0;
+        }
+        let seen = self.high.max(self.prev);
+        let bound = Self::FLOOR_BYTES.max(seen + seen / 2);
+        if self.stats().bytes > bound {
             self.clear();
             self.stats.resets += 1;
+            if self.stats().held > 4 * bound {
+                self.placed.shrink_to(Self::FLOOR * 2);
+                self.runs.shrink_to(Self::FLOOR / 4);
+                self.heads.shrink_to(Self::FLOOR / 4);
+                self.texts.shrink_to(Self::FLOOR * 4);
+            }
         }
     }
 
@@ -321,6 +359,8 @@ impl RunStore {
     /// the bound follows what the new one shows.
     pub(crate) fn resized(&mut self) {
         self.high = 0;
+        self.prev = 0;
+        self.rasters = 0;
         self.touched = 0;
     }
 
