@@ -1417,6 +1417,15 @@ found" section rather than silently replacing itself.
     added Q14 (R-k-critic-1's mechanism): (a), `insert` answers the frame
     to paint at, as `replace` does.
     `python3 scripts/check_review_ledger.py m97` holds its ledger.
+  - **M97a DONE 2026-12-05: `just ci-verify 02ff0e2b` green** (38 steps, 0
+    failed, 0 skipped). The matrix (`event_matrix.rs`, 17 variants by six
+    rules plus key, own-box and reach columns) ends with an empty `KNOWN`
+    list; every M97a finding is fixed, and it filed R-k-close-1..13 (13 of
+    Q8's 15), among them five kinds a reader could not press (-11) and two
+    counters raced by sibling tests under `cargo test` (-12). Ledger: 28
+    fixed, 27 open (M97b–d). The run at `fdc8f049` failed `selftest-build`:
+    T97.7's `ToastClose` writes `node_count` by hand, which the seam plant
+    did not gate (R-k-close-13).
 
 Unsequenced: ~~`docs/plan-harness.md`.~~ — **M12 DONE 2026-09-20.**
 T12.3 and T12.4 landed 2026-09-04; T12.1 (a locator and expectation API,

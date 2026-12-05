@@ -5,7 +5,10 @@
 > of them in four groups, each closing on its own `just ci-verify`. **R6's
 > Q1–Q8 and this plan's Q9–Q13 were DECIDED 2026-12-05, all as
 > recommended (§4).** Q14, raised by the plan's own review (§6), was
-> DECIDED 2026-12-05 as recommended, (a). Nothing is built.
+> DECIDED 2026-12-05 as recommended, (a).
+> **M97a DONE 2026-12-05: `just ci-verify 02ff0e2b` green** (38 steps, 0
+> failed, 0 skipped). The run at `fdc8f049` failed `selftest-build` on one
+> plant a T97.7 part node blinded (R-k-close-13).
 > **Revised 2026-12-05 after an adversarial review of this plan: 25
 > findings, 7 blocking, 12 should-fix, 6 nits (§6).**
 
