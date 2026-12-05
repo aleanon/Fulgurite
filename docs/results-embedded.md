@@ -116,12 +116,21 @@ two percentage and headroom columns to the arithmetic of its figure. What
 moved each binary between 2026-11-21 and today is not attributed per
 commit (M62 to M96; `just firmware-delta` prints each task's own).
 
+**`firmware_cascade`'s `release` re-recorded 2026-12-05 (M97a batch 2):
+37,798 to 38,274 B (+1.26%, past the 1% the check holds).**
+`FULGURITE_FIRMWARE_PROFILE=release just firmware-delta`, per commit:
+`14c5bbce` (T97.6, the cascade carries `disabled` down,
+`style::inherit_disabled`) +176; `d04c86f5` (T97.6, a disabled shadow
+fades) +24; `fe5c9081` to `5d0ad3be` (T97.6's `ops::shown` in the
+widgets' own colours, and T97.7) +276. The gated `size` figure moved
+19,330 to 19,392 B, inside the 1%, and is left as recorded.
+
 | binary | `size` (gated) | of 46 KB | left under 47,104 B | `release` (recorded) |
 |---|---:|---:|---:|---:|
 | `firmware` | **17,230** | 36.6% | 29,874 | 34,414 |
 | `firmware_interactive` | **36,146** | 76.7% | 10,958 | 61,498 |
 | `firmware_bind` | **21,882** | 46.5% | 25,222 | 39,814 |
-| `firmware_cascade` | **19,330** | 41.0% | 27,774 | 37,798 |
+| `firmware_cascade` | **19,330** | 41.0% | 27,774 | 38,274 |
 | `firmware_timer` | **20,954** | 44.5% | 26,150 | 40,370 |
 | `firmware_partial` | **38,718** | 82.2% | 8,386 | 70,264 |
 
