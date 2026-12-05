@@ -1464,6 +1464,24 @@ found" section rather than silently replacing itself.
     `d2225522` failed `test-crates` on R-j-close-10's shape again
     (R-k-close-20).
 
+- **`docs/results-review-f0cbf519.md`** ("R7", 2026-12-06): the seventh
+  whole-repository review, run at M97's close (ten reviewers who could
+  probe, each on its own Xephyr, a skeptic each, a critic). **43 findings:
+  no S0 or S1, 6 S2, 28 S3, 9 S4**, 38 shown by a probe. No M97 fix
+  reopened as written.
+  - **The main cause:** every structural scan M97 kept passed a member
+    spelled another way (qualified paths, wrapped headers, submodules,
+    aliases, UFCS, `swap`, `VecDeque`), so widening a regex one spelling at
+    a time does not converge; and the behavioural gates are fed by
+    hand-written enumerations (the matrix's own 17-variant enum, not
+    `fulgurite::Event`) or fixtures that cannot show the case.
+  - **The S2s:** arrows, outside-press dismissal and context requests each
+    route without the modal trap; a widget's `cursor_at` panic escapes
+    M36's guard; U+2028, U+2029 and a lone CR reach single-line fields;
+    the stack model was fitted on single-child nesting (`{Label, inner,
+    Label}` grows about 360 B a level).
+  - Owner questions Q1–Q5 are in its §6; the fix plan is M98.
+
 Unsequenced: ~~`docs/plan-harness.md`.~~ — **M12 DONE 2026-09-20.**
 T12.3 and T12.4 landed 2026-09-04; T12.1 (a locator and expectation API,
 `fulgurite_agent::harness::TestApp`) and T12.2 (golden images with a
