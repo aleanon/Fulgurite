@@ -1480,7 +1480,21 @@ found" section rather than silently replacing itself.
     M36's guard; U+2028, U+2029 and a lone CR reach single-line fields;
     the stack model was fitted on single-child nesting (`{Label, inner,
     Label}` grows about 360 B a level).
-  - Owner questions Q1–Q5 are in its §6; the fix plan is M98.
+  - Owner questions Q1–Q5 are in its §6.
+  - **M98 — `docs/plan-review-fixes-f0cbf519.md`** (T98.0–T98.36), the
+    plan for it. Groups: M98a routing, guards, resets and line breaks
+    (T98.0–T98.6: the matrix enumerating `Event` and `Action` from core,
+    one modal trap for every routing path, M36's guard over every
+    `Session` entry, resets that name every field, one line-break
+    predicate), first; M98b gates that cannot be spelled around (T98.7–T98.24:
+    one `syn` source index feeding the scans, behavioural columns given
+    the cases their fixtures lacked, and the stack model by container
+    shape), beside M98a; M98c costs, each with a kill rule
+    (T98.25–T98.30); M98d the S4 tail (T98.31–T98.36), with M98c.
+  - **Base: `f0cbf519`**, the review's commit (K2's milestone base).
+  - **Questions Q1–Q12 OPEN**, awaiting the owner (§4): R7's Q1–Q5 and the
+    plan's Q6–Q12, Q9 the cap on new `R-m-close` members.
+    `python3 scripts/check_review_ledger.py m98` holds its ledger.
 
 Unsequenced: ~~`docs/plan-harness.md`.~~ — **M12 DONE 2026-09-20.**
 T12.3 and T12.4 landed 2026-09-04; T12.1 (a locator and expectation API,

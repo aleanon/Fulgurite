@@ -5,7 +5,7 @@ same goals as R6 (`docs/results-review-a24949d4.md`), and told to break
 M97's fixes and to plant a differently spelled member into every
 structural scan that remains. It reviewed and built nothing; its probes
 are under `target/review-probes/r7-*` and are not committed. Its fix plan
-is M98.
+is M98, `docs/plan-review-fixes-f0cbf519.md`.
 
 ## 1. Method and counts
 
@@ -484,7 +484,8 @@ and the skeptic's reading.
 
 ## 6. Owner decisions
 
-Asked 2026-12-06 with this review and its plan, M98, whose §4 adds the plan's own.
+Asked 2026-12-06 with this review and its plan, M98
+(`docs/plan-review-fixes-f0cbf519.md`), whose §4 adds the plan's own.
 
 **The grouping the questions refer to** (the review's recommendation, base `f0cbf519`, the next milestone number M98):
 
