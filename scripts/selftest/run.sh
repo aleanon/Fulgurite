@@ -107,7 +107,11 @@ declare -a checks=()
 for f in "${files[@]}"; do
     c=$( CHECK=""; source "$f"; printf '%s' "$CHECK" )
     [ -n "$c" ] || { echo "selftest: $f sets no CHECK" >&2; exit 2; }
-    printf '%s\n' "${checks[@]}" | grep -qxF -- "$c" || checks+=("$c")
+    # A loop, not `printf | grep -q`: under pipefail a reader that exits on
+    # its first match can leave the writer a SIGPIPE, and the pipeline then
+    # reads as "not listed" (R-k-close-15).
+    seen=0; for k in "${checks[@]}"; do [ "$k" = "$c" ] && seen=1; done
+    [ "$seen" -eq 1 ] || checks+=("$c")
 done
 
 # --- 1. baseline: every check green on the unmodified copy ------------------
@@ -159,7 +163,13 @@ for f in "${files[@]}"; do
         # Only the check's own output is searched: the plant's edit log and
         # the command line are above the marker, and a command that names
         # the very thing EXPECT looks for would otherwise match itself.
-        if hit=$(sed -n '/^=== check output ===$/,$p' "$log" | grep -m1 -E -- "$EXPECT"); then
+        # The section is written to a file and read from it, not piped:
+        # `grep -m1` exits on its first hit, `sed` still writing then dies
+        # of SIGPIPE, and under pipefail a match read as a miss ("red, but
+        # not by name") whenever the hit came early in a long log
+        # (R-k-close-15, M97/T97.12's churn test lengthened `just gpu`'s).
+        sed -n '/^=== check output ===$/,$p' "$log" > "$log.out"
+        if hit=$(grep -m1 -E -- "$EXPECT" "$log.out"); then
             printf '%s\n' "$hit" > "$log.hit"
             exit 0
         fi
