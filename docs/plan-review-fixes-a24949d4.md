@@ -1007,6 +1007,17 @@ navigation keys T97.1 names; nothing in the plan contradicts Q1–Q13.
   `glyph_placement.rs`, `text_align.rs`, `line_height.rs`,
   `text_containment.rs`, `text_decoration.rs`, `damage_scale.rs`,
   `parity.rs`), which a sibling can only help.
+- **M97a's close, second run: a part node that is not a `Widget`
+  writes `node_count` by hand (R-k-close-13).** T97.7's `ToastClose`
+  has no `NODE_COUNT` for `node_count!()` to read, so it writes the
+  method out; `seam-node-count-gated`, which puts the trait method back
+  behind `observe` to show the seam check names an omitted line, then
+  failed to compile `fulgurite-widgets` with E0407 before the check could
+  speak, and `selftest-build` read it as red for another reason (`just ci
+  fdc8f049`). The plant gates the hand-written impl as the old trait would
+  have. It is the only one (`grep 'fn node_count(&self)' crates/*/src`
+  outside `ops.rs`); another would fail the plant the same loud way, not
+  pass it.
 - **T97.6: the fade reaches the node through the cascade, neither of the
   plan's two routes.** A flag layout carries down needed every
   hand-written leaf's `record_painted` to see it (no `LayoutCx` there),
@@ -1105,4 +1116,5 @@ navigation keys T97.1 names; nothing in the plan contradicts Q1–Q13.
 | R-k-close-10 | S3 | T97.7 | fixed | `67254732`: Tab dismissed a window-anchored popup (a toast) as if it were a menu |
 | R-k-close-11 | S3 | T97.7 | fixed | `0a8377f9` (Tabs, BottomNav, NavigationRail), `ff0fb703` (Pagination), `d514661d` (Tree), `af75d949` (MenuBar): each publishes and takes the actions a press's effect has (steps, a click, Expand and Collapse), only where they act; reach x ActDefault 16 to 0, `KNOWN` empty |
 | R-k-close-12 | S4 | M97a | fixed | `ff2c00bc`: process-wide counters read across a span their binary's sibling tests advance: the walk count (per thread now) and `font_coverage`'s maps and parses (its tests serialised) |
+| R-k-close-13 | S4 | M97a | open | `seam-node-count-gated` gates `ToastClose`'s hand-written `node_count` as the old trait would; red for another reason (E0407) to red by name |
 <!-- ledger:end -->

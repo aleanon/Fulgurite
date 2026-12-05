@@ -611,3 +611,9 @@ Defects found while building or closing the fixes are filed here as
 - **Showing.** As an order, not a race: a thread that walks a tree, or runs the sibling `what_is_not_a_face_has_no_map`, joined inside the measured span. `data::tests::a_walk_on_another_thread_is_not_counted` keeps the first as a test.
 - **Evidence.** At `af75d949`: the walk count for n=200 read 1199 alone and 1249 with a 50-row walk on another thread; the linearity test with a 20,000-row walk joined inside the n=4000 span read "5999 -> 43999 steps, ratio 7.33 > 5" (23999, ratio 4.00, alone); `font_coverage` with its sibling joined inside the span read "13 character maps looked for (setup 3), 3 faces parsed (bound 0)".
 
+**R-k-close-13: A seam plant cannot name its omission past a hand-written `node_count`.** S4, confirmed, shown by the plant run alone. `scripts/selftest/plants/build/seam-node-count-gated.sh`, `crates/fulgurite-widgets/src/surface.rs` (`ToastClose`). Filed at M97a's close.
+
+- **Claim.** The plant puts `Node::node_count` back behind the core's `observe` and gates `node_count!()`'s expansion to match, so that an impl omitting the line builds in a default graph and `check_feature_seam.sh` must say so by name. T97.7's `ToastClose` is a part node, not a `Widget`, and writes the method by hand; under the plant that impl names a method the trait no longer has, `fulgurite-widgets` fails with E0407, and the check fails before the line it is planted to reach.
+- **Showing.** `SELFTEST_ONLY=seam-node-count-gated ./scripts/selftest/run.sh build`.
+- **Evidence.** At `fdc8f049` (`just ci`, `selftest-build`): "1 red for another reason", E0407 at `surface.rs:842`. Run alone after the fix: "red as expected -- an impl Node without node_count!() built without fulgurite/observe / expected E0046".
+
