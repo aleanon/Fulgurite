@@ -60,7 +60,9 @@ top. **Given a `selector`, it also answers `reached`**: whether that node
 is the one named or inside it (M95/T95.18). `handled` alone could not
 tell: a `#cover` drawn over `#save` takes the click, runs its own
 handler and answers `handled: true`. `TestApp::click` fails on
-`reached: false`.
+`reached: false`. `TestApp::press` fails on `handled: false`, as `click`
+does (M97/T97.23), and a step whose right outcome is that nothing takes
+the input is `TestApp::expect_unhandled`.
 
 **Observe** — `app.diagnostics`, `app.logs`, `app.perf`,
 `ui.waitSettled`, and after a panic `app.failure` and `app.retry`

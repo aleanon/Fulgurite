@@ -186,3 +186,88 @@ fn a_failing_step_writes_its_trace_and_a_passing_run_writes_none() {
     assert!(!file.exists(), "a passing run left the earlier run's trace in place");
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+/// **R-k-agent-reload-macros-4** (M97/T97.23): a key nothing took is a
+/// failed step, as a click nothing took is. `press` sent `input.key` and
+/// returned Ok whatever the reply's `handled` said, so a test pressing
+/// Enter with nothing focused passed as though the key had acted.
+#[test]
+fn a_key_nothing_takes_fails_the_press_and_passes_its_unhandled_twin() {
+    use fulgurite_agent::harness::Input;
+    // Nothing is focused, so Enter reaches no handler.
+    let mut h = Host::new(false);
+    let mut app = TestApp::new(&mut h);
+    let r = app.press("Enter");
+    println!("press Enter, nothing focused: {:?}", r.as_ref().map_err(|e| e.to_string()));
+    let e = r.expect_err("a key nothing took answered Ok");
+    assert!(e.why.contains("`handled` was false"), "the failure does not say the key reached nothing: {}", e.why);
+    // Its twin is the step for a key whose right outcome is nothing.
+    app.expect_unhandled(Input::Press("Enter")).expect("expect_unhandled refused a key nothing took");
+
+    // The accepting direction: Tab focuses `#save`, Enter then activates
+    // it, and the twin refuses a key that was taken.
+    app.press("Tab").expect("setup: Tab moves focus to #save");
+    let e = app.expect_unhandled(Input::Press("Enter")).expect_err("expect_unhandled passed a key that was taken");
+    println!("expect_unhandled Enter on a focused #save: {e}; saves {}", h.app.saves);
+    assert!(e.why.contains("was handled"), "{}", e.why);
+    assert_eq!(h.app.saves, 1, "setup: the focused #save did not take Enter");
+    let mut app = TestApp::new(&mut h);
+    app.press("Enter").expect("a key that was taken failed the press");
+    assert_eq!(h.app.saves, 2);
+}
+
+/// The click's twin: a click on a node with no handler passes
+/// `expect_unhandled`, and one on `#save` does not.
+#[test]
+fn a_click_nothing_takes_passes_its_unhandled_twin_and_one_that_lands_does_not() {
+    use fulgurite_agent::harness::Input;
+    let mut h = Host::new(false);
+    let mut app = TestApp::new(&mut h);
+    app.expect_unhandled(Input::Click("#head")).expect("a click on a label with no handler was handled");
+    let e = app.expect_unhandled(Input::Click("#save")).expect_err("expect_unhandled passed a click #save took");
+    println!("expect_unhandled click #save: {e}");
+    assert!(e.why.contains("was handled"), "{}", e.why);
+    assert_eq!(h.app.saves, 1, "setup: the click did not land on #save");
+    // The refusing form on the same two.
+    let mut app = TestApp::new(&mut h);
+    assert!(app.click("#head").is_err(), "a click nothing took answered Ok");
+}
+
+/// `fill` has no unhandled twin: its own read-back refuses a control that
+/// did not take the text, which is the only answer it can give.
+#[test]
+fn a_fill_nothing_takes_fails() {
+    let mut h = Host::new(false);
+    let e = TestApp::new(&mut h).fill("#head", "x").expect_err("a fill into a label answered Ok");
+    println!("fill #head: {e}");
+}
+
+/// **Every input method is in this file** (T97.23's sibling sweep): the
+/// harness's `pub fn`s that send an `input.*` request are read from its
+/// source, and each must be one the tests above drive. A new one with no
+/// test, and so no answer to "did that input land", fails here by name.
+#[test]
+fn every_testapp_input_method_has_a_landing_test() {
+    const TESTED: [&str; 4] = ["click", "fill", "press", "expect_unhandled"];
+    let src = include_str!("../src/harness.rs");
+    let mut found = Vec::new();
+    let mut current: Option<String> = None;
+    for line in src.lines() {
+        let t = line.trim_start();
+        if let Some(rest) = t.strip_prefix("pub fn ") {
+            current = rest.split(['(', '<']).next().map(str::to_owned);
+        }
+        if line.contains("\"input.") {
+            if let Some(name) = &current {
+                if !found.contains(name) {
+                    found.push(name.clone());
+                }
+            }
+        }
+    }
+    println!("input methods in harness.rs: {found:?}; tested here: {TESTED:?}");
+    assert!(found.len() >= 3, "the scan found {found:?}: it is blind");
+    for name in &found {
+        assert!(TESTED.contains(&name.as_str()), "`TestApp::{name}` sends input and has no landing test");
+    }
+}

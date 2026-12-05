@@ -74,6 +74,16 @@ impl std::error::Error for Failure {}
 /// "and then", which is the whole point.
 pub type Expect<T = ()> = Result<T, Failure>;
 
+/// One input [`TestApp::expect_unhandled`] sends: the input methods'
+/// unhandled forms (M97/T97.23).
+#[derive(Clone, Copy, Debug)]
+pub enum Input<'a> {
+    /// A key by name, as [`TestApp::press`] sends it.
+    Press(&'a str),
+    /// A click on what a selector names, as [`TestApp::click`] sends it.
+    Click(&'a str),
+}
+
 /// A driver over any [`AgentHost`] — which is every host this
 /// repository has, headless or windowed.
 pub struct TestApp<'h, H: AgentHost> {
@@ -231,9 +241,53 @@ impl<'h, H: AgentHost> TestApp<'h, H> {
     }
 
     /// Press one key by name — `"Enter"`, `"Tab"`, `"Escape"`.
+    ///
+    /// **It fails when the key reaches no handler** — M97/T97.23
+    /// (R-k-agent-reload-macros-4), as [`TestApp::click`] does: it read
+    /// no reply, so Enter with nothing focused, or a shortcut nothing
+    /// took, passed as though it had acted. A test whose right outcome is
+    /// that a key does nothing says so with [`TestApp::expect_unhandled`].
     pub fn press(&mut self, key: &str) -> Expect {
-        self.call("input.key", json!({ "key": key }))?;
+        let r = self.call("input.key", json!({ "key": key }))?;
+        if r.get("handled") == Some(&Value::Bool(false)) {
+            return Err(self.fail(
+                format!("press {key}"),
+                "the key reached no handler (`handled` was false)".into(),
+                None,
+            ));
+        }
         self.steps.push(format!("press {key}"));
+        Ok(())
+    }
+
+    /// The refusing forms' twin: send `input` and **require that nothing
+    /// took it** — M97/T97.23. An action whose right outcome is that
+    /// nothing happens (a disabled control, a key with no binding, a
+    /// press on a leaf) is tested here rather than through the raw agent
+    /// call. It fails if the reply's `handled` is true, or carries no
+    /// `handled` at all.
+    ///
+    /// [`TestApp::fill`] has no twin: its read-back already refuses a
+    /// control that did not take the text, and a fill that should change
+    /// nothing is a value assertion, not an input one.
+    pub fn expect_unhandled(&mut self, input: Input<'_>) -> Expect {
+        let (method, params, what) = match input {
+            Input::Press(key) => ("input.key", json!({ "key": key }), format!("press {key}")),
+            Input::Click(sel) => ("input.click", json!({ "selector": sel }), format!("click {sel}")),
+        };
+        let r = self.call(method, params)?;
+        if r.get("handled") != Some(&Value::Bool(false)) {
+            let sel = match input {
+                Input::Click(sel) => Some(sel),
+                Input::Press(_) => None,
+            };
+            return Err(self.fail(
+                format!("expect_unhandled {what}"),
+                format!("the input was handled (`handled` was {}), and this step requires that nothing took it", r["handled"]),
+                sel,
+            ));
+        }
+        self.steps.push(format!("{what} (unhandled)"));
         Ok(())
     }
 
