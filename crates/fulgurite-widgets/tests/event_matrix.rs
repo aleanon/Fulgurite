@@ -50,6 +50,19 @@
 //!   row. The row is the enumeration, so a control that drops a key
 //!   altogether is still judged. It replaced `owns_arrows.rs`, a list of
 //!   eight (R-k-widgets-other-2).
+//! - **layout** — own box, laid out (M97/T97.5, R-k-core-frame-2): every
+//!   catalogue field and every one of core's hand-written containers
+//!   (`List`, `Dyn`, `Repeat`, `Either`, `Option`, held by `Core` beside
+//!   the catalogue), each given a box narrower than its offer (200 in an
+//!   800 px window, 45 in a 90 px one), lays everything it holds in flow
+//!   out inside that box by 0.5 px, its arena's rows included. M57/B26's
+//!   own-size rule, which `wrapper_contract.rs` holds per wrapper at one
+//!   size, over the whole catalogue at two.
+//! - **paint** — own box, painted (M97/T97.5, R-k-widgets-other-4): at
+//!   window widths 40, 90 and 800, every node with a box draws its own
+//!   commands (its paint less its table children's, overlays deferred and
+//!   dropped, anything under a clip it pushed exempt) inside that box by
+//!   0.5 px.
 //!
 //! **How each variant arrives.** Pointer, key, text and action go through
 //! `Host::post`; composition through `Host::compose`, paste through
@@ -65,8 +78,8 @@
 //! shrink. Prints every cell with its cases and failures (bound 0, or > 0
 //! for each known member and 0 for the rest).
 //!
-//! The own-box and reach columns land with the tasks that close their
-//! known members (T97.5 and T97.7).
+//! The reach column lands with the task that closes its known member
+//! (T97.7).
 
 // A test target is its own crate root, so the library's Android allow of
 // `missing_const_for_thread_local` does not reach it (R-g-close-62; the
@@ -109,14 +122,44 @@ struct Dialog2 {
     ok2: Button<CatApp, String>,
 }
 
+/// A row for core's containers: a button and a spacer that fills, so a
+/// row offered more than its container's box takes all of it.
+#[derive(StaticTree, Default)]
+#[widget(row, spacing = 0.0)]
+struct Item {
+    b: Button<CatApp, String>,
+    s: fulgurite_widgets::ops::Spacer,
+}
+
+/// Core's hand-written containers (`hatch.rs`, `repeat.rs`), which the
+/// catalogue (one field per `Node` impl of the widgets crate) does not
+/// hold: the own-box columns judge them beside it (M97/T97.5).
+#[derive(StaticTree, Default)]
+#[widget(column, spacing = 4.0)]
+struct Core {
+    #[widget_id("core-list")]
+    list: fulgurite::hatch::List<Item>,
+    #[widget_id("core-dyn")]
+    isle: fulgurite::hatch::Dyn<CatApp>,
+    #[widget_id("core-repeat")]
+    rep: fulgurite::repeat::Repeat<Item, ()>,
+    #[widget_id("core-either")]
+    either: fulgurite::hatch::Either<Item, Item>,
+    #[widget_id("core-option")]
+    option: Option<Item>,
+}
+
 /// The page: a modal **in its flow** (`#inner`), so a key bubbling out
-/// of the modal's panel reaches the page's scroller, then the catalogue.
+/// of the modal's panel reaches the page's scroller, then the catalogue,
+/// then core's containers.
 #[derive(StaticTree, Default)]
 #[widget(column, spacing = 4.0)]
 struct Page {
     #[widget_id("inner")]
     inner: Modal<Dialog2>,
     cat: catalogue::Ui,
+    #[widget_id("core")]
+    core: Core,
 }
 
 /// The page in a scroller, and a modal **over it** (`#over`, a stack),
@@ -179,6 +222,15 @@ fn app() -> MatApp {
     cat.video.on_seek = Some(bump);
     cat.linked.on_link = Some(bump);
     a.ui.page.content.cat = cat;
+    let core = &mut a.ui.page.content.core;
+    core.list = fulgurite::hatch::List::new(vec![Item::default(), Item::default()]);
+    core.isle = fulgurite::hatch::Dyn::new(Item::default());
+    core.rep = fulgurite::repeat::Repeat::new(2, 30.0, fulgurite::repeat::noop_bind);
+    core.either = fulgurite::hatch::Either::new(Item::default(), Item::default());
+    core.option = Some(Item::default());
+    for it in core.list.items.iter_mut() {
+        it.b.label = "row".into();
+    }
     a
 }
 
@@ -188,6 +240,8 @@ fn base_rules() -> Vec<Rule> {
     vec![
         Rule::new(Selector::Id("page"), Patch::new().height(Length::FILL).width(Length::FILL)),
         Rule::new(Selector::Id("inner"), Patch::new().height(Length::Fixed(H as f32)).width(Length::Fixed(W as f32 - 20.0))),
+        // Its two rows: a repeater fills the height it is offered.
+        Rule::new(Selector::Id("core-repeat"), Patch::new().height(Length::Fixed(60.0))),
     ]
 }
 
@@ -208,9 +262,11 @@ enum Rl {
     Filter,
     Marked,
     Own,
+    Layout,
+    Paint,
 }
 
-const RULES: [Rl; 7] = [Rl::Trap, Rl::Live, Rl::Reveal, Rl::Rehover, Rl::Filter, Rl::Marked, Rl::Own];
+const RULES: [Rl; 9] = [Rl::Trap, Rl::Live, Rl::Reveal, Rl::Rehover, Rl::Filter, Rl::Marked, Rl::Own, Rl::Layout, Rl::Paint];
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 enum V {
@@ -269,6 +325,8 @@ const QUERY: &str = "a query: it changes no state";
 const POINTER_REHOVERS: &str = "a pointer event re-tracks hover itself";
 const NO_TEXT: &str = "carries no text";
 const NOT_FOCUS: &str = "reaches the node under it, not the focus";
+const OWN_BOX_INPUT: &str = "a box is the layout's, judged across the widths a window is given; input that changes a node's content re-lays it the same way";
+const OWN_BOX_RESIZE: &str = "a scale, an inset or a density is a change of the logical box the Resize cell's widths already span";
 const NOT_KEY: &str = "not a key: ownership is of the navigation keys a focused control is pressed with";
 
 /// **The table.** Every (rule, variant) pair appears once.
@@ -403,6 +461,41 @@ const CELLS: &[(Rl, V, C)] = &[
     (Rl::Own, V::Scale, Na(NOT_INPUT)),
     (Rl::Own, V::Insets, Na(NOT_INPUT)),
     (Rl::Own, V::Density, Na(NOT_INPUT)),
+    // own-box layout and paint: a node lays out and paints inside its box
+    (Rl::Layout, V::Down, Na(OWN_BOX_INPUT)),
+    (Rl::Layout, V::Up, Na(OWN_BOX_INPUT)),
+    (Rl::Layout, V::Move, Na(OWN_BOX_INPUT)),
+    (Rl::Layout, V::Wheel, Na(OWN_BOX_INPUT)),
+    (Rl::Layout, V::Key, Na(OWN_BOX_INPUT)),
+    (Rl::Layout, V::Text, Na(OWN_BOX_INPUT)),
+    (Rl::Layout, V::Preedit, Na(OWN_BOX_INPUT)),
+    (Rl::Layout, V::Commit, Na(OWN_BOX_INPUT)),
+    (Rl::Layout, V::Paste, Na(OWN_BOX_INPUT)),
+    (Rl::Layout, V::ActDefault, Na(OWN_BOX_INPUT)),
+    (Rl::Layout, V::ActFocus, Na(OWN_BOX_INPUT)),
+    (Rl::Layout, V::Caret, Na(QUERY)),
+    (Rl::Layout, V::Copy, Na(QUERY)),
+    (Rl::Layout, V::Resize, By("layout")),
+    (Rl::Layout, V::Scale, Na(OWN_BOX_RESIZE)),
+    (Rl::Layout, V::Insets, Na(OWN_BOX_RESIZE)),
+    (Rl::Layout, V::Density, Na(OWN_BOX_RESIZE)),
+    (Rl::Paint, V::Down, Na(OWN_BOX_INPUT)),
+    (Rl::Paint, V::Up, Na(OWN_BOX_INPUT)),
+    (Rl::Paint, V::Move, Na(OWN_BOX_INPUT)),
+    (Rl::Paint, V::Wheel, Na(OWN_BOX_INPUT)),
+    (Rl::Paint, V::Key, Na(OWN_BOX_INPUT)),
+    (Rl::Paint, V::Text, Na(OWN_BOX_INPUT)),
+    (Rl::Paint, V::Preedit, Na(OWN_BOX_INPUT)),
+    (Rl::Paint, V::Commit, Na(OWN_BOX_INPUT)),
+    (Rl::Paint, V::Paste, Na(OWN_BOX_INPUT)),
+    (Rl::Paint, V::ActDefault, Na(OWN_BOX_INPUT)),
+    (Rl::Paint, V::ActFocus, Na(OWN_BOX_INPUT)),
+    (Rl::Paint, V::Caret, Na(QUERY)),
+    (Rl::Paint, V::Copy, Na(QUERY)),
+    (Rl::Paint, V::Resize, By("paint")),
+    (Rl::Paint, V::Scale, Na(OWN_BOX_RESIZE)),
+    (Rl::Paint, V::Insets, Na(OWN_BOX_RESIZE)),
+    (Rl::Paint, V::Density, Na(OWN_BOX_RESIZE)),
 ];
 
 /// **Cells red on an open finding**: the cell, the finding, and a text
@@ -411,6 +504,13 @@ const CELLS: &[(Rl, V, C)] = &[
 /// own. Each must still be red; its fix removes the line. A failure in a
 /// known cell that no line's text matches fails as any other.
 const KNOWN: &[(Rl, V, &str, &str)] = &[
+    (Rl::Layout, V::Resize, "R-k-core-frame-2", "#core-list at"),
+    (Rl::Layout, V::Resize, "R-k-core-frame-2", "#core-dyn at"),
+    (Rl::Layout, V::Resize, "R-k-close-5", "video #Video at"),
+    (Rl::Layout, V::Resize, "R-k-close-6", "#chooser-trigger"),
+    (Rl::Layout, V::Resize, "R-k-close-7", "#picker-trigger"),
+    (Rl::Paint, V::Resize, "R-k-widgets-other-4", "colorpad #Pad:"),
+    (Rl::Paint, V::Resize, "R-k-close-5", "video #Video:"),
 ];
 
 fn cell(r: Rl, v: V) -> C {
@@ -1547,3 +1647,213 @@ fn keys() {
     out.finish("keys");
 }
 
+
+// ---- own box: layout and paint ------------------------------------------------
+
+/// The window widths the own-box columns are judged at (M97/T97.5): a
+/// phone held narrow, a sidebar, a desktop.
+const WIDTHS: [u32; 3] = [40, 90, 800];
+
+/// A drawing command's kind and extent; `None` for a clip or a shadow,
+/// which is drawn outside its box by design.
+fn extent(c: &fulgurite::Cmd) -> Option<(&'static str, Rect)> {
+    use fulgurite::Cmd;
+    Some(match *c {
+        Cmd::Rect { rect, .. } => ("rect", rect),
+        Cmd::RoundedRect { rect, .. } => ("rrect", rect),
+        Cmd::StrokedRect { rect, .. } => ("stroke", rect),
+        Cmd::Text { rect, .. } => ("text", rect),
+        Cmd::Line { a, b, width, .. } => ("line", [a.x.min(b.x) - width / 2.0, a.y.min(b.y) - width / 2.0, a.x.max(b.x) + width / 2.0, a.y.max(b.y) + width / 2.0]),
+        Cmd::Gradient { rect, .. } => ("gradient", rect),
+        Cmd::Image { rect, .. } => ("image", rect),
+        Cmd::Glass { rect, .. } => ("glass", rect),
+        _ => return None,
+    })
+}
+
+/// Node `i`'s paint, overlays deferred and dropped: each drawing
+/// command's kind, extent, and the clip depth it was drawn at.
+fn painted(n: &dyn Node, st: &[fulgurite::NodeState], i: usize) -> Vec<(&'static str, Rect, u32)> {
+    use fulgurite::Cmd;
+    let mut dl = fulgurite::DisplayList::new();
+    let mut ov = fulgurite::overlay::Overlays::<8>::default();
+    {
+        let mut d = fulgurite::overlay::Deferring::new(&mut dl, &mut ov);
+        n.paint(st, i, &mut d);
+    }
+    let mut depth = 0u32;
+    let mut v = Vec::new();
+    for c in &dl.cmds {
+        match c {
+            Cmd::PushClip { .. } => depth += 1,
+            Cmd::PopClip => depth = depth.saturating_sub(1),
+            c => {
+                if let Some((k, r)) = extent(c) {
+                    v.push((k, r, depth));
+                }
+            }
+        }
+    }
+    v
+}
+
+/// **Node `i`'s own commands**: its paint less what each of its table
+/// children paints (a container paints its children through
+/// `ops::paint_child`). An arena's rows are not table children, so a
+/// `List`'s or a `Repeat`'s rows count as its own, which is what they
+/// are: it laid them out.
+fn own_paint<I: Invalidation>(s: &Side<I>, i: usize) -> Vec<(&'static str, Rect, u32)> {
+    let ui = &s.h.app.ui;
+    let mut mine = painted(ui.node(i), &s.h.states, i);
+    for c in (i + 1..T.len()).filter(|&c| T[c].parent as usize == i) {
+        for (k, r, _) in painted(ui.node(c), &s.h.states, c) {
+            if let Some(at) = mine.iter().position(|m| m.0 == k && m.1 == r) {
+                mine.remove(at);
+            }
+        }
+    }
+    mine
+}
+
+/// One side's own-box paint at width `w`: a case per node with a box.
+fn paint_side<I: Invalidation>(s: &Side<I>, side: &str, w: u32, out: &mut Out) -> usize {
+    let mut n = 0;
+    for i in 0..T.len().min(s.h.states.len()) {
+        let st = s.h.states[i];
+        if st.size.w <= 0.0 || st.size.h <= 0.0 {
+            continue;
+        }
+        n += 1;
+        let b = [st.pos.x, st.pos.y, st.pos.x + st.size.w, st.pos.y + st.size.h];
+        let worst = own_paint(s, i)
+            .into_iter()
+            .filter(|c| c.2 == 0)
+            .map(|(k, r, _)| (k, r, (b[0] - r[0]).max(b[1] - r[1]).max(r[2] - b[2]).max(r[3] - b[3])))
+            .filter(|c| c.2 > 0.5)
+            .max_by(|a, b| a.2.total_cmp(&b.2));
+        out.case(
+            Rl::Paint,
+            V::Resize,
+            worst.map(|(k, r, o)| format!("{side}: {}: at width {w}, a {k} {o:.1} px past its box {b:?}: {r:?}", name(s, i))),
+        );
+    }
+    n
+}
+
+/// **The own-box paint column** — M97/T97.5 (R-k-widgets-other-4): at
+/// each of [`WIDTHS`], every node with a box draws its own commands, at
+/// clip depth 0 of its own paint, inside that box by 0.5 px.
+#[test]
+fn paint() {
+    let mut out = Out::default();
+    let mut judged = 0;
+    for w in WIDTHS {
+        let mut p = Pair::new(vec![]);
+        each!(p, s => {
+            s.h.resize(w, H);
+            s.pump();
+            s.pump();
+        });
+        judged += paint_side(&p.b, "boundaries", w, &mut out);
+        paint_side(&p.e, "everything", w, &mut out);
+    }
+    println!("paint: {judged} boxes judged on one side over widths {WIDTHS:?}");
+    assert!(judged >= 200, "setup: only {judged} boxes judged");
+    out.finish("paint");
+}
+
+/// The fields the own-box layout column fixes: every catalogue field and
+/// every one of core's containers, by author id.
+fn boxed_fields() -> Vec<usize> {
+    let cat = T[idx("Label")].parent as usize;
+    let core = idx("core");
+    (0..T.len()).filter(|&k| (T[k].parent as usize == cat || T[k].parent as usize == core) && !T[k].wid.is_empty()).collect()
+}
+
+/// Every in-flow node of `f`'s subtree (a node under one that floats its
+/// children is out of flow), and each arena's materialized row roots: the
+/// boxes `f` laid out.
+fn laid_inside<I: Invalidation>(s: &Side<I>, f: usize) -> Vec<(String, Rect)> {
+    let ui = &s.h.app.ui;
+    let span = subtree_range(T, f);
+    let floats = |k: usize| {
+        let mut i = k;
+        while i != f {
+            i = T[i].parent as usize;
+            if ui.node(i).floats_children() {
+                return true;
+            }
+        }
+        false
+    };
+    let mut v = Vec::new();
+    for k in span.clone().skip(1).filter(|&k| !floats(k) && !ui.node(k).floats_children()) {
+        let st = s.h.states[k];
+        v.push((format!("{} (offered {:?})", name(s, k), st.constraints), [st.pos.x, st.pos.y, st.pos.x + st.size.w, st.pos.y + st.size.h]));
+    }
+    for k in span.filter(|&k| !floats(k)) {
+        let n = ui.node(k);
+        if n.arena_count() == 0 || n.floats_children() {
+            continue;
+        }
+        for row in 0..64u64 {
+            let Some((rn, rs)) = n.arena_node(row, 0) else { break };
+            let st = rs[0];
+            v.push((format!("{} row {row} ({}) (offered {:?})", name(s, k), rn.kind_name(), st.constraints), [st.pos.x, st.pos.y, st.pos.x + st.size.w, st.pos.y + st.size.h]));
+        }
+    }
+    // `arena_node` answers only for an arena whose rows can defer an
+    // overlay (`List::DEFERS`), so core's list and repeater are read
+    // through their own accessors.
+    let core = &ui.page.content.core;
+    let rows: Vec<(String, fulgurite::NodeState)> = if f == idx("core-list") {
+        (0..core.list.len()).map(|k| (format!("list #core-list item {k}"), core.list.item_state(k, 0))).collect()
+    } else if f == idx("core-repeat") {
+        (0..2).map(|k| (format!("repeat #core-repeat row {k}"), core.rep.row_state(k))).collect()
+    } else {
+        Vec::new()
+    };
+    for (who, st) in rows {
+        v.push((format!("{who} (offered {:?})", st.constraints), [st.pos.x, st.pos.y, st.pos.x + st.size.w, st.pos.y + st.size.h]));
+    }
+    v.retain(|(_, r)| r[2] > r[0] && r[3] > r[1]);
+    v
+}
+
+/// **The own-box layout column** — M97/T97.5 (R-k-core-frame-2): every
+/// catalogue field and core container given a box narrower than its
+/// offer lays what it holds out inside that box (M57/B26's own-size
+/// rule, `wrapper_contract.rs`'s, over the whole catalogue).
+#[test]
+fn layout() {
+    let mut out = Out::default();
+    let fields = boxed_fields();
+    let mut judged = 0;
+    for (w, b) in [(800u32, 200.0f32), (90, 45.0)] {
+        let rules: Vec<Rule> = fields.iter().map(|&f| Rule::new(Selector::Id(T[f].wid), Patch::new().width(Length::Fixed(b)))).collect();
+        let mut p = Pair::new(rules);
+        each!(p, s => {
+            s.h.resize(w, H);
+            s.pump();
+            s.pump();
+        });
+        fn side<I: Invalidation>(s: &Side<I>, tag: &str, fields: &[usize], w: u32, b: f32, out: &mut Out) -> usize {
+            let mut n = 0;
+            for &f in fields {
+                let fs = s.h.states[f];
+                if fs.size.w <= 0.0 {
+                    continue;
+                }
+                n += 1;
+                let edge = fs.pos.x + fs.size.w;
+                let over = laid_inside(s, f).into_iter().map(|(who, r)| (who, r[2] - edge)).filter(|o| o.1 > 0.5).max_by(|a, b| a.1.total_cmp(&b.1));
+                out.case(Rl::Layout, V::Resize, over.map(|(who, o)| format!("{tag}: {} at Fixed({b}) in a {w} px window ({:.1} wide): {who} ends {o:.1} px past its edge", name(s, f), fs.size.w)));
+            }
+            n
+        }
+        judged += side(&p.b, "boundaries", &fields, w, b, &mut out);
+        side(&p.e, "everything", &fields, w, b, &mut out);
+    }
+    println!("layout: {} fields, {judged} boxes judged on one side", fields.len());
+    out.finish("layout");
+}

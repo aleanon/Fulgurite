@@ -562,3 +562,21 @@ Defects found while building or closing the fixes are filed here as
 - **Claim.** A key the focused node consumes reveals it (`docs/reveal-decision.md` §2), and `pass::reveal` offers the rect to every ancestor up to the root. A focusable list inside a `Popup` (a `Menu`'s, which has no trigger) is placed by the overlay pass in window coordinates, clamped into the window, so the page's `ScrollView` behind it is asked to reveal a rect it does not hold: the focus ring's margin puts the rect a few pixels past the viewport, the page scrolls by that, the overlay is clamped to the same window position on the next frame, and the next key does it again. The focus ring's clip walk already stops at a node that floats its children (`driver::paint_focus_ring`); the reveal walk does not.
 - **Showing.** `event_matrix.rs`, `keys`: the catalogue's `Menu` opened from code, its list focused, the page at its top.
 - **Evidence.** At `f04668ee`, under both strategies: the list at y 528..600 in a 0..600 page; each Up, Down, Home or End `handled true, focus 52 -> Some(52), page scroll 0 -> 4`, then 4 -> 8, 8 -> 12, through 68 -> 72 (162 failures).
+
+**R-k-close-5: `Video` lays its control row out at fixed widths and paints its time text past a narrow box.** S4, confirmed, shown by T97.5's own-box columns. `crates/fulgurite-widgets/src/video.rs` (`Video::layout`, `Video::paint`). Filed by T97.5.
+
+- **Claim.** R-k-widgets-other-4's family, which the review named and left outside its area. The play button is laid out at a tight 76 x 32 whatever box the player was given, and the time readout is placed from the box's right edge at its measured width, so in a box narrower than the row both fall outside it: the button past the right edge, the text before the left.
+- **Showing.** `crates/fulgurite-widgets/tests/event_matrix.rs`, `layout` (every field at `Fixed(45)` in a 90 px window) and `paint` (window widths 40, 90, 800).
+- **Evidence.** At `63c6806d`, under both strategies: `video #Video at Fixed(45) in a 90 px window (45.0 wide): button #video-play (offered min_w 76, max_w 76) ends 39.0 px past its edge` (Layout x Resize 2); `video #Video: at width 40, a text 72.0 px past its box [0.0, 545.6, 40.0, 913.6]: [-72.0, 881.2, 32.0, 898.1]`, and 22 px at width 90 (Paint x Resize 4).
+
+**R-k-close-6: A `PickList` or `Combobox` lays its field out across its offer.** S4, confirmed, shown by T97.5's own-box layout column. `crates/fulgurite-widgets/src/choose.rs` (`Chooser::layout`). Filed by T97.5.
+
+- **Claim.** M57/B26's own-size rule. `Chooser::layout` hands its trigger `limits`, the offer, and resolves its own box afterwards, so a chooser narrower than its offer holds a field as wide as the field wants up to the offer. `wrapper_contract.rs`'s case (200 in 400) passes because the field's natural width is under 200.
+- **Showing.** `event_matrix.rs`, `layout`: every field at `Fixed(45)` in a 90 px window.
+- **Evidence.** At `63c6806d`, under both strategies: `picklist #PickList at Fixed(45) in a 90 px window (45.0 wide): textinput #chooser-trigger (offered max_w 90) ends 2.0 px past its edge`, and the `Combobox` the same (Layout x Resize 4).
+
+**R-k-close-7: A picker lays its trigger out across its offer.** S4, confirmed, shown by T97.5's own-box layout column. `crates/fulgurite-widgets/src/pick.rs` (`Picker::layout`). Filed by T97.5.
+
+- **Claim.** R-k-close-6's twin in the four pickers: the trigger is offered the picker's offer, not its box, and fills it, so at `Fixed(45)` in a 90 px window the trigger is 90 wide.
+- **Showing.** `event_matrix.rs`, `layout`, as R-k-close-6.
+- **Evidence.** At `63c6806d`, under both strategies: `colorpicker #ColorPicker at Fixed(45) in a 90 px window (45.0 wide): colorpicker #picker-trigger (offered max_w 90) ends 45.0 px past its edge`, and the date, time and file pickers the same (Layout x Resize 8).

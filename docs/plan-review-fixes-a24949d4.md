@@ -919,6 +919,25 @@ navigation keys T97.1 names; nothing in the plan contradicts Q1–Q13.
   matches fails the cell as any other. The plants were chosen so their
   failures carry no member's text: a dropped `DataGrid` key is red as
   "`datagrid`: PageUp is in its row and no press of it consumed it".
+- **T97.5: the gate the plan named is one of two columns.** Its own-box
+  paint (every node's own commands inside its box at widths 40, 90 and
+  800) cannot see R-k-core-frame-2: a `List` row laid out past its owner
+  paints inside its *own* box. So a layout column sits beside it: every
+  catalogue field and core container (`List`, `Dyn`, `Repeat`, `Either`,
+  `Option`, which the matrix's page now holds) at a box narrower than its
+  offer, its in-flow nodes and arena rows inside that box. That column
+  filed R-k-close-5..7 at the narrow size (`Video`, the choosers' field,
+  the pickers' trigger), none of which `wrapper_contract.rs`'s one size
+  (200 in 400) reaches, because each holds a part whose own width fits.
+- **T97.5: the gate does not show `Selectable`.** The review's 120 px
+  tint in a 90 px box was measured under the block stand-in, where
+  "selectable text" is one line; under the matrix's face the label wraps
+  at 40 and 90, and every tinted row is inside the box. `Video` does show,
+  in both columns, and is filed as R-k-close-5.
+- **T97.5: `arena_node` answers only for an arena that can defer an
+  overlay**, so the layout column reads `List` and `Repeat` rows through
+  their own accessors (`item_state`, `row_state`); a generic walk saw no
+  rows and judged a `List` green.
 - **T97.1: the trap is in `overlaid`, not `dispatch_at`'s Action arm.**
   `dispatch_at` is handed no overlay list, and `overlaid` is where Tab
   already asks [`top_active`]; an action refused there never reaches the
@@ -975,5 +994,8 @@ navigation keys T97.1 names; nothing in the plan contradicts Q1–Q13.
 | R-k-close-1 | S3 | T97.2 | fixed | `d69b2cf4`: pass 2's activation records no taker; T97.0 Reveal x Key 18/82, ActDefault 16/18 to 0 |
 | R-k-close-2 | S3 | T97.3 | fixed | `998d44f1`: `TextArea::compose` keeps a tab; T97.0 Filter x Preedit/Commit 4/12 to 0 |
 | R-k-close-3 | S3 | T97.4 | fixed | `d3fcb217`: an open `Select`'s list let the page keys bubble at its ends; T97.4 Own x Key 272 to 0 |
-| R-k-close-4 | S3 | T97.4 | open | a reveal walks past a popup into the page's scroller; T97.4 Own x Key 162 |
+| R-k-close-4 | S3 | T97.4 | fixed | `63c6806d`: a reveal walked past a popup into the page's scroller; T97.4 Own x Key 162 to 0 |
+| R-k-close-5 | S4 | T97.5 | open | `Video` lays its controls out and paints its time past a narrow box; T97.5 Layout x Resize 2, Paint x Resize 4 |
+| R-k-close-6 | S4 | T97.5 | open | a chooser lays its field out across its offer; T97.5 Layout x Resize 4 |
+| R-k-close-7 | S4 | T97.5 | open | a picker lays its trigger out across its offer; T97.5 Layout x Resize 8 |
 <!-- ledger:end -->
