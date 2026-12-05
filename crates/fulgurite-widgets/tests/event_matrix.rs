@@ -369,8 +369,6 @@ const CELLS: &[(Rl, V, C)] = &[
 /// removes the line.
 const KNOWN: &[(Rl, V, &str)] = &[
     (Rl::Live, V::Caret, "R-k-shell-1"),
-    (Rl::Reveal, V::Key, "R-k-close-1"),
-    (Rl::Reveal, V::ActDefault, "R-k-close-1"),
     (Rl::Filter, V::Preedit, "R-k-widgets-text-1"),
     (Rl::Filter, V::Commit, "R-k-widgets-text-1"),
 ];
@@ -529,8 +527,15 @@ impl<I: Invalidation> Side<I> {
         self.h.app.ui.node(i).reveal_rect(&self.h.states, i).unwrap_or([s.pos.x, s.pos.y, s.pos.x + s.size.w, s.pos.y + s.size.h])
     }
 
-    fn in_view(&self, i: usize) -> bool {
-        let (r, v) = (self.shown(i), self.view());
+    /// Whether `i`'s rect is inside the page's view, judged at no more
+    /// than `tall`: a node the
+    /// input itself made taller (a `Collapsible` that Space expanded) was
+    /// revealed at the size it had when it took the input, which is all
+    /// the request could know (`docs/reveal-decision.md` §1, "the rect is
+    /// from the last layout"), so its top and that extent must show.
+    fn in_view_as(&self, i: usize, tall: f32) -> bool {
+        let (mut r, v) = (self.shown(i), self.view());
+        r[3] = r[3].min(r[1] + tall);
         r[1] >= v[1] - 0.5 && r[3] <= v[3] + 0.5 || (r[3] - r[1] > v[3] - v[1] && r[1] < v[3] && r[3] > v[1])
     }
 
@@ -989,6 +994,8 @@ fn reveal() {
     // One input with the focus scrolled away; `took` says whether the
     // focused node consumed it, and only then is a reveal owed.
     fn judge(p: &mut Pair, out: &mut Out, c: usize, v: V, what: &str, act: &mut dyn FnMut(&mut Side<Boundaries<256>>) -> bool, act_e: &mut dyn FnMut(&mut Side<Everything>) -> bool) -> bool {
+        let tall = |r: Rect| r[3] - r[1];
+        let (hb, he) = (tall(p.b.shown(c)), tall(p.e.shown(c)));
         let (tb, te) = (act(&mut p.b), act_e(&mut p.e));
         p.b.pump();
         p.e.pump();
@@ -1003,8 +1010,8 @@ fn reveal() {
             }
         }
         let verdicts = [
-            ("boundaries", owed(&p.b, c, tb).map(|n| (n, p.b.in_view(n), p.b.shown(n), p.b.view(), p.b.scroll()))),
-            ("everything", owed(&p.e, c, te).map(|n| (n, p.e.in_view(n), p.e.shown(n), p.e.view(), p.e.scroll()))),
+            ("boundaries", owed(&p.b, c, tb).map(|n| (n, p.b.in_view_as(n, if n == c { hb } else { f32::INFINITY }), p.b.shown(n), p.b.view(), p.b.scroll()))),
+            ("everything", owed(&p.e, c, te).map(|n| (n, p.e.in_view_as(n, if n == c { he } else { f32::INFINITY }), p.e.shown(n), p.e.view(), p.e.scroll()))),
         ];
         for (side, verdict) in verdicts {
             let Some((n, shown, r, view, scroll)) = verdict else { continue };

@@ -384,6 +384,16 @@ impl Consumed {
         self.ran = true;
     }
 
+    /// **`i` took the input, and is not marked** — M97/T97.2,
+    /// R-k-close-1. What an activation records: [`Consumed::taker_since`]
+    /// answers `i`, so a reveal is owed to the focused control that
+    /// activated, and the set the host marks is unchanged, because the
+    /// handler that ran wrote application state, not the node.
+    pub fn took(&mut self, i: usize) {
+        self.pushes = self.pushes.wrapping_add(1);
+        self.last = i as u32;
+    }
+
     /// Where the pushes stand now, for [`Consumed::taker_since`].
     pub fn mark(&self) -> u32 {
         self.pushes
@@ -1864,6 +1874,13 @@ fn dispatch_at<S: crate::event::App>(
             // unless it named a `#[state]` field. When it did, the tree
             // is not reachable from here at all.
             h(state.state_mut(), &ctx);
+            // **The node that activated took the input** — M97/T97.2,
+            // R-k-close-1: so `reveal_owed` sees the focused control take
+            // its Enter, Space or Default (a button scrolled away was
+            // pressed unseen). Not pushed: a handler writes application
+            // state, which the bindings mark (M29/T29.6), and marking the
+            // activated node too would lay it out on every click.
+            consumed.took(i);
             consumed.note_ran();
             return true;
         }

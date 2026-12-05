@@ -872,6 +872,16 @@ navigation keys T97.1 names; nothing in the plan contradicts Q1–Q13.
   action) of a focused control scrolled away runs its handler in pass 2,
   which records no taker, so `reveal_owed` never sees the control take it.
   The plan's T97.2 had reveal judged on typed text and compose only.
+- **R-k-close-1's fix records the taker without marking it.** Pushed into
+  `Consumed`, the activated node was marked on every click, and
+  `repeat_data.rs`'s accept leg (a click that changes no data marks
+  nothing, M29/T29.6) went red at one range. `Consumed::took` sets the
+  taker `reveal_owed` asks and leaves the marked set alone.
+- **Two of R-k-close-1's 18 Key cases were the judge's, not the pass's.**
+  Space on a `Collapsible` was revealed (pass 1 consumed it) and then
+  grew by its own expansion past the page's edge. A reveal is computed
+  from the last layout (`docs/reveal-decision.md` §1), so the matrix
+  judges an owed node at the height it had when it took the input.
 - **T97.1: the trap is in `overlaid`, not `dispatch_at`'s Action arm.**
   `dispatch_at` is handed no overlay list, and `overlaid` is where Tab
   already asks [`top_active`]; an action refused there never reaches the
@@ -886,7 +896,7 @@ navigation keys T97.1 names; nothing in the plan contradicts Q1–Q13.
 | R-k-core-frame-1 | S2 | T97.1 | fixed | `1006a6aa`: an AT action behind a modal; T97.0 Trap x ActDefault/ActFocus 132/132 to 0 |
 | R-k-core-frame-2 | S2 | T97.5 | open | `List` and `Dyn` lay out across their offer; `check_wrappers.sh` scope |
 | R-k-core-frame-3 | S2 | T97.2 | fixed | `a4223418`: typed text never reveals its field; T97.0 Reveal x Text/Preedit/Commit/Paste to 0 |
-| R-k-core-frame-4 | S3 | T97.2 | open | re-hover after an action or resize; resize half read only |
+| R-k-core-frame-4 | S3 | T97.2 | fixed | `567eac2e`: re-hover after an action, an edit or a resize; the resize half shown red by T97.0 (Resize/Scale/Insets/Density 2/2, 2/2, 2/2, 8/8) |
 | R-k-core-style-lss-1 | S2 | T97.6 | open | paint half; Q5 |
 | R-k-core-style-lss-2 | S3 | T97.24 | open | bare `#` |
 | R-k-core-style-lss-3 | S3 | T97.24 | open | unterminated `/*` |
