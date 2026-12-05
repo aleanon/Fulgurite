@@ -966,6 +966,28 @@ navigation keys T97.1 names; nothing in the plan contradicts Q1–Q13.
   node is expressed everywhere else; no dynamic hook was added to the
   focus walk. Building it found R-k-close-10: Tab closed a window toast
   as if it were a menu, so no Tab could have reached the ×.
+- **T97.7: R-k-close-11's five kinds are one node each, so a reader
+  steps them.** A press picks an item by position, and the table has no
+  node per tab, page, row or title for a reader to press, so each kind
+  takes the press's effect as actions on its own node: `Increment` and
+  `Decrement` step the selection, page or roving title as the arrows do,
+  a click chooses a tree's row or opens a menu bar's menu as Enter does,
+  and the menu bar's `Expand` and `Collapse` open and close it. Each is
+  published only where it acts, which `every_published_action_is_handled`
+  holds. Two things the results' claim had not quite right: `MenuBar` and
+  `Tree` do publish item children with bounds (`MenuItem`, `TreeItem`),
+  which the window's `click_for_platform` would turn into a press at
+  their centre, but advertise no click on them, so a reader is never told
+  it can; and `NavigationRail`, `Strip`'s third kind, had the defect too
+  without being a member of the reach column, and is fixed by the same
+  commit. Giving the item children a `Click` would be the press itself;
+  it is not built here, and would want its own leg through
+  `Session::a11y_action`, as a repeater's rows have in
+  `fulgurite-winit/tests/a11y_tree.rs`.
+  **A tree's one step is enough for the cell**: with nothing selected
+  either step selects the first row, so removing `Increment` alone left
+  the reach cell green and only `every_published_action_is_handled`
+  went red; the reach injection removes both.
 - **T97.6: the fade reaches the node through the cascade, neither of the
   plan's two routes.** A flag layout carries down needed every
   hand-written leaf's `record_painted` to see it (no `LayoutCx` there),
@@ -1062,5 +1084,5 @@ navigation keys T97.1 names; nothing in the plan contradicts Q1–Q13.
 | R-k-close-8 | S4 | T97.6 | fixed | `d04c86f5`: a disabled node's shadow was drawn at full strength; T97.6 gate 24 to 0 |
 | R-k-close-9 | S4 | T97.6 | fixed | `fe5c9081`: nine kinds painted colours their faded state did not carry; T97.6 gate 44 to 0 |
 | R-k-close-10 | S3 | T97.7 | fixed | `67254732`: Tab dismissed a window-anchored popup (a toast) as if it were a menu |
-| R-k-close-11 | S3 | T97.7 | open | five kinds' presses have no action an assistive technology can send; reach x ActDefault 16 |
+| R-k-close-11 | S3 | T97.7 | fixed | `0a8377f9` (Tabs, BottomNav, NavigationRail), `ff0fb703` (Pagination), `d514661d` (Tree) and the MenuBar's commit after them: each publishes and takes the actions a press's effect has (steps, a click, Expand and Collapse), only where they act; reach x ActDefault 16 to 0, `KNOWN` empty |
 <!-- ledger:end -->

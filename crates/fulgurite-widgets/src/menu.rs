@@ -825,6 +825,10 @@ const TITLE_PAD: f32 = 12.0;
 ///   Left and Right move to the neighbouring title's menu (the list
 ///   declines them and they bubble here). Escape closes it and focus goes
 ///   back to the bar on the title it opened from (M44/T44.9's path).
+/// - **A reader** (M97/T97.7, R-k-close-11): `Increment` and `Decrement`
+///   step the roving title as Right and Left do, a click or `Expand`
+///   opens its menu as Enter does, and `Collapse` closes it; each is
+///   published only where it would act.
 /// - **Choosing** is the `CommandList`'s: a release on an enabled row or
 ///   Enter; the host takes the entry's id ([`Node::take_menu`]) and runs
 ///   the program's `Program::on_menu` hook, as for a context menu.
@@ -1209,6 +1213,29 @@ impl Node for MenuBar {
                 self.open(self.title.min(self.sections.len() - 1), true);
                 true
             }
+            // **What a press does, for an assistive technology** —
+            // M97/T97.7 (R-k-close-11). A press on a title opens its menu;
+            // the bar is one node, so a reader steps the roving title as
+            // Right and Left do (to the neighbouring menu when one is
+            // open), opens its menu as Enter does (a click, or Expand),
+            // and closes it with Collapse, as Escape does.
+            Event::Action { action: a @ (fulgurite::Action::Increment | fulgurite::Action::Decrement), .. } if own && self.sections.len() > 1 => {
+                let to = self.step(if a == fulgurite::Action::Increment { 1 } else { -1 });
+                if self.menu.open {
+                    self.open(to, true);
+                } else {
+                    self.title = to;
+                }
+                true
+            }
+            Event::Action { action: fulgurite::Action::Default | fulgurite::Action::Expand, .. } if own && !self.menu.open && !self.sections.is_empty() => {
+                self.open(self.title.min(self.sections.len() - 1), true);
+                true
+            }
+            Event::Action { action: fulgurite::Action::Collapse, .. } if own && self.menu.open => {
+                self.close();
+                true
+            }
             _ => false,
         }
     }
@@ -1273,6 +1300,21 @@ impl Node for MenuBar {
             let cid = fulgurite::observe::accesskit::NodeId(fulgurite::observe::instance_id(id, k as u64, 0));
             extra.push((cid, c));
             node.push_child(cid);
+        }
+        // The press's twins (M97/T97.7, R-k-close-11), handled as
+        // `Event::Action` in `on_event`: a step to the neighbouring title
+        // (it wraps, so with two titles or more it always moves), and the
+        // roving title's menu opened (a click, or Expand) or closed.
+        use fulgurite::observe::accesskit::Action as Ak;
+        if self.sections.len() > 1 {
+            node.add_action(Ak::Increment);
+            node.add_action(Ak::Decrement);
+        }
+        if self.menu.open {
+            node.add_action(Ak::Collapse);
+        } else if !self.sections.is_empty() {
+            node.add_action(Ak::Click);
+            node.add_action(Ak::Expand);
         }
     }
     }

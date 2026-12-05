@@ -81,3 +81,33 @@ fn a_narrow_menu_bar_draws_nothing_past_its_box() {
     assert!(right <= r[2] + 0.5, "a bar that fits drew past its box");
     assert!(drawn > S.len(), "a bar that fits drew {drawn} commands, fewer than its ground and five titles");
 }
+
+// on_event only: the bar's own arms for a reader's actions. Delivery
+// through the pass, both strategies, is event_matrix.rs's reach column,
+// and every_published_action_is_handled in a11y_roles.rs dispatches each
+// published action. (M57/D2)
+fn act(b: &mut MenuBar, a: fulgurite::Action) -> bool {
+    let ev = fulgurite::Event::Action { node: 0, action: a };
+    b.on_event(&ev, &fulgurite::event::EventCtx::for_event(0, ev))
+}
+
+/// **A reader does what a press on a title does** — M97/T97.7
+/// (R-k-close-11): Increment and Decrement step the roving title (and
+/// wrap), a click opens its menu, and Collapse closes it; Collapse on a
+/// closed bar and a click on an open one are refused, so nothing is
+/// announced that did not happen.
+#[test]
+fn a_reader_steps_the_titles_and_opens_and_closes_a_menu() {
+    use fulgurite::Action::{Collapse, Decrement, Default, Increment};
+    let mut b = MenuBar::new(&S);
+    assert!(!act(&mut b, Collapse), "Collapse on a closed bar was handled");
+    assert!(act(&mut b, Increment) && b.title() == 1, "Increment did not step to the second title: {}", b.title());
+    assert!(act(&mut b, Decrement) && act(&mut b, Decrement), "Decrement was declined");
+    println!("after Increment, Decrement, Decrement: title {} (want {}, wrapped)", b.title(), S.len() - 1);
+    assert_eq!(b.title(), S.len() - 1, "Decrement from the first title did not wrap to the last");
+    assert!(act(&mut b, Default), "a click on a closed bar was declined");
+    println!("after a click: open {:?}", b.open_title());
+    assert_eq!(b.open_title(), Some(S.len() - 1), "a click did not open the roving title's menu");
+    assert!(!act(&mut b, Default), "a click on an open bar was handled");
+    assert!(act(&mut b, Collapse) && b.open_title().is_none(), "Collapse did not close the menu");
+}

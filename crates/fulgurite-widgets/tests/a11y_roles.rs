@@ -725,3 +725,45 @@ fn a_tree_publishes_its_selected_row_and_its_branches() {
     println!("Collapse on the selected branch: handled {handled}, open after {}", app.ui.tree.is_open(0));
     assert!(handled && !app.ui.tree.is_open(0), "Collapse on the selected branch did not fold it");
 }
+
+/// **A reader opens and closes a menu bar's menu through the pass** —
+/// M97/T97.7 (R-k-close-11): Expand on the bar opens the roving title's
+/// menu, the open bar then publishes Collapse and not Expand, and Collapse
+/// reaches the bar past its own open popup and closes it. Prints the
+/// published actions at each step.
+#[test]
+fn a_menu_bar_opens_and_closes_by_a_readers_actions() {
+    use fulgurite::observe::accesskit::Action as Ak;
+    let table = <Ui as Widget>::SUB_TABLE;
+    let i = fulgurite::style::index_of_wid(table, "MenuBar").unwrap();
+    let mut app = catalogue::CatApp { ui: build() };
+    let styles = pass::default_styles(&app.ui);
+    let mut st = vec![fulgurite::NodeState::default(); <Ui as Widget>::NODE_COUNT];
+    let lim = Constraints { min_w: 0.0, max_w: 800.0, min_h: 0.0, max_h: 20000.0 };
+    let mut input = fulgurite::event::InputState::default();
+    let bar = |app: &catalogue::CatApp, st: &[fulgurite::NodeState]| {
+        let mut out: Vec<(NodeId, AkNode)> = Vec::new();
+        emit_root(table, &app.ui, st, &|i: usize| (i + 1) as u64, &mut out);
+        out.into_iter().find(|(id, _)| id.0 == i as u64 + 1).expect("the bar was not emitted").1
+    };
+    pass::layout(&mut app.ui, &styles, &mut st, lim);
+    let before = bar(&app, &st);
+    let opened = pass::dispatch(&mut app, &styles, &mut st, &mut input, &fulgurite::Event::Action { node: i as u32, action: fulgurite::Action::Expand });
+    pass::layout(&mut app.ui, &styles, &mut st, lim);
+    let open = bar(&app, &st);
+    println!(
+        "closed: Expand {} Collapse {}; Expand handled {opened}, open {:?}; open: Expand {} Collapse {}",
+        before.supports_action(Ak::Expand),
+        before.supports_action(Ak::Collapse),
+        app.ui.menubar.open_title(),
+        open.supports_action(Ak::Expand),
+        open.supports_action(Ak::Collapse)
+    );
+    assert!(before.supports_action(Ak::Expand) && !before.supports_action(Ak::Collapse), "a closed bar: Expand, not Collapse");
+    assert!(opened && app.ui.menubar.open_title().is_some(), "Expand did not open the roving title's menu");
+    assert!(open.supports_action(Ak::Collapse) && !open.supports_action(Ak::Expand), "an open bar: Collapse, not Expand");
+    let closed = pass::dispatch(&mut app, &styles, &mut st, &mut input, &fulgurite::Event::Action { node: i as u32, action: fulgurite::Action::Collapse });
+    pass::layout(&mut app.ui, &styles, &mut st, lim);
+    println!("Collapse handled {closed}, open {:?}", app.ui.menubar.open_title());
+    assert!(closed && app.ui.menubar.open_title().is_none(), "Collapse did not close the menu");
+}
