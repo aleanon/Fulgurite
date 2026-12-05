@@ -531,7 +531,6 @@ const CELLS: &[(Rl, V, C)] = &[
 /// known cell that no line's text matches fails as any other.
 const KNOWN: &[(Rl, V, &str, &str)] = &[
     (Rl::Reach, V::ActDefault, "R-k-close-11", "menubar #MenuBar"),
-    (Rl::Reach, V::ActDefault, "R-k-close-11", "pagination #Pagination"),
     (Rl::Reach, V::ActDefault, "R-k-close-11", "tree #Tree"),
 ];
 

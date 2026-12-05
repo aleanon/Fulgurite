@@ -89,6 +89,10 @@ impl PageLabel {
 /// Now only the keyboard and the ‹ › arrows slide the five middle pages,
 /// and only when the page reaches their edge; a press on a number goes
 /// there and leaves the strip still. A press on a gap jumps past it.
+///
+/// **A reader presses the arrows**: an assistive technology's `Increment`
+/// and `Decrement` go to the next and the previous page, as ‹ and › do,
+/// published only where they would move (M97/T97.7, R-k-close-11).
 pub struct Pagination {
     pages: usize,
     page: usize,
@@ -462,6 +466,11 @@ impl Node for Pagination {
                 self.go(usize::MAX);
                 true
             }
+            // **The ‹ and › a reader can press** — M97/T97.7
+            // (R-k-close-11): what a press on either arrow does, declined
+            // at an end; `observe` publishes each only where it would move.
+            Event::Action { action: fulgurite::Action::Increment, .. } => self.next_page(),
+            Event::Action { action: fulgurite::Action::Decrement, .. } => self.prev_page(),
             _ => false,
         }
     }
@@ -481,6 +490,14 @@ impl Node for Pagination {
         node.set_size_of_set(self.pages);
         node.set_position_in_set(self.page + 1);
         node.set_value(fulgurite::observe::alloc::format!("{} of {}", self.page + 1, self.pages));
+        // The arrows' twins (M97/T97.7, R-k-close-11), exactly the ones
+        // that would move, handled as `Event::Action` in `on_event`.
+        if self.page + 1 < self.pages {
+            node.add_action(fulgurite::observe::accesskit::Action::Increment);
+        }
+        if self.page > 0 {
+            node.add_action(fulgurite::observe::accesskit::Action::Decrement);
+        }
     }
     }
 }

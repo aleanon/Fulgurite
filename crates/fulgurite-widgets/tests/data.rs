@@ -124,6 +124,31 @@ fn the_arrows_step_and_stop() {
     assert_eq!(p.page(), 2);
 }
 
+fn act<W: Node>(w: &mut W, a: fulgurite::Action) -> bool {
+    let ev = Event::Action { node: 0, action: a };
+    w.on_event(&ev, &EventCtx::for_event(0, ev))
+}
+
+/// **A reader presses the arrows** — M97/T97.7 (R-k-close-11):
+/// `Increment` and `Decrement` step a page as › and ‹ do, and are
+/// declined at either end. The live pass, both strategies, is
+/// `event_matrix.rs`'s reach column.
+#[test]
+fn a_reader_steps_the_pages_and_is_refused_at_the_ends() {
+    use fulgurite::Action::{Decrement, Increment};
+    let mut p = Pagination::new(3);
+    assert!(!act(&mut p, Decrement), "Decrement on the first page was handled");
+    let mut steps = 0;
+    while act(&mut p, Increment) {
+        steps += 1;
+        assert!(steps <= 2, "Increment ran past the last page");
+    }
+    println!("Increment steps from page 1: {steps} (want 2); page {}", p.page() + 1);
+    assert_eq!((steps, p.page()), (2, 2), "Increment did not walk to the last page");
+    assert!(act(&mut p, Decrement), "Decrement from the last page was declined");
+    assert_eq!(p.page(), 1, "Decrement did not step back one");
+}
+
 /// A press on a number goes to that page — and the *first* and *last*
 /// slots are the arrows, not pages.
 #[test]
