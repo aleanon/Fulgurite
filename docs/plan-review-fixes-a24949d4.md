@@ -1087,7 +1087,9 @@ navigation keys T97.1 names; nothing in the plan contradicts Q1–Q13.
   legs read the heap above what was live before the renderer existed:
   the face and the images, 19.8 MB on the canvas, would otherwise have
   hidden a few bytes a frame. The widened scan found six stores with no
-  `bound:` line and no defect among them.
+  `bound:` line and no defect among them. Its longer `just gpu` output
+  then exposed R-k-close-15: the selftest judge piped a long log into
+  `grep -m1` under `pipefail`, so an early match could read as a miss.
 - **T97.13: "changed a frame" is read from the damage, not `pump`'s
   answer.** `pump` answers whether an event was consumed, and a wheel over
   a repeater with no viewport was consumed and moved nothing. The arm
@@ -1175,5 +1177,5 @@ navigation keys T97.1 names; nothing in the plan contradicts Q1–Q13.
 | R-k-close-12 | S4 | M97a | fixed | `ff2c00bc`: process-wide counters read across a span their binary's sibling tests advance: the walk count (per thread now) and `font_coverage`'s maps and parses (its tests serialised) |
 | R-k-close-13 | S4 | M97a | fixed | `1087bb9b`: `seam-node-count-gated` gates `ToastClose`'s hand-written `node_count` as the old trait would; red for another reason (E0407) to red by name |
 | R-k-close-14 | S4 | T97.10 | fixed | `b6ff05a4`: the release seeks only when it takes its own press's preview; the sweep's control 4 to 0, `CANCEL_KNOWN` empty |
-| R-k-close-15 | S4 | T97.12 | open | the selftest judge read an early match in a long log as a miss (SIGPIPE under pipefail) |
+| R-k-close-15 | S4 | T97.12 | fixed | `82004274`: the judge reads a file, not a pipe; reproducer 20 of 20 missed to 0, `build/gpu-hidden` red by name |
 <!-- ledger:end -->
