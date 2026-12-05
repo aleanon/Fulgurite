@@ -449,7 +449,9 @@ fn an_opacity_rule_is_reported_where_the_build_does_not_apply_one() {
 /// `ARENA_NAMES`. Each owner is linted empty and with one row, and both
 /// must agree; the one-row leg is the setup check that the rule reaches the
 /// template at all. The family is every `fn arena_mut`, which
-/// `scripts/check_arena_mut.sh` holds to answering by its index alone.
+/// `scripts/check_arena_mut.sh` holds to answering by its index alone, and
+/// since M97/T97.14 `fulgurite-widgets/tests/arena_owners.rs` builds every
+/// owner in the source empty and filled, `arena_count` judged too.
 #[test]
 fn an_arena_owner_with_no_rows_still_shows_its_template() {
     use fulgurite::hatch::List;
