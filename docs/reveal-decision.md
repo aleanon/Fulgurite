@@ -38,6 +38,11 @@ bring that rect into view:
   that movement out of the rect before it answers, so a reveal after a
   page turn in one pump is judged where the content now is (`ScrollView`
   keeps the offset it last placed at).
+- **The walk stops below a node that floats its children** (M97/T97.4,
+  R-k-close-4): a popup's content is placed in window coordinates by the
+  overlay pass, so no scroller behind the popup holds its rect, and a
+  page asked to reveal it scrolled a few pixels a key without end. A
+  scroller *inside* the popup is still asked.
 - **The walk starts at the node itself**, so a row list that scrolls its
   own rows (`CommandList`, a `Tree` with a fixed height) answers its own
   request with the same arm a `ScrollView` uses for a child's, and one

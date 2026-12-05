@@ -997,8 +997,10 @@ fn reveal_owed<S: crate::event::App>(
 /// (`docs/reveal-decision.md` §1).
 ///
 /// [`Event::Reveal`](crate::event::Event::Reveal) is offered to `node`
-/// and then to each ancestor, with `ctx.local` the rect's top-left from
-/// the receiving node. The walk does not stop at a consumer: one that
+/// and then to each ancestor, up to the root or to the first that floats
+/// its children ([`Node::floats_children`](crate::widget::Node::floats_children):
+/// a popup, whose content no scroller behind it holds), with `ctx.local`
+/// the rect's top-left from the receiving node. The walk does not stop at a consumer: one that
 /// scrolled has put the rect inside its own box, so the rect is moved
 /// there by the least distance and the walk goes on with it. Each
 /// consumer is recorded, so the host lays it out. Answers whether any
@@ -1038,6 +1040,17 @@ pub fn reveal<S: crate::event::App>(
             return any;
         }
         i = table[i].parent as usize;
+        // **Not past a node that floats its children** — M97/T97.4
+        // (R-k-close-4). A popup's content is placed by the overlay pass
+        // in window coordinates, clamped into the window, so a scroller
+        // behind the popup holds no rect of it: asked anyway, the page
+        // scrolled by the focus ring's margin on every key a focused
+        // list in a `Menu` took, and the clamp put the list back for the
+        // next. The focus ring's clip walk stops at the same node
+        // (`driver::paint_focus_ring`).
+        if state.tree().node(i).floats_children() {
+            return any;
+        }
     }
 }
 
