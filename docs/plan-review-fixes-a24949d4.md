@@ -4,8 +4,8 @@
 > ("R6"): 42 findings, no S0 or S1, 9 S2, 23 S3, 10 S4. This plan fixes all
 > of them in four groups, each closing on its own `just ci-verify`. **R6's
 > Q1–Q8 and this plan's Q9–Q13 were DECIDED 2026-12-05, all as
-> recommended (§4).** Q14, raised by the plan's own review (§6), is OPEN;
-> T97.19 does not start before it is answered. Nothing is built.
+> recommended (§4).** Q14, raised by the plan's own review (§6), was
+> DECIDED 2026-12-05 as recommended, (a). Nothing is built.
 > **Revised 2026-12-05 after an adversarial review of this plan: 25
 > findings, 7 blocking, 12 should-fix, 6 nits (§6).**
 
@@ -484,7 +484,8 @@ only: **shown red first, or `not-reproduced`.**
 
 - **Red.** Insert id 1 as red 4×4, draw, `store.insert(ImageId(1), ..
   blue)`, draw: the GPU and a damaged canvas read red.
-- **Fix.** Q14's answer. **The first draft's fix cannot work**:
+- **Fix.** Q14's answer (DECIDED 2026-12-05, (a)): `insert` answers the
+  frame to paint at, as `replace` does. **The first draft's fix cannot work**:
   `replace` bumps a version *and answers it*, and the widget paints that
   number as its `frame`, which is what changes the `Cmd::Image` (so the
   journal damages it) and the GPU's `(id, frame)` key. `insert` answers a
@@ -658,7 +659,7 @@ only: **shown red first, or `not-reproduced`.**
 |---|---|---|---|
 | M97a | T97.0–T97.8 | Q5, Q8, Q11, Q12 (decided); first | `just ci-verify` |
 | M97b | T97.9–T97.16 | Q3, Q4, Q9 (decided); beside M97a | `just ci-verify` |
-| M97c | T97.17–T97.25 | M97a; Q2, Q6, Q13 (decided); Q14 (OPEN) for T97.19 | `just ci-verify` |
+| M97c | T97.17–T97.25 | M97a; Q2, Q6, Q13, Q14 (decided) | `just ci-verify` |
 | M97d | T97.26–T97.30 | M97b's arms; Q7, Q10 | `just ci-verify` |
 
 M97a and M97b may run side by side (Q1). T97.9, T97.11 and T97.13 use the
@@ -667,13 +668,13 @@ land after T97.0. Closes may share one record when each group's
 last commit is an ancestor of the green run's commit. Each queue entry
 cites its record's SHA.
 
-## 4. Questions for the owner — Q1–Q13 DECIDED, Q14 OPEN
+## 4. Questions for the owner — Q1–Q14 DECIDED
 
 Asked 2026-12-05, each with a recommended answer. **Q1–Q8 are R6 §6's;
 Q9–Q13 are this plan's. All thirteen were DECIDED 2026-12-05, all as
 recommended**: the recommended answer is the decision, and the tasks that
-cite them build it. **Q14 was raised by the plan's review (§6) and is
-OPEN.**
+cite them build it. **Q14 was raised by the plan's review (§6) and was
+DECIDED 2026-12-05 as recommended, (a).**
 
 | | Question | Recommended (Q1–Q13: decided) |
 |---|---|---|
@@ -690,7 +691,7 @@ OPEN.**
 | Q11 | R-k-widgets-text-4: a box narrower than its padding: clamp the caret into the box, or answer no caret? | Clamp into the box in both `TextInput` and `TextArea`, never past the right edge |
 | Q12 | R-k-widgets-other-5: how does a keyboard or AT user close a closable toast? | The × is focusable when the toast is closable, and the toast publishes and accepts a click action |
 | Q13 | R-k-core-style-lss-6: refuse out-of-range numbers, or accept them with a warning? | Refuse, as negative padding is (R-lss-5) |
-| Q14 (OPEN) | R-k-critic-1: how does a re-inserted image reach the renderers? (a) `insert` answers the frame to paint at, as `replace` does, its frames stored past the id's last answered frame (an API break, D4); (b) `ImageSource` gains a required per-id generation the GPU keys on, and the host marks the nodes painting that id; (c) `insert` refuses an id the store has ever held, and the rustdoc points at `replace` or a new id. | (a): one mechanism, the one `replace` already uses, and the only one that changes the `Cmd`, so damage and the GPU's key both move without a new seam method |
+| Q14 (DECIDED 2026-12-05: (a)) | R-k-critic-1: how does a re-inserted image reach the renderers? (a) `insert` answers the frame to paint at, as `replace` does, its frames stored past the id's last answered frame (an API break, D4); (b) `ImageSource` gains a required per-id generation the GPU keys on, and the host marks the nodes painting that id; (c) `insert` refuses an id the store has ever held, and the rustdoc points at `replace` or a new id. | (a): one mechanism, the one `replace` already uses, and the only one that changes the `Cmd`, so damage and the GPU's key both move without a new seam method |
 
 ## 5. What this plan does not do
 
@@ -738,7 +739,7 @@ not committed). **25 findings: 7 blocking, 12 should-fix, 6 nits.**
 Corrections are made in place in the tasks named; this list is the
 record of what the first draft got wrong. Separately, the owner decided
 Q9–Q13 on 2026-12-05, all as recommended, and the header, §3 and §4 say
-so; the review added Q14, which is OPEN.
+so; the review added Q14, which was OPEN and was DECIDED 2026-12-05 as (a).
 
 **Blocking.**
 
@@ -774,7 +775,7 @@ so; the review added Q14, which is OPEN.
   asserts it compared frames.
 - **T97.19: the fix could not change what the renderers see.** A version
   kept in the store reaches no command; `replace` works because it
-  answers the frame the widget paints. Q14 (OPEN) asks how.
+  answers the frame the widget paints. Q14 asked how (DECIDED 2026-12-05: (a)).
 
 **Should-fix.**
 
@@ -891,5 +892,5 @@ Nothing yet.
 | R-k-embedded-docs-goals-1 | S2 | T97.16 | open | Q3; stop rule |
 | R-k-embedded-docs-goals-2 | S2 | T97.16 | open | Q3 |
 | R-k-embedded-docs-goals-3 | S3 | T97.16 | open | read only: show red first |
-| R-k-critic-1 | S3 | T97.19 | open | unverified, read only: show red first; Q14 (open) |
+| R-k-critic-1 | S3 | T97.19 | open | unverified, read only: show red first; Q14 (a) |
 <!-- ledger:end -->
