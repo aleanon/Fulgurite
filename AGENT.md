@@ -1393,6 +1393,18 @@ found" section rather than silently replacing itself.
     codes. **Run CI with nothing else driving a display**: a review agent
     on `:73` broke the live step once.
 
+- **`docs/results-review-a24949d4.md`** ("R6", 2026-12-05): the sixth
+  whole-repository review, run at M96's close (ten reviewers who could
+  probe, a skeptic each, a critic). **42 findings: no S0 or S1, 9 S2, 23
+  S3, 10 S4**, 36 shown by a probe. No M96 fix reopened.
+  - **The main cause:** M96's family gates enumerate spellings, not
+    behaviour, so a new member written another way passes (six regex
+    scans); and each input path (Pointer, Key, Text, Compose, Action,
+    Paste) re-implements the same rules, so one path is always missed (an
+    AT action behind a modal, typed text that never reveals its field).
+  - The stack model under-predicts: 304 B a level on `size` against 272.
+  - The plan for it is next.
+
 Unsequenced: ~~`docs/plan-harness.md`.~~ — **M12 DONE 2026-09-20.**
 T12.3 and T12.4 landed 2026-09-04; T12.1 (a locator and expectation API,
 `fulgurite_agent::harness::TestApp`) and T12.2 (golden images with a
