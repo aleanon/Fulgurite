@@ -368,7 +368,6 @@ const CELLS: &[(Rl, V, C)] = &[
 /// **Cells red on an open finding.** Each must still be red; its fix
 /// removes the line.
 const KNOWN: &[(Rl, V, &str)] = &[
-    (Rl::Trap, V::Key, "R-k-widgets-other-3"),
     (Rl::Live, V::Caret, "R-k-shell-1"),
     (Rl::Reveal, V::Key, "R-k-close-1"),
     (Rl::Reveal, V::Text, "R-k-core-frame-3"),

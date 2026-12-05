@@ -57,6 +57,18 @@ use fulgurite::style::{Length, Seed, Style};
 use fulgurite::widget::{Node, Widget};
 use fulgurite::{Constraints, LayoutCx, Point, Size};
 
+/// **The keys a scroller takes from a control inside it** — M44/T44.10,
+/// named once by M97/T97.1 (R-k-widgets-other-3). [`ScrollView`] scrolls
+/// by these when they bubble to it; a modal [`Modal`](crate::Modal),
+/// [`Sheet`](crate::Sheet) or [`Drawer`](crate::Drawer) swallows them
+/// when they bubble out of its panel, so a page behind an open dialog
+/// does not turn. One list, so a key a scroller learns is one the veil
+/// stops.
+pub const PAGE_KEYS: [fulgurite::event::Key; 4] = {
+    use fulgurite::event::Key;
+    [Key::PageUp, Key::PageDown, Key::Home, Key::End]
+};
+
 /// A clipped, offset window onto a taller (or wider) content subtree.
 pub struct ScrollView<W: Widget> {
     pub content: W,
@@ -538,7 +550,7 @@ impl<W: Widget> Node for ScrollView<W> {
             // not focusable, so these arrive from a focused control inside
             // it, bubbling — and a scroller at its end declines, so an
             // outer one gets the key, as with the wheel.
-            Event::Key { key, down: true } => {
+            Event::Key { key, down: true } if PAGE_KEYS.contains(&key) => {
                 let page = 0.9 * main(Point { x: self.box_size.w, y: self.box_size.h }, self.axis);
                 match key {
                     Key::PageDown => self.scroll_by(page),

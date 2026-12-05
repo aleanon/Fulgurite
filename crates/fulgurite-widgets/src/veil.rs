@@ -404,6 +404,11 @@ impl<W: Widget, const KIND: u8> Node for Veil<W, KIND> {
             // A wheel is swallowed wherever it came from: a wheel over the
             // dialog must not scroll the page behind it.
             Event::Scroll { .. } => true,
+            // **And so is a page key** — M97/T97.1, R-k-widgets-other-3.
+            // PageDown on a button in the dialog bubbled out of the panel
+            // to the page's `ScrollView`, which turned the page behind the
+            // dialog. The list is the scroller's own.
+            Event::Key { key, down: true } if crate::scroll::PAGE_KEYS.contains(key) => true,
             // Anything else aimed at the scrim is swallowed too.
             _ if own => true,
             // **But not what bubbled up from the panel** — M57/C6. Taking

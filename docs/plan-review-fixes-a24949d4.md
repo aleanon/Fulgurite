@@ -883,7 +883,7 @@ navigation keys T97.1 names; nothing in the plan contradicts Q1–Q13.
 <!-- ledger:start -->
 | finding | severity | task | status | note |
 |---|---|---|---|---|
-| R-k-core-frame-1 | S2 | T97.1 | open | an AT action behind a modal |
+| R-k-core-frame-1 | S2 | T97.1 | fixed | `1006a6aa`: an AT action behind a modal; T97.0 Trap x ActDefault/ActFocus 132/132 to 0 |
 | R-k-core-frame-2 | S2 | T97.5 | open | `List` and `Dyn` lay out across their offer; `check_wrappers.sh` scope |
 | R-k-core-frame-3 | S2 | T97.2 | open | typed text never reveals its field |
 | R-k-core-frame-4 | S3 | T97.2 | open | re-hover after an action or resize; resize half read only |
