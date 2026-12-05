@@ -2597,8 +2597,9 @@ impl<A: App, R: Retention, I: Invalidation> Host<A, R, I> {
     /// (R-core-event-5). Inside the table, not [`pass::gone`] (styled
     /// away or laid out with no area) and not [`pass::disabled_at`]:
     /// dispatch's own test (C5, M57/A16), which drops such a focus on the
-    /// next event. [`Host::compose`], [`Host::paste_taken_with`] and
-    /// [`Host::copy`] reach the focused node with no dispatch in between
+    /// next event. [`Host::compose`], [`Host::paste_taken_with`],
+    /// [`Host::copy`] and [`Host::caret_rect`] (M97/T97.3) reach the
+    /// focused node with no dispatch in between
     /// -- a window's IME and Ctrl+V -- and checked only the table bound,
     /// so a field disabled while it held focus still took "XY".
     fn live_focus(&self) -> Option<usize> {
@@ -2619,15 +2620,15 @@ impl<A: App, R: Retention, I: Invalidation> Host<A, R, I> {
     ///
     /// [`fulgurite::Node::caret_rect`] answers in logical pixels; this
     /// scales by [`Host::scale`] (M40), because the platform call takes
-    /// the surface's pixels. `None` when nothing is focused, or the
-    /// focused node has no caret.
+    /// the surface's pixels. `None` when nothing is focused, the focused
+    /// node is disabled or gone (`Host::live_focus`, M97/T97.3,
+    /// R-k-shell-1: a disabled field placed a candidate window at a caret
+    /// that [`Host::compose`] refuses), or it has no caret.
     ///
     /// **Application code**: the answer comes from a widget. A window's
     /// session asks it guarded (`Session::caret_rect`).
     pub fn caret_rect(&self) -> Option<fulgurite::display::Rect> {
-        let i = self.input.focus? as usize;
-        let table = <A::Tree as fulgurite::Widget>::SUB_TABLE;
-        (i < table.len()).then_some(())?;
+        let i = self.live_focus()?;
         let r = self.app.tree().node(i).caret_rect(&self.states, i)?;
         let k = self.scale;
         Some([r[0] * k, r[1] * k, r[2] * k, r[3] * k])
