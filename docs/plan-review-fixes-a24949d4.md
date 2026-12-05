@@ -1003,6 +1003,6 @@ navigation keys T97.1 names; nothing in the plan contradicts Q1–Q13.
 | R-k-close-3 | S3 | T97.4 | fixed | `d3fcb217`: an open `Select`'s list let the page keys bubble at its ends; T97.4 Own x Key 272 to 0 |
 | R-k-close-4 | S3 | T97.4 | fixed | `63c6806d`: a reveal walked past a popup into the page's scroller; T97.4 Own x Key 162 to 0 |
 | R-k-close-5 | S4 | T97.5 | open | `Video` lays its controls out and paints its time past a narrow box; T97.5 Layout x Resize 2, Paint x Resize 4 |
-| R-k-close-6 | S4 | T97.5 | open | a chooser lays its field out across its offer; T97.5 Layout x Resize 4 |
+| R-k-close-6 | S4 | T97.5 | fixed | `b1c905f1`: a chooser laid its field out across its offer; T97.5 Layout x Resize 4 to 0 |
 | R-k-close-7 | S4 | T97.5 | open | a picker lays its trigger out across its offer; T97.5 Layout x Resize 8 |
 <!-- ledger:end -->

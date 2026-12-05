@@ -1208,15 +1208,19 @@ impl<const KIND: u8, const N: usize, S: TextStorage> Node for Picker<KIND, N, S>
         if !self.pad.open {
             self.pad.content.hot = None;
         }
+        // **Inside its own box** — M97/T97.5, R-k-close-7, M57/B26's rule:
+        // the trigger (a filling field) was resolved against `limits`, so
+        // a `Fixed(45)` picker in a 90 px column held a 90 px trigger.
+        let own = fulgurite::ops::within_own_size(limits, &me);
         let t = fulgurite::ops::resolve_self(
-            limits,
+            own,
             &style[i + Self::TRIGGER],
             Size { w: 0.0, h: 0.0 },
         );
         fulgurite::ops::record_painted(
             st,
             i + Self::TRIGGER,
-            limits,
+            own,
             t,
             &style[i + Self::TRIGGER],
         );
