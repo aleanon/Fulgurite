@@ -4961,6 +4961,8 @@ fn steps_from(steps: &[Step], at: &Pos<'_>) -> bool {
 /// and the walk read K62.2 at ×1.98 against this shape's ×1.7
 /// (`docs/results-lss.md`, "M62/T62.6").
 fn compound_matches(parts: &[Simple], at: &Pos<'_>) -> bool {
+    #[cfg(all(test, feature = "std"))]
+    match_count::CALLS.with(|c| c.set(c.get() + 1));
     let (d, kind) = (&at.table[at.i], at.seeds[at.i].kind);
     parts.iter().all(|p| match p {
         Simple::Any => true,
@@ -6833,5 +6835,76 @@ mod dynamic_class_cap_tests {
     fn a_fifth_dynamic_class_is_refused_where_the_node_is_declared() {
         let e = bits(FIVE, "e");
         println!("the fifth dynamic class names bits {:#06x}", e.bits());
+    }
+}
+
+/// **[`compound_matches`] calls, counted** — M97/T97.26's arm
+/// (R-k-core-style-lss-4, `docs/results-costs-m97d.md`). Only in this
+/// crate's own unit tests (`cfg(test)`), so no build a consumer or a
+/// firmware links has it; per thread, so a sibling test running beside one
+/// cannot move its count (R-k-close-12).
+#[cfg(all(test, feature = "std"))]
+mod match_count {
+    std::thread_local! {
+        pub(super) static CALLS: core::cell::Cell<u64> = const { core::cell::Cell::new(0) };
+    }
+}
+
+/// **Descendant matching on a deep chain** — M97/T97.26
+/// (R-k-core-style-lss-4). A chain of `depth` nested nodes, each carrying
+/// `.a`, against one rule `.x .a .a .a .a .a .a .a .a`: the subject `.a`,
+/// seven descendant `.a` steps, and a farthest `.x` that no node carries,
+/// so the rule matches nothing and every way of placing the steps on the
+/// chain fails. The count is [`compound_matches`] calls for one cascade.
+#[cfg(all(test, feature = "std"))]
+mod descendant_tests {
+    use super::{cascade, match_count, Complex, Patch, Rule, Seed, Selector, Simple, Step, Style, Stylesheet};
+    use crate::desc::{NodeDesc, NO_PARENT};
+    use std::vec::Vec;
+
+    static A: [Simple; 1] = [Simple::Class("a")];
+    static X: [Simple; 1] = [Simple::Class("x")];
+    /// `.x` farthest, then seven `.a`, nearest first.
+    static STEPS: [Step; 8] = [
+        Step::descendant(&A),
+        Step::descendant(&A),
+        Step::descendant(&A),
+        Step::descendant(&A),
+        Step::descendant(&A),
+        Step::descendant(&A),
+        Step::descendant(&A),
+        Step::descendant(&X),
+    ];
+    static SEL: Complex = Complex::new(&A, &STEPS);
+
+    /// One cascade over a `depth` chain: (`compound_matches` calls, nodes
+    /// the rule matched).
+    pub(super) fn chain(depth: usize) -> (u64, usize) {
+        let table: Vec<NodeDesc> = (0..depth)
+            .map(|i| {
+                let parent = if i == 0 { NO_PARENT } else { (i - 1) as u32 };
+                let (child, n) = if i + 1 < depth { ((i + 1) as u32, 1) } else { (0, 0) };
+                NodeDesc::new(child, parent, 0, n, NodeDesc::CONTAINER).with_classes(&["a"])
+            })
+            .collect();
+        let seeds: Vec<Seed> = (0..depth).map(|_| Seed::unlinted("k", Style::default)).collect();
+        let rules = [Rule::new(Selector::Complex(&SEL), Patch::new().radius(3.0))];
+        let mut out = std::vec![Style::default(); depth];
+        match_count::CALLS.with(|c| c.set(0));
+        cascade(&table, &seeds, Stylesheet::new(&rules), &mut out);
+        let calls = match_count::CALLS.with(|c| c.get());
+        (calls, out.iter().filter(|s| s.radius == 3.0).count())
+    }
+
+    /// The arm: calls per cascade at each depth, printed beside a bound
+    /// linear in depth per node, `nodes × (depth + steps + 1)`.
+    #[test]
+    fn descendant_matching_on_a_deep_chain_counts_its_calls() {
+        for depth in [8usize, 12, 16, 20] {
+            let (calls, matched) = chain(depth);
+            let bound = (depth * (depth + STEPS.len() + 1)) as u64;
+            std::println!("depth {depth:2}: {calls} compound_matches calls per cascade (bound {bound}), {matched} nodes matched");
+            assert_eq!(matched, 0, "setup: the rule names a `.x` no node carries");
+        }
     }
 }

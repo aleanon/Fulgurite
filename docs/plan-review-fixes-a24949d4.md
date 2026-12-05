@@ -1207,6 +1207,16 @@ duplicate, empty or spaced `#[widget_class]` name are compile errors;
 `/*`, and the out-of-range numbers above, and `lower::Takes` gains `Dim`,
 `Weight` and `LineHeight`.
 
+**M97d: every arm, bound and kill rule is written in
+`docs/results-costs-m97d.md` before its fix, a section a task**, and the
+verdicts land there; what building found is below.
+
+- **T97.26: the arm is a count, not a clock.** `compound_matches` calls
+  per cascade, through a per-thread counter under `cfg(test)` only, so no
+  firmware links it and no feature has to be turned on for the gate to
+  run: 255 at depth 8 and 431,909 at 20 at the base, against a bound of
+  nodes × (depth + steps + 1) written before the fix.
+
 ## Appendix — every finding, its task and its status
 
 <!-- ledger:start -->
