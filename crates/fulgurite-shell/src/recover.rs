@@ -227,7 +227,7 @@ const BODY_PX: f32 = 15.0;
 /// were the last two (`docs/results-costs-m97d.md`, T97.28). **The message is
 /// wrapped only as far as it is shown**, so the cost of a frame follows
 /// the window, not the message. A message that fits is laid out exactly as
-/// before. The screen reader's tree ([`failure_tree`]) keeps the whole
+/// before. The screen reader's tree (`failure_tree`) keeps the whole
 /// message.
 ///
 /// **`width` and `height` are the surface's physical pixels, and `scale`
