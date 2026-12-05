@@ -1126,6 +1126,82 @@ navigation keys T97.1 names; nothing in the plan contradicts Q1–Q13.
   what M52 and M95 judged (416 and 1,512). The partial path's real slope
   is 281 to 294 B, not 104; the constant is the cold one, 304. The stop
   rule did not fire.
+- **T97.17: the hostile seams have their own file.** `parity.rs` holds
+  the renderers to each other through the shell's own `TextPaint`, which
+  never answers an empty bitmap; the second implementations (a painter
+  with four holes, an image source with zero sizes and a missing id) are
+  `crates/fulgurite-wgpu/tests/hostile_seams.rs`, each case held to the
+  canvas's ink over ten frames with the atlas neither reset nor given up.
+  A half guard (`w == 0 && h == 0`) passed `Empty` and failed `NoRows`,
+  which is why every side is a case.
+- **T97.18 filed R-k-close-17.** Checking the format and the sample count
+  up front, the sibling sweep asked what else a texture can be: a mipmap
+  chain, an array layer or a 3D texture each panicked inside wgpu, 3 of
+  10 classes. `BlitError::NotOneImage` refuses them before any encoding.
+- **T97.19: the frame `insert` answers is past every frame asked for.**
+  `insert` answers `Option<u32>` (Q14 (a)), the frame to paint at; it
+  moves past the last frame the renderer asked of that id (a per-entry
+  atomic high-water mark, updated by `image()`), and a removed id keeps
+  its mark, so an insert after a remove cannot answer a frame a GPU atlas
+  still holds. A fresh id answers 0, as before.
+- **T97.20: the scan holds three spellings, not the idea.**
+  `check_retired_claims.py` now reads `examples/` and `fixtures/` as well
+  as `crates/*/src`, refuses a run with fewer than seven phrases or a
+  missing directory, and its three plants are the glasswall comment
+  rebuilt and two hand-written variants (one in a fixture, broken across
+  two lines; one in an example's code comment). A row first matched a true
+  sentence in `lib.rs` ("larger than the atlas: it grows"); the rows stop
+  at a colon or a semicolon.
+- **T97.21: the restore matches on (saved variant, booted variant).**
+  Only the same variant restores; a different known variant is logged
+  ("saved variant `X` dropped: this build booted `Y`") and the booted one
+  stands. The test needed a page enum whose variants hold `Button<u32>`
+  wiring, so a variant built from `Default` is visible as unwired.
+- **T97.22: the attribute matrix found four more (R-k-close-18).** Every
+  attribute of the three derives was given an unknown-key, a duplicate
+  and an empty case: `#[widget_class()]`, `dynamic()`, a field's
+  `#[reload()]` and `#[app()]` compiled and were ignored. A container's
+  own `#[widget_class("card", "card")]` was the field fix's sibling and
+  went in its commit. `scripts/check_derive_attr_cases.py` holds the 24
+  cells, the attributes read from the derives' own `attributes(..)`
+  lists.
+- **T97.23: `fill` has no unhandled twin.** Its read-back refuses a
+  control that did not take the text, and a fill that should change
+  nothing is a value assertion. `expect_unhandled` takes a press or a
+  click; the harness test reads `harness.rs` for every `pub fn` sending
+  an `input.*` request and requires each to have a landing test.
+- **T97.24: three commits, one per finding, and two sweeps.** The
+  empty-name sweep enumerates `Part` and `Item` by exhaustive match (ten
+  cases, the bare `#` the only one that compiled); the numeric sweep walks
+  `lower::PROPERTIES` through an exhaustive match on `Takes` (31 rows, 75
+  values, 12 compiled at the base). `Takes::Number` is split into `Dim`,
+  `Weight` and `LineHeight` on its four rows and stays for `@fills`
+  stops. An unclosed `"` was checked and is not silent: no value lowers a
+  string, and its block never closes. K1 +0 B on all six firmwares; K2 not
+  re-measured (per-value filters and one token pass, no tree check).
+- **T97.25: an edit is what the field took, not whether the text
+  changed.** At zero decimals 2.499 shows "2", and "2" typed over it
+  leaves the text as it was; a text-comparison flag would miss it. A
+  number character the field takes is an edit; any other event is one
+  when the text changed; a committed composition and a paste are; a
+  preedit is not, since a cancel takes it back.
+
+- **`just check` found two pins the M97c commits missed.** Renamed-dep's
+  `a_renamed_core_derives_reloadable` asserted the enum behaviour Q2 (b)
+  retired (the fixture is outside the workspace, `519e923c`); and
+  `set_str_resets_ranges` showed a composition a focus loss keeps is an
+  edit the first `edited` rule did not count (`ac209eb4`).
+
+**API breaks in M97c** (D4): `BlitError` gains `NotFloatColor`,
+`Multisampled` and `NotOneImage`; `ImageStore::insert` and
+`insert_decoded` answer `Option<u32>`, the frame to paint at (was
+`bool`); a restored widget enum keeps its booted variant; a type-level
+`#[reload(..)]` other than `crate = path`, an empty attribute list and a
+duplicate, empty or spaced `#[widget_class]` name are compile errors;
+`TestApp::press` fails on an unhandled key, with `harness::Input` and
+`TestApp::expect_unhandled` new; `.lss` refuses a bare `#`, an unclosed
+`/*`, and the out-of-range numbers above, and `lower::Takes` gains `Dim`,
+`Weight` and `LineHeight`.
 
 ## Appendix — every finding, its task and its status
 
@@ -1137,13 +1213,13 @@ navigation keys T97.1 names; nothing in the plan contradicts Q1–Q13.
 | R-k-core-frame-3 | S2 | T97.2 | fixed | `a4223418`: typed text never reveals its field; T97.0 Reveal x Text/Preedit/Commit/Paste to 0 |
 | R-k-core-frame-4 | S3 | T97.2 | fixed | `567eac2e`: re-hover after an action, an edit or a resize; the resize half shown red by T97.0 (Resize/Scale/Insets/Density 2/2, 2/2, 2/2, 8/8) |
 | R-k-core-style-lss-1 | S2 | T97.6 | fixed | `14c5bbce`: paint half (Q5); the cascade carries `disabled` down; T97.6 gate 142 to the two members it filed |
-| R-k-core-style-lss-2 | S3 | T97.24 | open | bare `#` |
-| R-k-core-style-lss-3 | S3 | T97.24 | open | unterminated `/*` |
+| R-k-core-style-lss-2 | S3 | T97.24 | fixed | `4157a57a`: a bare `#` refused; empty-name sweep 1 of 10 to 0 |
+| R-k-core-style-lss-3 | S3 | T97.24 | fixed | `ab743776`: an unclosed `/*` an error at its line and column |
 | R-k-core-style-lss-4 | S3 | T97.26 | open | kill rule; descendant backtracking |
 | R-k-core-style-lss-5 | S3 | T97.14 | fixed | `79aa7f43`: arena_owners.rs builds every owner empty and filled (six, found from the source); three plants in `List` red there and in the scan |
-| R-k-core-style-lss-6 | S4 | T97.24 | open | Q13 |
+| R-k-core-style-lss-6 | S4 | T97.24 | fixed | `80b5a163`: out-of-range numbers refused (Q13); numeric sweep 12 of 70 to 0 of 75, K1 +0 B |
 | R-k-widgets-text-1 | S3 | T97.3 | fixed | `563ce8ed`: compose skips the single-line filter; T97.0 Filter x Preedit/Commit 10/12 to 4/12 (the rest R-k-close-2) |
-| R-k-widgets-text-2 | S3 | T97.25 | open | in no group of R6 §6 |
+| R-k-widgets-text-2 | S3 | T97.25 | fixed | `914b2486`, `ac209eb4`: an `edited` flag; 10 of 10 retypes to 0, R-i-text-2's cases held |
 | R-k-widgets-text-3 | S3 | T97.27 | open | kill rule; selection paint |
 | R-k-widgets-text-4 | S4 | T97.3 | fixed | `87da0a57`: Q11; `TextArea` shared the gap, both shown red by `caret_rect.rs` |
 | R-k-widgets-other-1 | S2 | T97.4 | fixed | `125c0988`: `DataGrid` and `Strip` own their arrows; T97.4 Own x Key 254 + 3 x 270 to 0 |
@@ -1157,14 +1233,14 @@ navigation keys T97.1 names; nothing in the plan contradicts Q1–Q13.
 | R-k-shell-4 | S4 | T97.30 | open | plausible; kill rule; Q7 |
 | R-k-shell-5 | S4 | T97.28 | open | kill rule on the cost half; Q10 |
 | R-k-platform-1 | S3 | T97.8 | fixed | `d0e48358`: a pointer move is tracked under the panic screen (`WindowInput`, `WhileFailed::Track`); unit 1 to 0, live cursor leg red to green on Xephyr |
-| R-k-gpu-1 | S2 | T97.17 | open | empty glyph bitmap |
-| R-k-gpu-2 | S4 | T97.18 | open | Q6 |
-| R-k-gpu-3 | S3 | T97.20 | open | glasswall's 1024 px claim |
+| R-k-gpu-1 | S2 | T97.17 | fixed | `ae4163ef`: an empty glyph bitmap read as a full atlas; GPU 0 px of the canvas's 246 to 246 for four holes, resets 10 to 0 |
+| R-k-gpu-2 | S4 | T97.18 | fixed | `8753ea2b`: `blit_to` refuses a non-float or multisampled target up front (Q6); 5 of 7 to 0 |
+| R-k-gpu-3 | S3 | T97.20 | fixed | `5fae0a95`: glasswall's 1024 px claim removed; `check_retired_claims.py` reads examples and fixtures, three plants |
 | R-k-gpu-5 | S4 | T97.29 | open | read only: show red first; kill rule |
-| R-k-agent-reload-macros-1 | S2 | T97.21 | open | Q2 |
-| R-k-agent-reload-macros-2 | S3 | T97.22 | open | struct-level `#[reload]` |
-| R-k-agent-reload-macros-3 | S4 | T97.22 | open | `#[widget_class]` names |
-| R-k-agent-reload-macros-4 | S4 | T97.23 | open | read only: show red first |
+| R-k-agent-reload-macros-1 | S2 | T97.21 | fixed | `e67f9c0b`, `519e923c`: a restored enum keeps the booted variant and logs the dropped one (Q2 (b)) |
+| R-k-agent-reload-macros-2 | S3 | T97.22 | fixed | `c96119f8`: a type-level `#[reload(..)]` takes `crate = path` only; 4 UI cases |
+| R-k-agent-reload-macros-3 | S4 | T97.22 | fixed | `3f728f23`: `#[widget_class]` refuses a duplicate, an empty or a spaced name; 4 UI cases |
+| R-k-agent-reload-macros-4 | S4 | T97.23 | fixed | `b1f7eb90`: `TestApp::press` fails on `handled: false`; `expect_unhandled` its twin |
 | R-k-gates-1 | S3 | T97.4 | fixed | `d63709b6`: `boundary_keys` judges every page key a row lists; the review's plant red there (PageUp 0/24, PageDown 0/12) and in the matrix |
 | R-k-gates-2 | S3 | T97.9 | fixed | `89d09903`: the four dispatch entries are `#[must_use]`, `let_underscore_must_use` denied; the scan reads statements; five spellings red by name, HEAD's scan green on each |
 | R-k-gates-3 | S3 | T97.10 | fixed | `e36cf673`: event_matrix's `cancel` sweep (218 cases); a dead cancel arm red in PullToRefresh (2) and Toast's x (4); the scan reads `if let` and `let .. else` |
@@ -1173,7 +1249,7 @@ navigation keys T97.1 names; nothing in the plan contradicts Q1–Q13.
 | R-k-embedded-docs-goals-1 | S2 | T97.16 | fixed | `d1d84094`: depths 3-16 swept cold and partial; cold 4,288 B at depth 13 against 4,048 modelled; slope 304 for both |
 | R-k-embedded-docs-goals-2 | S2 | T97.16 | fixed | `d1d84094`: the partial path's slope is 304, not 104 (fits 281-294 B a level); intercept 1,512 |
 | R-k-embedded-docs-goals-3 | S3 | T97.16 | fixed | `d1d84094`: HEAD's four gate lines fit 287 B a level against the rustdoc's 272; reproduced, now fitted and held by `check_stack.sh` |
-| R-k-critic-1 | S3 | T97.19 | open | unverified, read only: show red first; Q14 (a) |
+| R-k-critic-1 | S3 | T97.19 | fixed | `c62ed4eb`: `insert` answers the frame to paint at (Q14 (a)); a re-inserted id drew its old pixels on both renderers, now its new ones |
 | R-k-close-1 | S3 | T97.2 | fixed | `d69b2cf4`: pass 2's activation records no taker; T97.0 Reveal x Key 18/82, ActDefault 16/18 to 0 |
 | R-k-close-2 | S3 | T97.3 | fixed | `998d44f1`: `TextArea::compose` keeps a tab; T97.0 Filter x Preedit/Commit 4/12 to 0 |
 | R-k-close-3 | S3 | T97.4 | fixed | `d3fcb217`: an open `Select`'s list let the page keys bubble at its ends; T97.4 Own x Key 272 to 0 |
@@ -1190,6 +1266,6 @@ navigation keys T97.1 names; nothing in the plan contradicts Q1–Q13.
 | R-k-close-14 | S4 | T97.10 | fixed | `b6ff05a4`: the release seeks only when it takes its own press's preview; the sweep's control 4 to 0, `CANCEL_KNOWN` empty |
 | R-k-close-15 | S4 | T97.12 | fixed | `82004274`: the judge reads a file, not a pipe; reproducer 20 of 20 missed to 0, `build/gpu-hidden` red by name |
 | R-k-close-16 | S4 | M97b | fixed | `3313a3f0`: `agent_transport`'s window child: the wait ends when it exits, and its exit status and stderr tail are printed; injection 63.0 s and no reason to 3.2 s with exit 3 and its message |
-| R-k-close-17 | S4 | T97.18 | open | a mipmapped, layered or 3D `blit_to` target panicked |
-| R-k-close-18 | S4 | T97.22 | open | an empty `#[widget_class()]`, `dynamic()`, field `#[reload()]` or `#[app()]` compiled, ignored |
+| R-k-close-17 | S4 | T97.18 | fixed | `9d161498`: a mipmapped, layered or 3D `blit_to` target refused; 3 of 10 to 0 |
+| R-k-close-18 | S4 | T97.22 | fixed | `4c7dea29`: empty attribute lists refused; `check_derive_attr_cases.py` holds 24 cells |
 <!-- ledger:end -->
