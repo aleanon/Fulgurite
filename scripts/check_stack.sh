@@ -24,7 +24,7 @@
 #      since D15 of docs/plan-goal-fixes-d06e7bec.md (it was `release`);
 #      the dev profile's figures are printed as a record;
 #   4. the model `stack_bytes(depth)` bounds every gated FRAME it is
-#      printed beside (the four-depth sweep and the device's frames; at
+#      printed beside (the depth sweep, 3 to 16, and the device's frames; at
 #      least four lines of each, or the parse read nothing), so
 #      the constant cannot drift into a claim again without this saying so;
 #   4b. the partial path's model, `partial_stack_bytes(depth)`, bounds
@@ -35,7 +35,13 @@
 #      budget judged it. Each line must name a `partial model`, and both
 #      must be read; and since M95/T95.19 (the owner's Q10) the same path
 #      at depths 3-6 (`fwq_deep`'s "partial sweep" lines, all eight read,
-#      none 0 B), so the model's slope is judged, not assumed;
+#      none 0 B), so the model's slope is judged, not assumed; since
+#      M97/T97.16 depths 3-16 with the first frame measured too (42
+#      lines), and a line whose model is over the budget is held to the
+#      model and recorded, not to the budget;
+#   4c. (M97/T97.16, R-k-embedded-docs-goals-1..3) the cold sweep covers
+#      depths 3-16 (14 lines), and each series' least-squares slope must
+#      not exceed the model's slope;
 #   5. the cold frame and its model are the figures
 #      docs/results-embedded.md's headline Stack row states (M95/T95.16,
 #      R-i-embedded-1): the frame within TOLERANCE_PCT, as check_text.sh
@@ -124,7 +130,16 @@ while IFS='|' read -r call used which model; do
     else
         echo "stack: $call $used B / $BUDGET (${which}model $model)"
     fi
-    [ "$used" -le "$BUDGET" ] || fail "$call used $used B, over the $BUDGET B budget by $((used - BUDGET)) B"
+    # A partial sweep line deeper than the 4 KB budget admits BY THE MODEL
+    # (M97/T97.16) is a tree `assert_stack_budget!`-style asks refuse at
+    # 4 KB: recorded and judged against the model, not the budget. Every
+    # other line, and every sweep line the model admits, fits the budget.
+    case $call in
+        "partial sweep "*) if [ "$which" = "partial " ] && [ "$model" -gt "$BUDGET" ]; then
+            echo "stack: $call: the model ($model B) is over the $BUDGET B budget at this depth, so the budget does not claim it (recorded)"
+        else [ "$used" -le "$BUDGET" ] || fail "$call used $used B, over the $BUDGET B budget by $((used - BUDGET)) B"; fi ;;
+        *) [ "$used" -le "$BUDGET" ] || fail "$call used $used B, over the $BUDGET B budget by $((used - BUDGET)) B" ;;
+    esac
     # A line has a model exactly when this judges it against one
     # (M95/T95.19, R-i-close-8): fwq printed the device's cold-frame
     # model beside a timer session of another tree, which read above it.
@@ -154,7 +169,7 @@ done < <(printf '%s\n%s\n' "$out" "$dout" | sed -nE \
     -e 's/^stack: (.+) ([0-9]+) B \/ [0-9]+ \((partial )?model ([0-9]+)\)$/\1|\2|\3|\4/p' \
     -e 's/^stack: (.+) ([0-9]+) B \/ [0-9]+ \(budget only\)$/\1|\2|budget |0/p')
 [ "$np" -eq 3 ] || fail "read $np 'stack: partial update' lines from fwq, expected 3 (first frame, label change, caret toggle) -- the partial path's model judged nothing"
-[ "$ns" -eq 8 ] || fail "read $ns 'stack: partial sweep' lines from fwq_deep, expected 8 (depths 3-6, label change and caret toggle) -- the partial model's slope was judged at no depth but the device's"
+[ "$ns" -eq 42 ] || fail "read $ns 'stack: partial sweep' lines from fwq_deep, expected 42 (depths 3-16: first frame, label change and caret toggle) -- the partial model's slope was judged at no depth but the device's"
 [ "$n" -ge 4 ] || fail "read $n stack lines from fwq, expected 4 (cold, warm, typed, bound)"
 
 # The headline (5. above): the doc's `| Stack | ... | **N B** a cold frame
@@ -191,7 +206,41 @@ while read -r depth used model; do
     echo "stack: sweep depth $depth frame $used B (model $model)"
     [ "$used" -le "$model" ] || fail "depth-$depth frame used $used B, above the model stack_bytes($depth) = $model B -- a frame outgrew the model"
 done < <(printf '%s\n' "$out" | sed -nE 's/^sweep: depth ([0-9]+) cold frame ([0-9]+) B \(model ([0-9]+)\)$/\1 \2 \3/p')
-[ "$m" -ge 4 ] || fail "read $m sweep lines from fwq, expected 4 (depths 3 to 6)"
+[ "$m" -eq 14 ] || fail "read $m sweep lines from fwq, expected 14 (depths 3 to 16)"
+
+# The slope (M97/T97.16, R-k-embedded-docs-goals-1, -2, -3): every line
+# under its model is not enough, because a slope the model understates is
+# covered by the intercept at shallow depths and found only deeper (M52's
+# sweep stopped at 6, where 272 B a level still passed against a measured
+# 304). So each series is fitted by least squares over its depths, and the
+# fit must not exceed the model's own slope, read from the same lines'
+# models. Printed: the fit, the largest step, and the model's slope.
+fit_slope() {  # name, then "depth used model" lines on stdin
+    python3 -c '
+import sys
+name = sys.argv[1]
+rows = [tuple(map(int, l.split())) for l in sys.stdin if l.strip()]
+if len(rows) < 14:
+    print(f"FAIL {name}: {len(rows)} depths, expected 14 (3 to 16) -- the fit read nothing"); sys.exit()
+rows.sort()
+xs = [r[0] for r in rows]; ys = [r[1] for r in rows]; ms = [r[2] for r in rows]
+n = len(rows); mx = sum(xs) / n; my = sum(ys) / n
+fit = sum((x - mx) * (y - my) for x, y in zip(xs, ys)) / sum((x - mx) ** 2 for x in xs)
+model = (ms[-1] - ms[0]) / (xs[-1] - xs[0])
+step = max(b - a for a, b in zip(ys, ys[1:]))
+verdict = "FAIL" if fit > model else "ok"
+print(f"{verdict} {name}: fitted {fit:.1f} B a level over depths {xs[0]}-{xs[-1]}, largest step {step} B, model slope {model:.0f} B")
+' "$1"
+}
+sweeps=$(printf '%s\n' "$out" | sed -nE 's/^sweep: depth ([0-9]+) cold frame ([0-9]+) B \(model ([0-9]+)\)$/\1 \2 \3/p' | fit_slope "cold frame")
+for what in "first frame" "label change" "caret toggle"; do
+    sweeps+=$'\n'$(printf '%s\n' "$dout" | sed -nE "s/^stack: partial sweep depth ([0-9]+) $what ([0-9]+) B \/ [0-9]+ \(partial model ([0-9]+)\)\$/\1 \2 \3/p" | fit_slope "partial $what")
+done
+while read -r verdict rest; do
+    [ -n "$verdict" ] || continue
+    echo "stack: slope: $rest"
+    [ "$verdict" = ok ] || fail "slope: $rest -- the measured slope exceeds the model's; raise desc::STACK_BYTES_PER_LEVEL to at least the largest measured slope (the owner's Q3), never the intercept alone"
+done <<<"$sweeps"
 
 # A timer below std (M92/T92.31): fwq runs the fixture's clock session,
 # one 120 ms timer over 3,000 simulated ms, and says how many times the

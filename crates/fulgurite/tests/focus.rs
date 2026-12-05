@@ -275,7 +275,7 @@ fn stack_cost_follows_a_trees_own_depth_not_the_cap() {
     assert!(depth < MAX_DEPTH / 8, "and is nowhere near the cap: {depth}");
 
     // The cap, read as a budget, would be wrong in both directions:
-    // ~18 KB is nothing on a desktop and twice the embedded device's
+    // ~20 KB is nothing on a desktop and more than twice the embedded device's
     // whole 8 KB stack. A base plus a slope since M52/T52.6.
     assert_eq!(stack_bytes(MAX_DEPTH), STACK_BASE_BYTES + MAX_DEPTH * STACK_BYTES_PER_LEVEL);
     assert!(stack_bytes(MAX_DEPTH) > 4096, "which is why it is not the budget");

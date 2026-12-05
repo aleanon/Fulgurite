@@ -88,6 +88,11 @@ mod qemu;
 use qemu::{bottom, calibrate, exit, measure, say, sp};
 
 // ---- the depth sweep: the same tree, nested deeper ----------------------
+//
+// Depths 3 to 16 since M97/T97.16 (R-k-embedded-docs-goals-1): the sweep
+// stopped at 6, where the model's intercept still covered a slope it
+// under-stated, so `scripts/check_stack.sh` fits the slope of every line
+// and judges each against `stack_bytes(depth)`.
 
 #[derive(StaticTree, Default)]
 #[widget(column, spacing = 0.0)]
@@ -107,12 +112,72 @@ struct D6 {
     inner: D5,
 }
 
+#[derive(StaticTree, Default)]
+#[widget(column, spacing = 0.0)]
+struct D7 {
+    inner: D6,
+}
+
+#[derive(StaticTree, Default)]
+#[widget(column, spacing = 0.0)]
+struct D8 {
+    inner: D7,
+}
+
+#[derive(StaticTree, Default)]
+#[widget(column, spacing = 0.0)]
+struct D9 {
+    inner: D8,
+}
+
+#[derive(StaticTree, Default)]
+#[widget(column, spacing = 0.0)]
+struct D10 {
+    inner: D9,
+}
+
+#[derive(StaticTree, Default)]
+#[widget(column, spacing = 0.0)]
+struct D11 {
+    inner: D10,
+}
+
+#[derive(StaticTree, Default)]
+#[widget(column, spacing = 0.0)]
+struct D12 {
+    inner: D11,
+}
+
+#[derive(StaticTree, Default)]
+#[widget(column, spacing = 0.0)]
+struct D13 {
+    inner: D12,
+}
+
+#[derive(StaticTree, Default)]
+#[widget(column, spacing = 0.0)]
+struct D14 {
+    inner: D13,
+}
+
+#[derive(StaticTree, Default)]
+#[widget(column, spacing = 0.0)]
+struct D15 {
+    inner: D14,
+}
+
+#[derive(StaticTree, Default)]
+#[widget(column, spacing = 0.0)]
+struct D16 {
+    inner: D15,
+}
+
 /// A cold frame of `W`, measured. Arrays are sized for the deepest.
 #[inline(never)]
 fn sweep<W: fulgurite::Widget + Default>() -> (usize, usize) {
     let mut w = W::default();
-    let mut st = [NodeState::default(); 32];
-    let mut sty = [Style::default(); 32];
+    let mut st = [NodeState::default(); 48];
+    let mut sty = [Style::default(); 48];
     let n = W::NODE_COUNT;
     pass::default_styles_into(&w, &mut sty[..n]);
     let mut out = Checksum::default();
@@ -322,7 +387,22 @@ fn run() -> ! {
         out.cmds
     ));
 
-    for (depth, used) in [sweep::<Ui>(), sweep::<D4>(), sweep::<D5>(), sweep::<D6>()] {
+    for (depth, used) in [
+        sweep::<Ui>(),
+        sweep::<D4>(),
+        sweep::<D5>(),
+        sweep::<D6>(),
+        sweep::<D7>(),
+        sweep::<D8>(),
+        sweep::<D9>(),
+        sweep::<D10>(),
+        sweep::<D11>(),
+        sweep::<D12>(),
+        sweep::<D13>(),
+        sweep::<D14>(),
+        sweep::<D15>(),
+        sweep::<D16>(),
+    ] {
         say(format_args!("sweep: depth {depth} cold frame {used} B (model {})", stack_bytes(depth)));
     }
 

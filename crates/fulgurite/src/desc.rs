@@ -221,8 +221,8 @@ pub const NO_PARENT: u32 = u32::MAX;
 /// recursion does not compile; it says nothing about how
 /// much stack a *given* tree uses, because that depends on the tree's
 /// actual `DEPTH` and not on this cap. At [`stack_bytes`]'s rate a
-/// 64-deep tree would want ~18 KB, which is nothing on a desktop and
-/// twice `docs/results-embedded.md`'s whole 8 KB budget — so reading
+/// 64-deep tree would want ~20 KB, which is nothing on a desktop and
+/// more than twice `docs/results-embedded.md`'s whole 8 KB budget — so reading
 /// this constant as the embedded budget would be wrong in both
 /// directions.
 ///
@@ -235,21 +235,26 @@ pub const NO_PARENT: u32 = u32::MAX;
 pub const MAX_DEPTH: usize = 64;
 
 /// Stack a single level of recursive descent costs, in bytes — the
-/// model's **slope**.
+/// model's **slope**, for a cold frame and for a partial update alike.
 ///
-/// **256–272 B measured at T13.0, and this is the upper end**, recorded
-/// in `docs/results-embedded.md`. The worst end deliberately: a budget
-/// checked against the optimistic figure is not a budget. M52/T52.6's
-/// depth sweep under qemu measured a smaller slope for the fixture's
-/// tree, so 272 still bounds it (the figures are in that doc's T52.6
-/// section, not here).
+/// **304 B, the largest slope measured, since M97/T97.16**
+/// (R-k-embedded-docs-goals-1, the owner's Q3: one constant at or above
+/// the largest measured slope, whatever the profile). It was 272, "the
+/// upper end" of T13.0's 256–272 B, and M52/T52.6's sweep stopped at depth
+/// 6, where the intercept's headroom still covered the difference: swept
+/// to depth 16 under qemu on the `size` profile, a cold frame grows 304 B
+/// a level, and a 13-deep tree used 4,288 B while `stack_bytes(13)` said
+/// 4,048, so `assert_stack_budget!(D13, 4096)` compiled. `just stack`
+/// fits the slope of every depth it measures and fails when the fit
+/// exceeds this (`docs/results-embedded.md`, "The stack, swept to depth
+/// 16").
 ///
 /// **A level's frame does vary with the tree.** It is the widget's own
 /// locals plus the call, and a widget with a large local — the review's
 /// 4 KB array in `TextInput::layout` — costs what it costs at whatever
 /// depth it sits. So this is a model to assert a *shape* against, not a
 /// measurement; `just stack` measures.
-pub const STACK_BYTES_PER_LEVEL: usize = 272;
+pub const STACK_BYTES_PER_LEVEL: usize = 304;
 
 /// Stack a frame costs before any level of the tree — the model's
 /// **intercept**, M52/T52.6 (R11-F3).
@@ -262,7 +267,14 @@ pub const STACK_BYTES_PER_LEVEL: usize = 272;
 /// the slope is rounded up for toolchain headroom; `just stack` fails if
 /// a frame on the `size` profile stops fitting under the model (Cargo's
 /// `release` profile is not held to it, [`stack_bytes`]).
-pub const STACK_BASE_BYTES: usize = 512;
+///
+/// **416 B since M97/T97.16**, refitted with the slope, not instead of it:
+/// 512 B carried a 272 B slope, and kept with 304 it would have given the
+/// device tree (depth 3) 96 B of room its cold frame does not use, room a
+/// frame that grew could hide in. 416 keeps depth 3 at the 1,328 B T52.6
+/// and M95/T95.16 judged; every depth from 3 to 16 measures at or under it
+/// (`docs/results-embedded.md`, "The stack, swept to depth 16").
+pub const STACK_BASE_BYTES: usize = 416;
 
 /// Stack a tree of `depth` levels costs, in bytes: a base plus a slope
 /// per level, **on the `size` profile** — the root manifest's
@@ -315,20 +327,27 @@ pub const fn stack_bytes(depth: usize) -> usize {
 /// at the one depth the fixture then measured (its device tree, depth 3:
 /// the caret shown, 2,384 B, rounded up to 40 B of headroom) and assumed
 /// the cold frame's slope. T95.19 measured depths 3 to 6 on the same path
-/// (`fwq`'s `partial sweep` lines): about 90 to 130 B a level, not 272,
-/// so the model has a slope of its own, [`PARTIAL_STACK_BYTES_PER_LEVEL`],
-/// and this intercept keeps depth 3 at the 2,424 B T95.16 judged.
-/// `docs/results-embedded.md`, "The partial path's model", has the
-/// figures.
-pub const PARTIAL_STACK_BASE_BYTES: usize = 2_112;
+/// (`fwq`'s `partial sweep` lines) and gave the path a slope of its own,
+/// about 104 B a level; M97/T97.16 (R-k-embedded-docs-goals-2) swept it to
+/// depth 16 with the first frame measured, and from depth 4 on it grows
+/// the cold frame's 304 B a level, so the slope is
+/// [`STACK_BYTES_PER_LEVEL`] again, and this intercept is refitted with
+/// it (1,512 B, from 2,112) to keep depth 3 at the 2,424 B T95.16 judged:
+/// left at 2,112 the device's partial update would have had 640 B of room,
+/// and the plant that puts a 512 B local on the path would have passed.
+/// `docs/results-embedded.md`, "The partial path's model" and "The stack,
+/// swept to depth 16", have the figures.
+pub const PARTIAL_STACK_BASE_BYTES: usize = 1_512;
 
 /// Stack each level of the tree adds to a partial update — the partial
-/// path's model's **slope**, M95/T95.19 (the owner's Q10): the
-/// least-squares slope of the four depths' larger update, 103 B, rounded
-/// up to a word multiple. Below the cold frame's
-/// [`STACK_BYTES_PER_LEVEL`]: the levels' own frames are the same, and
-/// the partial path's extra is a fixed cost at the bottom of the walk.
-pub const PARTIAL_STACK_BYTES_PER_LEVEL: usize = 104;
+/// path's model's **slope**: [`STACK_BYTES_PER_LEVEL`], since M97/T97.16
+/// (R-k-embedded-docs-goals-2; the owner's Q3, one constant). M95/T95.19
+/// fitted 104 B from depths 3 to 6 with the first frame unmeasured; at
+/// depth 6 that first frame read 2,984 B against a model of 2,736, and
+/// past it every update grows 304 B a level. The levels' own frames are
+/// the same on both paths, and the partial path's extra is a fixed cost
+/// at the bottom of the walk.
+pub const PARTIAL_STACK_BYTES_PER_LEVEL: usize = STACK_BYTES_PER_LEVEL;
 
 /// Stack one **partial update** of a tree of `depth` levels costs, in
 /// bytes, by the model: [`PARTIAL_STACK_BASE_BYTES`] plus `depth` ×
@@ -352,8 +371,8 @@ pub const fn partial_stack_bytes(depth: usize) -> usize {
 /// build when [`stack_bytes`] of `Ui`'s `DEPTH` is over the budget.
 ///
 /// The derive asserts only `DEPTH <= MAX_DEPTH`, a runaway-recursion
-/// backstop worth ~18 KB of model stack, so a tree deeper than a device's
-/// stack compiles unless the application asks: a 40-deep tree, ~11 KB by
+/// backstop worth ~20 KB of model stack, so a tree deeper than a device's
+/// stack compiles unless the application asks: a 40-deep tree, ~12 KB by
 /// the model, builds for thumb. This is the asking. It shares
 /// [`stack_bytes`]' limit — a model of depth, blind to a widget whose own
 /// frame grew — so `just stack`'s qemu run stays the measurement; and its

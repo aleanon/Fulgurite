@@ -17,7 +17,7 @@ framebuffer.
 | Framework `.bss` + `.data` | **zero symbols**, exemptions named | The framework's *own* statics. **Tightened from "≤ 2 KB" on 2026-09-07**: a bound nothing had approached told nobody anything, and what the number was standing in for is a *shape* — no allocator arena, no lazily-initialised registry, no static caches, nothing claiming RAM before `main`. `scripts/check_bss.sh` checks that, and `scripts/bss.allow` names what is allowed and why. |
 | RAM for a 100-node tree | **≤ 24 KB** | T13.0's budget said ~19 KB for state + style + widget structs. 24 KB leaves headroom and still fits with the 8 KB stack in well under half of RAM. |
 | RAM, a partial update of the 12-node device tree | **≤ 24 KB** | **Its own row since 2026-12-04** (M96/T96.18, R-j-embedded-6; the owner's Q6): the tree, the session's input and invalidation state, `Streaming<18>` and the line buffer of the fixture's `Partial`, which updates `Device`'s tree. The number is the one M92/T92.43 judged the session against, written before it was measured, when it borrowed the row above; that row's 100-node tree alone fills it, so the one budget was counted twice. Stated for the tree it measures: a 100-node screen updated in part is under neither row (the review estimated about 32 KB, not built). `scripts/check_stack.sh` reads this row, and fails when its node count is not the measured tree's. |
-| Stack, actual depth | **≤ 4 KB** | T13.0 measured 256–272 B per level and a real screen at 4–5 deep (~1.6 KB). 4 KB is generous for that and half the 8 KB budgeted. |
+| Stack, actual depth | **≤ 4 KB** | T13.0 measured 256–272 B per level and a real screen at 4–5 deep (~1.6 KB). 4 KB is generous for that and half the 8 KB budgeted. Since M97/T97.16 the slope is 304 B a level, measured to depth 16 ("The stack, swept to depth 16" below): a cold frame at depth 5 is 1,856 B, a partial update 2,680 B, and the model admits a cold frame to depth 12 and a partial update to depth 8 under this row. |
 | `f64` in the frame path | **zero** | The FPU is single-precision, so any `f64` becomes soft-float calls. A symbol count in `scripts/check_text.sh` since M52/T52.2, not prose (R11-F2). |
 | The fixture builds and runs | **yes** | The binary answer to "zero allocation, no allocator required". |
 
@@ -1221,6 +1221,9 @@ binary at 50,338 B; the gate fires on all three counts.
 
 ### The stack, measured — M52/T52.6
 
+*(The model's slope and intercept are M97/T97.16's since 2026-12-05,
+"The stack, swept to depth 16" below.)*
+
 **The stack row reported a model as a measurement** (R11-F3): it was
 `stack_bytes(DEPTH)`, depth × 272 B, and the fixture asserted that model
 at compile time. `fixtures/embedded/src/bin/fwq.rs` runs under qemu
@@ -1319,6 +1322,9 @@ at all (R12-F2).
 
 ### The partial path's model — M95/T95.16 (2026-12-02)
 
+*(Its slope and intercept are superseded by M97/T97.16, "The stack, swept
+to depth 16" below: 1,512 B + 304 B a level.)*
+
 `stack_bytes(DEPTH)` (512 + 272 per level) was fitted to a cold frame
 painted into a `Checksum`, and `fulgurite::assert_stack_budget!` holds
 that model to a budget. The path a panel without a framebuffer runs is
@@ -1406,6 +1412,77 @@ a frame or partial line printed without one (plants
 Giving the timer session a model of its own was not done: it is a
 session of frames and ticks on another tree, and one measured point
 would fit any line.
+
+### The stack, swept to depth 16 — M97/T97.16 (2026-12-05)
+
+R-k-embedded-docs-goals-1, -2 and -3 (`docs/results-review-a24949d4.md`):
+M52/T52.6's sweep stopped at depth 6 and M95/T95.19's partial sweep
+measured no first frame, so both slopes were read where an intercept's
+headroom still covered them. `fwq` now sweeps the cold frame and
+`fwq_deep` the partial path (first frame, label change, caret shown) at
+depths 3 to 16, the device tree nested in columns, on `size` under qemu
+(calibration 2,032 B). Adding them moved none of `fwq`'s own figures (the
+cold frame 1,328 B, the device's updates 2,384, 2,264 and 2,384 B).
+
+| depth | cold frame | old model (512 + 272d) | partial, first frame | label change | caret shown | old partial model (2,112 + 104d) |
+|---:|---:|---:|---:|---:|---:|---:|
+| 3 | 1,248 B | 1,328 | 2,168 B | 2,016 B | 2,168 B | 2,424 |
+| 4 | 1,552 B | 1,600 | 2,376 B | 2,088 B | 2,232 B | 2,528 |
+| 5 | 1,856 B | 1,872 | 2,680 B | 2,392 B | 2,376 B | 2,632 |
+| 6 | 2,160 B | 2,144 | 2,984 B | 2,696 B | 2,680 B | 2,736 |
+| 7 | 2,464 B | 2,416 | 3,288 B | 3,000 B | 2,984 B | 2,840 |
+| 8 | 2,768 B | 2,688 | 3,592 B | 3,304 B | 3,288 B | 2,944 |
+| 9 | 3,072 B | 2,960 | 3,896 B | 3,608 B | 3,592 B | 3,048 |
+| 10 | 3,376 B | 3,232 | 4,200 B | 3,912 B | 3,896 B | 3,152 |
+| 11 | 3,680 B | 3,504 | 4,504 B | 4,216 B | 4,200 B | 3,256 |
+| 12 | 3,984 B | 3,776 | 4,808 B | 4,520 B | 4,504 B | 3,360 |
+| 13 | 4,288 B | 4,048 | 5,112 B | 4,824 B | 4,808 B | 3,464 |
+| 14 | 4,592 B | 4,320 | 5,416 B | 5,128 B | 5,112 B | 3,568 |
+| 15 | 4,896 B | 4,592 | 5,720 B | 5,432 B | 5,416 B | 3,672 |
+| 16 | 5,144 B | 4,864 | 5,760 B | 5,472 B | 5,456 B | 3,776 |
+
+**Red, under the old constants**, with the sweep and the new gate in
+place: 43 lines over their model, the cold frame from depth 6 (2,160
+against 2,144) and the partial first frame from depth 5 (2,680 against
+2,632, then every update from depth 7); a 13-deep cold frame read 4,288 B
+while `stack_bytes(13)` said 4,048, so `assert_stack_budget!(D13, 4096)`
+compiled (-1). The least-squares slopes: cold 302.4 B a level, partial
+293.7 / 289.8 / 281.2 B, against 272 and 104 (-2). -3, read only: a slope
+fitted to `just stack`'s four lines before the sweep (1,248, 1,552, 1,856,
+2,104 B) is 287 B against the rustdoc's 272 (the review's probe read 285
+from another link layout), so the rustdoc's "272 still bounds it" was
+false on the gate's own figures; reproduced.
+
+**The fix (the owner's Q3: one constant at or above the largest measured
+slope).** `STACK_BYTES_PER_LEVEL` is 304 B, the largest step any series
+takes, and `PARTIAL_STACK_BYTES_PER_LEVEL` is that constant: past depth
+4 the partial path grows exactly as the cold frame does, and T95.19's
+104 B was the first steps' 16-208 B read as a slope. Both intercepts are
+refitted with the slope, so depth 3 keeps the figure M52 and M95 judged
+there: `STACK_BASE_BYTES` 512 → 416 B (the device's cold frame 1,328 B at
+its model, as before) and `PARTIAL_STACK_BASE_BYTES` 2,112 → 1,512 B (2,424
+B at depth 3, the device's caret at 2,384). Left at 512 and 2,112, depth 3
+would have held 96 and 640 B the frames do not use, and the plants that put
+a 512 B local on the partial path (`build/stack-partial-over-model`,
+`build/stack-partial-sweep-over-model`) passed. Every line now fits its
+model: the device's cold frame at it (0 B, as before), the cold sweep
+with 80 to 136 B, and the device's caret with 40 B.
+
+**The gate** (`scripts/check_stack.sh`): 14 cold sweep lines and 42
+partial sweep lines are required and each held to its model; each
+series' least-squares slope is fitted and must not exceed the model's
+(printed with its largest step); a partial sweep line whose model is over
+4 KB is recorded, not held to the budget, since such a tree is one the
+model already refuses at 4 KB. Plant: `build/stack-slope-under-measured`
+(the slope set back to 272, named by the fit).
+
+**The stop rule did not fire.** Every in-tree `assert_stack_budget!`
+holds at 304 B a level (`DeviceUi` at 2 KB, 1,328 B; the 41-level `L39`
+at 16 KB, 12,880 B, and still refused at 8 KB), and the 4 KB row holds for
+actual depth: a cold frame to depth 12 (4,064 B by the model, 3,984
+measured) and a partial update to depth 8 (3,944 B, 3,592 measured). What
+changed is how deep a tree the model admits: 13 levels at 4 KB before, 12
+now; 19 for a partial update before, 8 now, and 8 is what it measures.
 
 ## Wrapper tables — M92/T92.91 (2026-11-19)
 

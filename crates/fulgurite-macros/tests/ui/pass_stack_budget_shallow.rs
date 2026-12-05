@@ -253,9 +253,10 @@ struct L39 {
 }
 
 fulgurite::assert_stack_budget!(Shallow, 8 * 1024);
-// 41 levels, 11,664 B by the model: over 8 KB, under 16 KB.
+// 41 levels, 12,880 B by the model (304 B a level since M97/T97.16): over
+// 8 KB, under 16 KB.
 const _: () = assert!(<L39 as fulgurite::Widget>::DEPTH == 41);
-const _: () = assert!(fulgurite::stack_bytes(41) == 11_664);
+const _: () = assert!(fulgurite::stack_bytes(41) == 12_880);
 fulgurite::assert_stack_budget!(L39, 16 * 1024);
 
 fn main() {}
