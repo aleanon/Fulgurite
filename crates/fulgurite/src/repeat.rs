@@ -1141,8 +1141,15 @@ impl<T: Widget + Default + 'static, S: 'static> Node for Repeat<T, S> {
                     Key::PageUp => cur.map_or(0, |a| a.saturating_sub(page)),
                     _ => return false,
                 };
+                // **The ends' keys are the list's at either end**
+                // (M97/T97.4, R-k-close-3; R-j-widgets-2's shape, which
+                // M96/T96.3 fixed in the widgets crate's lists): Home on
+                // the first row moved nothing, declined, and an enclosing
+                // `ScrollView` turned the page behind the open list. An
+                // arrow at an end still declines: the repeater owns its
+                // arrows, so the pass keeps it here anyway.
                 if Some(next) == cur {
-                    return false;
+                    return matches!(key, Key::Home | Key::End | Key::PageUp | Key::PageDown);
                 }
                 self.active = Some(next);
                 // Into view: the least scroll that shows the whole row.
