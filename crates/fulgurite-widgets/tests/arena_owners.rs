@@ -117,9 +117,7 @@ fn owners_in_source() -> Vec<String> {
             if p.is_dir() {
                 // Only each crate's `src`, at any depth below it.
                 let under_src = p.strip_prefix(&root).unwrap().components().nth(1).is_some_and(|c| c.as_os_str() == "src");
-                if p.parent() == Some(root.as_path()) || under_src {
-                    stack.push(p);
-                } else if name == "src" {
+                if p.parent() == Some(root.as_path()) || under_src || name == "src" {
                     stack.push(p);
                 }
             } else if name.ends_with(".rs") && p.strip_prefix(&root).unwrap().components().nth(1).is_some_and(|c| c.as_os_str() == "src") {

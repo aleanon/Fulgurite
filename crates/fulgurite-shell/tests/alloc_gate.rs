@@ -1798,7 +1798,7 @@ fn focus_field<I: fulgurite::invalidate::Invalidation>(h: &mut VarHost<I>) {
 fn var_arms<I: fulgurite::invalidate::Invalidation>() -> Vec<VarArm<I>> {
     use fulgurite::event::{Composition, PointerButton};
     fn at<I: fulgurite::invalidate::Invalidation>(h: &VarHost<I>, k: usize) -> (f32, f32) {
-        centre_of(h, if k % 2 == 0 { "one" } else { "two" })
+        centre_of(h, if k.is_multiple_of(2) { "one" } else { "two" })
     }
     vec![
         VarArm {
@@ -1843,7 +1843,7 @@ fn var_arms<I: fulgurite::invalidate::Invalidation>() -> Vec<VarArm<I>> {
                 // has its centre far below the window.
                 let i = fulgurite::style::index_of_wid(<VarUi as Widget>::SUB_TABLE, "rows").unwrap();
                 let (x, y) = (h.states[i].pos.x + 10.0, h.states[i].pos.y + 10.0);
-                h.post(Event::Scroll { x, y, dx: Default::default(), dy: if k % 2 == 0 { -60.0 } else { 60.0 } });
+                h.post(Event::Scroll { x, y, dx: Default::default(), dy: if k.is_multiple_of(2) { -60.0 } else { 60.0 } });
                 h.pump()
             },
             around: |_, _| {},
@@ -1851,12 +1851,12 @@ fn var_arms<I: fulgurite::invalidate::Invalidation>() -> Vec<VarArm<I>> {
         VarArm {
             name: "Key",
             measured: |h, k| {
-                h.post(Event::Key { key: if k % 2 == 0 { Key::Left } else { Key::Right }, down: true });
+                h.post(Event::Key { key: if k.is_multiple_of(2) { Key::Left } else { Key::Right }, down: true });
                 h.pump()
             },
             around: |h, k| {
                 focus_field(h);
-                h.post(Event::Key { key: if k % 2 == 0 { Key::Left } else { Key::Right }, down: false });
+                h.post(Event::Key { key: if k.is_multiple_of(2) { Key::Left } else { Key::Right }, down: false });
                 h.pump();
             },
         },
@@ -1874,7 +1874,7 @@ fn var_arms<I: fulgurite::invalidate::Invalidation>() -> Vec<VarArm<I>> {
         VarArm {
             name: "Preedit",
             measured: |h, k| {
-                h.compose(Composition::Preedit(if k % 2 == 0 { "p" } else { "" }));
+                h.compose(Composition::Preedit(if k.is_multiple_of(2) { "p" } else { "" }));
                 h.pump()
             },
             around: |h, _| focus_field(h),
@@ -1904,7 +1904,7 @@ fn var_arms<I: fulgurite::invalidate::Invalidation>() -> Vec<VarArm<I>> {
         VarArm {
             name: "Action::Default",
             measured: |h, k| {
-                let wid = if k % 2 == 0 { "one" } else { "two" };
+                let wid = if k.is_multiple_of(2) { "one" } else { "two" };
                 let i = fulgurite::style::index_of_wid(<VarUi as Widget>::SUB_TABLE, wid).unwrap() as u32;
                 h.action(i, fulgurite::Action::Default);
                 h.pump()
@@ -1914,7 +1914,7 @@ fn var_arms<I: fulgurite::invalidate::Invalidation>() -> Vec<VarArm<I>> {
         VarArm {
             name: "Action::Focus",
             measured: |h, k| {
-                let wid = if k % 2 == 0 { "one" } else { "two" };
+                let wid = if k.is_multiple_of(2) { "one" } else { "two" };
                 let i = fulgurite::style::index_of_wid(<VarUi as Widget>::SUB_TABLE, wid).unwrap() as u32;
                 h.action(i, fulgurite::Action::Focus);
                 h.pump()

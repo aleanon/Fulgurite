@@ -97,7 +97,7 @@ impl Images {
 
 impl fulgurite::ImageSource for Images {
     fn image(&self, id: ImageId, _: u32) -> Option<(u32, u32, &[u8])> {
-        let i = id.0 as u32 % IDS;
+        let i = id.0 % IDS;
         let e = 4 + i % 8;
         Some((e, e, &self.0[i as usize]))
     }
@@ -111,7 +111,7 @@ fn frame(l: &mut DisplayList, text: &mut String, k: usize) {
     text.clear();
     write!(text, "frame {k} of the churn, {}", k * 7919).unwrap();
     l.text([8.0, 8.0, 312.0, 30.0], text, 14.0 + (k % 5) as f32, Color(20, 20, 20, 255));
-    let id = ImageId((k as u32 * 13 % IDS) as _);
+    let id = ImageId(k as u32 * 13 % IDS);
     l.image([20.0, 40.0, 60.0, 80.0], id, Color(255, 255, 255, 255), 0);
     let p = |x: f32, y: f32| Point { x, y };
     let c = (k % 97) as f32;
@@ -154,7 +154,7 @@ fn the_gpu_keeps_a_bounded_heap_and_atlas_under_churn() {
     let mut draw = |g: &mut Gpu, l: &mut DisplayList, k: usize| {
         frame(l, &mut text, k);
         g.draw(l, None, Some((page, whole)));
-        if k % 64 == 0 {
+        if k.is_multiple_of(64) {
             g.wait();
         }
     };
