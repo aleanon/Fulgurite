@@ -675,7 +675,39 @@ fn a_tree_publishes_its_selected_row_and_its_branches() {
     assert_eq!((root.is_expanded(), leaf.is_expanded()), (Some(true), None), "the branch's state is not published");
     assert_eq!(tree.active_descendant(), Some(*leaf_id), "the tree does not name its selected row");
     assert!(!tree.supports_action(Ak::Expand) && !tree.supports_action(Ak::Collapse), "a selected leaf has nothing to fold");
+    // **The press's twins** (M97/T97.7, R-k-close-11): on the last shown
+    // row a step back and a click, and no step on; dispatched below.
+    println!(
+        "tree on its last row: Increment {} Decrement {} Click {}",
+        tree.supports_action(Ak::Increment),
+        tree.supports_action(Ak::Decrement),
+        tree.supports_action(Ak::Click)
+    );
+    assert!(
+        !tree.supports_action(Ak::Increment) && tree.supports_action(Ak::Decrement) && tree.supports_action(Ak::Click),
+        "the last shown row's steps: Increment must be absent, Decrement and Click present"
+    );
     let _ = root_id;
+    {
+        let mut app = catalogue::CatApp { ui: build() };
+        app.ui.tree.selected = Some(1);
+        let styles = pass::default_styles(&app.ui);
+        let mut st = vec![fulgurite::NodeState::default(); <Ui as Widget>::NODE_COUNT];
+        pass::layout(&mut app.ui, &styles, &mut st, Constraints { min_w: 0.0, max_w: 800.0, min_h: 0.0, max_h: 20000.0 });
+        let mut input = fulgurite::event::InputState::default();
+        let mut send = |app: &mut catalogue::CatApp, a| {
+            pass::dispatch(app, &styles, &mut st, &mut input, &fulgurite::Event::Action { node: i as u32, action: a })
+        };
+        let up = send(&mut app, fulgurite::Action::Decrement);
+        let at_top = app.ui.tree.selected;
+        let refused = !send(&mut app, fulgurite::Action::Decrement);
+        let click = send(&mut app, fulgurite::Action::Default);
+        let chosen = app.ui.tree.take_chosen();
+        println!("Decrement from row 1: handled {up}, selected {at_top:?}; again refused {refused}; Default handled {click}, chosen {chosen:?}");
+        assert!(up && at_top == Some(0), "Decrement did not step the selection back a row");
+        assert!(refused, "Decrement on the first row was handled");
+        assert!(click && chosen == Some(0), "a click did not choose the selected row");
+    }
 
     // The selected branch: Collapse, and dispatched it folds the leaf away.
     let mut app = catalogue::CatApp { ui: build() };

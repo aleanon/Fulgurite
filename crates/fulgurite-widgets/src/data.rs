@@ -536,6 +536,12 @@ impl<S: TextStorage> Branch<S> {
 /// should not have to re-derive every frame. That is the difference
 /// between this and `DataGrid` (`crate::grid`), whose rows it does not own at all.
 ///
+/// **A reader walks it.** An assistive technology's `Increment` and
+/// `Decrement` step the selection through the shown rows as Down and Up
+/// do, its click chooses the selected row as Enter does, and `Expand` and
+/// `Collapse` fold it; each is published only where it would act
+/// (M97/T97.7, R-k-close-11).
+///
 /// # Capacity and storage — M92/T92.92
 ///
 /// **`N` is how many rows it holds**, a const parameter with no default
@@ -1057,6 +1063,19 @@ impl<const N: usize, S: TextStorage> Node for Tree<N, S> {
             Event::Action { action: fulgurite::Action::Collapse, .. } => {
                 self.selected.filter(|&x| x < self.count && self.has_children(x) && self.open[x]).is_some_and(|x| self.toggle(x))
             }
+            // **What a press does, for an assistive technology** —
+            // M97/T97.7 (R-k-close-11). A press selects a row; the tree is
+            // one node, so a reader steps the selection through the shown
+            // rows as Down and Up do, and chooses it as Enter does.
+            Event::Action { action: fulgurite::Action::Increment, .. } => self.key(Key::Down),
+            Event::Action { action: fulgurite::Action::Decrement, .. } => self.key(Key::Up),
+            Event::Action { action: fulgurite::Action::Default, .. } => match self.selected.filter(|&x| x < self.count) {
+                Some(_) => {
+                    self.chosen = true;
+                    true
+                }
+                None => false,
+            },
             _ => false,
         }
     }
@@ -1171,6 +1190,21 @@ impl<const N: usize, S: TextStorage> Node for Tree<N, S> {
         // `Event::Action` in `on_event`.
         if let Some(sel) = self.selected.filter(|&x| x < self.count && self.has_children(x)) {
             node.add_action(if self.open[sel] { Ak::Collapse } else { Ak::Expand });
+        }
+        // The press's twins (M97/T97.7, R-k-close-11): a step to the next
+        // or the previous shown row, exactly the ones that would move (with
+        // no selection either selects the first), and a click choosing the
+        // selected row.
+        let shown = self.shown().count();
+        let at = self.selected.and_then(|x| self.shown().position(|r| r == x));
+        if shown > 0 && at.is_none_or(|k| k + 1 < shown) {
+            node.add_action(Ak::Increment);
+        }
+        if shown > 0 && at.is_none_or(|k| k > 0) {
+            node.add_action(Ak::Decrement);
+        }
+        if self.selected.is_some_and(|x| x < self.count) {
+            node.add_action(Ak::Click);
         }
     }
     }
