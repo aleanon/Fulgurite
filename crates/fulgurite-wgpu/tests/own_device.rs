@@ -258,3 +258,82 @@ fn a_texture_no_view_can_write_unencoded_is_refused_by_type() {
     // The accept direction on the same renderer: a plain texture still takes the frame.
     assert_eq!(gpu.blit_to(&make(wgpu::TextureFormat::Rgba8Unorm, target, &[])), Ok(()));
 }
+
+/// **Every texture `blit_to` cannot write is a `BlitError`** — M97/T97.18
+/// (R-k-gpu-2, decision Q6 of `docs/plan-review-fixes-a24949d4.md`). The
+/// blit's shader writes a float colour into one single-sampled image, so
+/// a texture whose format is not a float colour (an integer or a depth
+/// format) or that is multisampled cannot be its target. Each was a panic
+/// from the caller's device (wgpu's default handler) before T97.18: in
+/// `create_render_pipeline`, or at the frame encoder's finish. Each case runs on a fresh renderer under
+/// `catch_unwind`, so one panic does not hide the next, and the accepting
+/// case runs in the same session.
+#[test]
+fn every_texture_class_the_blit_cannot_write_is_refused_by_type() {
+    use std::panic::{catch_unwind, AssertUnwindSafe};
+    let Some((instance, adapter, device, queue)) = own_device() else { return };
+    let ctx = GpuContext::from_device(&instance, &adapter, &device, &queue).expect("a context");
+    struct Case {
+        name: &'static str,
+        format: wgpu::TextureFormat,
+        samples: u32,
+        mips: u32,
+        layers: u32,
+        dimension: wgpu::TextureDimension,
+    }
+    let d2 = wgpu::TextureDimension::D2;
+    let case = |name, format, samples, mips, layers, dimension| Case { name, format, samples, mips, layers, dimension };
+    let refused = [
+        case("an integer format", wgpu::TextureFormat::Rgba8Uint, 1, 1, 1, d2),
+        case("a signed integer format", wgpu::TextureFormat::R32Sint, 1, 1, 1, d2),
+        case("four samples", wgpu::TextureFormat::Rgba8Unorm, 4, 1, 1, d2),
+        case("a depth format", wgpu::TextureFormat::Depth32Float, 1, 1, 1, d2),
+        case("a depth-stencil format", wgpu::TextureFormat::Depth24PlusStencil8, 1, 1, 1, d2),
+    ];
+    let accepted = [
+        case("plain Rgba8Unorm", wgpu::TextureFormat::Rgba8Unorm, 1, 1, 1, d2),
+        case("a float format", wgpu::TextureFormat::Rgba16Float, 1, 1, 1, d2),
+    ];
+    let run = |c: &Case| {
+        let tex = device.create_texture(&wgpu::TextureDescriptor {
+            label: Some(c.name),
+            size: wgpu::Extent3d { width: 8, height: 8, depth_or_array_layers: c.layers },
+            mip_level_count: c.mips,
+            sample_count: c.samples,
+            dimension: c.dimension,
+            format: c.format,
+            usage: wgpu::TextureUsages::RENDER_ATTACHMENT,
+            view_formats: &[],
+        });
+        let mut gpu = Gpu::on_context(&ctx, 8, 8).expect("a renderer");
+        gpu.draw(&DisplayList::new(), None, None);
+        let got = catch_unwind(AssertUnwindSafe(|| {
+            let r = gpu.blit_to(&tex);
+            // The pass is submitted with the frame: finish it here, so a
+            // refusal the device would raise on submission raises now.
+            device.poll(wgpu::PollType::wait_indefinitely()).expect("poll");
+            r
+        }));
+        match got {
+            Ok(r) => format!("{r:?}"),
+            Err(_) => "panicked".to_string(),
+        }
+    };
+    let mut wrong = Vec::new();
+    for c in &refused {
+        let got = run(c);
+        println!("{} ({:?}, {} samples, {} mips, {} layers, {:?}): {got}", c.name, c.format, c.samples, c.mips, c.layers, c.dimension);
+        if !got.starts_with("Err(") {
+            wrong.push(format!("{}: {got}", c.name));
+        }
+    }
+    for c in &accepted {
+        let got = run(c);
+        println!("{} ({:?}): {got} (want Ok)", c.name, c.format);
+        if got != "Ok(())" {
+            wrong.push(format!("{}: {got}, want Ok", c.name));
+        }
+    }
+    println!("{} of {} refusals and accepts wrong (bound 0)", wrong.len(), refused.len() + accepted.len());
+    assert!(wrong.is_empty(), "blit_to answered wrongly: {wrong:?}");
+}

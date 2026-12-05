@@ -740,7 +740,13 @@ non-sRGB view** (M96/T96.17, R-j-gpu-1, decision Q8): the target already
 holds sRGB-encoded bytes, and the review's probe found an `Rgba8UnormSrgb`
 blit landing `Color(128, 64, 200)` as `[188, 137, 229]`. A texture made
 without that view format is refused with a `BlitError`, and a window
-surface that offers only sRGB formats is written the same way.
+surface that offers only sRGB formats is written the same way. **So is
+every texture the blit cannot write** (M97/T97.18, R-k-gpu-2, Q6): an
+integer, depth or stencil format (`NotFloatColor`) and a multisampled
+texture (`Multisampled`). Before T97.18, `Rgba8Uint`, `R32Sint`,
+`Depth32Float`, `Depth24PlusStencil8` and a 4-sample `Rgba8Unorm` each
+panicked in the caller's device handler; `tests/own_device.rs` holds all
+five refused and `Rgba8Unorm` and `Rgba16Float` accepted, in one session.
 
 The plan's measurement, this section's method (release `examples/minimal
 --features gpu`, `VmRSS` 4 s after start, median of three, each change

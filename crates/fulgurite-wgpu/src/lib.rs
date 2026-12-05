@@ -3379,9 +3379,23 @@ impl Gpu {
     /// texture was made with it in `view_formats`
     /// (`format.remove_srgb_suffix()`); otherwise this refuses with
     /// [`BlitError::SrgbWithoutLinearView`] and draws nothing.
+    ///
+    /// **Every texture the blit cannot write is refused before anything is
+    /// recorded** (M97/T97.18, R-k-gpu-2, decision Q6 of
+    /// `docs/plan-review-fixes-a24949d4.md`): the blit's shader writes a
+    /// float colour into one single-sampled image, so an integer or a
+    /// depth/stencil format is [`BlitError::NotFloatColor`] and a
+    /// multisampled texture [`BlitError::Multisampled`]. Each was a panic
+    /// from the caller's device handler (`tests/own_device.rs`).
     pub fn blit_to(&mut self, target: &wgpu::Texture) -> Result<(), BlitError> {
         if !target.usage().contains(wgpu::TextureUsages::RENDER_ATTACHMENT) {
             return Err(BlitError::NotRenderTarget { format: target.format() });
+        }
+        if !matches!(target.format().sample_type(None, None), Some(wgpu::TextureSampleType::Float { .. })) {
+            return Err(BlitError::NotFloatColor { format: target.format() });
+        }
+        if target.sample_count() != 1 {
+            return Err(BlitError::Multisampled { format: target.format(), samples: target.sample_count() });
         }
         if self.ctx.is_lost() {
             return Ok(());
@@ -3798,6 +3812,21 @@ pub enum BlitError {
         /// The view format it must allow: `format.remove_srgb_suffix()`.
         needs: wgpu::TextureFormat,
     },
+    /// The format is not a float colour (an integer, depth or stencil
+    /// format), which the blit's shader cannot write (M97/T97.18,
+    /// R-k-gpu-2).
+    NotFloatColor {
+        /// The texture's format.
+        format: wgpu::TextureFormat,
+    },
+    /// The texture has more than one sample; the blit writes one
+    /// single-sampled image (M97/T97.18, R-k-gpu-2).
+    Multisampled {
+        /// The texture's format.
+        format: wgpu::TextureFormat,
+        /// Its sample count.
+        samples: u32,
+    },
 }
 
 impl core::fmt::Display for BlitError {
@@ -3811,6 +3840,12 @@ impl core::fmt::Display for BlitError {
                 "a {format:?} texture needs {needs:?} in its view_formats: writing the sRGB view would encode \
                  every colour twice"
             ),
+            BlitError::NotFloatColor { format } => {
+                write!(f, "a {format:?} texture is not a float colour format, which the blit writes")
+            }
+            BlitError::Multisampled { format, samples } => {
+                write!(f, "a {format:?} texture with {samples} samples cannot be blitted into: the blit writes one sample")
+            }
         }
     }
 }

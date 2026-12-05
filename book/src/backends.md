@@ -135,7 +135,8 @@ the card's memory for the same frame. A program with a wgpu scene of its own bui
 its device instead (`GpuContext::from_device`, `Gpu::on_context`) and
 draws the frame into its own texture (`Gpu::blit_to`); an sRGB texture
 must allow its non-sRGB view format, which is what the frame is written
-through, or the call refuses.
+through, or the call refuses, as it does a texture that is not a float
+colour format or has more than one sample.
 `docs/results-gpu.md` §5 has what the options were measured to save.
 
 ## Choosing what is linked
