@@ -154,7 +154,9 @@ rather than a thing each widget must remember.
 a node, and everything inside it, refuse hits, focus and activation. It
 paints faded, and the agent reports it as disabled. It is a `Style`
 field for the reason the ring is: it cascades, so a rule can switch a
-whole form section off.
+whole form section off, and the cascade carries the flag down to
+everything the section holds, which is what fades it (M97/T97.6). A
+`:disabled` rule still matches only a node disabled by a rule of its own.
 
 `focus_visible` distinguishes keyboard focus from pointer focus, so a
 click does not leave a ring behind. The ring itself is drawn by the host,

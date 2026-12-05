@@ -1113,6 +1113,14 @@ set `disabled` (`Stylesheet::new` panics, the lowering refuses), it stands
 in the subject only, and both states need `alloc`. The second walk is out
 of line, because inlined it cost every cascade (`docs/results-lss-parity.md`
 §11).
+**AMENDED 2026-12-05 (M97/T97.6, R-k-core-style-lss-1):** after every rule
+has applied, the cascade carries a resolved `disabled: true` down to every
+descendant (`style::inherit_disabled`, only for a sheet that disables
+anything), so each node's `record_painted` fades it and input, the
+announcement and paint read one answer. It runs after `:disabled`'s second
+walk, so the state still matches only a node a rule disabled (Q5 keeps the
+limit above). An arena's rows are faded by their owner at layout
+(`ops::fade_rows`).
 **AMENDED 2026-12-01 (M64/T64.7):** `@media` blocks are sheets a host
 includes or not. Each lowers to `style::Media` — queries, any of which may
 match, each inclusive bounds on the window's logical width and height, its

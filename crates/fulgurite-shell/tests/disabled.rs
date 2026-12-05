@@ -317,3 +317,207 @@ mod field {
         assert_eq!(text, "XY", "the commit replaced the selection and the paste followed it");
     }
 }
+
+// --- every catalogue kind inside a disabled column: M97/T97.6 -------------
+
+#[path = "../../fulgurite-widgets/tests/catalogue/mod.rs"]
+mod catalogue;
+use fulgurite::Node as _;
+
+/// The whole catalogue inside one column, `#form`: what a form section
+/// switched off with `#form { disabled: true }` holds.
+#[derive(StaticTree, Default)]
+#[widget(column, spacing = 0.0)]
+struct FormUi {
+    #[widget_id("form")]
+    cat: catalogue::Ui,
+}
+
+/// Split, so the catalogue's handlers (`fn(&mut CatApp, ..)`) run on `st`.
+#[derive(DeriveApp, Default)]
+struct FormApp {
+    #[tree]
+    ui: FormUi,
+    #[state]
+    st: catalogue::CatApp,
+}
+
+const FT: &[fulgurite::desc::NodeDesc] = <FormUi as fulgurite::Widget>::SUB_TABLE;
+/// Tall enough that the whole catalogue is laid out, and every control in it can be pressed.
+const FORM_H: u32 = 20_000;
+
+fn form_host<I: fulgurite::invalidate::Invalidation>(disabled: bool, late: bool) -> Host<FormApp, fulgurite::Incremental, I> {
+    let app = FormApp { ui: FormUi { cat: catalogue::build() }, ..FormApp::default() };
+    let mut h: Host<FormApp, fulgurite::Incremental, I> = Host::new(app, 800, FORM_H);
+    let sheet = |d: bool| [Rule::new(Selector::Id("form"), Patch::new().disabled(d))];
+    // At build, or after a frame laid out enabled: the flip is what
+    // `Boundaries` must carry to the clean nodes under `#form`.
+    h.set_stylesheet(&sheet(disabled && !late));
+    h.pump();
+    h.pump();
+    if late {
+        h.set_stylesheet(&sheet(disabled));
+        h.pump();
+        h.pump();
+    }
+    h
+}
+
+/// Every command node `i` paints with a colour, in order: its kind and
+/// the colour's alpha.
+fn colours(h: &Host<FormApp, fulgurite::Incremental, impl fulgurite::invalidate::Invalidation>, i: usize) -> Vec<(&'static str, fulgurite::display::Rect, u8)> {
+    use fulgurite::Cmd;
+    let mut dl = fulgurite::DisplayList::new();
+    let mut ov = fulgurite::overlay::Overlays::<8>::default();
+    {
+        let mut d = fulgurite::overlay::Deferring::new(&mut dl, &mut ov);
+        h.app.ui.node(i).paint(&h.states, i, &mut d);
+    }
+    dl.cmds
+        .iter()
+        .filter_map(|c| match *c {
+            Cmd::Rect { rect, color } => Some(("rect", rect, color.3)),
+            Cmd::RoundedRect { rect, color, .. } => Some(("rounded rect", rect, color.3)),
+            Cmd::StrokedRect { rect, color, .. } => Some(("stroked rect", rect, color.3)),
+            Cmd::Text { rect, color, .. } => Some(("text", rect, color.3)),
+            Cmd::Line { a, b, color, .. } => Some(("line", [a.x, a.y, b.x, b.y], color.3)),
+            Cmd::Shadow { rect, color, .. } => Some(("shadow", rect, color.3)),
+            _ => None,
+        })
+        .collect()
+}
+
+/// Node `i`'s own coloured commands: its paint less what each of its
+/// table children paints (a container paints its children through
+/// `ops::paint_child`), so a failure is named once, by the node that drew it.
+fn own_colours(h: &Host<FormApp, fulgurite::Incremental, impl fulgurite::invalidate::Invalidation>, i: usize) -> Vec<(&'static str, u8)> {
+    let mut mine = colours(h, i);
+    for c in (i + 1..FT.len()).filter(|&c| FT[c].parent as usize == i) {
+        for (k, r, _) in colours(h, c) {
+            if let Some(at) = mine.iter().position(|m| m.0 == k && m.1 == r) {
+                mine.remove(at);
+            }
+        }
+    }
+    mine.into_iter().map(|(k, _, a)| (k, a)).collect()
+}
+
+/// **Kinds that paint a colour their faded state does not carry**, each
+/// an open finding with a text its failures carry; each must still be
+/// red, and its fix removes the line.
+const KNOWN: &[(&str, &str)] = &[
+    ("R-k-close-8", ": a shadow at"),
+    ("R-k-close-9", "checkbox #CheckBox-on"),
+    ("R-k-close-9", "switch #Switch-"),
+    ("R-k-close-9", "radio #Radio-on"),
+    ("R-k-close-9", "piechart #PieChart"),
+    ("R-k-close-9", "colorpad #Pad (node 62): a rounded rect"),
+    ("R-k-close-9", "colorpicker #ColorPicker"),
+    ("R-k-close-9", "pagination #Pagination"),
+    ("R-k-close-9", "datagrid #DataGrid"),
+    ("R-k-close-9", "selectable #Selectable"),
+];
+
+/// **Every catalogue kind inside a disabled column is switched off, and
+/// looks it** — M97/T97.6 (R-k-core-style-lss-1, the paint half; Q5).
+/// For each node of `#form`'s subtree with a box, under both strategies,
+/// with the column disabled at build and after a first frame laid out
+/// enabled:
+///
+/// - **paint**: every colour it paints has at most 40% of the alpha the
+///   same node paints enabled (`ops::record_painted`'s fade), plus one
+///   for rounding;
+/// - **hit**: a press at its centre is not handled;
+/// - **focus**: Tab from nowhere focuses nothing under `#form`.
+///
+/// And the other direction: enabled, at least one press at a control's
+/// centre is handled and Tab lands under `#form`, so the refusals are
+/// the flag's.
+#[test]
+fn every_kind_in_a_disabled_column_is_off_and_looks_it() {
+    fn run<I: fulgurite::invalidate::Invalidation>(tag: &str, late: bool) -> Vec<String> {
+        let mut bad = Vec::new();
+        let form = fulgurite::style::index_of_wid(FT, "form").unwrap();
+        let span = fulgurite::style::subtree_range(FT, form);
+        let on = form_host::<I>(false, false);
+        let mut off = form_host::<I>(true, late);
+        let mut faded = 0;
+        for k in span.clone() {
+            let (a, b) = (on.states[k], off.states[k]);
+            if a.size.w <= 0.0 || a.size.h <= 0.0 || a.pos != b.pos || a.size != b.size {
+                continue;
+            }
+            let (ca, cb) = (own_colours(&on, k), own_colours(&off, k));
+            let mut live: Vec<(&str, u8, u8)> =
+                ca.iter().zip(&cb).filter(|(x, y)| x.0 == y.0 && x.1 > 0 && y.1 as u16 > x.1 as u16 * 2 / 5 + 1).map(|(x, y)| (x.0, x.1, y.1)).collect();
+            live.dedup_by_key(|l| l.0);
+            for (what, a, b) in &live {
+                let n = off.app.ui.node(k);
+                bad.push(format!("{tag}: {} #{} (node {k}): a {what} at alpha {a} enabled and {b} disabled", n.kind_name(), FT[k].wid));
+            }
+            if live.is_empty() && !ca.is_empty() {
+                faded += 1;
+            }
+        }
+        let mut pressed = 0;
+        for k in span.clone().filter(|&k| FT[k].is_focusable()) {
+            let s = off.states[k];
+            if s.size.w <= 0.0 || s.size.h <= 0.0 || s.pos.y + s.size.h / 2.0 > FORM_H as f32 {
+                continue;
+            }
+            let (x, y) = (s.pos.x + s.size.w / 2.0, s.pos.y + s.size.h / 2.0);
+            off.post(Event::PointerDown { x, y, button: fulgurite::PointerButton::Left, clicks: 1 });
+            let a = off.pump();
+            off.post(Event::PointerUp { x, y, button: fulgurite::PointerButton::Left });
+            let b = off.pump();
+            pressed += 1;
+            if a || b {
+                bad.push(format!("{tag}: {} #{} (node {k}): a press at its centre ({x:.0}, {y:.0}) was handled", off.app.ui.node(k).kind_name(), FT[k].wid));
+            }
+        }
+        // Enabled again: every node paints what it paints enabled.
+        let mut back = form_host::<I>(true, false);
+        back.set_stylesheet(&[Rule::new(Selector::Id("form"), Patch::new().disabled(false))]);
+        back.pump();
+        back.pump();
+        for k in span.clone() {
+            if on.states[k].size.w > 0.0 && own_colours(&on, k) != own_colours(&back, k) {
+                bad.push(format!("{tag}: {} #{} (node {k}): enabled again, paints {:?}, enabled {:?}", back.app.ui.node(k).kind_name(), FT[k].wid, own_colours(&back, k), own_colours(&on, k)));
+            }
+        }
+        off.input.focus = None;
+        off.post(Event::Key { key: Key::Tab, down: true });
+        off.pump();
+        if let Some(f) = off.input.focus.filter(|&f| span.contains(&(f as usize))) {
+            bad.push(format!("{tag}: Tab focused node {f} (#{}) under the disabled #form", FT[f as usize].wid));
+        }
+        println!("{tag}: {faded} nodes faded, {pressed} controls pressed, {} failures", bad.len());
+        assert!(faded > 50 && pressed > 10, "{tag}: setup: only {faded} nodes compared and {pressed} pressed");
+        bad
+    }
+    // The other direction: enabled, a press lands and Tab enters `#form`.
+    let mut on = form_host::<fulgurite::Boundaries<256>>(false, false);
+    on.post(Event::Key { key: Key::Tab, down: true });
+    on.pump();
+    let span = fulgurite::style::subtree_range(FT, fulgurite::style::index_of_wid(FT, "form").unwrap());
+    assert!(on.input.focus.is_some_and(|f| span.contains(&(f as usize))), "setup: Tab did not enter the enabled #form ({:?})", on.input.focus);
+    let mut bad = Vec::new();
+    for late in [false, true] {
+        let when = if late { "after a frame" } else { "at build" };
+        bad.extend(run::<fulgurite::Boundaries<256>>(&format!("boundaries, {when}"), late));
+        bad.extend(run::<fulgurite::invalidate::Everything>(&format!("everything, {when}"), late));
+    }
+    let mut wrong = Vec::new();
+    for (id, text) in KNOWN {
+        let n = bad.iter().filter(|b| b.contains(text)).count();
+        println!("known {id} ({text:?}): {n} failures");
+        if n == 0 {
+            wrong.push(format!("known member {id} ({text:?}) is green now: remove it from KNOWN"));
+        }
+    }
+    let rest: Vec<&String> = bad.iter().filter(|b| !KNOWN.iter().any(|(_, t)| b.contains(t))).collect();
+    for b in rest.iter().take(30) {
+        println!("  {b}");
+    }
+    assert!(rest.is_empty() && wrong.is_empty(), "{} failures inside a disabled column that no known member carries, {wrong:?}; first: {:?}", rest.len(), rest.first());
+}

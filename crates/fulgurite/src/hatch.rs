@@ -773,6 +773,11 @@ impl<W: Widget> Node for List<W> {
             mx = mx.max(s.w);
         }
         cx.changed = frame;
+        // A disabled list's items look it (M97/T97.6): they are not on the
+        // main table, where the cascade carries the flag down.
+        if style[i].disabled {
+            crate::ops::fade_rows(states, istyle);
+        }
         // Kept for its capacity: a list that names a row a frame
         // allocates for it once.
         self.rows = named;
@@ -1288,6 +1293,10 @@ impl<S> Node for Dyn<S> {
         let own = crate::ops::within_own_size(limits, &style[i]);
         let size = inner.layout(cx, own, istyle, states, 0);
         cx.changed = frame;
+        // A disabled island looks it (M97/T97.6), as `List`'s items.
+        if style[i].disabled {
+            crate::ops::fade_rows(states, istyle);
+        }
         let size = crate::ops::resolve_self(limits, &style[i], size);
         st[i].constraints = limits;
         st[i].size = size;

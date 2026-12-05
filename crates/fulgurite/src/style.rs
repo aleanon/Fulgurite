@@ -4400,11 +4400,16 @@ pub struct Stylesheet<'a> {
     /// cascade asked every rule this on every call, which a re-cascade of
     /// one node paid in full.
     repair: bool,
+    /// Whether any rule sets `disabled: true` — M97/T97.6: the cascade
+    /// then carries the flag down to every descendant
+    /// ([`cascade_nodes`]), found by the same walk, so a sheet that
+    /// disables nothing pays nothing.
+    disables: bool,
 }
 
 impl Stylesheet<'static> {
     /// No rules.
-    pub const EMPTY: Stylesheet<'static> = Stylesheet { rules: &[], states: StateSet::NONE, repair: false };
+    pub const EMPTY: Stylesheet<'static> = Stylesheet { rules: &[], states: StateSet::NONE, repair: false, disables: false };
 }
 
 impl<'a> Stylesheet<'a> {
@@ -4412,7 +4417,7 @@ impl<'a> Stylesheet<'a> {
     /// the first two rules out of order — at build time when evaluated in
     /// a `const`. A sheet whose order is not known: [`Stylesheet::sort`].
     pub const fn new(rules: &'a [Rule]) -> Stylesheet<'a> {
-        let (disorder, states, repair) = scan(rules);
+        let (disorder, states, repair, disables) = scan(rules);
         if let Some(k) = disorder {
             disorder_panic(rules, k);
         }
@@ -4444,15 +4449,15 @@ impl<'a> Stylesheet<'a> {
                 k += 1;
             }
         }
-        Stylesheet { rules, states, repair }
+        Stylesheet { rules, states, repair, disables }
     }
 
     /// `rules` when they are in order, or the index of the first rule
     /// that is less specific than the one before it.
     pub const fn checked(rules: &'a [Rule]) -> Result<Stylesheet<'a>, usize> {
         match scan(rules) {
-            (Some(k), _, _) => Err(k),
-            (None, states, repair) => Ok(Stylesheet { rules, states, repair }),
+            (Some(k), _, _, _) => Err(k),
+            (None, states, repair, disables) => Ok(Stylesheet { rules, states, repair, disables }),
         }
     }
 
@@ -4468,8 +4473,8 @@ impl<'a> Stylesheet<'a> {
                 j -= 1;
             }
         }
-        let (_, states, repair) = scan(rules);
-        Stylesheet { rules, states, repair }
+        let (_, states, repair, disables) = scan(rules);
+        Stylesheet { rules, states, repair, disables }
     }
 
     /// The rules, in cascade order.
@@ -4509,12 +4514,13 @@ pub struct SheetBuf {
     rules: Vec<Rule>,
     states: StateSet,
     repair: bool,
+    disables: bool,
 }
 
 #[cfg(feature = "alloc")]
 impl Default for SheetBuf {
     fn default() -> Self {
-        SheetBuf { rules: Vec::new(), states: StateSet::NONE, repair: false }
+        SheetBuf { rules: Vec::new(), states: StateSet::NONE, repair: false, disables: false }
     }
 }
 
@@ -4531,12 +4537,12 @@ impl SheetBuf {
         self.rules.clear();
         self.rules.extend_from_slice(rules);
         let s = Stylesheet::sort(&mut self.rules);
-        (self.states, self.repair) = (s.states, s.repair);
+        (self.states, self.repair, self.disables) = (s.states, s.repair, s.disables);
     }
 
     /// The sheet, in cascade order, without walking it.
     pub fn sheet(&self) -> Stylesheet<'_> {
-        Stylesheet { rules: &self.rules, states: self.states, repair: self.repair }
+        Stylesheet { rules: &self.rules, states: self.states, repair: self.repair, disables: self.disables }
     }
 
     /// The rules, in cascade order.
@@ -4560,7 +4566,7 @@ impl SheetBuf {
             self.rules.extend_from_slice(p);
         }
         let s = Stylesheet::sort(&mut self.rules);
-        (self.states, self.repair) = (s.states, s.repair);
+        (self.states, self.repair, self.disables) = (s.states, s.repair, s.disables);
     }
 }
 
@@ -4681,10 +4687,11 @@ impl Media {
 /// The first `k` with `rules[k]` less specific than `rules[k - 1]`, every
 /// state the rules name, and whether any needs the cascade's repair: one
 /// walk.
-const fn scan(rules: &[Rule]) -> (Option<usize>, StateSet, bool) {
+const fn scan(rules: &[Rule]) -> (Option<usize>, StateSet, bool, bool) {
     let mut disorder = None;
     let mut states = StateSet::NONE;
     let mut repair = false;
+    let mut disables = false;
     let mut k = 0;
     while k < rules.len() {
         if disorder.is_none() && k > 0 && rules[k].selector.specificity() < rules[k - 1].selector.specificity() {
@@ -4694,9 +4701,10 @@ const fn scan(rules: &[Rule]) -> (Option<usize>, StateSet, bool) {
             states = states.union(c.states);
         }
         repair |= rules[k].patch.needs_repair();
+        disables |= matches!(rules[k].patch.disabled, Some(true));
         k += 1;
     }
-    (disorder, states, repair)
+    (disorder, states, repair, disables)
 }
 
 /// The panic for a sheet out of order, naming both rules. Built into a
@@ -5223,8 +5231,39 @@ fn cascade_nodes(
     // so a clean sheet runs exactly the loop it ran before M55 (the branch
     // measured outside `cascade_deep`'s spread — `docs/results-derive-dx.md`).
     if sheet.repair {
-        for i in range {
+        for i in range.clone() {
             repair_style(&mut out[i]);
+        }
+    }
+    if sheet.disables {
+        inherit_disabled(table, out, range);
+    }
+}
+
+/// **A disabled node disables what it holds** — M97/T97.6
+/// (R-k-core-style-lss-1, the paint half; Q5). Input, focus, activation
+/// and the announcement already walked the ancestors
+/// (`pass::disabled_at`); paint read the node's own flag
+/// (`ops::record_painted`), so a button inside `#form { disabled: true }`
+/// refused every press and was drawn live. The resolved flag is carried
+/// down here instead, after every rule has applied, so each node's
+/// `record_painted` fades it and every consumer reads one answer. Parents
+/// precede children in a table, and a partial cascade is a subtree whose
+/// parent's row is already resolved, so one forward walk is enough.
+///
+/// **After the walk, not in it**: `:disabled`'s second phase has already
+/// asked each node's own flag, so a `button:disabled` rule still does not
+/// match through an ancestor (M64/T64.6's limit, kept by Q5). An arena's
+/// rows are not on the main table's parent chain: their owner fades them
+/// at layout (`hatch::List`, `hatch::Dyn`, `repeat::Repeat`). Cold and out
+/// of line, and only for a sheet that disables something.
+#[cold]
+#[inline(never)]
+fn inherit_disabled(table: &[NodeDesc], out: &mut [Style], range: core::ops::Range<usize>) {
+    for i in range {
+        let p = table[i].parent;
+        if p != crate::desc::NO_PARENT && out[p as usize].disabled {
+            out[i].disabled = true;
         }
     }
 }

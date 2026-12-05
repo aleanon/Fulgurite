@@ -911,6 +911,11 @@ impl<T: Widget + Default + 'static, S: 'static> Node for Repeat<T, S> {
             }
         }
         cx.changed = frame;
+        // A disabled repeater's rows look it (M97/T97.6): they are not on
+        // the main table, where the cascade carries the flag down.
+        if style[i].disabled {
+            crate::ops::fade_rows(states, row_style);
+        }
 
         // **`record_painted`, not two field writes.** This wrote only
         // `constraints` and `size`, so a repeater's `background`,

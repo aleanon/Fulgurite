@@ -580,3 +580,16 @@ Defects found while building or closing the fixes are filed here as
 - **Claim.** R-k-close-6's twin in the four pickers: the trigger is offered the picker's offer, not its box, and fills it, so at `Fixed(45)` in a 90 px window the trigger is 90 wide.
 - **Showing.** `event_matrix.rs`, `layout`, as R-k-close-6.
 - **Evidence.** At `63c6806d`, under both strategies: `colorpicker #ColorPicker at Fixed(45) in a 90 px window (45.0 wide): colorpicker #picker-trigger (offered max_w 90) ends 45.0 px past its edge`, and the date, time and file pickers the same (Layout x Resize 8).
+
+**R-k-close-8: A disabled node's shadow is drawn at full strength.** S4, confirmed, shown by T97.6's gate. `crates/fulgurite/src/ops.rs` (`shadow_look`, `record_painted`). Filed by T97.6.
+
+- **Claim.** `record_painted`'s disabled branch fades a node's foreground, background and border to 40% and stamps its shadow look unfaded, and `ops::shadow_look` hands the painter the stamped colour (or `SHADOW_COLOR`) whatever `NodeState::disabled` says. So a disabled card, toast, app bar, list or pad keeps its full drop shadow under a faded body. It is not the container half of R-k-core-style-lss-1: a node disabled by a rule of its own does it too.
+- **Showing.** `crates/fulgurite-shell/tests/disabled.rs`, `every_kind_in_a_disabled_column_is_off_and_looks_it`: each node's own coloured commands with `#form` enabled and disabled, every alpha disabled at most 40% of enabled.
+- **Evidence.** At `73d2df7f` with T97.6's cascade fix, under both strategies, at build and after a frame: `optionlist #OptionList (node 35): a shadow at alpha 80 enabled and 80 disabled`, and `CommandList`, `Pad`, `AppBar`, `Card`, `Toast` the same (24 failures).
+
+**R-k-close-9: Nine kinds paint colours their faded state does not carry.** S4, confirmed, shown by T97.6's gate. `crates/fulgurite-widgets/src` (`toggle.rs`, `chart.rs`, `pick.rs`, `data.rs`, `grid.rs`, `selectable.rs`). Filed by T97.6.
+
+- **Claim.** `record_painted` fades the colours a node's state carries; a widget that paints a colour of its own (a check mark, a switch's knob, a radio's dot, a chart's slices, a pad's swatches, a picker's swatch, a pagination's ellipsis line, a grid's stripes and cell ring, a selection's tint) paints it unfaded whether the node is disabled by its own rule or by its container's. The control looks half switched off.
+- **Showing.** As R-k-close-8.
+- **Evidence.** At `73d2df7f` with T97.6's cascade fix, under both strategies, at build and after a frame: `checkbox #CheckBox-on (node 7): a line at alpha 255 enabled and 255 disabled`; `switch #Switch-off`/`#Switch-on` a rounded rect at 255; `radio #Radio-on` a rounded rect at 255; `piechart #PieChart` a line at 255; `colorpad #Pad` a rounded rect at 255; `colorpicker #ColorPicker` a rounded rect at 255; `pagination #Pagination` a line at 96; `datagrid #DataGrid` a rect at 16 and a stroked rect at 51; `selectable #Selectable` a rect at 64 (44 failures).
+

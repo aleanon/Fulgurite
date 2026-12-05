@@ -92,8 +92,13 @@ fn a_disabled_rule_applies_to_what_the_other_rules_disabled() {
     assert_eq!(s[go].font_size, 40.0, "the second phase lost the sheet's order: `#go:disabled`'s 40 should beat `.go:disabled`'s 30");
     assert!(!s[other].disabled, "setup: the second `.go` was disabled");
     assert_ne!(s[other].background, RED, "`.go:disabled` matched a node no rule disabled");
-    assert!(s[card].disabled && !s[deep].disabled, "setup: `#card` disabled and its child not");
+    // The child is disabled by its ancestor (M97/T97.6: the cascade
+    // carries the flag down, so it paints faded), and still meets no
+    // `:disabled` rule: neither its own `.go:disabled`, since the flag is
+    // carried after the walk, nor the ancestor step (Q5 keeps T64.6's limit).
+    assert!(s[card].disabled && s[deep].disabled, "`#card` disabled, and its child by it");
     assert_ne!(s[deep].background, BLUE, "an ancestor's `:disabled` matched: only the subject's is resolved");
+    assert_ne!(s[deep].background, RED, "`.go:disabled` matched a node disabled only by its ancestor");
 
     // A sheet without the state cascades as before: no second walk.
     let plain = styled(&rules[1..2]);

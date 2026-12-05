@@ -1316,6 +1316,34 @@ fn settle_limited(st: &mut [NodeState], i: usize, min_w: f32, max_w: f32, min_h:
 /// transition table, and a layout that reset it would end a transition
 /// early. Where the build honours an opacity ([`HONOURS_OPACITY`]) it
 /// stamps the node's fade into bits 16–23 (M63/T63.4), keeping the rest.
+/// **An arena's rows, faded as their disabled owner's** — M97/T97.6
+/// (R-k-core-style-lss-1). The cascade carries `disabled` down the main
+/// table (`style::cascade_nodes`), and a row is not on it: its style row is
+/// its template's, shared by every row. So an owner whose own style is
+/// disabled (`hatch::List`, `hatch::Dyn`, `repeat::Repeat`) calls this on
+/// its rows' states after laying them out: every node not already faded
+/// takes [`record_painted`]'s disabled colours from its template style
+/// (`style[k % style.len()]`) and the flag. A row its layout skipped is
+/// already faded, so this is idempotent. Cold: only a disabled owner calls it.
+#[cold]
+#[inline(never)]
+pub fn fade_rows(states: &mut [NodeState], style: &[Style]) {
+    if style.is_empty() {
+        return;
+    }
+    let fade = |c: crate::display::Color| crate::display::Color(c.0, c.1, c.2, (c.3 as u16 * 2 / 5) as u8);
+    for (k, s) in states.iter_mut().enumerate() {
+        if s.disabled {
+            continue;
+        }
+        let t = &style[k % style.len()];
+        s.disabled = true;
+        s.fg = fade(t.color);
+        s.bg = fade(t.background);
+        s.border_color = fade(t.border_color);
+    }
+}
+
 pub fn record_painted(
     st: &mut [NodeState],
     i: usize,

@@ -934,6 +934,28 @@ navigation keys T97.1 names; nothing in the plan contradicts Q1–Q13.
   "selectable text" is one line; under the matrix's face the label wraps
   at 40 and 90, and every tinted row is inside the box. `Video` does show,
   in both columns, and is filed as R-k-close-5.
+- **T97.6: the fade reaches the node through the cascade, neither of the
+  plan's two routes.** A flag layout carries down needed every
+  hand-written leaf's `record_painted` to see it (no `LayoutCx` there),
+  and a changed signature touched every widget. The cascade already has
+  the table and resolves parents first: after every rule (and after
+  `:disabled`'s second walk, so Q5's limit holds) it carries `disabled:
+  true` down (`style::inherit_disabled`, only for a sheet that disables
+  anything). Each node's `record_painted` then fades itself, input and
+  paint read one answer, it reaches a firmware's cascade unchanged
+  (`firmware-delta` +0 everywhere), and no emitted layout code moved
+  (`just stack` unchanged). **Boundaries' flip was already covered**: a
+  sheet change marks every node (`apply_sheet`), and the gate's "after a
+  frame" leg and its "enabled again" check show it. An arena's rows,
+  off the main table, are faded by their owner (`ops::fade_rows` in
+  `List`, `Dyn`, `Repeat`): `DataGrid`'s rows were the gate's one member
+  in that case.
+- **T97.6: the gate filed what a directly disabled node does too.**
+  R-k-close-8 (shadows) and R-k-close-9 (nine kinds' own colours) are not
+  the container half: they read the node's own `disabled` and never
+  faded. The gate judges every coloured command a node draws against the
+  same node enabled, which no earlier test of `disabled` did (they read
+  `NodeState::bg`).
 - **T97.5: `check_wrappers.sh`'s wider match met a probe.** Matching any
   `<binding>.layout(` found five widgets whose `probe` calls
   `self.layout(` (their own layout, not a child's); the match excludes
@@ -1002,7 +1024,9 @@ navigation keys T97.1 names; nothing in the plan contradicts Q1–Q13.
 | R-k-close-2 | S3 | T97.3 | fixed | `998d44f1`: `TextArea::compose` keeps a tab; T97.0 Filter x Preedit/Commit 4/12 to 0 |
 | R-k-close-3 | S3 | T97.4 | fixed | `d3fcb217`: an open `Select`'s list let the page keys bubble at its ends; T97.4 Own x Key 272 to 0 |
 | R-k-close-4 | S3 | T97.4 | fixed | `63c6806d`: a reveal walked past a popup into the page's scroller; T97.4 Own x Key 162 to 0 |
-| R-k-close-5 | S4 | T97.5 | open | `Video` lays its controls out and paints its time past a narrow box; T97.5 Layout x Resize 2, Paint x Resize 4 |
+| R-k-close-5 | S4 | T97.5 | fixed | `73d2df7f`: `Video` laid its controls out and painted its time past a narrow box; T97.5 Layout x Resize 2, Paint x Resize 4 to 0 |
 | R-k-close-6 | S4 | T97.5 | fixed | `b1c905f1`: a chooser laid its field out across its offer; T97.5 Layout x Resize 4 to 0 |
 | R-k-close-7 | S4 | T97.5 | fixed | `2c7e4e8a`: a picker laid its trigger out across its offer; T97.5 Layout x Resize 8 to 0 |
+| R-k-close-8 | S4 | T97.6 | open | a disabled node's shadow is drawn at full strength; T97.6 gate 24 |
+| R-k-close-9 | S4 | T97.6 | open | nine kinds paint colours their faded state does not carry; T97.6 gate 44 |
 <!-- ledger:end -->
