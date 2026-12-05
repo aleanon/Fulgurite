@@ -577,7 +577,14 @@ impl<S: 'static> Node for Video<S> {
         let pic_h = (size.h - CONTROLS_H).max(0.0);
         self.picture.layout(cx, Constraints::tight(size.w, pic_h), style, st, i + Self::PICTURE);
         let btn_h = 32.0_f32.min(CONTROLS_H);
-        self.play.layout(cx, Constraints::tight(PLAY_W, btn_h), style, st, i + Self::PLAY);
+        // **Inside its own box** — M97/T97.5, R-k-close-5: the button was
+        // laid out at `PLAY_W` whatever the box, so a 45 px player held a
+        // 76 px button 39 px past its edge. A box with no room for it
+        // between the row's gaps lays it out at zero: a narrower button
+        // could not hold "Pause", and the player's own default action
+        // still plays and pauses.
+        let play_w = if size.w >= PLAY_W + 2.0 * GAP { PLAY_W } else { 0.0 };
+        self.play.layout(cx, Constraints::tight(play_w, btn_h), style, st, i + Self::PLAY);
         let track_w = (size.w - 2.0 * GAP - PLAY_W - 2.0 * GAP - TIME_W).max(0.0);
         self.track.layout(cx, Constraints::tight(track_w, TRACK_H), style, st, i + Self::TRACK);
         record_painted(st, i, limits, size, &me)
@@ -605,7 +612,13 @@ impl<S: 'static> Node for Video<S> {
         fulgurite::ops::paint_child(&self.picture, st, i + Self::PICTURE, out);
         fulgurite::ops::paint_child(&self.play, st, i + Self::PLAY, out);
         fulgurite::ops::paint_child(&self.track, st, i + Self::TRACK, out);
-        // The time, in its own box at the row's end, centred on the row.
+        // The time, in its own box at the row's end, centred on the row,
+        // **when the row has room for it** beside the button (M97/T97.5,
+        // R-k-close-5): placed from the right edge, it was drawn left of
+        // a box narrower than the row, 72 px before a 40 px player.
+        if r[2] - r[0] < GAP + PLAY_W + GAP + TIME_W + GAP {
+            return;
+        }
         let px = st[i].font_size;
         let row_y = r[1] + st[i + Self::PICTURE].size.h;
         let x0 = r[2] - GAP - TIME_W;
