@@ -442,8 +442,12 @@ impl Node for NumberInput {
             // caret move or a selection is not one.
             _ => {
                 let before = text_sig(self.field.as_str());
+                let composing = self.field.preedit().is_some();
                 let took = self.field.on_event(ev, cx);
-                self.edited |= text_sig(self.field.as_str()) != before;
+                // A composition the event ended as typed text (a focus
+                // loss, a caret move) is an edit too: its text is kept.
+                self.edited |= text_sig(self.field.as_str()) != before
+                    || (composing && self.field.preedit().is_none());
                 took
             }
         }
