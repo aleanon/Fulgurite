@@ -549,8 +549,14 @@ fn overlaid<S: crate::event::App, O: crate::overlay::OverlaySink>(
         let table = <S::Tree as crate::widget::Widget>::SUB_TABLE;
         let span = crate::style::subtree_range(table, top);
         let back = input.mods.has(crate::event::Mods::SHIFT);
-        let (modal, consumes) =
-            overlay_node(state.tree(), st, at).map_or((false, false), |(n, _, _)| (n.is_modal(), n.dismissal_consumes_press()));
+        // **A window-anchored overlay is not a menu** — M97/T97.7,
+        // R-k-close-10. It hangs from nothing, so it has no outside to
+        // close it (M57/B34, `Node::dismissed_by_outside_press`), and Tab
+        // closing it took a toast away on the first Tab after it showed.
+        // Tab walks it in table order, as it walks a passive one.
+        let (modal, consumes) = overlay_node(state.tree(), st, at).map_or((false, false), |(n, _, _)| {
+            (n.is_modal(), n.dismissal_consumes_press() && n.dismissed_by_outside_press())
+        });
         if modal {
             // **The focused widget first** — M91/T91.12, R-core-event-7:
             // M57/B25's offer, which `dispatch_at` makes outside an

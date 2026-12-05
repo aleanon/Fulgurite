@@ -252,7 +252,10 @@ from answering for the dialog under it):
   the same path Escape takes, so the owner hears about it (a controlled
   `Select` clears its `open`), and Tab moves on from where focus was.
 * a **passive** overlay, a tooltip, is not Tab's business at all. Nor
-  does it hide the focus ring of the control it describes.
+  does it hide the focus ring of the control it describes. Neither is a
+  **window-anchored** one, a toast: it hangs from nothing, so it has no
+  outside to close it, and Tab walks into it in table order (M97/T97.7),
+  which is how a keyboard reaches a closable toast's ×.
 
 Escape is the exception: it closes the topmost overlay of any kind, so
 the first Escape closes a tooltip shown on focus and leaves focus where

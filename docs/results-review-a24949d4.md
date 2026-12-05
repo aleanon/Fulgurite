@@ -593,3 +593,9 @@ Defects found while building or closing the fixes are filed here as
 - **Showing.** As R-k-close-8.
 - **Evidence.** At `73d2df7f` with T97.6's cascade fix, under both strategies, at build and after a frame: `checkbox #CheckBox-on (node 7): a line at alpha 255 enabled and 255 disabled`; `switch #Switch-off`/`#Switch-on` a rounded rect at 255; `radio #Radio-on` a rounded rect at 255; `piechart #PieChart` a line at 255; `colorpad #Pad` a rounded rect at 255; `colorpicker #ColorPicker` a rounded rect at 255; `pagination #Pagination` a line at 96; `datagrid #DataGrid` a rect at 16 and a stroked rect at 51; `selectable #Selectable` a rect at 64 (44 failures).
 
+**R-k-close-10: Tab dismisses a window-anchored popup, so the first Tab after a toast shows takes it away.** S3, confirmed, shown by T97.7's test. `crates/fulgurite/src/pass.rs` (the Tab rule for overlays). Filed by T97.7.
+
+- **Claim.** Tab treats the topmost non-modal, non-passive overlay as a menu and closes it through Escape's path. A `Popup` anchored at `WindowBottom` hangs from nothing, which is why a press elsewhere does not dismiss it (M57/B34, `dismissed_by_outside_press`); Tab did. A keyboard user's first Tab after "Saved" appeared closed the toast and walked past it, so its × could never be reached by Tab (R-k-widgets-other-5's keyboard half could not be built on it).
+- **Showing.** `crates/fulgurite-shell/tests/toast.rs`, `tab_walks_past_a_window_toast_and_closes_a_menu`, under both strategies: a window-anchored popup stays open after Tab, a popup anchored below its trigger closes.
+- **Evidence.** At `d4811b7b`: "boundaries, WindowBottom: Tab handled true, popup open after false".
+

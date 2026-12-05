@@ -1028,5 +1028,6 @@ navigation keys T97.1 names; nothing in the plan contradicts Q1–Q13.
 | R-k-close-6 | S4 | T97.5 | fixed | `b1c905f1`: a chooser laid its field out across its offer; T97.5 Layout x Resize 4 to 0 |
 | R-k-close-7 | S4 | T97.5 | fixed | `2c7e4e8a`: a picker laid its trigger out across its offer; T97.5 Layout x Resize 8 to 0 |
 | R-k-close-8 | S4 | T97.6 | fixed | `d04c86f5`: a disabled node's shadow was drawn at full strength; T97.6 gate 24 to 0 |
-| R-k-close-9 | S4 | T97.6 | open | nine kinds paint colours their faded state does not carry; T97.6 gate 44 |
+| R-k-close-9 | S4 | T97.6 | fixed | `fe5c9081`: nine kinds painted colours their faded state did not carry; T97.6 gate 44 to 0 |
+| R-k-close-10 | S3 | T97.7 | open | Tab dismisses a window-anchored popup (a toast) as if it were a menu |
 <!-- ledger:end -->

@@ -30,6 +30,11 @@ const W: u32 = 600;
 const H: u32 = 400;
 
 fn host(closable: bool) -> Host<App> {
+    host_with(closable)
+}
+
+/// Under either invalidation strategy (M97/T97.7's tests run both).
+fn host_with<I: fulgurite::invalidate::Invalidation>(closable: bool) -> Host<App, fulgurite::Incremental, I> {
     let mut app = App::default();
     let mut t = Toast::new("Saved");
     t.closable = closable;
@@ -37,7 +42,7 @@ fn host(closable: bool) -> Host<App> {
     p.anchor = Anchor::WindowBottom;
     p.open = true;
     app.ui.pop = p;
-    let mut h: Host<App> = Host::new(app, W, H);
+    let mut h: Host<App, fulgurite::Incremental, I> = Host::new(app, W, H);
     // A derived struct is FILL, and the popup centres its *content*: the
     // slot must shrink to the toast, or the toast sits at the left of a
     // window-wide column.
@@ -213,4 +218,32 @@ fn a_toasts_countdown_is_one_frame_with_its_deadline() {
     println!("the same, woken at its remaining_ms: {wakes} wakes (bound 1), {woken} frames drawn (bound 1)");
     assert!(gone, "the toast woken at its deadline never went away");
     assert_eq!((wakes, woken), (1, 1), "a toast woken at its deadline woke the window {wakes} times and drew {woken} frames");
+}
+
+/// **Tab does not dismiss a window-anchored toast** — M97/T97.7,
+/// R-k-close-10. Such a popup hangs from nothing, so a press elsewhere is
+/// not "outside" it (M57/B34, `Popup::dismissed_by_outside_press`), but
+/// Tab treated it as a menu and closed it through Escape's path: the
+/// first Tab after "Saved" appeared took the toast away and walked past
+/// it. Both directions: a popup anchored below its trigger is still a
+/// menu Tab closes.
+#[test]
+fn tab_walks_past_a_window_toast_and_closes_a_menu() {
+    tab_walks::<fulgurite::invalidate::Boundaries<256>>("boundaries");
+    tab_walks::<fulgurite::invalidate::Everything>("everything");
+}
+
+fn tab_walks<I: fulgurite::invalidate::Invalidation>(strategy: &str) {
+    for anchor in [Anchor::WindowBottom, Anchor::Below] {
+        let mut h = host_with::<I>(true);
+        h.app.ui.pop.anchor = anchor;
+        h.invalidate_all();
+        h.pump();
+        assert!(h.app.ui.pop.open, "setup: the popup is not open");
+        h.post(Event::Key { key: fulgurite::event::Key::Tab, down: true });
+        let handled = h.pump();
+        println!("{strategy}, {anchor:?}: Tab handled {handled}, popup open after {}", h.app.ui.pop.open);
+        assert!(handled, "setup: Tab was not handled");
+        assert_eq!(h.app.ui.pop.open, anchor == Anchor::WindowBottom, "{strategy}, {anchor:?}: Tab");
+    }
 }
