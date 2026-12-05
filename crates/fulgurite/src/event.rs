@@ -451,6 +451,10 @@ pub enum Event {
     /// [`Action::Focus`] is dispatch's own: it moves focus to a focusable
     /// node, as Tab does.
     ///
+    /// **A modal traps it** (M97/T97.1, R-k-core-frame-1): while the
+    /// topmost non-passive overlay is modal, an action whose `node` is
+    /// outside that overlay is refused, as Tab is kept inside it.
+    ///
     /// In the queue, so a session an assistive technology drove replays
     /// as a test (E0). `node` is a main-table index; `Event` stays 16 B
     /// (`tests/modifiers.rs`).

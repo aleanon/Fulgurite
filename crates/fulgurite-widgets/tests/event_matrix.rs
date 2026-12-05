@@ -369,8 +369,6 @@ const CELLS: &[(Rl, V, C)] = &[
 /// removes the line.
 const KNOWN: &[(Rl, V, &str)] = &[
     (Rl::Trap, V::Key, "R-k-widgets-other-3"),
-    (Rl::Trap, V::ActDefault, "R-k-core-frame-1"),
-    (Rl::Trap, V::ActFocus, "R-k-core-frame-1"),
     (Rl::Live, V::Caret, "R-k-shell-1"),
     (Rl::Reveal, V::Key, "R-k-close-1"),
     (Rl::Reveal, V::Text, "R-k-core-frame-3"),

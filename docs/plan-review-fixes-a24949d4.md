@@ -872,6 +872,11 @@ navigation keys T97.1 names; nothing in the plan contradicts Q1–Q13.
   action) of a focused control scrolled away runs its handler in pass 2,
   which records no taker, so `reveal_owed` never sees the control take it.
   The plan's T97.2 had reveal judged on typed text and compose only.
+- **T97.1: the trap is in `overlaid`, not `dispatch_at`'s Action arm.**
+  `dispatch_at` is handed no overlay list, and `overlaid` is where Tab
+  already asks [`top_active`]; an action refused there never reaches the
+  pass, so neither pass 1 nor the activation handler runs. A refused
+  action answers unhandled.
 
 ## Appendix — every finding, its task and its status
 

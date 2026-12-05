@@ -270,7 +270,9 @@ pub trait Node {
     }
 
     /// Whether this overlay is **modal**: Tab is trapped inside it —
-    /// M44/T44.9 (`docs/plan-input-semantics.md` §2.3).
+    /// M44/T44.9 (`docs/plan-input-semantics.md` §2.3) — and so is an
+    /// assistive technology's [`Event::Action`](crate::event::Event::Action)
+    /// (M97/T97.1).
     ///
     /// `false` by default. A modal answers `true` (`Veil`, and a `Popup`
     /// whose `modal` field is set); a menu answers `false` and is

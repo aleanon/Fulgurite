@@ -622,6 +622,24 @@ fn overlaid<S: crate::event::App, O: crate::overlay::OverlaySink>(
     // moved under a pointer nobody pressed. `tests/overlay_dispatch.rs`
     // pins both. A disabled hit is refused there too, after the pointer
     // state is tracked, as it is off an overlay.
+    // **An action is trapped by a modal as a key is** — M97/T97.1,
+    // R-k-core-frame-1. An assistive technology's `Default` or `Focus`
+    // names its node, so it reaches past the modal's span without a hit
+    // test or a focus walk: a Delete button behind an open dialog ran its
+    // handler, and focus moved behind the dialog. A target outside the
+    // topmost non-passive overlay's span is refused when that overlay is
+    // modal ([`top_active`], the rule Tab asks); a menu is not a trap.
+    if let Event::Action { node, .. } = *ev {
+        if let Some(at) = top_active(state.tree(), st, ov) {
+            let table = <S::Tree as crate::widget::Widget>::SUB_TABLE;
+            let span = crate::style::subtree_range(table, at.node as usize);
+            let modal = overlay_node(state.tree(), st, at).is_some_and(|(n, _, _)| n.is_modal());
+            if modal && !span.contains(&(node as usize)) {
+                return false;
+            }
+        }
+    }
+
     let captured = input.capture.is_some() && matches!(ev, Event::PointerMove { .. } | Event::PointerUp { .. });
     let mut on_overlay = None;
     if let Some(p) = ev.position().filter(|_| !captured) {
