@@ -1034,7 +1034,12 @@ compose with the shorthand in declaration order, through a `Patch` that
 holds an `Edges` and a mask of the sides it sets, which is smaller in
 every firmware than the `Option<Edges>` it replaced. A CSS name `.lss`
 spells differently is refused with its spelling, never accepted
-(`docs/plan-lss-selectors.md`). **AMENDED 2026-11-23 (M62/T62.5):** a
+(`docs/plan-lss-selectors.md`). **AMENDED 2026-12-05 (M97/T97.24, decision
+Q13 of `docs/plan-review-fixes-a24949d4.md`):** a number the core would
+clamp or repair is refused, not lowered: a negative px `width`/`height`,
+a dim outside 0 to 1, a `font-weight` outside 1 to 1000, a `line-height`
+outside 1/16 to 255/16; so are a bare `#` and an unclosed `/*`.
+**AMENDED 2026-11-23 (M62/T62.5):** a
 selector may be a compound (`#card.wide`, `button.primary`), whose
 specificity is CSS's (ids, classes, kinds) tuple; **the cascade's order
 is the sheet's**: a `Stylesheet` is in ascending specificity, checked by

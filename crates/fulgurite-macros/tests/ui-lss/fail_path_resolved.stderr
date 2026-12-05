@@ -1,4 +1,4 @@
-error: $DIR/tests/ui-lss/fail_path_resolved.lss:1:17: `width` takes a length: `12px`, `fixed(12px)`, `fill`, `fill(2)`, `flexible`, `flexible(2)` or `shrink`, not `wide`
+error: $DIR/tests/ui-lss/fail_path_resolved.lss:1:17: `width` takes a length, a px one not negative: `12px`, `fixed(12px)`, `fill`, `fill(2)`, `flexible`, `flexible(2)` or `shrink`, not `wide`
   --> tests/ui-lss/fail_path_resolved.rs:13:52
    |
 13 | const SHEET: &[fulgurite::Rule] = include_lss!(Ui, "../ui-lss/fail_path_resolved.lss");

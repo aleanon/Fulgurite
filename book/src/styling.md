@@ -416,7 +416,8 @@ What v1 accepts:
   `label`, `Page`), `*`, and comma lists of them; compounds, combinators
   and states since M62, below.
 * **Declarations**, one per `Patch` setter: `width`, `height` (`12px`,
-  `fixed(12px)`, `fill`, `fill(2)`, `flexible`, `flexible(n)`, `shrink`),
+  `fixed(12px)`, `fill`, `fill(2)`, `flexible`, `flexible(n)`, `shrink`;
+  a px length not negative, since layout would clamp one to 0),
   `padding` (one to four lengths, none negative, in CSS order),
   `padding-top`, `padding-right`, `padding-bottom`, `padding-left` (one
   side, composing with `padding` in declaration order, as in CSS:
@@ -452,12 +453,15 @@ What v1 accepts:
   `visible`, `disabled`, `cursor`,
   `focus-ring`, `color`, `background`, `border-width`, `border-color`,
   `border-radius`, `font-size` (not negative, nor is `spacing`: the core
-  would repair either), `font-weight`, `box-shadow` (one length,
+  would repair either), `font-weight` (from 1 to 1000), `box-shadow` (one length,
   the blur, dropped below the box as every shadow is by default; or CSS's
   `<x> <y> <blur> <colour>`, the offset in whole px from -127 to 127 and
   the colour optional; `none`; CSS's fourth length, the spread, is
   refused, because the blur is what this renderer spreads), `hover-dim`,
-  `pressed-dim`, `line-height` (a bare ratio, `1.5`), `text-overflow`
+  `pressed-dim` (from 0 to 1, which the core clamps to), `line-height` (a
+  bare ratio, `1.5`, from 1/16 to 255/16, what the cascade's byte of
+  sixteenths holds; M97/T97.24 refuses a number outside each range rather
+  than letting the core clamp it), `text-overflow`
   (`wrap`, `clip` or `ellipsis`), `text-align` (`start`, `center` or
   `end`: each line of a `Label`'s text placed across its box by its own
   ink, so a wrapped label's lines are each centred; `left`, `right` and
@@ -684,8 +688,8 @@ with.
 
 Everything else Lumen's grammar has is **refused with its own message,
 not ignored**: a sheet that silently dropped a rule would be worse than
-no sheet. So is a `/*` never closed, which would hide every rule after
-it (M97/T97.24). After M64 that is, each with the reason its error gives
+no sheet. So are a bare `#`, which names no node, and a `/*` never
+closed, which would hide every rule after it (M97/T97.24). After M64 that is, each with the reason its error gives
 (`docs/plan-lss-parity.md` §7 is the table):
 
 * `display`, `flex-direction`, `flex-wrap`, `grid-template-*`,

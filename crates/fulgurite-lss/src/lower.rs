@@ -528,8 +528,25 @@ pub enum Takes {
     MarginEdges,
     /// One margin edge, the same way: `margin-left: 8px`.
     MarginEdge,
-    /// A bare `f32`: `600`, `0.07`.
+    /// A bare `f32`: `600`, `0.07`. **No property row takes it since
+    /// M97/T97.24** (R-k-core-style-lss-6, decision Q13): each bare number
+    /// a property took had a range the core clamps or repairs, so each has
+    /// its own kind ([`Takes::Dim`], [`Takes::Weight`],
+    /// [`Takes::LineHeight`]) that refuses what is outside it. `@fills`
+    /// stops still read a number through it, and judge the range there.
     Number,
+    /// `pressed-dim` and `hover-dim`: a number from 0 to 1 — M97/T97.24.
+    /// The core clamps a dim to that range (`ops::dim`), so `7` darkened
+    /// exactly as `1` did and the sheet did not say what it did.
+    Dim,
+    /// `font-weight`: a weight from 1 to 1000, CSS's range — M97/T97.24.
+    Weight,
+    /// `line-height`: a ratio of the font size from 1/16 to 255/16 —
+    /// M97/T97.24. The cascade stores it as sixteenths in a byte
+    /// (`fulgurite::style::Style::line_height`), where `0` means the face's
+    /// own spacing and a larger ratio saturates, so a ratio that rounds
+    /// outside 1..=255 sixteenths would not do what it says.
+    LineHeight,
     /// An opacity — M63/T63.4: a number from 0 to 1 or a percentage from
     /// 0% to 100%, as CSS writes it, lowered to the `f32` from 0 to 1 for
     /// `Patch::opacity`; `50%` and `0.5` lower to one value. Refused outside
@@ -597,7 +614,10 @@ pub enum Takes {
 impl Takes {
     fn describe(self) -> &'static str {
         match self {
-            Takes::Length => "a length: `12px`, `fixed(12px)`, `fill`, `fill(2)`, `flexible`, `flexible(2)` or `shrink`",
+            Takes::Length => {
+                "a length, a px one not negative: `12px`, `fixed(12px)`, `fill`, `fill(2)`, `flexible`, \
+                 `flexible(2)` or `shrink`"
+            }
             Takes::Edges => {
                 "one to four lengths in px, none negative, in CSS order: `4px`, `4px 8px`, `4px 8px 2px 1px`"
             }
@@ -608,6 +628,9 @@ impl Takes {
             }
             Takes::MarginEdge => "a whole number of px from 0 to 255, like `8px`",
             Takes::Number => "a bare number, like `600` or `0.5`",
+            Takes::Dim => "a number from 0 to 1, like `0.07`",
+            Takes::Weight => "a weight from 1 to 1000, like `600`",
+            Takes::LineHeight => "a ratio of the font size from 0.0625 to 15.9375, like `1.5`",
             Takes::Opacity => "a number from 0 to 1 or a percentage, like `0.5` or `50%`",
             Takes::Byte => "a whole number of px from 0 to 255, like `2px`",
             Takes::Index => "a whole number from 0 to 255, no unit, like `1`, or the name of an `@fills` entry",
@@ -706,16 +729,16 @@ pub const PROPERTIES: &[Property] = &[
     // Not negative either (M95/T95.6, R-i-style-1): no measurer can lay a
     // negative size out, and the core repairs one to the type's default.
     Property { name: "font-size", setter: "font_size", role_setter: None, takes: Takes::Edge },
-    Property { name: "font-weight", setter: "font_weight", role_setter: None, takes: Takes::Number },
+    Property { name: "font-weight", setter: "font_weight", role_setter: None, takes: Takes::Weight },
     // M63/T63.6: one length (the blur, dropped as before) or CSS's
     // `<x> <y> <blur> <colour>`, which also calls `ALSO`'s setters.
     Property { name: "box-shadow", setter: "shadow", role_setter: None, takes: Takes::BoxShadow },
-    Property { name: "pressed-dim", setter: "pressed_dim", role_setter: None, takes: Takes::Number },
-    Property { name: "hover-dim", setter: "hover_dim", role_setter: None, takes: Takes::Number },
+    Property { name: "pressed-dim", setter: "pressed_dim", role_setter: None, takes: Takes::Dim },
+    Property { name: "hover-dim", setter: "hover_dim", role_setter: None, takes: Takes::Dim },
     Property { name: "disabled", setter: "disabled", role_setter: None, takes: Takes::Bool },
     // M80/T80.2: a ratio of the font size, as CSS's unitless
     // `line-height` is; the cascade rounds it to sixteenths.
-    Property { name: "line-height", setter: "line_height", role_setter: None, takes: Takes::Number },
+    Property { name: "line-height", setter: "line_height", role_setter: None, takes: Takes::LineHeight },
     // M82/T82.3: an index into the program's fill table, its own
     // declaration and not an overload of `background` (M24).
     Property { name: "background-fill", setter: "background_fill", role_setter: None, takes: Takes::Index },
@@ -2116,6 +2139,10 @@ fn typed(takes: Takes, v: &Value) -> Option<Val> {
             Value::Number(n, Unit::None) => f32_of(n).map(Val::F32),
             _ => None,
         },
+        // M97/T97.24 (Q13): refused outside the range the core keeps.
+        Takes::Dim => bare(v).filter(|x| (0.0..=1.0).contains(x)).map(Val::F32),
+        Takes::Weight => bare(v).filter(|x| (1.0..=1000.0).contains(x)).map(Val::F32),
+        Takes::LineHeight => bare(v).filter(|x| (1.0 / 16.0..=255.0 / 16.0).contains(x)).map(Val::F32),
         Takes::Opacity => {
             let o = match v {
                 Value::Number(n, Unit::None) => f32_of(n)?,
@@ -2319,12 +2346,25 @@ fn f32_of(text: &str) -> Option<f32> {
     text.parse::<f32>().ok().filter(|v| v.is_finite())
 }
 
-fn length(v: &Value) -> Option<Length> {
+/// A bare number, no unit, finite.
+fn bare(v: &Value) -> Option<f32> {
     match v {
-        Value::Number(_, Unit::Px) => px(v).map(Length::Fixed),
+        Value::Number(n, Unit::None) => f32_of(n),
+        _ => None,
+    }
+}
+
+/// A length. **A fixed one is not negative** — M97/T97.24
+/// (R-k-core-style-lss-6): layout clamps a negative `Fixed` to the offer's
+/// minimum, so `width: -10px` laid out as `0px` and the sheet did not say
+/// what it did, as a negative padding edge did not (R-lss-5).
+fn length(v: &Value) -> Option<Length> {
+    let fixed = |x: f32| (x >= 0.0).then_some(Length::Fixed(x));
+    match v {
+        Value::Number(_, Unit::Px) => px(v).and_then(fixed),
         Value::Keyword(k) if k == "fill" => Some(Length::FillPortion(1)),
         Value::Keyword(k) if k == "shrink" => Some(Length::Shrink),
-        Value::Function(f, args) if f == "fixed" && args.len() == 1 => px(&args[0]).map(Length::Fixed),
+        Value::Function(f, args) if f == "fixed" && args.len() == 1 => px(&args[0]).and_then(fixed),
         Value::Function(f, args) if f == "fill" && args.len() == 1 => match &args[0] {
             Value::Number(n, Unit::None) => n.parse::<u16>().ok().filter(|k| *k > 0).map(Length::FillPortion),
             _ => None,

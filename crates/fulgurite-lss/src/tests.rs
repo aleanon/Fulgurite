@@ -567,7 +567,7 @@ const REFUSED_LOWERING: &[(&str, &str, &str, u32, u32)] = &[
     ("colour given px", "#t { color: 12px; }", "`color` takes a colour", 1, 13),
     ("length keyword", "#t { width: wide; }", "`width` takes a length", 1, 13),
     ("px without unit", "#t { font-size: 12; }", "`font-size` takes a length in px", 1, 17),
-    ("number with unit", "#t { font-weight: 600px; }", "`font-weight` takes a bare number", 1, 19),
+    ("number with unit", "#t { font-weight: 600px; }", "`font-weight` takes a weight from 1 to 1000", 1, 19),
     ("byte too big", "#t { border-width: 300px; }", "`border-width` takes a whole number of px", 1, 20),
     ("byte fraction", "#t { focus-ring: 1.5px; }", "`focus-ring` takes a whole number of px", 1, 18),
     // M82/T82.3: a table index has no unit, so a length is refused with
@@ -602,6 +602,14 @@ const REFUSED_LOWERING: &[(&str, &str, &str, u32, u32)] = &[
     ("cursor", "#t { cursor: hand; }", "`cursor` takes `default`", 1, 14),
     ("bool", "#t { visible: yes; }", "`visible` takes `true` or `false`", 1, 15),
     ("fill zero", "#t { width: fill(0); }", "`width` takes a length", 1, 13),
+    // M97/T97.24, R-k-core-style-lss-6 (Q13): numbers the core would clamp
+    // or repair, refused as a negative padding edge is (R-lss-5).
+    ("negative width", "#t { width: -10px; }", "`width` takes a length", 1, 13),
+    ("negative fixed", "#t { height: fixed(-10px); }", "`height` takes a length", 1, 14),
+    ("pressed-dim past 1", "#t { pressed-dim: 7; }", "`pressed-dim` takes a number from 0 to 1", 1, 19),
+    ("negative hover-dim", "#t { hover-dim: -3; }", "`hover-dim` takes a number from 0 to 1", 1, 17),
+    ("negative font-weight", "#t { font-weight: -400; }", "`font-weight` takes a weight from 1 to 1000", 1, 19),
+    ("negative line-height", "#t { line-height: -2; }", "`line-height` takes a ratio of the font size from 0.0625 to 15.9375", 1, 19),
     ("string", "#t { color: \"red\"; }", "or a palette role like `$accent`, not `\"red\"`", 1, 13),
     ("percent", "#t { width: 50%; }", "`shrink`, not `50%`", 1, 13),
     ("unknown token", "@tokens { ink: #ffffff; }\n#t { color: $inkk; }", "unknown token `$inkk`; did you mean `$ink`?", 2, 13),
@@ -1722,3 +1730,61 @@ fn item_name(i: &Item) -> &'static str {
     }
 }
 
+/// **Every numeric property refuses a number the core would not keep** —
+/// M97/T97.24's sibling sweep after R-k-core-style-lss-6 (decision Q13:
+/// refuse, not clamp). Each row of [`crate::lower::PROPERTIES`] is judged
+/// through an exhaustive match on its `Takes`, so a property added later
+/// with a numeric kind is judged here, and a new kind does not compile
+/// until it says what is out of its range.
+#[test]
+fn every_numeric_property_refuses_an_out_of_range_number() {
+    use crate::lower::{Takes, PROPERTIES};
+    // Out-of-range values for a kind, or `None` for a kind with no number.
+    fn out_of_range(t: Takes) -> Option<&'static [&'static str]> {
+        Some(match t {
+            Takes::Length => &["-10px", "fixed(-10px)", "1e39px"],
+            Takes::Edges | Takes::Edge => &["-1px", "1e39px"],
+            // Any finite px is a radius: at or below 0 draws square
+            // corners, which is what it says. Only a non-finite one is out.
+            Takes::Px => &["1e39px"],
+            Takes::MarginEdges | Takes::MarginEdge => &["-1px", "256px"],
+            Takes::Number => unreachable!("no property takes a bare number with no range since M97/T97.24"),
+            Takes::Dim => &["-0.1", "1.1", "7"],
+            Takes::Weight => &["0", "-400", "1001"],
+            Takes::LineHeight => &["0", "-2", "16", "0.01"],
+            Takes::Opacity => &["-0.1", "1.1", "101%"],
+            Takes::Byte => &["-1px", "256px"],
+            Takes::Index => &["-1", "256"],
+            Takes::LineGap => &["-1px", "255px"],
+            Takes::Limit => &["0px", "-1px", "65536px"],
+            Takes::Ratio => &["0", "-1", "0 / 1"],
+            Takes::Millis => &["-10ms", "2560ms"],
+            Takes::BoxShadow => &["1px 1px -1px", "128px 0px 1px", "1e39px"],
+            Takes::Colour
+            | Takes::Align
+            | Takes::Cursor
+            | Takes::Overflow
+            | Takes::TextAlign
+            | Takes::Justify
+            | Takes::BoxOverflow
+            | Takes::TextDecoration
+            | Takes::Bool => return None,
+        })
+    }
+    let mut wrong = Vec::new();
+    let (mut rows, mut cases) = (0, 0);
+    for p in PROPERTIES {
+        let Some(values) = out_of_range(p.takes) else { continue };
+        rows += 1;
+        for v in values {
+            cases += 1;
+            let src = format!("#t {{ {}: {v}; }}", p.name);
+            if let Ok(s) = crate::compile(&src) {
+                wrong.push(format!("`{src}` compiled, to {:?}", s));
+            }
+        }
+    }
+    println!("{rows} numeric properties of {}, {cases} out-of-range values, {} compiled (bound 0)", PROPERTIES.len(), wrong.len());
+    assert!(rows >= 25, "setup: only {rows} numeric rows: the enumeration is blind");
+    assert!(wrong.is_empty(), "{} of {cases} compiled:\n{}", wrong.len(), wrong.join("\n"));
+}
