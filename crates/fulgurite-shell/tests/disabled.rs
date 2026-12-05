@@ -186,7 +186,10 @@ fn a_button_inside_a_disabled_container_is_announced_disabled() {
         h.post(Event::PointerUp { x, y, button: fulgurite::PointerButton::Left });
         h.pump();
         assert_eq!(h.app.presses, u32::from(!disabled), "setup: dispatch did not see the container's disabled={disabled}");
-        assert!(!h.states[at].disabled, "setup: the button's own flag is set, so this is the case above");
+        // Since M97/T97.6 the cascade carries the container's flag down,
+        // so the button's own flag agrees with the walk; this pinned it
+        // unset when the walk in `emit_node` was the only route.
+        assert_eq!(h.states[at].disabled, disabled, "the cascade did not carry the container's disabled={disabled} down");
         let tree = h.accessibility_tree("boxed");
         let (_, n) = tree.nodes.iter().find(|(id, _)| *id == NodeId(at as u64 + 1)).expect("the button is in the tree");
         println!(
