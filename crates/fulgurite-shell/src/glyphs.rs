@@ -204,6 +204,10 @@ pub struct RunStats {
     pub resets: u64,
     /// Bytes the store holds now: placements, keys and the runs' text.
     pub bytes: usize,
+    /// Bytes its buffers keep allocated: [`RunStats::bytes`] counted at
+    /// their capacities, with the index at its own (M97/T97.30's arm,
+    /// `docs/results-costs-m97d.md`). What a reset does not give back.
+    pub held: usize,
 }
 
 /// One kept run: its key, and where its placements are.
@@ -285,6 +289,10 @@ impl RunStore {
             bytes: self.placed.len() * core::mem::size_of::<Placement>()
                 + self.runs.len() * Self::RUN_BYTES
                 + self.texts.len(),
+            held: self.placed.capacity() * core::mem::size_of::<Placement>()
+                + self.runs.capacity() * core::mem::size_of::<KeptRun>()
+                + self.heads.capacity() * 12
+                + self.texts.capacity(),
             ..self.stats
         }
     }

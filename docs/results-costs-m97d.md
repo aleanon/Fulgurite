@@ -111,3 +111,147 @@ address where it was, so it could not control for anything (the
 (bound 550), `firmware_cascade` +8 B, the other five +0; `.rodata` +0
 on all seven. **`just stack`**: green, the sweep and the partial path as
 T97.16 left them (depth 13 cold 4,288 B).
+
+## T97.27 — R-k-widgets-text-3: `TextArea` paints every selected line
+
+**The claim.** `TextArea::paint` culls its text to the lines that meet
+the box (M45/T45.11), but its selection pass walks every cluster of the
+document (`selection_runs` → `caret::spans`) and emits a rect for every
+selected line, on screen or not; and the focused caret's cluster is found
+by `caret::at`, a linear scan, on every paint. `TextInput::x_of` reads the
+same scan.
+
+**The arm.** `benches --bin costs-m97d textarea`: a 62 KB `TextArea`
+(1,000 lines) in a 300 px box at 14 px under the pinned face, one paint
+into a `DisplayList`, on the thread's CPU clock: everything selected;
+nothing selected; focused with the caret at the end; and a keystroke
+typed, laid out and painted. It prints the commands and rects of a paint
+beside them. At the base (one invocation; the kill rule's spreads are in
+the verdict):
+
+| row | base |
+|---|---:|
+| commands / rects, nothing selected | 21 / 0 |
+| commands / rects, all selected | **1,021 / 1,000** |
+| paint, all selected | 147,397 ns |
+| paint, nothing selected | 522 ns |
+| paint, focused, caret at end | 16,100 ns |
+| keystroke + layout + paint | 3,339,500 ns |
+
+**The bound** (the gate, `crates/fulgurite-shell/tests/area_selection_paint.rs`,
+in `just ci`): with everything selected, **rect commands at most the
+lines painted plus 2**, at the top and scrolled to the middle, printed
+beside the count; and the accept direction, every painted line tinted.
+
+**The kill rule.** The fix's median for the nothing-selected paint and
+for the keystroke inside the base's spread (eight invocations a side,
+interleaved with the control); and `tests/alloc_gate.rs`' text arms at
+their bounds.
+
+## T97.28 — R-k-shell-5: the panic screen wraps the whole message
+
+**The claim.** `failure_frame` wraps the whole message and emits a
+`Cmd::Text` for every wrapped line, on screen or not, on every frame the
+screen is drawn, and a long message pushes the location and the retry
+hint below the window.
+
+**The arm.** `benches --bin costs-m97d panic`: `failure_frame` at
+800 × 600 under the pinned face, for the 257,827-byte message an
+`assert_eq!` on two 20,000-element vectors prints, and for
+`tests/failure_screen.rs`' short message, commands and CPU time. At the
+base:
+
+| row | base |
+|---|---:|
+| commands, long message | **2,981** (the review's system face read 2,653) |
+| commands, short message | 7 |
+| `failure_frame`, short message | 51,704 ns |
+| `failure_frame`, long message | 77.0 ms |
+
+**The fix (Q10).** The lines after the message are laid out first; the
+message gets the height they leave, and when it does not fit, its last
+line that fits says how many of the message's own lines are not shown.
+The message is wrapped only as far as it is shown.
+
+**The bound** (the gate, `tests/failure_screen.rs`, in `just ci`): at
+800 × 600 and 320 × 240, **text commands at most (height − 2 × margin) ÷
+the body's line height**, every text rect inside the window, and the
+location and the hint among them; the short message's screen unchanged
+(its goldens).
+
+**The kill rule.** The cost half ships only if the short message's frame
+is inside the base's spread (eight invocations a side, interleaved with
+the control). The visibility half ships either way.
+
+## T97.29 — R-k-gpu-5: the placed-run cache walks its map every frame
+
+**The claim** (by reading). `Runs::begin_frame` evicts when
+`map.len() > CAP || bytes > BUDGET.max(2 * kept)`: only the byte term
+waits for twice what the last eviction kept, so a frame of more than
+`CAP` (4,096) distinct runs, all used last frame, keeps them all, stays
+above `CAP`, and walks the whole map on every frame, contrary to
+`BUDGET`'s rustdoc.
+
+**The arm.** `crates/fulgurite-wgpu/src/runs.rs`' unit test: a counter of
+`begin_frame`'s walks, a painter that answers one placement a run (no
+device), 5,000 distinct runs drawn as one page for 100 frames. At the
+base:
+
+**99 walks in 100 frames**, 0 runs placed again, 5,000 entries held:
+the finding's prediction, shown red by count.
+
+**The bound** (the gate, in `just gpu`, which runs the crate's unit
+tests): **at most 2 walks** over the 100 frames, with 0 runs placed again;
+and the accept direction, a cache whose pages change still evicts (its
+entries stay under three frames' worth).
+
+**The kill rule.** `examples/gpu_costs.rs runs`' steady 1080p page
+(M96/T96.11's arm (c)), draw to the submit on the thread's CPU clock,
+`GPU_COSTS_RUNS=1`, one run of 21 frames a side interleaved eight times
+with the control: the fix inside the base's spread, and 0 runs placed
+again.
+
+## T97.30 — R-k-shell-4: the kept-run store never comes back down
+
+**The claim.** `RunStore::begin` empties the store when it holds more
+than `max(FLOOR_BYTES, 1.5 × high)`, and `high` is the most bytes any one
+raster has read, lowered only by a resize; so one large frame keeps the
+bound, and the bytes under it, for the canvas's life. A reset clears the
+buffers' lengths and keeps their capacity.
+
+**The arm.** `benches --bin costs-m97d runstore`, the software canvas at
+800 × 600 under the pinned face, 50 labels a frame of which the last
+shows a counter: (a) 20,000 frames rastered whole; (b) the same after one
+frame of a 200,000-character run; (c) only the counter's rect rastered,
+the whole frame every 100th. It prints the store's bytes, the capacity
+its buffers keep (`RunStats::held`, new for this arm), the runs laid out
+and the CPU time. At the base:
+
+| arm | bytes at the end | peak, last 10,000 | held at the end | runs laid out, last 10,000 | resets | CPU, 20,000 frames |
+|---|---:|---:|---:|---:|---:|---:|
+| (a) no large frame | 18,201 | 41,224 | 67,840 | 14,802 | 187 | 678 ms |
+| (b) after the large frame (5,010,973 B kept by it) | 3,223,787 | **3,223,787** | **10,778,906** | 10,000 | 1 | 683 ms |
+| (c) partial rasters | 7,176 | — | 67,840 | 29,163 (all 20,000) | 187 | 73 ms |
+
+Arm (b)'s store holds 78× arm (a)'s peak, and its buffers 159× arm (a)'s,
+20,000 frames after the one large frame.
+
+**The fix (Q7).** A decaying high: the bound reads the most one raster
+read over the last one to two epochs of 256 rasters, not over the
+canvas's life; and a reset whose buffers keep more than four times the
+bound shrinks them to what first use reserves.
+
+**The bound** (the gate, `tests/banded.rs`, in `just ci`): after the
+large frame and 1,500 frames of the labels, the store's peak bytes over
+the last 500 frames **at most 2 × arm (a)'s** over the same frames, and
+its held capacity at most 2 × arm (a)'s, printed beside both.
+
+**The kill rule.** Fires if arm (a) or arm (c) lays out more runs than
+the base (a count), if arm (a)'s CPU time leaves the base's spread (eight
+invocations a side, interleaved with the control), or if arm (b) lays out
+more runs over its last 10,000 frames than arm (a) does — the store must
+come back to what it does with no large frame, not below it. Arm (b)
+laying out more runs than the *base's* arm (b) is the trade Q7 measures
+(a large frame's runs no longer kept for good), recorded, not a firing.
+If it fires, the retention is documented in the rustdoc and here, and
+the row closes `measured`.

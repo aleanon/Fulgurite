@@ -130,3 +130,9 @@ path = "src/bin/vocabulary.rs"
 [[bin]]
 name = "reshape"
 path = "src/bin/reshape.rs"
+
+# M97d's CPU-clock arms (docs/results-costs-m97d.md): T97.27's TextArea
+# paint, T97.28's panic screen, T97.30's kept-run store.
+[[bin]]
+name = "costs-m97d"
+path = "src/bin/costs_m97d.rs"

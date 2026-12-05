@@ -1230,6 +1230,17 @@ verdicts land there; what building found is below.
   `docs/results-costs-m97d.md` with all four sides, for the owner to read
   as a ruling on the rule's wording.
 
+- **T97.27–T97.30's arms landed together, before any of their fixes**:
+  `benches --bin costs-m97d` (the text area, the panic screen, the
+  kept-run store, with `RunStats::held` added so the store's capacity is
+  read, not only its lengths) and a walk counter on the GPU's `Runs`.
+  T97.29's read-only finding is shown red by its arm: 99 walks in 100
+  frames. T97.30's kill rule is made precise before building: the
+  no-large-frame and partial-raster arms may lay out no more runs than
+  the base, and the large-frame arm no more than the no-large-frame arm;
+  that it lays out more than the base's large-frame arm is the trade Q7
+  measures, not a firing.
+
 ## Appendix — every finding, its task and its status
 
 <!-- ledger:start -->

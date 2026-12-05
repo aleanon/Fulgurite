@@ -73,6 +73,9 @@ pub(crate) struct Runs {
     /// when that is above [`BUDGET`].
     kept: usize,
     frame: u64,
+    /// `begin_frame`'s walks over the map — M97/T97.29's arm
+    /// (R-k-gpu-5, `docs/results-costs-m97d.md`).
+    pub(crate) walks: u64,
     /// Every run asked of the painter, for the arm's other side and for
     /// the injection that shows the cache is what a test counts.
     pub(crate) off: bool,
@@ -96,6 +99,7 @@ impl Runs {
     pub(crate) fn begin_frame(&mut self) {
         if self.map.len() > CAP || self.bytes > BUDGET.max(2 * self.kept) {
             let last = self.frame;
+            self.walks += 1;
             let mut freed = 0;
             self.map.retain(|_, e| {
                 let keep = e.used >= last;
@@ -158,5 +162,54 @@ impl Runs {
             self.bytes -= old.bytes();
         }
         true
+    }
+}
+
+/// **The cache's walks over a page larger than [`CAP`]** — M97/T97.29
+/// (R-k-gpu-5). A painter that answers one placement a run, so no device
+/// is needed; 5,000 distinct runs drawn as one page for 100 frames.
+#[cfg(test)]
+mod tests {
+    use super::{Runs, CAP};
+    use fulgurite::style::TextLook;
+    use fulgurite::text::{GlyphKey, Placement, TextPaint};
+
+    struct One(Vec<Placement>);
+
+    impl TextPaint for One {
+        fn place(&mut self, _: &str, _: f32, _: f32, _: u8, _: TextLook, _: f32) -> (&[Placement], fulgurite::Size) {
+            (&self.0, fulgurite::Size { w: 1.0, h: 1.0 })
+        }
+        fn coverage(&self, _: GlyphKey, _: &mut dyn FnMut(u32, u32, &[u8])) {}
+        fn generation(&self) -> u32 {
+            0
+        }
+    }
+
+    /// (walks, runs placed again after the first frame, entries held).
+    pub(super) fn page(runs: usize, frames: u32) -> (u64, u64, usize) {
+        let mut paint = One(vec![Placement { key: GlyphKey { px_bits: 0, index: 1, face: 0, phase: 0 }, x: 0.0, y: 0.0, w: 1, h: 1 }]);
+        let texts: Vec<String> = (0..runs).map(|k| format!("run {k}")).collect();
+        let mut c = Runs::default();
+        let mut out = Vec::new();
+        let mut again = 0;
+        for f in 0..frames {
+            c.begin_frame();
+            for t in &texts {
+                let asked = c.place(&mut paint, t, 12.0, 400.0, 0, TextLook::START, 600.0, &mut out);
+                if f > 0 && asked {
+                    again += 1;
+                }
+            }
+        }
+        (c.walks, again, c.map.len())
+    }
+
+    /// The arm: walks over 100 frames of a 5,000-run page, printed.
+    #[test]
+    fn a_page_past_the_cap_walks_the_map() {
+        let (walks, again, held) = page(5_000, 100);
+        println!("5,000 distinct runs (CAP {CAP}) for 100 frames: {walks} walks, {again} runs placed again, {held} held");
+        assert_eq!(again, 0, "setup: a page past the cap placed {again} runs again");
     }
 }
