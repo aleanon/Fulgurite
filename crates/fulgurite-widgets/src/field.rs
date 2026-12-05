@@ -63,6 +63,16 @@ pub struct NumberInput {
     decimals: u8,
     /// Whether it had focus last frame, so `layout` can see a blur.
     was_focused: bool,
+    /// **Whether anything was typed since [`NumberInput::set_value`]
+    /// wrote the text** — M97/T97.25 (R-k-widgets-text-2). Set by every
+    /// edit (a key that inserts, one that changes the text, a composition
+    /// committed, a paste) and cleared by `set_value`, which every commit
+    /// and step ends in. [`NumberInput::commit`] and a step read the text
+    /// back only when it is set. It replaced asking whether the text was
+    /// the value's rounding, which could not tell an untouched text from
+    /// one the user retyped: 2.499 shown as "2.50", with "2.50" typed over
+    /// it, kept 2.499.
+    edited: bool,
     /// What a screen reader announces this control as — M54/T54.3
     /// (R15-F3). Empty by default, and an empty one is not published: a
     /// control with no visible text of its own needs its application to
@@ -97,6 +107,7 @@ impl NumberInput {
             step,
             decimals: 2,
             was_focused: false,
+            edited: false,
             label: fulgurite::widget::SpokenName::NONE,
         };
         n.set_value(value);
@@ -126,7 +137,9 @@ impl NumberInput {
         if d == self.decimals {
             return false;
         }
-        let untouched = self.field.as_str() == format_fixed(self.value, self.decimals);
+        // Untouched is "nothing typed" (M97/T97.25), the rule `typed()`
+        // reads: a text the user typed stays as typed.
+        let untouched = !self.edited;
         self.decimals = d;
         if untouched {
             self.field.set_str(&format_fixed(self.value, d));
@@ -163,6 +176,7 @@ impl NumberInput {
         let text = format_fixed(v, self.decimals);
         let changed = v != self.value || self.field.as_str() != text;
         self.value = v;
+        self.edited = false;
         if self.field.as_str() != text {
             self.field.set_str(&text);
         }
@@ -183,11 +197,12 @@ impl NumberInput {
         }
     }
 
-    /// The number the field holds: the stored value while the text is the
-    /// one [`NumberInput::set_value`] wrote (nothing was typed), else what
-    /// the text parses to.
+    /// The number the field holds: the stored value while nothing was
+    /// typed since [`NumberInput::set_value`] wrote the text, else what the
+    /// text parses to (M97/T97.25: by the `edited` flag, not by comparing
+    /// the text with the value's rounding).
     fn typed(&self) -> Option<f32> {
-        if self.field.as_str() == format_fixed(self.value, self.decimals) {
+        if !self.edited {
             return Some(self.value);
         }
         parse_decimal(self.field.as_str())
@@ -224,6 +239,13 @@ fn format_fixed(v: f32, decimals: u8) -> alloc::string::String {
         2 => format!("{:.2}", v),
         _ => format!("{:.3}", v),
     }
+}
+
+/// A text's length and an FNV-1a hash of it: whether an event changed
+/// the text, asked without copying it (M97/T97.25).
+fn text_sig(s: &str) -> (usize, u64) {
+    let h = s.bytes().fold(0xcbf2_9ce4_8422_2325u64, |h, b| (h ^ b as u64).wrapping_mul(0x0100_0000_01b3));
+    (s.len(), h)
 }
 
 /// Parse a decimal, refusing everything `number_char` would have let
@@ -389,7 +411,13 @@ impl Node for NumberInput {
                 // Consumed: the field must not see it, and the parent
                 // must not treat it as unhandled text.
                 None => true,
-                Some(ch) => self.field.on_event(&Event::Text { ch }, cx),
+                // An edit even when the text comes out as it was: "2"
+                // typed over a selected "2" (M97/T97.25).
+                Some(ch) => {
+                    let took = self.field.on_event(&Event::Text { ch }, cx);
+                    self.edited |= took;
+                    took
+                }
             },
             Event::Key { key: Key::Up, down: true } => self.nudge(self.step),
             Event::Key { key: Key::Down, down: true } => self.nudge(-self.step),
@@ -410,7 +438,14 @@ impl Node for NumberInput {
             Event::Action { action: fulgurite::Action::Increment, .. } => self.nudge(self.step),
             Event::Action { action: fulgurite::Action::Decrement, .. } => self.nudge(-self.step),
             Event::Action { action: fulgurite::Action::SetValue(v), .. } => self.set_value(*v),
-            _ => self.field.on_event(ev, cx),
+            // Backspace, Delete, a cut: an edit when the text changed. A
+            // caret move or a selection is not one.
+            _ => {
+                let before = text_sig(self.field.as_str());
+                let took = self.field.on_event(ev, cx);
+                self.edited |= text_sig(self.field.as_str()) != before;
+                took
+            }
         }
     }
 
@@ -440,8 +475,14 @@ impl Node for NumberInput {
         };
         let digits = number_text(t);
         match c {
+            // Provisional: a cancel takes it back, so it is not an edit
+            // until it is committed (M97/T97.25).
             Composition::Preedit(_) => self.field.compose(Composition::Preedit(&digits)),
-            _ => self.field.compose(Composition::Commit(&digits)),
+            _ => {
+                let took = self.field.compose(Composition::Commit(&digits));
+                self.edited |= took;
+                took
+            }
         }
     }
 
@@ -452,7 +493,12 @@ impl Node for NumberInput {
     /// here to the whole string: what is not a digit, a point or a sign
     /// is dropped, and the rest is one edit.
     fn paste(&mut self, text: &str) -> Option<usize> {
-        Some(self.field.paste(&number_text(text)))
+        let before = text_sig(self.field.as_str());
+        let n = self.field.paste(&number_text(text));
+        // An edit when it inserted anything or replaced a selection
+        // (M97/T97.25).
+        self.edited |= n > 0 || text_sig(self.field.as_str()) != before;
+        Some(n)
     }
 
     /// **Forwarded** — M80/T80.5. This node shares its index with its

@@ -207,3 +207,92 @@ fn decimals_past_three_are_three() {
     assert_eq!(m.decimals(), 3, "a count past three is not capped where it is set");
     assert_eq!(m.as_str(), "1.235");
 }
+
+/// **A retyped number is the number typed** — M97/T97.25
+/// (R-k-widgets-text-2). `typed()` decided nothing was typed by
+/// comparing the text with the value's rounding, so a field holding 2.499
+/// (shown "2.50") whose user selected all and typed "2.50" kept 2.499:
+/// the converse of R-i-text-2, from the same comparison. An `edited` flag
+/// set by every edit, cleared by `set_value`, answers it instead.
+///
+/// Every path that ends an edit is driven -- Enter, a blur, a step -- and
+/// every path that edits: keys, a composition, a paste. The last case is
+/// one a "did the text change" flag would miss: at zero decimals 2.499
+/// shows "2", and typing "2" over the selected "2" leaves the text as it
+/// was.
+#[test]
+fn a_retyped_rounding_is_the_number_typed() {
+    use fulgurite::event::Composition;
+    fn retyped(how: &str, end: Key) -> (f32, String) {
+        let mut h = focused(2.499);
+        assert_eq!(h.app.ui.num.as_str(), "2.50", "setup: 2.499 shows as 2.50");
+        h.app.ui.num.select_all();
+        match how {
+            "keys" => {
+                for ch in "2.50".chars() {
+                    h.post(Event::Text { ch });
+                }
+                h.pump();
+            }
+            "compose" => {
+                assert!(h.compose(Composition::Commit("2.50")), "setup: the composition was refused");
+                h.pump();
+            }
+            "paste" => {
+                assert_eq!(h.paste("2.50"), 4, "setup: the paste was refused");
+                h.pump();
+            }
+            _ => unreachable!(),
+        }
+        assert_eq!(h.app.ui.num.as_str(), "2.50", "setup: {how} did not leave 2.50 typed");
+        key(&mut h, end);
+        h.pump();
+        if end == Key::Tab {
+            assert_eq!(h.input.focus, Some(2), "setup: Tab did not move focus on");
+        }
+        (h.app.ui.num.value(), h.app.ui.num.as_str().to_owned())
+    }
+    let mut wrong = Vec::new();
+    for how in ["keys", "compose", "paste"] {
+        for (end, want) in [(Key::Enter, 2.5), (Key::Tab, 2.5), (Key::Up, 3.5)] {
+            let (v, text) = retyped(how, end);
+            println!("2.499, {how} \"2.50\", {end:?}: value {v} (want {want}), text {text:?}");
+            if (v - want).abs() > 1e-6 {
+                wrong.push(format!("{how} then {end:?}: {v}, want {want}"));
+            }
+        }
+    }
+    // Zero decimals: the text does not change at all.
+    let mut h = focused(2.499);
+    h.app.ui.num.set_decimals(0);
+    assert_eq!(h.app.ui.num.as_str(), "2", "setup: 2.499 at zero decimals shows 2");
+    h.app.ui.num.select_all();
+    h.post(Event::Text { ch: '2' });
+    h.pump();
+    key(&mut h, Key::Enter);
+    let v = h.app.ui.num.value();
+    println!("2.499 at 0 decimals, \"2\" typed over \"2\", Enter: value {v} (want 2)");
+    if v != 2.0 {
+        wrong.push(format!("\"2\" over \"2\" then Enter: {v}, want 2"));
+    }
+    assert!(wrong.is_empty(), "{} of 10 retypes kept the old value:\n{}", wrong.len(), wrong.join("\n"));
+}
+
+/// The other direction in the same session: R-i-text-2's untouched field
+/// still keeps its digits, and a caret move, a selection and a refused
+/// letter are not edits.
+#[test]
+fn a_caret_move_a_selection_or_a_refused_letter_is_not_an_edit() {
+    let mut h = focused(1.234);
+    h.app.ui.num.select_all();
+    key(&mut h, Key::Left);
+    key(&mut h, Key::End);
+    h.post(Event::Text { ch: 'a' });
+    h.pump();
+    key(&mut h, Key::Tab);
+    h.pump();
+    assert_eq!(h.input.focus, Some(2), "setup: Tab did not move focus on");
+    let v = h.app.ui.num.value();
+    println!("1.234, select, Left, End, 'a', Tab: value {v} (want 1.234)");
+    assert_eq!(v, 1.234, "a non-edit made the shown text the value");
+}
