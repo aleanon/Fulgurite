@@ -107,3 +107,46 @@ fn the_screen_matches_its_golden_image() {
         }
     }
 }
+
+/// What `assert_eq!` prints for two 20,000-element vectors: 257,827 bytes
+/// in three lines of its own.
+fn long_report() -> PanicReport {
+    let v: Vec<u32> = (0..20_000).collect();
+    let message = format!("assertion `left == right` failed\n  left: {v:?}\n right: {:?}", &v[1..]);
+    PanicReport { message, location: Some(("src/main.rs".into(), 12, 9)), app_frame: None, note: None }
+}
+
+/// **A long message is cut to the window, and the location and the hint
+/// stay on it** — M97/T97.28 (R-k-shell-5, Q10,
+/// `docs/results-costs-m97d.md`). The screen wrapped and emitted every
+/// line of the message: 2,653 commands at 800 × 600 for the message above,
+/// with the location and the hint below the window. The bound: text
+/// commands at most what fits, (height − 2 × margin) ÷ the body's line
+/// height, every one inside the window, the location and the hint among
+/// them, and the cut said in words with the count of the message's own
+/// lines not shown (the second and third: the cut is inside `left`).
+#[test]
+fn a_long_message_is_cut_and_the_location_and_hint_stay_on_screen() {
+    let r = long_report();
+    for (w, h) in [(800u32, 600u32), (320, 240)] {
+        let list = failure_frame(&r, w, h, 1.0, &mut BlockMetrics);
+        let all = texts(&list);
+        let fits = ((h as f32 - 2.0 * 24.0) / (15.0 * 1.4)).floor() as usize;
+        println!(
+            "{w}x{h}: {} bytes of message, {} text commands (bound {fits}), last three {:?}",
+            r.message.len(),
+            all.len(),
+            all.iter().rev().take(3).map(|t| t.2.as_str()).collect::<Vec<_>>()
+        );
+        assert!(all.len() <= fits, "{w}x{h}: {} text commands where {fits} lines fit", all.len());
+        for (_, y, s, px) in &all {
+            assert!(y + px * 1.4 <= h as f32, "{w}x{h}: `{s}` ends at {} px, below the window's {h}", y + px * 1.4);
+        }
+        assert!(all.iter().any(|t| t.2 == "at src/main.rs:12:9"), "{w}x{h}: the location is not on the screen");
+        assert!(all.iter().any(|t| t.2 == "Press R to retry"), "{w}x{h}: the retry hint is not on the screen");
+        assert!(
+            all.iter().any(|t| t.2 == "… 2 more lines"),
+            "{w}x{h}: the cut is not said, or says the wrong count"
+        );
+    }
+}

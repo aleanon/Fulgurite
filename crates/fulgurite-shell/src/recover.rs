@@ -216,6 +216,20 @@ const BODY_PX: f32 = 15.0;
 /// frame when the location is inside the framework, and the hint. The
 /// width is measured with `measure`, the same measurer the frame uses.
 ///
+/// **The location and the hint are always on screen** (M97/T97.28,
+/// R-k-shell-5, Q10): the lines after the message are laid out first and
+/// the message gets the height they leave, so a long message is cut, with
+/// a last line saying how many of its own lines are not shown, and never
+/// pushes the line to open and the way out below the window. It used to
+/// wrap and emit every line of the message, so what an `assert_eq!` on
+/// two 20,000-element vectors prints was thousands of commands at
+/// 800 × 600, where about 26 lines fit, and the location and the hint
+/// were the last two (`docs/results-costs-m97d.md`, T97.28). **The message is
+/// wrapped only as far as it is shown**, so the cost of a frame follows
+/// the window, not the message. A message that fits is laid out exactly as
+/// before. The screen reader's tree ([`failure_tree`]) keeps the whole
+/// message.
+///
 /// **`width` and `height` are the surface's physical pixels, and `scale`
 /// its display scale** (M95/T95.1, R-i-shell-2): the list goes straight
 /// into the host's, which is physical (`Host::show`), so every size here
@@ -235,27 +249,56 @@ pub fn failure_frame(
     let margin = MARGIN * k;
     out.rect([0.0, 0.0, w, h], PAGE);
     let avail = (w - 2.0 * margin).max(1.0);
-    let mut y = margin;
-    let line = |out: &mut DisplayList, y: &mut f32, text: &str, px: f32, weight: f32, color: Color| {
-        let lh = px * 1.4;
-        out.text_weighted([margin, *y, margin + avail, *y + lh], text, px, weight, color);
-        *y += lh;
+    let style = |kind: Line| match kind {
+        Line::Title => (TITLE_PX * k, 700.0, TITLE),
+        Line::Message | Line::Location | Line::Detail => (BODY_PX * k, 400.0, BODY),
+        Line::Note | Line::Hint => (BODY_PX * k, 400.0, DIM),
     };
+    // A gap before each group: the message, the location, the hint.
+    let gap = |kind: Line| if matches!(kind, Line::Message | Line::Location | Line::Hint) { BODY_PX * k * 0.6 } else { 0.0 };
     // **Every line wraps, the title too.** The first version wrapped
     // only the message, and at 260 px the 22 px title ran 288 px wide —
-    // the viewport assertion found it.
+    // the viewport assertion found it. Every line but the message is
+    // wrapped whole, first, so the message knows the height they need.
+    let mut wrapped: Vec<(Vec<String>, Line)> = Vec::new();
+    let mut message = None;
     for (text, kind) in lines(r) {
-        // A gap before each group: the message, the location, the hint.
-        if matches!(kind, Line::Message | Line::Location | Line::Hint) {
-            y += BODY_PX * k * 0.6;
+        if kind == Line::Message {
+            message = Some((text, wrapped.len()));
+            wrapped.push((Vec::new(), kind));
+        } else {
+            let (px, _, _) = style(kind);
+            wrapped.push((wrap(&text, avail, px, measure), kind));
         }
-        let (px, weight, color) = match kind {
-            Line::Title => (TITLE_PX * k, 700.0, TITLE),
-            Line::Message | Line::Location | Line::Detail => (BODY_PX * k, 400.0, BODY),
-            Line::Note | Line::Hint => (BODY_PX * k, 400.0, DIM),
-        };
-        for l in wrap(&text, avail, px, measure) {
-            line(&mut out, &mut y, &l, px, weight, color);
+    }
+    let body_lh = BODY_PX * k * 1.4;
+    if let Some((text, at)) = message {
+        let fixed: f32 =
+            wrapped.iter().map(|(ls, kind)| gap(*kind) + ls.len() as f32 * style(*kind).0 * 1.4).sum::<f32>() + gap(Line::Message);
+        let room = ((h - 2.0 * margin - fixed) / body_lh).floor().max(0.0) as usize;
+        let (mut shown, rest) = wrap_at_most(&text, avail, BODY_PX * k, measure, room);
+        if rest.is_some() {
+            // The last line that fits says what is not shown, so the cut is
+            // never silent: the message's own lines from the one the cut is
+            // in, counted, not wrapped. Wrapped again one line shorter, so
+            // the cut is where the shown lines end.
+            let (fewer, rest) = wrap_at_most(&text, avail, BODY_PX * k, measure, room.saturating_sub(1));
+            shown = fewer;
+            let more = text.lines().count() - rest.unwrap_or(0);
+            if room > 0 {
+                shown.push(format!("… {more} more line{}", if more == 1 { "" } else { "s" }));
+            }
+        }
+        wrapped[at].0 = shown;
+    }
+    let mut y = margin;
+    for (ls, kind) in wrapped {
+        y += gap(kind);
+        let (px, weight, color) = style(kind);
+        let lh = px * 1.4;
+        for l in ls {
+            out.text_weighted([margin, y, margin + avail, y + lh], &l, px, weight, color);
+            y += lh;
         }
     }
     out
@@ -330,9 +373,21 @@ pub fn failure_tree(r: &PanicReport, title: &str) -> fulgurite::observe::accessk
 /// Greedy word wrap to `avail` px; a word wider than a line is broken by
 /// characters, so nothing runs past the edge.
 pub fn wrap(text: &str, avail: f32, px: f32, m: &mut dyn TextMeasure) -> Vec<String> {
+    wrap_at_most(text, avail, px, m, usize::MAX).0
+}
+
+/// [`wrap`], **stopping after `max` lines** — M97/T97.28 (R-k-shell-5):
+/// the lines, and when the text did not end within them, the index (in
+/// `text.lines()`) of the line of the text the next wrapped line would
+/// start in. Nothing past that point is measured, so a message far longer
+/// than a window costs what the window shows.
+pub fn wrap_at_most(text: &str, avail: f32, px: f32, m: &mut dyn TextMeasure, max: usize) -> (Vec<String>, Option<usize>) {
     let fits = |m: &mut dyn TextMeasure, s: &str| m.measure(s, px, f32::INFINITY).w <= avail;
     let mut lines = Vec::new();
-    for para in text.lines() {
+    for (p, para) in text.lines().enumerate() {
+        if lines.len() >= max {
+            return (lines, Some(p));
+        }
         let mut cur = String::new();
         for word in para.split(' ') {
             let candidate = if cur.is_empty() { word.to_string() } else { format!("{cur} {word}") };
@@ -342,6 +397,9 @@ pub fn wrap(text: &str, avail: f32, px: f32, m: &mut dyn TextMeasure) -> Vec<Str
             }
             if !cur.is_empty() {
                 lines.push(std::mem::take(&mut cur));
+                if lines.len() >= max {
+                    return (lines, Some(p));
+                }
             }
             // The word alone: split it by characters if it is too wide.
             let mut piece = String::new();
@@ -351,6 +409,9 @@ pub fn wrap(text: &str, avail: f32, px: f32, m: &mut dyn TextMeasure) -> Vec<Str
                     piece.pop();
                     // take: the panic screen wraps its message once per failure; a line it hands on is kept, not a buffer a frame reuses
                     lines.push(std::mem::take(&mut piece));
+                    if lines.len() >= max {
+                        return (lines, Some(p));
+                    }
                     piece.push(ch);
                 }
             }
@@ -358,7 +419,7 @@ pub fn wrap(text: &str, avail: f32, px: f32, m: &mut dyn TextMeasure) -> Vec<Str
         }
         lines.push(cur);
     }
-    lines
+    (lines, None)
 }
 
 #[cfg(test)]

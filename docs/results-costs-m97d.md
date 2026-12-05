@@ -223,6 +223,29 @@ location and the hint among them; the short message's screen unchanged
 is inside the base's spread (eight invocations a side, interleaved with
 the control). The visibility half ships either way.
 
+**Verdict: both halves ship; the kill rule holds.** `failure_frame` lays
+out every line but the message first, and the message gets the rows
+they leave; one that does not fit is wrapped one row short and ends in
+`… N more lines`, counting the message's own lines from the one the cut
+falls in. `wrap_at_most` stops measuring at the cut. The gate
+(`tests/failure_screen.rs`, `BlockMetrics`): at 800 × 600, **24 text
+commands (bound 26)**, against 2,656 at the base; at 320 × 240, 6
+(bound 9); the location, the hint and the ellipsis line on screen at
+both. Injections: no cut (`room` unbounded), 2,656 over 26, red by name;
+the lines after the message left out of the reserve, 29 over 26, red.
+The short message's frames match their goldens, unchanged.
+
+| row (ns, eight invocations a side, interleaved) | base | fix | control |
+|---|---:|---:|---:|
+| `failure_frame`, short message | 51,429 / 51,506 / 58,899 | 51,761 / **51,961** / 52,228 | 51,384 / 51,604 / 51,737 |
+| `failure_frame`, long message | 76.36 / 76.67 / 86.34 ms | 1.449 / **1.459** / 1.537 ms | 76.62 / 76.79 / 77.08 ms |
+
+Each cell is min / median / max. The short message's median is inside
+the base's spread, as the rule reads. **That spread is wide because of
+one 58.9 µs invocation**: against the control's 51,384–51,737, the
+fix's median is 0.4% above the maximum. The long message is 25 commands
+at 800 × 600 under the pinned face (2,981 at the base), and 53× faster.
+
 ## T97.29 — R-k-gpu-5: the placed-run cache walks its map every frame
 
 **The claim** (by reading). `Runs::begin_frame` evicts when
