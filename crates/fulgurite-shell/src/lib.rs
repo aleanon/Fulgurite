@@ -8,6 +8,12 @@
 //! tested headlessly, which is how every other subsystem here got its
 //! acceptance test.
 #![forbid(unsafe_code)]
+// M97/T97.9 (R-k-gates-2): `let _ = f()` and `let _: T = f()` over a
+// `#[must_use]` dispatch answer are refused here, a bare call by rustc's
+// `unused_must_use`; `_ = f()` and `let _x = f()`, which no lint reads, by
+// `scripts/check_dispatch_marks.sh`. Three modules that dispatch
+// nothing allow it for their own discards (`svg`, `recover`, `text`).
+#![deny(clippy::let_underscore_must_use)]
 // **On Android, clippy 1.94 reports every `const { .. }` initializer of a
 // `thread_local!` as one that "can be made `const`"**, from inside std's
 // expansion of the macro for that target (M92/T92.50, R-g-close-54). The
@@ -267,7 +273,8 @@ fn shadow_tally(d: Option<&Divergence>) {
         }
     };
     if let Ok(mut f) = file.lock() {
-        let _ = f.write_all(line.as_bytes());
+        // A trace line that cannot be written is dropped, not fatal.
+        f.write_all(line.as_bytes()).ok();
     }
 }
 
@@ -2766,7 +2773,11 @@ impl<A: App, R: Retention, I: Invalidation> Host<A, R, I> {
             // typed does, and what keeps the next real Enter a press. Not
             // a character, so not counted.
             if let Event::Key { key, down: true } = ev {
-                self.driver.dispatch_now(&mut parts!(self), &Event::Key { key, down: false }, &mut consumed);
+                // Discarded on purpose (M97/T97.9, `scripts/check_dispatch_marks.sh`'s
+                // ALLOW): the release goes to the field that took the press,
+                // and `mark_handled` below marks the whole set.
+                #[allow(clippy::let_underscore_must_use)]
+                let _ = self.driver.dispatch_now(&mut parts!(self), &Event::Key { key, down: false }, &mut consumed);
             }
         }
         if handled {

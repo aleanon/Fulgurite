@@ -4,6 +4,11 @@
 //! functions so hosts, tests and benchmarks have one obvious way in.
 //! The flat iterative passes they replaced are recorded in
 //! `docs/results-traversal.md`.
+// M97/T97.9 (R-k-gates-2): `let _ = f()` and `let _: T = f()` over a
+// `#[must_use]` dispatch answer are refused here, a bare call by rustc's
+// `unused_must_use`; `_ = f()` and `let _x = f()`, which no lint reads, and
+// every other module, by `scripts/check_dispatch_marks.sh`.
+#![deny(clippy::let_underscore_must_use)]
 
 // `alloc`, not the std prelude: this crate is `no_std` when the
 // `std` feature is off (M13/T13.1).
@@ -407,6 +412,7 @@ impl Consumed {
 }
 
 /// [`dispatch_overlaid`], recording what it consumed on into `consumed`.
+#[must_use = "what consumed the event is in `consumed`; a caller that drops the answer never marks it (M97/T97.9)"]
 pub fn dispatch_overlaid_into<S: crate::event::App, O: crate::overlay::OverlaySink>(
     state: &mut S,
     style: &[Style],
@@ -875,6 +881,7 @@ fn request_context<S: crate::event::App>(
 /// node it finds, bubbling. Answers whether anything consumed it; the
 /// consumer is in `consumed`, for the host to mark.
 #[cfg(feature = "std")]
+#[must_use = "what consumed the request is in `consumed`; a caller that drops the answer never marks it (M97/T97.9)"]
 pub fn request_context_at<S: crate::event::App, O: crate::overlay::OverlaySink>(
     state: &mut S,
     st: &[NodeState],
@@ -962,7 +969,11 @@ pub fn tell_focus<S: crate::event::App>(
     }
     for (node, gained) in [(before, false), (after, true)] {
         if let Some(n) = node {
-            deliver(state, n, Event::Focus { gained }, input.mods, consumed);
+            // Discarded on purpose (M97/T97.9, `scripts/check_dispatch_marks.sh`'s
+            // ALLOW): `Event::Focus` bubbles from the old or new holder, and
+            // both are marked by whoever moved focus.
+            #[allow(clippy::let_underscore_must_use)]
+            let _ = deliver(state, n, Event::Focus { gained }, input.mods, consumed);
         }
     }
 }
@@ -1065,6 +1076,7 @@ pub fn reveal<S: crate::event::App>(
 /// `Event::ScrollEnd` (B40). `ctx.target` names `node` throughout; the
 /// consumer is recorded so the host marks it. Answers whether anything
 /// took it.
+#[must_use = "what consumed the event is in `consumed`; a caller that drops the answer never marks it (M97/T97.9)"]
 pub fn deliver<S: crate::event::App>(
     state: &mut S,
     node: u32,

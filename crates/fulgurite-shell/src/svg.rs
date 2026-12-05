@@ -30,6 +30,10 @@
 //! It is also the first renderer here that is not a rasteriser at all,
 //! which is a stronger test of the seam than a second rasteriser would
 //! have been.
+// Writes to a `String` and a thread-local's `try_with` answer a `Result`
+// nobody can act on; this module dispatches nothing, so the crate's
+// `let_underscore_must_use` deny (M97/T97.9) is not for it.
+#![allow(clippy::let_underscore_must_use)]
 
 use core::fmt::Write;
 

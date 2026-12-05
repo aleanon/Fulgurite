@@ -64,6 +64,11 @@
 //! [`Driver::tick`] is step 1, [`Driver::pump`] steps 2 to 15, and
 //! [`Driver::frame`] all sixteen. H `stage` is called as each timed
 //! stage ends.
+// M97/T97.9 (R-k-gates-2): `let _ = f()` and `let _: T = f()` over a
+// `#[must_use]` dispatch answer are refused here, a bare call by rustc's
+// `unused_must_use`; `_ = f()` and `let _x = f()`, which no lint reads, and
+// every other module, by `scripts/check_dispatch_marks.sh`.
+#![deny(clippy::let_underscore_must_use)]
 
 use crate::cx::{LayoutCx, TextMeasure};
 use crate::desc::{Constraints, NodeDesc, NodeState, Point, Size};
@@ -861,6 +866,7 @@ impl<R: Retention, I: Invalidation, O: OverlaySink, Q: AsRef<[Event]> + AsMut<[E
     /// Dispatch one event now, outside the queue: an overlay takes
     /// pointer hits first, Escape closes the topmost, and a press
     /// outside every open one dismisses them. Whether a node took it.
+    #[must_use = "what consumed the event is in `consumed`; a caller that drops the answer never marks it (M97/T97.9)"]
     pub fn dispatch_now<A: App>(&mut self, p: &mut Parts<'_, A>, ev: &Event, consumed: &mut Consumed) -> bool {
         pass::dispatch_overlaid_into(p.app, p.styles, p.states, p.input, &self.overlays, ev, consumed)
     }

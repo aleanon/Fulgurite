@@ -12,6 +12,10 @@
 //! headless oracle and every test still run on the stand-in — a
 //! deterministic measurer is what makes golden geometry assertions
 //! possible at all.
+// Writes to a `String` and a thread-local's `try_with` answer a `Result`
+// nobody can act on; this module dispatches nothing, so the crate's
+// `let_underscore_must_use` deny (M97/T97.9) is not for it.
+#![allow(clippy::let_underscore_must_use)]
 
 use std::borrow::Cow;
 use fontdue::layout::{CoordinateSystem, Layout, LayoutSettings, TextStyle};
