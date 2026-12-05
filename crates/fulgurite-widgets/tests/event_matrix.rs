@@ -2044,7 +2044,7 @@ const PICKER_TOGGLES: &str = "a picker's trigger toggles its pad on the release 
 
 /// **Members the cancel sweep files, still open**: a text their failures
 /// carry and the finding. Each must still be red; its fix removes it.
-const CANCEL_KNOWN: &[(&str, &str)] = &[("over videotrack", "R-k-close-14")];
+const CANCEL_KNOWN: &[(&str, &str)] = &[];
 
 /// The drags a cancel sweep makes from a press point: a short one inside
 /// the box (a quarter of it, at most 40 px each way), a long one down

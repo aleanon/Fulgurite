@@ -285,7 +285,8 @@ impl Node for SeekTrack {
     ///
     /// Consuming the press captures the pointer, so the drag keeps
     /// arriving after it leaves the track, and the release is the
-    /// track's too; a cancel drops the drag's preview and seeks nothing.
+    /// track's too; a cancel drops the drag's preview and seeks nothing,
+    /// and a release with no press of its own seeks nothing either.
     /// Enter and Space are consumed and do nothing: the
     /// track's handler is `on_seek`, and an activation reaching it would
     /// hand it no fraction.
@@ -303,11 +304,18 @@ impl Node for SeekTrack {
                 self.preview = Some(f);
                 moved
             }
-            Event::PointerUp { .. } => {
-                let f = self.at(cx.local.x);
-                self.preview = None;
-                self.seek(f)
-            }
+            // **Only the release of its own press seeks** (M97/T97.10,
+            // R-k-close-14): a release reaches the track without its press
+            // when the press began on something that took no capture, and
+            // it seeked wherever it landed. A press sets the preview, so
+            // its release is the one that finds one.
+            Event::PointerUp { .. } => match self.preview.take() {
+                Some(_) => {
+                    let f = self.at(cx.local.x);
+                    self.seek(f)
+                }
+                None => false,
+            },
             // ANCHOR_END: seek
             // **A cancel drops the preview and seeks nothing** (M96/T96.4,
             // R-j-critic-2's sibling): the knob stayed at the cancelled

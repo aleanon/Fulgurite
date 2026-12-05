@@ -617,3 +617,8 @@ Defects found while building or closing the fixes are filed here as
 - **Showing.** `SELFTEST_ONLY=seam-node-count-gated ./scripts/selftest/run.sh build`.
 - **Evidence.** At `fdc8f049` (`just ci`, `selftest-build`): "1 red for another reason", E0407 at `surface.rs:842`. Run alone after the fix: "red as expected -- an impl Node without node_count!() built without fulgurite/observe / expected E0046".
 
+**R-k-close-14: The video's seek track seeks on a release no press of its own began.** S4, confirmed, shown by the cancel sweep's control. `crates/fulgurite-widgets/src/video.rs` (`SeekTrack::on_event`). Filed by M97/T97.10.
+
+- **Claim.** A press on the track captures the pointer, so its own release always comes back to it. A release reaches the track without its press when the press began on a node that took no capture (a label, the page) and the pointer was released over the track; `PointerUp` seeked to wherever it landed, so a drag across the page that ended on a video restarted it at that point.
+- **Showing.** `cargo test -p fulgurite-widgets --test event_matrix cancel`: the sweep's control (the pointer moved over the track, then released, no press) against the same run unreleased.
+- **Evidence.** Before the fix: the control found a release acting alone over `videotrack` in 4 cases (both strategies), the sweep's `CANCEL_KNOWN` member. After: the track seeks only when it holds the preview its press set; the control sets nothing aside over it, 222 cases judged, 0 failures.
