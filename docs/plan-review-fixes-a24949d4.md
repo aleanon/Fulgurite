@@ -963,7 +963,7 @@ navigation keys T97.1 names; nothing in the plan contradicts Q1–Q13.
 | R-k-agent-reload-macros-2 | S3 | T97.22 | open | struct-level `#[reload]` |
 | R-k-agent-reload-macros-3 | S4 | T97.22 | open | `#[widget_class]` names |
 | R-k-agent-reload-macros-4 | S4 | T97.23 | open | read only: show red first |
-| R-k-gates-1 | S3 | T97.4 | open | `boundary_keys` judges consumed keys only |
+| R-k-gates-1 | S3 | T97.4 | fixed | `d63709b6`: `boundary_keys` judges every page key a row lists; the review's plant red there (PageUp 0/24, PageDown 0/12) and in the matrix |
 | R-k-gates-2 | S3 | T97.9 | open | `check_dispatch_marks.sh` spellings |
 | R-k-gates-3 | S3 | T97.10 | open | `check_pointer_cancel.sh` spellings |
 | R-k-gates-4 | S3 | T97.15 | open | read only: show red first |

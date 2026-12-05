@@ -43,7 +43,8 @@ have to move it, and how far is the application's business.
 
 A slider **owns** its arrow keys, and so does every widget that uses
 them — the text fields, the number input, the range slider, the split
-panes and pagination (`Node::owns_arrows`, M44). Without that, a slider
+panes, pagination, the tab strips and the data grid (`Node::owns_arrows`,
+M44; the strips and the grid since M97/T97.4). Without that, a slider
 beside a button would lose Left and Right to focus navigation, because
 arrows otherwise move focus within a group of sibling controls. Tab and
 Shift+Tab are how a user leaves a control that owns its arrows.

@@ -381,6 +381,16 @@ impl<R: Widget + Default + Node + 'static, D: 'static, const C: usize, H: TextSt
     }
     }
 
+    /// **The arrows move the active cell, so they never leave the sheet**
+    /// — M97/T97.4 (R-k-widgets-other-1; M44/T44.1's rule). An arrow at
+    /// the sheet's edge (Up on the first row, Left in the first column,
+    /// Right in the last) moves nothing and answers unhandled, and without
+    /// this the pass then walked it through the grid's group: Up at row 0
+    /// moved focus to the control above.
+    fn owns_arrows(&self) -> bool {
+        true
+    }
+
     fn kind_name(&self) -> &'static str {
         <Self as Widget>::KIND
     }

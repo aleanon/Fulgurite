@@ -288,6 +288,17 @@ impl<const KIND: u8, const N: usize, S: TextStorage> Node for Strip<KIND, N, S> 
     // forwards them to `Widget::KIND` and `Widget::type_defaults` — and
     // here both are a `match KIND`, so one type answers for three kinds
     // at compile time. `Chart` does the same and says so.
+    /// **The arrows move the selection, so they never leave the strip**
+    /// — M97/T97.4 (R-k-widgets-other-1; M44/T44.1's rule). Right and
+    /// Down select the next item, Left and Up the previous, Home and End
+    /// the first and last. At the first or last item an arrow moves
+    /// nothing and answers unhandled, and without this the pass then
+    /// walked the arrow through the strip's group: Left on the first tab
+    /// moved focus to the control before the strip.
+    fn owns_arrows(&self) -> bool {
+        true
+    }
+
     fn layout(
         &mut self,
         cx: &mut LayoutCx,

@@ -411,10 +411,6 @@ const CELLS: &[(Rl, V, C)] = &[
 /// own. Each must still be red; its fix removes the line. A failure in a
 /// known cell that no line's text matches fails as any other.
 const KNOWN: &[(Rl, V, &str, &str)] = &[
-    (Rl::Own, V::Key, "R-k-widgets-other-1", "datagrid #DataGrid"),
-    (Rl::Own, V::Key, "R-k-widgets-other-1", "tabs #Tabs"),
-    (Rl::Own, V::Key, "R-k-widgets-other-1", "bottomnav #BottomNav"),
-    (Rl::Own, V::Key, "R-k-widgets-other-1", "navigationrail #NavigationRail"),
     (Rl::Own, V::Key, "R-k-close-3", "repeat"),
     (Rl::Own, V::Key, "R-k-close-4", "optionlist"),
 ];
