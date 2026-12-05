@@ -1451,6 +1451,18 @@ found" section rather than silently replacing itself.
     unhandled key. Filed R-k-close-17, -18. The first run failed on CI's
     own display (its Xephyr had leaked 42,652 render-device handles over
     two days), not on code: **restart `:73` between long series of runs.**
+  - **M97 DONE 2026-12-06: `just ci-verify 4259113b` green** (38 steps, 0
+    failed, 0 skipped), M97d's close. All five costs shipped on their kill
+    rules (`docs/results-costs-m97d.md`): descendant matching stops when
+    nothing farther can match, a `TextArea` tints only its painted lines,
+    the panic screen keeps its location and hint and cuts the message, the
+    GPU's placed-run cache walks once per eviction, and the kept-run store
+    decays after one large frame (Q7). T97.26's verdict is judged against
+    placement controls; against the base binary alone `showcase-shaped`
+    reads +2.3%, which is the owner's to rule on. Ledger: 61 fixed, 1 not
+    reproduced, 0 open; R-k-close-1..20 filed in all. The run at
+    `d2225522` failed `test-crates` on R-j-close-10's shape again
+    (R-k-close-20).
 
 Unsequenced: ~~`docs/plan-harness.md`.~~ — **M12 DONE 2026-09-20.**
 T12.3 and T12.4 landed 2026-09-04; T12.1 (a locator and expectation API,

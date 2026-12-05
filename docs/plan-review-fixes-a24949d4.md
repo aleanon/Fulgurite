@@ -17,6 +17,11 @@
 > failed, 0 skipped). Its first run failed `present-rate`'s nested Xephyr,
 > which could not open the host display: CI's `:73` had held 42,652 render
 > device handles since 2026-12-03, and the same commit passed on a fresh one.
+> **M97d DONE, and M97 with it, 2026-12-06: `just ci-verify 4259113b`
+> green** (38 steps, 0 failed, 0 skipped). Ledger: 61 fixed, 1 not
+> reproduced (R-k-gates-4), 0 open. The run at `d2225522` failed
+> `test-crates` on a `fonts`-gated binary with no crate-alone allowance
+> (R-k-close-20).
 > **Revised 2026-12-05 after an adversarial review of this plan: 25
 > findings, 7 blocking, 12 should-fix, 6 nits (§6).**
 
