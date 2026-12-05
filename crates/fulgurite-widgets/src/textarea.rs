@@ -417,6 +417,11 @@ impl<S: TextBuffer> TextArea<S> {
             }
             fulgurite::event::Composition::Preedit(t) | fulgurite::event::Composition::Commit(t) => t,
         };
+        // **The filter a paste applies** — M97/T97.3, R-k-close-2:
+        // printable characters and line breaks. An input method's tab
+        // reached the value, which typing and paste keep out.
+        let kept = crate::edit::printable(text, true);
+        let text: &str = &kept;
         if text.is_empty() {
             if had.is_some() {
                 self.shaped_key = None;

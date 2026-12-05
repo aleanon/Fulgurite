@@ -910,7 +910,7 @@ navigation keys T97.1 names; nothing in the plan contradicts Q1–Q13.
 | R-k-core-style-lss-4 | S3 | T97.26 | open | kill rule; descendant backtracking |
 | R-k-core-style-lss-5 | S3 | T97.14 | open | `check_arena_mut.sh` spellings |
 | R-k-core-style-lss-6 | S4 | T97.24 | open | Q13 |
-| R-k-widgets-text-1 | S3 | T97.3 | open | compose skips the single-line filter |
+| R-k-widgets-text-1 | S3 | T97.3 | fixed | `563ce8ed`: compose skips the single-line filter; T97.0 Filter x Preedit/Commit 10/12 to 4/12 (the rest R-k-close-2) |
 | R-k-widgets-text-2 | S3 | T97.25 | open | in no group of R6 §6 |
 | R-k-widgets-text-3 | S3 | T97.27 | open | kill rule; selection paint |
 | R-k-widgets-text-4 | S4 | T97.3 | open | Q11; `TextArea` shares the gap |
@@ -919,7 +919,7 @@ navigation keys T97.1 names; nothing in the plan contradicts Q1–Q13.
 | R-k-widgets-other-3 | S3 | T97.1 | fixed | `98f89117`: veil passes navigation keys; T97.0 Trap x Key 12/112 to 0 |
 | R-k-widgets-other-4 | S4 | T97.5 | open | own-box paint |
 | R-k-widgets-other-5 | S3 | T97.7 | open | read only: show red first; Q12 |
-| R-k-shell-1 | S3 | T97.3 | open | `caret_rect` skips `live_focus` |
+| R-k-shell-1 | S3 | T97.3 | fixed | `c566e511`: `caret_rect` skips `live_focus`; T97.0 Live x Caret 24/132 to 0 |
 | R-k-shell-2 | S3 | T97.12 | open | `check_cache_bounds.sh` spellings |
 | R-k-shell-3 | S3 | T97.13 | open | `check_frame_take.sh` spellings |
 | R-k-shell-4 | S4 | T97.30 | open | plausible; kill rule; Q7 |
