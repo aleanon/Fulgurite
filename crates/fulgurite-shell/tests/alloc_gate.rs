@@ -1710,6 +1710,284 @@ mod truetype {
     }
 }
 
+// ---- M97/T97.13: one arm per event variant ----------------------------------
+
+#[derive(StaticTree, Default)]
+#[widget(column, spacing = 4.0)]
+struct VarUi {
+    #[widget_id("field")]
+    field: fulgurite_widgets::TextInput<String>,
+    #[widget_id("one")]
+    one: Button<VarApp>,
+    #[widget_id("two")]
+    two: Button<VarApp>,
+    #[widget_id("count")]
+    count: Label<String>,
+    #[widget_id("rows")]
+    rows: Repeat<Row, ()>,
+}
+
+#[derive(DeriveApp, Default)]
+struct VarApp {
+    #[tree]
+    ui: VarUi,
+    #[bind(ui.count, "clicks: {}")]
+    clicks: i64,
+}
+
+type VarHost<I> = Host<VarApp, Incremental, I>;
+
+fn var_host<I: fulgurite::invalidate::Invalidation + Default>() -> VarHost<I> {
+    let mut app = VarApp::default();
+    // The field's value has its room already: typing grows the string, the
+    // application's data, which steady state is not about (the plan's
+    // per-arm definition). A cycle leaves its length as it found it.
+    app.ui.field.set_str(&"x".repeat(64));
+    app.ui.field.set_str("abc");
+    app.ui.one.label = "one";
+    app.ui.two.label = "two";
+    app.ui.one.on_click = Some(|a: &mut VarApp, _: &fulgurite::EventCtx| a.clicks = (a.clicks + 1) % 5);
+    app.ui.two.on_click = Some(|a: &mut VarApp, _: &fulgurite::EventCtx| a.clicks = (a.clicks + 4) % 5);
+    // Rows that draw, so a scroll changes pixels; the bind copies into the
+    // row's own string (steady state once warm).
+    app.ui.rows = Repeat::new(1_000, 20.0, |r: &mut Row, i: usize, _: &()| {
+        r.name.set_str(["zero", "one", "two", "three", "four"][i % 5]);
+    });
+    let mut h: VarHost<I> = Host::new(app, 320, 400);
+    // A viewport, so the wheel has somewhere to scroll.
+    h.set_stylesheet(&[fulgurite::Rule::new(
+        fulgurite::Selector::Id("rows"),
+        fulgurite::Patch::new().height(fulgurite::Length::Fixed(120.0)),
+    )]);
+    h.pump();
+    h.pump();
+    h
+}
+
+fn centre_of<I: fulgurite::invalidate::Invalidation>(h: &VarHost<I>, wid: &str) -> (f32, f32) {
+    let i = fulgurite::style::index_of_wid(<VarUi as Widget>::SUB_TABLE, wid).expect(wid);
+    let s = h.states[i];
+    (s.pos.x + s.size.w / 2.0, s.pos.y + s.size.h / 2.0)
+}
+
+/// One variant's steady state: `measured` runs the event of the variant and
+/// the pump it owes, counted; `around` returns the host to where it was
+/// (uncounted), so the cycle can repeat. `k` alternates between two
+/// targets, so every counted event changes something.
+struct VarArm<I: fulgurite::invalidate::Invalidation> {
+    name: &'static str,
+    measured: fn(&mut VarHost<I>, usize) -> bool,
+    around: fn(&mut VarHost<I>, usize),
+}
+
+fn key_tap<I: fulgurite::invalidate::Invalidation>(h: &mut VarHost<I>, k: Key) {
+    h.post(Event::Key { key: k, down: true });
+    h.pump();
+    h.post(Event::Key { key: k, down: false });
+    h.pump();
+}
+
+fn focus_field<I: fulgurite::invalidate::Invalidation>(h: &mut VarHost<I>) {
+    let f = fulgurite::style::index_of_wid(<VarUi as Widget>::SUB_TABLE, "field").unwrap() as u32;
+    if h.input.focus != Some(f) {
+        h.action(f, fulgurite::Action::Focus);
+        h.pump();
+    }
+}
+
+fn var_arms<I: fulgurite::invalidate::Invalidation>() -> Vec<VarArm<I>> {
+    use fulgurite::event::{Composition, PointerButton};
+    fn at<I: fulgurite::invalidate::Invalidation>(h: &VarHost<I>, k: usize) -> (f32, f32) {
+        centre_of(h, if k % 2 == 0 { "one" } else { "two" })
+    }
+    vec![
+        VarArm {
+            name: "PointerMove",
+            measured: |h, k| {
+                let (x, y) = at(h, k);
+                h.post(Event::PointerMove { x, y });
+                h.pump()
+            },
+            around: |_, _| {},
+        },
+        VarArm {
+            name: "PointerDown",
+            measured: |h, k| {
+                let (x, y) = at(h, k);
+                h.post(Event::PointerDown { x, y, button: PointerButton::Left, clicks: 1 });
+                h.pump()
+            },
+            around: |h, k| {
+                let (x, y) = at(h, k);
+                h.post(Event::PointerUp { x, y, button: PointerButton::Left });
+                h.pump();
+            },
+        },
+        VarArm {
+            name: "PointerUp",
+            measured: |h, k| {
+                let (x, y) = at(h, k);
+                h.post(Event::PointerUp { x, y, button: PointerButton::Left });
+                h.pump()
+            },
+            around: |h, k| {
+                let (x, y) = at(h, k + 1);
+                h.post(Event::PointerDown { x, y, button: PointerButton::Left, clicks: 1 });
+                h.pump();
+            },
+        },
+        VarArm {
+            name: "Scroll",
+            measured: |h, k| {
+                // Just inside its top: a repeater as tall as its content
+                // has its centre far below the window.
+                let i = fulgurite::style::index_of_wid(<VarUi as Widget>::SUB_TABLE, "rows").unwrap();
+                let (x, y) = (h.states[i].pos.x + 10.0, h.states[i].pos.y + 10.0);
+                h.post(Event::Scroll { x, y, dx: Default::default(), dy: if k % 2 == 0 { -60.0 } else { 60.0 } });
+                h.pump()
+            },
+            around: |_, _| {},
+        },
+        VarArm {
+            name: "Key",
+            measured: |h, k| {
+                h.post(Event::Key { key: if k % 2 == 0 { Key::Left } else { Key::Right }, down: true });
+                h.pump()
+            },
+            around: |h, k| {
+                focus_field(h);
+                h.post(Event::Key { key: if k % 2 == 0 { Key::Left } else { Key::Right }, down: false });
+                h.pump();
+            },
+        },
+        VarArm {
+            name: "Text",
+            measured: |h, _| {
+                h.post(Event::Text { ch: 'x' });
+                h.pump()
+            },
+            around: |h, _| {
+                focus_field(h);
+                key_tap(h, Key::Backspace);
+            },
+        },
+        VarArm {
+            name: "Preedit",
+            measured: |h, k| {
+                h.compose(Composition::Preedit(if k % 2 == 0 { "p" } else { "" }));
+                h.pump()
+            },
+            around: |h, _| focus_field(h),
+        },
+        VarArm {
+            name: "Commit",
+            measured: |h, _| {
+                h.compose(Composition::Commit("c"));
+                h.pump()
+            },
+            around: |h, _| {
+                focus_field(h);
+                key_tap(h, Key::Backspace);
+            },
+        },
+        VarArm {
+            name: "Paste",
+            measured: |h, _| {
+                h.paste("v");
+                h.pump()
+            },
+            around: |h, _| {
+                focus_field(h);
+                key_tap(h, Key::Backspace);
+            },
+        },
+        VarArm {
+            name: "Action::Default",
+            measured: |h, k| {
+                let wid = if k % 2 == 0 { "one" } else { "two" };
+                let i = fulgurite::style::index_of_wid(<VarUi as Widget>::SUB_TABLE, wid).unwrap() as u32;
+                h.action(i, fulgurite::Action::Default);
+                h.pump()
+            },
+            around: |_, _| {},
+        },
+        VarArm {
+            name: "Action::Focus",
+            measured: |h, k| {
+                let wid = if k % 2 == 0 { "one" } else { "two" };
+                let i = fulgurite::style::index_of_wid(<VarUi as Widget>::SUB_TABLE, wid).unwrap() as u32;
+                h.action(i, fulgurite::Action::Focus);
+                h.pump()
+            },
+            around: |_, _| {},
+        },
+    ]
+}
+
+/// Every arm on a fresh host of strategy `I`: `(name, allocs, frees,
+/// frames that changed)` over 40 counted events, after 20 warm cycles.
+fn run_var_arms<I: fulgurite::invalidate::Invalidation + Default>() -> Vec<(&'static str, usize, usize, usize)> {
+    let mut out = Vec::new();
+    for arm in var_arms::<I>() {
+        let mut h = var_host::<I>();
+        (arm.around)(&mut h, 1);
+        for k in 0..20 {
+            (arm.measured)(&mut h, k);
+            (arm.around)(&mut h, k);
+        }
+        let len = h.app.ui.field.as_str().len();
+        let (mut a, mut f, mut changed) = (0, 0, 0);
+        for k in 0..40 {
+            h.take_damage_for_age(1);
+            let c0 = counters();
+            (arm.measured)(&mut h, k);
+            let c1 = counters();
+            (a, f) = (a + c1.0 - c0.0, f + c1.1 - c0.1);
+            // Whether the counted event changed a frame: its damage, read
+            // outside the count.
+            changed += !matches!(h.take_damage_for_age(1), fulgurite::Damage::None) as usize;
+            (arm.around)(&mut h, k);
+        }
+        assert_eq!(h.app.ui.field.as_str().len(), len, "setup: {} did not leave the field as it found it", arm.name);
+        out.push((arm.name, a, f, changed));
+    }
+    out
+}
+
+/// **One arm per event variant the event matrix drives, in steady state,
+/// each 0 allocations and 0 frees** — M97/T97.13 (R-k-shell-3,
+/// `docs/plan-review-fixes-a24949d4.md`).
+///
+/// M96/T96.12's `view_pending` take was a frame kind no arm covered, and its
+/// guard was a scan of one spelling. The arms are the matrix's variants:
+/// the pointer's move, press and release over two buttons, the wheel over a
+/// repeater, a key (the caret's Left and Right), a typed character, a
+/// preedit and a commit, a paste, and the two AT actions. Each counted
+/// event is followed by what returns the host to where it was, uncounted
+/// (a release after a press, a Backspace after a character), so the field's
+/// string, whose room is reserved, is the same length every cycle: typing
+/// grows the application's data, which steady state is not about. Every
+/// arm must also have damaged the frame on at least half its events, or it
+/// priced a no-op. Both strategies.
+#[test]
+fn every_event_variant_allocates_nothing_in_steady_state() {
+    let mut bad = Vec::new();
+    for (strategy, rows) in [
+        ("boundaries", run_var_arms::<fulgurite::invalidate::Boundaries<256>>()),
+        ("everything", run_var_arms::<Everything>()),
+    ] {
+        for (name, a, f, changed) in rows {
+            println!("{strategy}: {name}: 40 events, allocs {a} frees {f} (bound 0 each), {changed} changed a frame");
+            assert!(changed >= 20, "setup: {strategy} {name} changed a frame on {changed} of 40 events");
+            if (a, f) != (0, 0) {
+                bad.push(format!("{strategy}: {name}: allocs {a} frees {f}"));
+            }
+        }
+    }
+    let _ = (allocs(), frees());
+    assert!(bad.is_empty(), "an event variant touched the allocator in steady state: {bad:#?}");
+}
+
 /// A poisoned lock is still a lock: one arm failing must not fail the
 /// next one for a reason that is not its own.
 #[cfg(feature = "fonts")]

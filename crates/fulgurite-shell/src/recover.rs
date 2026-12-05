@@ -349,6 +349,7 @@ pub fn wrap(text: &str, avail: f32, px: f32, m: &mut dyn TextMeasure) -> Vec<Str
                 piece.push(ch);
                 if !fits(m, &piece) {
                     piece.pop();
+                    // take: the panic screen wraps its message once per failure; a line it hands on is kept, not a buffer a frame reuses
                     lines.push(std::mem::take(&mut piece));
                     piece.push(ch);
                 }

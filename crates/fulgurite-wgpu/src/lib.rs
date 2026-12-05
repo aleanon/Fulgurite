@@ -1908,6 +1908,7 @@ impl Gpu {
     /// needs. One that needs the current edge ends the quiet period; an
     /// atlas at [`IMAGE_ATLAS`] or below, or none yet, has nothing to give.
     fn settle_image_atlas(&mut self) {
+        // take: a `u32` read and reset; it owns no buffer
         let side = std::mem::take(&mut self.image_side_seen);
         let edge = self.image_atlas.size();
         if edge <= IMAGE_ATLAS || image_edge(side, self.max_atlas) >= edge {

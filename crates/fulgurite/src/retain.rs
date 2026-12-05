@@ -715,6 +715,7 @@ impl Diffing {
     }
 
     fn take_damage_for_age(&mut self, age: u8) -> Damage {
+        // take: `Damage` holds its regions inline; it owns no heap
         let banked = core::mem::replace(&mut self.pending, Damage::None);
         self.head = (self.head + 1) % AGES;
         self.ring[self.head] = banked;

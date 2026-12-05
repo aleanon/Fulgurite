@@ -1330,6 +1330,7 @@ impl Win {
         // and a backend that cached its pixels by `(id, frame)` must ask
         // again (M84/T84.6, second review A14).
         let failed = slot.session.failed();
+        // take: a flag swapped for its new value; it owns no buffer
         if core::mem::replace(&mut slot.was_failed, failed) && !failed {
             backend.invalidate_images();
             // **The desktop's theme, if it changed under the screen**
@@ -4764,6 +4765,7 @@ mod tests {
             }
             Win::serve_requests(&mut s, Some(backend), &mut Clipboard::closed(), reads);
             let left = s.host.app.requests.len();
+            // take: a test reads what the requests answered, once
             (std::mem::take(&mut s.host.app.got), left)
         };
         let ask = |backend: &mut dyn Backend| ask_with(backend, true);

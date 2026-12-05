@@ -647,6 +647,7 @@ impl<M: Send + 'static> Queued<M> {
     /// unbounded loop here would be the same defect the inbox's
     /// per-frame cap removes.
     pub fn run_pending(&mut self) -> usize {
+        // take: runs only when spawns are pending, each of which allocated its job; one batch `Vec` per call with any, none when empty
         let batch: Vec<_> = self.pending.drain(..).collect();
         let n = batch.len();
         for (job, tx) in batch {

@@ -364,6 +364,7 @@ impl<T: Widget + Default, S: 'static> Repeat<T, S> {
             self.scroll
         };
         let want = crate::num::clamp(want, 0.0, self.max_scroll(viewport_h));
+        // take: an `f32` swapped to compare; it owns no buffer
         core::mem::replace(&mut self.scroll, want) != want
     }
 
@@ -1105,6 +1106,7 @@ impl<T: Widget + Default + 'static, S: 'static> Node for Repeat<T, S> {
             // must be the row under the pointer.
             Event::Hover { .. } if self.hover_rows || (crate::ops::HONOURS_ROW_LOOKS && self.arena.looks().hovers()) => {
                 let row = cx.row.map(|r| r as usize);
+                // take: an `Option<usize>` swapped to compare; it owns no buffer
                 return core::mem::replace(&mut self.hot, row) != row;
             }
             Event::Leave if self.hover_rows || (crate::ops::HONOURS_ROW_LOOKS && self.arena.looks().hovers()) => return self.hot.take().is_some(),

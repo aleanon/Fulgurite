@@ -1380,6 +1380,7 @@ impl<A: App + 'static, P: RecoverPolicy, I: Invalidation, R: Retention> Session 
     }
 
     fn take_restore_log(&mut self) -> String {
+        // take: the log is the caller's, once per reload, not per frame
         std::mem::take(&mut self.restore_log)
     }
 
@@ -1476,6 +1477,7 @@ impl<A: App + 'static, P: RecoverPolicy, I: Invalidation, R: Retention> Session 
     }
 
     fn start_carried(&mut self) {
+        // take: once per swap; the carried jobs leave the session
         let carried = std::mem::take(&mut self.carried);
         if carried.is_empty() {
             return;

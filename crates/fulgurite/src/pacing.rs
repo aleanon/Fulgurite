@@ -277,6 +277,7 @@ pub fn present_needed(own: bool, forced: bool, damage: Damage, visible: bool) ->
 /// platform redraw, so the `must_present` a resize set survived the
 /// frame that presented for it and forced one extra present later.
 pub fn take_own(own_redraw: &mut bool, must_present: &mut bool) -> bool {
+    // take: two flags, read and cleared; they own no buffer
     let own = core::mem::take(own_redraw);
     let forced = core::mem::take(must_present);
     own && !forced

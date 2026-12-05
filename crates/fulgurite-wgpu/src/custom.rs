@@ -141,6 +141,7 @@ impl Gpu {
     /// `FULGURITE_GPU_DROP_FIRST` pattern.
     pub fn set_shaders(&mut self, table: ShaderTable<'_>) -> usize {
         let bad = cfg!(debug_assertions) && std::env::var("FULGURITE_GPU_BAD_SHADER").is_ok_and(|v| v == "1");
+        // take: once per `set_shaders`, never on a frame; the old pipes are matched and dropped
         let mut old: Vec<Option<Pipe>> = core::mem::take(&mut self.shaders.pipes).into_iter().map(Some).collect();
         self.shaders.ids.clear();
         self.shaders.refused.clear();
