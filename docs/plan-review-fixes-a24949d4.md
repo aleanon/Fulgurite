@@ -1249,6 +1249,25 @@ verdicts land there; what building found is below.
   An arm's earlier rows are part of its later rows' setup, and the
   allocator's state is not reset between them.
 
+- **T97.28–T97.30 shipped on their kill rules**; each verdict in
+  `docs/results-costs-m97d.md` also records the readings outside a
+  spread that the rule does not time. They are: T97.28's short message,
+  0.4% over the control's maximum (the base's spread is widened by one
+  58.9 µs run); T97.30's partial-raster arm, 1.1% over the base's
+  maximum. T97.29's arm put the read-only finding red before the fix
+  (99 walks in 100 frames).
+
+- **T97.30's checks found R-k-close-19, a gate that held only on an idle
+  machine.** `tests/alloc_gate_threads.rs` failed 10 runs of 60 at the
+  base beside twice the core count of busy loops. The cause: the
+  scheduler decides which strips a band worker draws, so a worker could
+  meet its heaviest strip late and grow its own scratch then. The
+  pool's scratch is levelled after each frame. Its first version used
+  `reserve`, which rounds up to twice the old capacity and raised the
+  pool's largest every frame (33 allocations against 25); `reserve_exact`
+  does not. Two runs that read 41 a frame on a quiet machine were the
+  gate's own documented shape: they were run without `--nocapture`.
+
 ## Appendix — every finding, its task and its status
 
 <!-- ledger:start -->
@@ -1261,12 +1280,12 @@ verdicts land there; what building found is below.
 | R-k-core-style-lss-1 | S2 | T97.6 | fixed | `14c5bbce`: paint half (Q5); the cascade carries `disabled` down; T97.6 gate 142 to the two members it filed |
 | R-k-core-style-lss-2 | S3 | T97.24 | fixed | `4157a57a`: a bare `#` refused; empty-name sweep 1 of 10 to 0 |
 | R-k-core-style-lss-3 | S3 | T97.24 | fixed | `ab743776`: an unclosed `/*` an error at its line and column |
-| R-k-core-style-lss-4 | S3 | T97.26 | open | kill rule; descendant backtracking |
+| R-k-core-style-lss-4 | S3 | T97.26 | fixed | `7f7c01fa`: a descendant step stops once the rest walked to the root; depth 16 50,642 calls to 136 (bound 400); kill rule held against placement controls |
 | R-k-core-style-lss-5 | S3 | T97.14 | fixed | `79aa7f43`: arena_owners.rs builds every owner empty and filled (six, found from the source); three plants in `List` red there and in the scan |
 | R-k-core-style-lss-6 | S4 | T97.24 | fixed | `80b5a163`: out-of-range numbers refused (Q13); numeric sweep 12 of 70 to 0 of 75, K1 +0 B |
 | R-k-widgets-text-1 | S3 | T97.3 | fixed | `563ce8ed`: compose skips the single-line filter; T97.0 Filter x Preedit/Commit 10/12 to 4/12 (the rest R-k-close-2) |
 | R-k-widgets-text-2 | S3 | T97.25 | fixed | `914b2486`, `ac209eb4`: an `edited` flag; 10 of 10 retypes to 0, R-i-text-2's cases held |
-| R-k-widgets-text-3 | S3 | T97.27 | open | kill rule; selection paint |
+| R-k-widgets-text-3 | S3 | T97.27 | fixed | `3e3a5fe7`: the tint windowed to the painted lines, `caret::at` bisects; 1,000 rects to 17 (bound 19); kill rule held |
 | R-k-widgets-text-4 | S4 | T97.3 | fixed | `87da0a57`: Q11; `TextArea` shared the gap, both shown red by `caret_rect.rs` |
 | R-k-widgets-other-1 | S2 | T97.4 | fixed | `125c0988`: `DataGrid` and `Strip` own their arrows; T97.4 Own x Key 254 + 3 x 270 to 0 |
 | R-k-widgets-other-2 | S3 | T97.4 | fixed | `5c24a46b`: `owns_arrows.rs`'s eight replaced by T97.0's key-ownership column over 31 focusable kinds; plants `Tree::owns_arrows` deleted (256) and a `Button` owning arrows (864) |
@@ -1276,13 +1295,13 @@ verdicts land there; what building found is below.
 | R-k-shell-1 | S3 | T97.3 | fixed | `c566e511`: `caret_rect` skips `live_focus`; T97.0 Live x Caret 24/132 to 0 |
 | R-k-shell-2 | S3 | T97.12 | fixed | `2caab115`: churn gates on the canvas (1.001x; 5.406x with the run store never evicting) and the GPU (heap 0.967x, runs 0.940x; 3.310x and 3.600x); three plants red by name |
 | R-k-shell-3 | S3 | T97.13 | fixed | `0d340017`: alloc_gate's eleven per-variant arms, 0 and 0 both strategies; each red alone on a take-and-free on its own path (320 and 320); four spellings red by name |
-| R-k-shell-4 | S4 | T97.30 | open | plausible; kill rule; Q7 |
-| R-k-shell-5 | S4 | T97.28 | open | kill rule on the cost half; Q10 |
+| R-k-shell-4 | S4 | T97.30 | fixed | `859e015c`: the bound decays over 256-raster epochs, a reset shrinks oversized buffers; 5,394,298 B to 41,140 (bound 82,280); kill rule held |
+| R-k-shell-5 | S4 | T97.28 | fixed | `963af172`: the message gets the rows the location and hint leave, cut with a count; 2,656 commands to 24 (bound 26); kill rule held |
 | R-k-platform-1 | S3 | T97.8 | fixed | `d0e48358`: a pointer move is tracked under the panic screen (`WindowInput`, `WhileFailed::Track`); unit 1 to 0, live cursor leg red to green on Xephyr |
 | R-k-gpu-1 | S2 | T97.17 | fixed | `ae4163ef`: an empty glyph bitmap read as a full atlas; GPU 0 px of the canvas's 246 to 246 for four holes, resets 10 to 0 |
 | R-k-gpu-2 | S4 | T97.18 | fixed | `8753ea2b`: `blit_to` refuses a non-float or multisampled target up front (Q6); 5 of 7 to 0 |
 | R-k-gpu-3 | S3 | T97.20 | fixed | `5fae0a95`: glasswall's 1024 px claim removed; `check_retired_claims.py` reads examples and fixtures, three plants |
-| R-k-gpu-5 | S4 | T97.29 | open | read only: show red first; kill rule |
+| R-k-gpu-5 | S4 | T97.29 | fixed | `51f650a7`: the count term waits for twice what it kept; 99 walks in 100 frames to 1 (bound 2); kill rule held |
 | R-k-agent-reload-macros-1 | S2 | T97.21 | fixed | `e67f9c0b`, `519e923c`: a restored enum keeps the booted variant and logs the dropped one (Q2 (b)) |
 | R-k-agent-reload-macros-2 | S3 | T97.22 | fixed | `c96119f8`: a type-level `#[reload(..)]` takes `crate = path` only; 4 UI cases |
 | R-k-agent-reload-macros-3 | S4 | T97.22 | fixed | `3f728f23`: `#[widget_class]` refuses a duplicate, an empty or a spaced name; 4 UI cases |
@@ -1314,5 +1333,5 @@ verdicts land there; what building found is below.
 | R-k-close-16 | S4 | M97b | fixed | `3313a3f0`: `agent_transport`'s window child: the wait ends when it exits, and its exit status and stderr tail are printed; injection 63.0 s and no reason to 3.2 s with exit 3 and its message |
 | R-k-close-17 | S4 | T97.18 | fixed | `9d161498`: a mipmapped, layered or 3D `blit_to` target refused; 3 of 10 to 0 |
 | R-k-close-18 | S4 | T97.22 | fixed | `4c7dea29`: empty attribute lists refused; `check_derive_attr_cases.py` holds 24 cells |
-| R-k-close-19 | S3 | T97.30 | open | every band worker's scratch levelled to the pool's largest; under load 10 of 60 to 0 |
+| R-k-close-19 | S3 | T97.30 | fixed | `5f2f9c1f`: every band worker's scratch levelled to the pool's largest; under load 10 of 60 to 0 |
 <!-- ledger:end -->
