@@ -1004,7 +1004,7 @@ fn reveal_owed<S: crate::event::App>(
 ///
 /// [`Event::Reveal`](crate::event::Event::Reveal) is offered to `node`
 /// and then to each ancestor, up to the root or to the first that floats
-/// its children ([`Node::floats_children`](crate::widget::Node::floats_children):
+/// its children ([`Node::floats_children`]:
 /// a popup, whose content no scroller behind it holds), with `ctx.local`
 /// the rect's top-left from the receiving node. The walk does not stop at a consumer: one that
 /// scrolled has put the rect inside its own box, so the rect is moved

@@ -1034,7 +1034,7 @@ navigation keys T97.1 names; nothing in the plan contradicts Q1–Q13.
 | R-k-shell-3 | S3 | T97.13 | open | `check_frame_take.sh` spellings |
 | R-k-shell-4 | S4 | T97.30 | open | plausible; kill rule; Q7 |
 | R-k-shell-5 | S4 | T97.28 | open | kill rule on the cost half; Q10 |
-| R-k-platform-1 | S3 | T97.8 | open | cursor across the panic screen; fixed in the commit that adds this text, filled by the next |
+| R-k-platform-1 | S3 | T97.8 | fixed | `d0e48358`: a pointer move is tracked under the panic screen (`WindowInput`, `WhileFailed::Track`); unit 1 to 0, live cursor leg red to green on Xephyr |
 | R-k-gpu-1 | S2 | T97.17 | open | empty glyph bitmap |
 | R-k-gpu-2 | S4 | T97.18 | open | Q6 |
 | R-k-gpu-3 | S3 | T97.20 | open | glasswall's 1024 px claim |
