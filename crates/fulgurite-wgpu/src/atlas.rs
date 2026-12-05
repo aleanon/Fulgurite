@@ -112,7 +112,9 @@ impl<K: Eq + Hash> Atlas<K> {
     /// which the caller answers with [`Atlas::reset`] and a retry, then
     /// with a larger atlas, and drops a glyph only at the device's texture
     /// limit, where it counts the drop (M51/T51.1; until then this said a
-    /// glyph was never dropped, and one was, silently).
+    /// glyph was never dropped, and one was, silently). A zero `w` or `h`
+    /// is `None` too, so a caller asks about an empty bitmap before it
+    /// asks here: `glyphs()` draws it as nothing (M97/T97.17, R-k-gpu-1).
     pub fn insert(&mut self, key: K, w: u32, h: u32) -> Option<Slot> {
         if w == 0 || h == 0 || w > self.size || h > self.size {
             return None;

@@ -899,7 +899,10 @@ pub trait TextPaint {
 
     /// One glyph's coverage: `f(width, height, coverage)`, 8-bit,
     /// row-major, lent for the call. `f` is not called for a key this
-    /// painter has no glyph for, which draws nothing.
+    /// painter has no glyph for, which draws nothing; a call with a zero
+    /// width or height (a glyph with no ink at this size) draws nothing
+    /// too, on every renderer (M97/T97.17, `fulgurite-wgpu`'s
+    /// `tests/hostile_seams.rs`).
     ///
     /// `&self`, so a banded rasteriser can ask from several threads at
     /// once on a cache miss; a renderer asks for a key once and keeps what

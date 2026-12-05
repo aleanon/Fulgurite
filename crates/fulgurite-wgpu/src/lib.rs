@@ -2816,12 +2816,29 @@ impl Gpu {
                 None => {
                     // Asked of the painter once per key; the atlas keeps
                     // what it lends. `None` inside: the atlas is full.
+                    // **An empty bitmap draws nothing** (M97/T97.17,
+                    // R-k-gpu-1): `TextPaint::coverage` allows `w` or `h`
+                    // 0, and the atlas refuses a zero size with the same
+                    // `None` as a full one, so it was read as overflow --
+                    // the atlas grew to the device's limit, the run was
+                    // dropped and the atlas reset every frame. Such a
+                    // glyph is not cached (the atlas cannot hold it), so
+                    // it is asked again on a later frame, as a key with
+                    // no glyph is.
                     let mut got = None;
+                    let mut empty = false;
                     paint.coverage(pen.key, &mut |w, h, cov| {
+                        if w == 0 || h == 0 {
+                            empty = true;
+                            return;
+                        }
                         got = Some(self.glyph_atlas.insert(MaskKey::Glyph(pen.key), w, h).inspect(|slot| {
                             write_texture(&self.queue, &self.glyph_tex, *slot, cov, 1);
                         }));
                     });
+                    if empty {
+                        continue;
+                    }
                     match got {
                         // A key the painter has no glyph for draws nothing.
                         None => continue,

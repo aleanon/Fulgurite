@@ -398,6 +398,24 @@ else keeps the parity. Firmware `+0` B on all four profiles: none links
 a `Divider`. One showcase render of 65 moved, the Divider entry: its
 rule at 428.5 inks row 428 where it inked 428 and 429.
 
+### 2d. A third party's painter and image source — M97/T97.17, 2026-12-05
+
+`tests/hostile_seams.rs` implements `TextPaint` and `ImageSource` to the
+edges their contracts allow and holds both backends to equal ink, with
+the GPU's atlases neither reset nor given up over ten frames. On the RTX
+4070, a painter answering one glyph of "Hello world" (16 px, 320×80)
+with `f(0, 0, &[])`, `f(5, 0, &[])`, `f(0, 5, &[])` or no call at all:
+
+| | canvas ink | GPU ink | resets / give-ups in 10 frames | glyph atlas |
+|---|---:|---:|---:|---:|
+| before (R-k-gpu-1), `f(0, 0, &[])` | 246 px | 0 px | 10 / 10 | 32768² |
+| after, each of the four | 246 px | 246 px | 0 / 0 | 1024² |
+
+The whole run, unholed, inks 278 px. An image source answering `0×0`,
+`8×0` and `None` beside one ordinary 8×8 image inks 1,024 px on both,
+with no reset; with the GPU's zero-size guard deleted it reset once and
+gave up ten times.
+
 ## 3. Damage on the GPU path
 
 T15.12's second gate: *"`damage_oracle`'s partial-redraw property holds
