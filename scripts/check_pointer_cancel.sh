@@ -9,13 +9,23 @@
 # cancelled pull refreshed on the next tap). So the family is enumerated:
 #
 # 1. Every `fn` body under crates/*/src with a `PointerUp` match pattern
-#    (`PointerUp { .. }`, or one followed by `=>`, `|` or a guard) must
+#    (`PointerUp { .. }`, or one followed by `=>`, `|` or a guard, or the
+#    `=` of an `if let` / `let .. else` -- M97/T97.10, R-k-gates-3: a
+#    pattern naming every field and bound by `if let` was not read) must
 #    name `PointerCancel` in its code, or carry a `// pointer-cancel:`
 #    comment saying why a cancel leaves it nothing to undo.
 # 2. Every such body that names `PointerCancel` and receives a gesture (a
 #    type's `on_event` or `feed`) must have a behaviour case, a `// cancel: <Type>`
 #    marker in a test under crates/*/tests: a press, a cancel, and the
 #    gesture's state asserted gone.
+#
+# The behaviour, for every catalogue receiver, is the event matrix's
+# `cancel` sweep (crates/fulgurite-widgets/tests/event_matrix.rs, M97/T97.10):
+# press, drag, cancel, release, against the same run never released. This
+# scan stays (M97 Q9) for receivers no catalogue widget holds
+# (`fulgurite::drag::Drag`, `gesture.rs`), and its markers stay for the
+# receivers whose gesture the sweep's press points cannot reach (a
+# scrollbar's thumb, a search field's ×; the sweep's rustdoc).
 #
 # Prints `pointer-cancel: N release sites (C handle a cancel, R say why
 # not), T receivers (K cases)`. A positive control refuses fewer than 12 sites,
@@ -31,7 +41,7 @@ impl_re = re.compile(r'^\s*impl\b([^{;]*)\{', re.M)
 # The methods that receive a gesture: a widget's `on_event`, a helper's
 # `feed`. A getter on `Event` that names both is not a gesture holder.
 RECEIVERS = {"on_event", "feed"}
-release = re.compile(r'\bPointerUp\s*\{[^}]*(?:\.\.\s*\}|\}\s*(?:=>|\||if\b))')
+release = re.compile(r'\bPointerUp\s*\{[^}]*(?:\.\.\s*\}|\}\s*(?:=>|\||if\b|=(?![=>])|else\b))')
 
 def close(s, j):
     depth, i = 1, j + 1

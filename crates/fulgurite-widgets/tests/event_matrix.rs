@@ -70,6 +70,11 @@
 //!   that some key changes the frame from, and an action that does. Kinds
 //!   decided pointer-only are listed with the reason (`REACH_EXEMPT`).
 //!
+//! Beside the table, one sweep over a variant the table does not cross:
+//! **cancel** (M97/T97.10, [`cancel`]) — a press, a drag and a
+//! `PointerCancel` on every catalogue node, then a release, against the
+//! same run never released.
+//!
 //! **How each variant arrives.** Pointer, key, text and action go through
 //! `Host::post`; composition through `Host::compose`, paste through
 //! `Host::paste_taken_with`, and the caret and copy are read through
@@ -2020,3 +2025,191 @@ fn reach() {
     out.finish("reach");
 }
 
+
+// ---- a release always has its cancel -----------------------------------------
+
+/// **Kinds whose release acts with no press of its own**, by design, with
+/// the reason: a release over them changes the frame whatever came
+/// before it, so a cancelled gesture's release cannot be told from a
+/// stray one there (the control run below finds them; an entry that no
+/// longer acts is a failure, so the list cannot go stale).
+const RELEASE_ACTS: &[(&str, &str)] = &[
+    ("colorpad", "a picker's pad chooses on the release, the way every menu commits, and takes no press (`pick.rs`, T27.9); a cancel has nothing to undo"),
+    ("colorpicker", PICKER_TOGGLES),
+    ("datepicker", PICKER_TOGGLES),
+    ("timepicker", PICKER_TOGGLES),
+    ("filepicker", PICKER_TOGGLES),
+];
+const PICKER_TOGGLES: &str = "a picker's trigger toggles its pad on the release and the press holds nothing (`pick.rs`, M57/B16); a cancel has nothing to undo";
+
+/// **Members the cancel sweep files, still open**: a text their failures
+/// carry and the finding. Each must still be red; its fix removes it.
+const CANCEL_KNOWN: &[(&str, &str)] = &[("over videotrack", "R-k-close-14")];
+
+/// The drags a cancel sweep makes from a press point: a short one inside
+/// the box (a quarter of it, at most 40 px each way), a long one down
+/// (150 px, past `PullToRefresh`'s 64 px threshold at half rate, M57/B40),
+/// and one that goes 40 px away and comes back, so a release lands where
+/// the press did (a latch such as a ×'s, R-j-close-3 and -4).
+#[derive(Clone, Copy, Debug)]
+enum Drag {
+    Short,
+    Long,
+    Back,
+}
+
+/// The press point (`right`: 6 px in from the right edge, where a ×, a
+/// clear or a scrollbar sits) and where the drag ends, once `i` is
+/// brought into the window.
+fn cancel_points<I: Invalidation>(s: &mut Side<I>, i: usize, right: bool, drag: Drag) -> Option<((f32, f32), (f32, f32))> {
+    let (x, y) = bring(s, i, right)?;
+    let st = s.h.states[i];
+    let to = match drag {
+        Drag::Short => (x + (st.size.w / 4.0).min(40.0), y + (st.size.h / 4.0).min(40.0)),
+        Drag::Long => (x, (y + 150.0).min(H as f32 - 1.0)),
+        Drag::Back => (x, y),
+    };
+    Some(((x, y), to))
+}
+
+/// The cancel sweep's sheet: the page's, and boxes that give each
+/// gesture a place to happen. A `PullToRefresh` offered no height lays
+/// out at none, and a scroller whose content fits draws no thumb to grab,
+/// so without these the sweep could not reach the pull, nor either
+/// scrollbar's drag.
+fn cancel_extra() -> Vec<Rule> {
+    vec![
+        Rule::new(Selector::Id("PullToRefresh"), Patch::new().height(Length::Fixed(120.0))),
+        Rule::new(Selector::Id("ScrollView"), Patch::new().height(Length::Fixed(12.0))),
+        Rule::new(Selector::Id("DataGrid"), Patch::new().height(Length::Fixed(50.0))),
+    ]
+}
+
+fn cancel_sheet() -> &'static [Rule] {
+    sheet(cancel_extra())
+}
+
+/// One run of the cancel sweep on `s`: press at `at`, drag to `to`,
+/// cancel there, and release there when `release`; what the frame then
+/// shows, unfocused, and how many catalogue handlers ran. `press` false
+/// is the control: the pointer only moves to `to`, so a release that
+/// acts alone is visible.
+fn cancel_run<I: Invalidation>(s: &mut Side<I>, i: usize, right: bool, drag: Drag, press: bool, release: bool) -> Option<(String, u32)> {
+    let ((x, y), to) = cancel_points(s, i, right, drag)?;
+    let ran = RAN.with(|r| r.get());
+    let via = match drag {
+        Drag::Back => (x + 40.0, y + 40.0),
+        _ => ((x + to.0) / 2.0, (y + to.1) / 2.0),
+    };
+    if press {
+        s.ev(Event::down(x, y));
+        s.ev(Event::PointerMove { x: via.0, y: via.1 });
+        s.ev(Event::PointerMove { x: to.0, y: to.1 });
+        s.ev(Event::PointerCancel { x: to.0, y: to.1 });
+    } else {
+        s.ev(Event::PointerMove { x: to.0, y: to.1 });
+    }
+    if release {
+        s.ev(Event::up(to.0, to.1));
+    }
+    let ran = RAN.with(|r| r.get()) - ran;
+    Some((look_unfocused(s), ran))
+}
+
+/// **A release always has its cancel** — M97/T97.10
+/// (`docs/plan-review-fixes-a24949d4.md`, R-k-gates-3).
+///
+/// `Event::PointerCancel` ends a gesture and activates nothing (M44/T44.4):
+/// the pass clears the press and tells the capture holder, which may keep
+/// drag state of its own. A receiver that keeps it acts on the next
+/// release that reaches it as if the gesture had finished (R-j-critic-2: a
+/// cancelled pull refreshed on the next tap). So, for every catalogue node
+/// with a box, under both strategies: press its middle, drag a quarter of
+/// its box (at most 40 px each way), cancel, then release where the drag
+/// ended; the frame (read unfocused, as the reach column reads it) and
+/// the catalogue handlers that ran must equal a run that pressed, dragged
+/// and cancelled **and never released**. Not a run that never pressed: a
+/// press legitimately moves focus and places a caret.
+///
+/// The control is the same pair with the pointer only moved there (no
+/// press): where a release changes the frame by itself, a cancel's
+/// release cannot be told from it, and the kind must be in
+/// [`RELEASE_ACTS`] with its reason.
+///
+/// This replaces `scripts/check_pointer_cancel.sh`'s `// cancel: <Type>`
+/// marker for every catalogue receiver; the scan stays for receivers no
+/// catalogue widget holds (`fulgurite::drag::Drag`, `gesture.rs`), M97
+/// Q9. Prints the nodes judged, the ones the control set aside, and the
+/// failures (bound 0).
+#[test]
+fn cancel() {
+    let base: Side<Boundaries<256>> = Side::new(cancel_sheet());
+    let span: Vec<usize> = catalogue_span().filter(|&i| base.h.states[i].size.w > 0.0 && base.h.states[i].size.h > 0.0).collect();
+    for wid in ["PullToRefresh", "ScrollView", "DataGrid"] {
+        let st = base.h.states[idx(wid)];
+        assert!(st.size.h > 0.0, "setup: #{wid} has no box ({:?})", st.size);
+    }
+    drop(base);
+    let (mut judged, mut acts, mut bad) = (0usize, std::collections::BTreeMap::<&str, usize>::new(), Vec::new());
+    let mut seen = std::collections::BTreeSet::new();
+    for &i in &span {
+        for right in [false, true] {
+            for drag in [Drag::Short, Drag::Long, Drag::Back] {
+                // One case per node under the press and under the release,
+                // so a container whose middle is a child's is not the
+                // child's case again.
+                let mut d: Side<Boundaries<256>> = Side::new(cancel_sheet());
+                let Some(((x, y), to)) = cancel_points(&mut d, i, right, drag) else { continue };
+                let (Some(hit), Some(under)) = (d.h.probe(x, y).map(|h| h.node as usize), d.h.probe(to.0, to.1).map(|h| h.node as usize)) else { continue };
+                if !seen.insert((hit, under, drag as u8)) {
+                    continue;
+                }
+                let (kind, released_on) = (d.h.app.ui.node(hit).kind_name(), d.h.app.ui.node(under).kind_name());
+                drop(d);
+                let who = format!("{kind} #{} (node {i}, pressed at node {hit}, {drag:?} drag to node {under} {released_on})", T[i].wid);
+                // The control: does a release there act with no press?
+                let mut p = Pair::new(cancel_extra());
+                let control_up = each!(p, s => cancel_run(s, i, right, drag, false, true));
+                let mut p = Pair::new(cancel_extra());
+                let control_none = each!(p, s => cancel_run(s, i, right, drag, false, false));
+                if control_up != control_none {
+                    *acts.entry(released_on).or_default() += 1;
+                    if !RELEASE_ACTS.iter().any(|(k, _)| *k == released_on) {
+                        bad.push(format!("{who}: a release with no press changes the frame over {released_on}; list the kind in RELEASE_ACTS with the reason, or fix it"));
+                    }
+                    continue;
+                }
+                let mut p = Pair::new(cancel_extra());
+                let released = each!(p, s => cancel_run(s, i, right, drag, true, true));
+                let mut p = Pair::new(cancel_extra());
+                let kept = each!(p, s => cancel_run(s, i, right, drag, true, false));
+                judged += 1;
+                for (side, r, k) in [("boundaries", &released.0, &kept.0), ("everything", &released.1, &kept.1)] {
+                    if r != k {
+                        let ran = (r.as_ref().map(|r| r.1), k.as_ref().map(|k| k.1));
+                        bad.push(format!("{side}: {who}: a release after a cancel changed the frame (handlers ran {:?} released, {:?} not): it kept its gesture through the cancel", ran.0, ran.1));
+                    }
+                }
+            }
+        }
+    }
+    for (text, id) in CANCEL_KNOWN {
+        let n = bad.iter().filter(|b| b.contains(text)).count();
+        println!("  known {id} ({text:?}): {n} failures");
+        if n == 0 {
+            bad.push(format!("known member {id} ({text:?}) is green now: remove it from CANCEL_KNOWN"));
+        }
+    }
+    bad.retain(|b| !CANCEL_KNOWN.iter().any(|(text, _)| b.contains(text)) || b.starts_with("known member"));
+    for (k, why) in RELEASE_ACTS {
+        if !acts.contains_key(k) {
+            bad.push(format!("RELEASE_ACTS lists {k:?} ({why}), and no release over it acts alone: remove it"));
+        }
+    }
+    println!("cancel: {judged} cases judged (a node pressed at its middle or right edge, dragged short, long or away and back, cancelled, released), set aside where a release acts alone: {acts:?}; failures {} (bound 0)", bad.len());
+    for b in &bad {
+        println!("  {b}");
+    }
+    assert!(judged >= 60, "setup: only {judged} cases judged");
+    assert!(bad.is_empty(), "cancel: {bad:#?}");
+}
