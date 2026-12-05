@@ -1403,7 +1403,18 @@ found" section rather than silently replacing itself.
     Paste) re-implements the same rules, so one path is always missed (an
     AT action behind a modal, typed text that never reveals its field).
   - The stack model under-predicts: 304 B a level on `size` against 272.
-  - The plan for it is next.
+  - **M97 — `docs/plan-review-fixes-a24949d4.md`** (T97.0–T97.30), the
+    plan for it. Groups: M97a an event-variant × rule matrix over the
+    catalogue and the defects it closes (T97.0–T97.8); M97b behavioural
+    gates in place of the spelling-bound scans, `just gpu`'s fonts and the
+    stack model swept to depth 16 (T97.9–T97.16), beside M97a; M97c hostile
+    implementations of the public seams, and parsers and derives that
+    accept what they ignore (T97.17–T97.25); M97d costs, each with a kill
+    rule (T97.26–T97.30).
+  - **Base: `a24949d4`**, the review's commit (K2's milestone base).
+  - **Questions Q1–Q8 DECIDED 2026-12-05, all as recommended**; Q9–Q13
+    OPEN, awaiting the owner (§4). `python3 scripts/check_review_ledger.py
+    m97` holds its ledger.
 
 Unsequenced: ~~`docs/plan-harness.md`.~~ — **M12 DONE 2026-09-20.**
 T12.3 and T12.4 landed 2026-09-04; T12.1 (a locator and expectation API,

@@ -3,8 +3,8 @@
 The sixth whole-repository review ("R6"), run at M96's close against the
 same goals as R5 (`docs/results-review-c2108d4e.md`), and told to break
 M96's fixes and the family gates M96 added. It reviewed and built nothing;
-its probes are under `target/review-probes/r6-*` and are not committed. No
-fix plan is written yet.
+its probes are under `target/review-probes/r6-*` and are not committed. Its
+fix plan is M97, `docs/plan-review-fixes-a24949d4.md`.
 
 ## 1. Method and counts
 
@@ -507,7 +507,7 @@ So the gate's family holds for activation keys and for child paint.
 
 ## 6. Owner decisions
 
-Asked 2026-12-05 with this review; not yet answered.
+Asked 2026-12-05 with this review. **Q1–Q8 were decided 2026-12-05, all as recommended** (`docs/plan-review-fixes-a24949d4.md` §4).
 
 **The grouping the questions refer to** (the review's recommendation, base `a24949d4`, the next milestone number M97):
 

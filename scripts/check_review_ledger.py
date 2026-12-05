@@ -116,6 +116,16 @@ PAIRS = {
         "subsections": (),
         "floor": 37,
     },
+    # M97: the review at a24949d4 ("R6"). `## 4. Findings by area` (41, as
+    # `R-k-<area>-<n>`), `## 5. The critic` (R-k-critic-1), and `## 7.
+    # Found while closing` (`R-k-close-n`).
+    "m97": {
+        "plan": "docs/plan-review-fixes-a24949d4.md",
+        "results": "docs/results-review-a24949d4.md",
+        "sections": ("Findings by area", "The critic", "Found while closing"),
+        "subsections": (),
+        "floor": 42,
+    },
 }
 STATUSES = {
     "open", "fixed", "fixed-unshown", "not-reproduced",
