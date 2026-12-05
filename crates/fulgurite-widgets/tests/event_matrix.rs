@@ -27,7 +27,10 @@
 //!   its span, or bubbled out of its panel, changes the state outside the
 //!   span: every `NodeState` there, focus, and the count of catalogue
 //!   handlers that ran (a thread-local count, wired on the button, the toggles,
-//!   the chip, the video's seek and the linked markdown).
+//!   the chip, the video's seek and the linked markdown). Every case runs
+//!   twice, the second time with a passive tip open over the modal
+//!   (M97/T97.11, R-k-gates-5): a rule that reads the topmost overlay
+//!   rather than `pass::top_active`'s topmost non-passive one sees the tip.
 //! - **live** — a focused node disabled, or hidden, after it took focus
 //!   answers nothing: no caret, no copy, no composition, no paste, no
 //!   key, no character, no action, and no focus by action.
@@ -124,6 +127,10 @@ mod pinned;
 struct Dialog {
     #[widget_id("ok")]
     ok: Button<CatApp, String>,
+    /// A passive overlay over the modal, open in the trap's second pass
+    /// (M97/T97.11): a tooltip's tip is one.
+    #[widget_id("tip")]
+    tip: fulgurite_widgets::popup::Popup<Label<String>>,
 }
 
 #[derive(StaticTree, Default)]
@@ -131,6 +138,8 @@ struct Dialog {
 struct Dialog2 {
     #[widget_id("ok2")]
     ok2: Button<CatApp, String>,
+    #[widget_id("tip2")]
+    tip2: fulgurite_widgets::popup::Popup<Label<String>>,
 }
 
 /// A row for core's containers: a button and a spacer that fills, so a
@@ -218,6 +227,10 @@ fn app() -> MatApp {
     a.ui.over.panel.ok.label = "OK".into();
     a.ui.page.content.inner = Modal::new(Dialog2::default());
     a.ui.page.content.inner.panel.ok2.label = "OK".into();
+    for tip in [&mut a.ui.over.panel.tip, &mut a.ui.page.content.inner.panel.tip2] {
+        *tip = fulgurite_widgets::popup::Popup::new(Label::new("a tip".into()));
+        tip.passive = true;
+    }
     let mut cat = catalogue::build();
     cat.button.on_click = Some(bump);
     for t in [&mut cat.cb_off, &mut cat.cb_on] {
@@ -858,18 +871,22 @@ fn changed(before: &[String], after: &[String]) -> Option<String> {
     before.iter().zip(after).find(|(a, b)| a != b).map(|(a, b)| format!("{a}  ->  {b}"))
 }
 
-/// Open `w` (again, if a case dismissed it) and put focus on its button.
-fn open_trap<I: Invalidation>(s: &mut Side<I>, w: Which) {
+/// Open `w` (again, if a case dismissed it) and put focus on its button;
+/// with `tipped`, its passive tip open over it too (a press outside a
+/// passive overlay dismisses it, so it is opened again each case).
+fn open_trap<I: Invalidation>(s: &mut Side<I>, w: Which, tipped: bool) {
     match w {
         Which::Over => {
             let v = &mut s.h.app.ui.over;
             v.take_dismissed();
             v.open();
+            v.panel.tip.open = tipped;
         }
         Which::Inner => {
             let v = &mut s.h.app.ui.page.content.inner;
             v.take_dismissed();
             v.open();
+            v.panel.tip2.open = tipped;
         }
     }
     s.h.invalidate_all();
@@ -878,15 +895,16 @@ fn open_trap<I: Invalidation>(s: &mut Side<I>, w: Which) {
     s.focus(w.ok());
 }
 
-fn trap_with(out: &mut Out, w: Which) {
+fn trap_with(out: &mut Out, w: Which, tipped: bool) {
     let mut p = Pair::new(vec![]);
     let cands = candidates(&p.b);
-    each!(p, s => open_trap(s, w));
+    each!(p, s => open_trap(s, w, tipped));
     let ok = w.ok() as u32;
     let (fb, fe) = (p.b.h.input.focus, p.e.h.input.focus);
     let modal = p.b.h.states[idx(w.wid())];
     println!(
-        "trap ({w:?}): {} catalogue candidates; open overlays {}; modal box {:?} {:?}; focus {fb:?}/{fe:?} (its button {ok})",
+        "trap ({w:?}, tip {}): {} catalogue candidates; open overlays {}; modal box {:?} {:?}; focus {fb:?}/{fe:?} (its button {ok})",
+        if tipped { "open" } else { "closed" },
         cands.len(),
         p.b.h.open_overlays(),
         modal.pos,
@@ -894,6 +912,8 @@ fn trap_with(out: &mut Out, w: Which) {
     );
     assert!(cands.len() >= 30, "setup: only {} focusable catalogue nodes", cands.len());
     assert!(p.b.h.open_overlays() > 0 && p.e.h.open_overlays() > 0, "setup: the modal is not open");
+    let want = 1 + tipped as usize;
+    assert_eq!((p.b.h.open_overlays(), p.e.h.open_overlays()), (want, want), "setup: tip {tipped}: the overlays open are not the modal{}", if tipped { " and its tip" } else { "" });
     assert_eq!((fb, fe), (Some(ok), Some(ok)), "setup: focus did not settle on the modal's button");
     {
         let (a, b) = (outside(&p.b, w), outside(&p.b, w));
@@ -902,7 +922,7 @@ fn trap_with(out: &mut Out, w: Which) {
 
     // One input, judged on both sides and for marking.
     let judge = |p: &mut Pair, out: &mut Out, v: V, what: &str, act: &mut dyn FnMut(&mut Pair)| {
-        let what = format!("{what} ({w:?} modal)");
+        let what = format!("{what} ({w:?} modal{})", if tipped { ", tip open" } else { "" });
         let (bb, be) = (outside(&p.b, w), outside(&p.e, w));
         act(p);
         for (side, before, after) in [("boundaries", bb, outside(&p.b, w)), ("everything", be, outside(&p.e, w))] {
@@ -910,7 +930,7 @@ fn trap_with(out: &mut Out, w: Which) {
         }
         p.marked(out, v, &what);
         // Put the trap back as it was: open, focus on its button.
-        each!(p, s => open_trap(s, w));
+        each!(p, s => open_trap(s, w, tipped));
     };
 
     // Pointer at every candidate's centre that the modal's box covers:
@@ -1013,8 +1033,14 @@ fn trap_with(out: &mut Out, w: Which) {
 #[test]
 fn trap() {
     let mut out = Out::default();
-    trap_with(&mut out, Which::Over);
-    trap_with(&mut out, Which::Inner);
+    // M97/T97.11 (R-k-gates-5): every case again with a passive tip open
+    // over the modal, the shape of R-j-frame-2 and -3: a rule that reads
+    // the topmost overlay instead of the topmost non-passive one
+    // (`pass::top_active`) sees the tip, not the modal.
+    for tipped in [false, true] {
+        trap_with(&mut out, Which::Over, tipped);
+        trap_with(&mut out, Which::Inner, tipped);
+    }
     out.finish("trap");
 }
 
