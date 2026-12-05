@@ -1,0 +1,5 @@
+error: expected a string literal: `#[widget_id("save")]`
+ --> tests/ui/fail_widget_id_key.rs:8:5
+  |
+8 |     #[widget_id(name = "save")]
+  |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^

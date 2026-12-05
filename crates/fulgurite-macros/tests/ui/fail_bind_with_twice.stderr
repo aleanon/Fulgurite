@@ -1,0 +1,5 @@
+error: unexpected token
+  --> tests/ui/fail_bind_with_twice.rs:20:30
+   |
+20 |     #[bind(ui.a, with = twice, with = twice)]
+   |                              ^

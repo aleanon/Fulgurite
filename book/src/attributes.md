@@ -40,7 +40,9 @@ field, `tick` twice, two reload modes — is an error, not a silent
 overwrite; so are `#[tree]` or `#[state]` with arguments, an empty or
 struct-level `#[widget_id]`, a `StaticTree` attribute on an enum
 other than `#[widget(crate = path)]` alone, and a type-level
-`#[reload(..)]` with anything but `crate = path` (M97/T97.22).
+`#[reload(..)]` with anything but `crate = path` (M97/T97.22). An empty
+list — `#[widget_class()]`, `dynamic()`, a field's `#[reload()]`,
+`#[app()]` — names nothing and is refused too.
 
 `#[bind]` also takes `with = f` for a `fn(&mut Target, &Source)`
 projection, and extra format arguments after the string — the annotated

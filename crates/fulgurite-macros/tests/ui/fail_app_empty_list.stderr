@@ -1,0 +1,5 @@
+error: an empty `#[app()]` names no key; name one or remove it
+  --> tests/ui/fail_app_empty_list.rs:16:1
+   |
+16 | #[app()]
+   | ^^^^^^^^

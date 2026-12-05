@@ -1,0 +1,5 @@
+error: expected `with`
+  --> tests/ui/fail_bind_unknown_key.rs:20:18
+   |
+20 |     #[bind(ui.a, by = twice)]
+   |                  ^^

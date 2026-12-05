@@ -78,7 +78,10 @@
 //! overwrite; so are `#[tree]` or `#[state]` with arguments, an empty or
 //! struct-level `#[widget_id]`, a `StaticTree` attribute on an enum, and
 //! a type-level `#[reload(..)]` with anything but `crate = path`
-//! (M97/T97.22).
+//! (M97/T97.22). An empty list -- `#[widget_class()]`, `dynamic()`, a
+//! field's `#[reload()]`, `#[app()]` -- names nothing and is refused too
+//! (M97/T97.22); `scripts/check_derive_attr_cases.py` holds an unknown
+//! key, a duplicate and an empty value for every attribute.
 //!
 //! `#[bind]` also takes `with = f` for a `fn(&mut Target, &Source)`
 //! projection, and extra format arguments after the string — evaluated

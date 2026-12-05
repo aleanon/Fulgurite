@@ -1,0 +1,5 @@
+error: an empty `#[reload()]` names no mode: `keep`, `fresh` or `reset`
+ --> tests/ui/fail_reload_empty_list.rs:7:5
+  |
+7 |     #[reload()]
+  |     ^^^^^^^^^^^

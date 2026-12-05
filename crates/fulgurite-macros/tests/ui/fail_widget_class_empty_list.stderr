@@ -1,0 +1,5 @@
+error: an empty `#[widget_class()]` names no class; name one or remove it
+ --> tests/ui/fail_widget_class_empty_list.rs:8:5
+  |
+8 |     #[widget_class()]
+  |     ^^^^^^^^^^^^^^^^^

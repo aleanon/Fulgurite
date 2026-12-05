@@ -335,6 +335,7 @@ fn parse_struct_classes(attrs: &[syn::Attribute]) -> syn::Result<Ts2> {
         attr.parse_args_with(|input: syn::parse::ParseStream| {
             let names =
                 syn::punctuated::Punctuated::<ClassName, syn::Token![,]>::parse_terminated(input)?;
+            refuse_no_classes(attr, &names)?;
             for c in names {
                 match c {
                     ClassName::Static(n, span) => {
@@ -376,6 +377,7 @@ fn parse_classes(f: &syn::Field) -> syn::Result<(Ts2, bool)> {
         attr.parse_args_with(|input: syn::parse::ParseStream| {
             let names =
                 syn::punctuated::Punctuated::<ClassName, syn::Token![,]>::parse_terminated(input)?;
+            refuse_no_classes(attr, &names)?;
             for c in names {
                 match c {
                     // M97/T97.22 (R-k-agent-reload-macros-3): a static
@@ -410,6 +412,27 @@ fn parse_classes(f: &syn::Field) -> syn::Result<(Ts2, bool)> {
     let has_dynamic = !dynamic.is_empty();
     out.extend(dynamic.into_iter().map(|n| format!("\u{1f}{n}")));
     Ok((if out.is_empty() { quote! { &[] } } else { quote! { &[#(#out),*] } }, has_dynamic))
+}
+
+/// **An empty `#[widget_class()]` or `dynamic()` is refused** — M97/T97.22
+/// (R-k-close-18): it named no class, compiled, and was ignored, which is
+/// "each key once, and nothing ignored" (M55/T55.2) missed on its empty
+/// side.
+fn refuse_no_classes(
+    attr: &syn::Attribute,
+    names: &syn::punctuated::Punctuated<ClassName, syn::Token![,]>,
+) -> syn::Result<()> {
+    if names.is_empty() {
+        return Err(syn::Error::new_spanned(attr, "an empty `#[widget_class()]` names no class; name one or remove it"));
+    }
+    for c in names {
+        if let ClassName::Dynamic(ns, span) = c {
+            if ns.is_empty() {
+                return Err(syn::Error::new(*span, "an empty `dynamic()` names no class; name one or remove it"));
+            }
+        }
+    }
+    Ok(())
 }
 
 /// One class name — a string literal or a bare identifier — or, since
@@ -2124,6 +2147,11 @@ fn reload_mode(field: &syn::Field) -> syn::Result<ReloadMode> {
         if !attr.path().is_ident("reload") {
             continue;
         }
+        // M97/T97.22 (R-k-close-18): an empty `#[reload()]` named no mode
+        // and read as an untagged (nested) field.
+        if attr.meta.require_list().is_ok_and(|l| l.tokens.is_empty()) {
+            return Err(syn::Error::new_spanned(attr, "an empty `#[reload()]` names no mode: `keep`, `fresh` or `reset`"));
+        }
         attr.parse_nested_meta(|meta| {
             let m = if meta.path.is_ident("keep") {
                 ReloadMode::Keep
@@ -3055,6 +3083,11 @@ fn expand_app(input: DeriveInput) -> syn::Result<Ts2> {
     for attr in &input.attrs {
         if !attr.path().is_ident("app") {
             continue;
+        }
+        // M97/T97.22 (R-k-close-18): an empty `#[app()]` named no key and
+        // was ignored.
+        if attr.meta.require_list().is_ok_and(|l| l.tokens.is_empty()) {
+            return Err(syn::Error::new_spanned(attr, "an empty `#[app()]` names no key; name one or remove it"));
         }
         // Each key once (M55/T55.2, R16-F4): `tick = t1, tick = t2` used
         // to run `t2`, silently.

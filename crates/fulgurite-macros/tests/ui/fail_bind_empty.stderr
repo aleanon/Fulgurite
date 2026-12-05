@@ -1,0 +1,5 @@
+error: unexpected end of input, expected an expression
+  --> tests/ui/fail_bind_empty.rs:20:12
+   |
+20 |     #[bind()]
+   |            ^

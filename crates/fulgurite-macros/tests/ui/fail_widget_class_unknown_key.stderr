@@ -1,0 +1,5 @@
+error: expected `,`
+ --> tests/ui/fail_widget_class_unknown_key.rs:8:26
+  |
+8 |     #[widget_class(statik("pos"))]
+  |                          ^

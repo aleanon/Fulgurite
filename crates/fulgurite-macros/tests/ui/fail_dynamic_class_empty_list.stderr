@@ -1,0 +1,5 @@
+error: an empty `dynamic()` names no class; name one or remove it
+ --> tests/ui/fail_dynamic_class_empty_list.rs:8:20
+  |
+8 |     #[widget_class(dynamic())]
+  |                    ^^^^^^^

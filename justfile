@@ -40,6 +40,7 @@ static:
     ./scripts/check_book_tiers.sh       # M94/T94.23: the book's tier block and table say what the core's manifest says
     ./scripts/check_default_features_doc.sh # M95/T95.19: a crate doc's "The default features are ..." is its manifest's default
     ./scripts/check_derive_errors.sh    # M55: every derive error sentence is pinned by a .stderr
+    python3 scripts/check_derive_attr_cases.py # M97/T97.22: every attribute every derive declares has an unknown-key, a duplicate and an empty compile-fail case
     ./scripts/check_lss_setters.sh      # M61/T61.2: every Patch setter has a .lss declaration
     ./scripts/check_lss_coverage.sh     # M61/T61.5: every .lss is read both ways by some test
     ./scripts/check_one_agent_server.sh # M39: one agent transport; nothing else binds a listener

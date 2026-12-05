@@ -1,0 +1,5 @@
+error: StaticTree needs #[widget(row)], #[widget(column)], #[widget(stack)], #[widget(wrap)] or #[widget(grid, columns = N)]
+ --> tests/ui/fail_widget_empty_list.rs:7:8
+  |
+7 | struct Ui {
+  |        ^^
