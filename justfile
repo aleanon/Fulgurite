@@ -81,7 +81,7 @@ static:
     python3 scripts/check_review_ledger.py m95 # M95: the same for the 7536906f review (R4) and its plan
     python3 scripts/check_review_ledger.py m96 # M96: the same for the c2108d4e review (R5) and its plan
     python3 scripts/check_review_ledger.py m97 # M97: the same for the a24949d4 review (R6) and its plan
-    python3 scripts/check_retired_claims.py # M96/T96.18: no comment under crates/*/src claims a retired mechanism (arenas styled from a probe or template instance)
+    python3 scripts/check_retired_claims.py # M96/T96.18, M97/T97.20: no comment under crates/*/src, examples/ or fixtures/ claims a retired mechanism (arenas styled from a probe or template instance; a GPU image-atlas size limit)
     ./scripts/check_manifests.sh        # M92/T92.97: every library crate's package carries both licence texts, a description, a repository, and a version on each internal dependency
     ./scripts/check_skip_records.sh     # M94/T94.14: FULGURITE_ALLOW_SKIP is read by scripts/requirement.sh alone, which records every skip for `just ci`
     ./scripts/check_filtered_tests.sh   # M94/T94.15: a `cargo test` line that selects by name checks it ran a test (scripts/tests_ran.sh)

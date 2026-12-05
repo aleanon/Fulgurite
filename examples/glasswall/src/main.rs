@@ -173,27 +173,14 @@ fn icon_glass(k: f32) -> Material {
 /// actually looks like and — more to the point — has a gradient
 /// everywhere. The icon rims have something to bend.
 ///
-/// **Both dimensions are under 1024, and that is a hard requirement
-/// rather than a preference.** The GPU backend atlases images into a
-/// 1024 px texture and *refuses* anything larger — `image_slot` returns
-/// `Ok(None)`, which `ImageSource`'s contract says draws nothing. The
-/// software canvas has no atlas and draws any size. So a wallpaper of
-/// 540 × 1170 renders perfectly headless, renders perfectly in a
-/// software window, and is **missing entirely on the GPU** — which is
-/// what a black screen with the glass still on it looks like.
-/// The `const` assertion below refuses it at compile time.
+/// Any size draws on both backends: the GPU's image atlas grows to hold
+/// one image up to the device's texture limit (M91/T91.66). Until
+/// M97/T97.20 this comment claimed a 1024 px limit and asserted it
+/// at compile time, which `fulgurite-wgpu`'s `image_frames.rs` had
+/// disproved (R-k-gpu-3).
 const WALL_W: u32 = 470;
 const WALL_H: u32 = 1018;
 
-/// `fulgurite-wgpu`'s `IMAGE_ATLAS`, restated because it is private —
-/// with the consequence beside it, which is what makes a restated
-/// constant survive being restated.
-const GPU_IMAGE_ATLAS: u32 = 1024;
-const _: () = assert!(
-    WALL_W <= GPU_IMAGE_ATLAS && WALL_H <= GPU_IMAGE_ATLAS,
-    "the wallpaper is larger than the GPU's image atlas: it will draw on \
-     the software canvas, draw headless, and vanish on the GPU"
-);
 const WALL_ID: fulgurite::display::ImageId = fulgurite::display::ImageId(1);
 
 /// Where `Cmd::Image` gets its pixels. One image, generated once.
