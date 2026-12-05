@@ -1267,6 +1267,11 @@ verdicts land there; what building found is below.
   pool's largest every frame (33 allocations against 25); `reserve_exact`
   does not. Two runs that read 41 a frame on a quiet machine were the
   gate's own documented shape: they were run without `--nocapture`.
+- **M97d's close: a new `fonts`-gated test binary had no crate-alone
+  allowance (R-k-close-20).** `just ci d2225522` failed `test-crates` on
+  `area_selection_paint`, which runs under `dev-shape`; R-j-close-10's
+  shape, which the M97d brief named and the agent's checks (nextest and
+  `cargo test -p` with the crate's features) could not see.
 
 ## Appendix — every finding, its task and its status
 
@@ -1334,4 +1339,5 @@ verdicts land there; what building found is below.
 | R-k-close-17 | S4 | T97.18 | fixed | `9d161498`: a mipmapped, layered or 3D `blit_to` target refused; 3 of 10 to 0 |
 | R-k-close-18 | S4 | T97.22 | fixed | `4c7dea29`: empty attribute lists refused; `check_derive_attr_cases.py` holds 24 cells |
 | R-k-close-19 | S3 | T97.30 | fixed | `5f2f9c1f`: every band worker's scratch levelled to the pool's largest; under load 10 of 60 to 0 |
+| R-k-close-20 | S4 | M97d | open | `area_selection_paint` allowed in `scripts/zero-tests-alone.allow`; `test-crates` for the shell unallowed 1 to 0 |
 <!-- ledger:end -->

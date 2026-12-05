@@ -10,6 +10,7 @@
 # fails, as scripts/zero-tests.allow's do (M94/T94.16).
 fulgurite/reload_hostile: `cfg(feature = "reload")`, off in the crate's default build
 fulgurite-shell/area_end_caret: `cfg(feature = "fonts")`, off in the crate's default build
+fulgurite-shell/area_selection_paint: `cfg(feature = "fonts")`, off in the crate's default build
 fulgurite-shell/avatar_centre: `cfg(feature = "fonts")`, off in the crate's default build
 fulgurite-shell/basic_placements: `cfg(feature = "fonts")`, off in the crate's default build
 fulgurite-shell/boot_jobs_wake: `cfg(feature = "fonts")`, off in the crate's default build
