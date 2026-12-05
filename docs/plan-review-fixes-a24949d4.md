@@ -1339,5 +1339,5 @@ verdicts land there; what building found is below.
 | R-k-close-17 | S4 | T97.18 | fixed | `9d161498`: a mipmapped, layered or 3D `blit_to` target refused; 3 of 10 to 0 |
 | R-k-close-18 | S4 | T97.22 | fixed | `4c7dea29`: empty attribute lists refused; `check_derive_attr_cases.py` holds 24 cells |
 | R-k-close-19 | S3 | T97.30 | fixed | `5f2f9c1f`: every band worker's scratch levelled to the pool's largest; under load 10 of 60 to 0 |
-| R-k-close-20 | S4 | M97d | open | `area_selection_paint` allowed in `scripts/zero-tests-alone.allow`; `test-crates` for the shell unallowed 1 to 0 |
+| R-k-close-20 | S4 | M97d | fixed | `8a5f6aca`: `area_selection_paint` allowed in `scripts/zero-tests-alone.allow`; `test-crates` for the shell unallowed 1 to 0 |
 <!-- ledger:end -->
