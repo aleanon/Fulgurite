@@ -429,9 +429,19 @@ impl<S: TextBuffer, K: InputKind> TextInput<S, K> {
         // **The single-line filter a paste applies** — M97/T97.3,
         // R-k-widgets-text-1: an input method's commit (or preedit) of
         // "line one\nline two\t!" kept both control characters in a
-        // field typing and paste keep them out of.
+        // field typing and paste keep them out of. Paste's filter is the
+        // `editing` feature's, which no leaf firmware links
+        // (`scripts/check_text.sh`, M92/T92.44); there, where no input
+        // method runs, a composition carrying a control character is
+        // refused whole, at the cost of a loop.
+        #[cfg(feature = "editing")]
         let kept = crate::edit::printable(text, false);
+        #[cfg(feature = "editing")]
         let text: &str = &kept;
+        #[cfg(not(feature = "editing"))]
+        if text.chars().any(char::is_control) {
+            return had.is_some();
+        }
         if text.is_empty() {
             return had.is_some();
         }
