@@ -737,6 +737,13 @@ impl<const KIND: u8, const N: usize, S: TextStorage> Node for Pad<KIND, N, S> {
         fulgurite::ops::fill(st, i, out);
         out.rounded_rect(r, s.bg, s.radius);
         fulgurite::ops::border(st, i, out);
+        // **Inside its own box** — M97/T97.5, R-k-widgets-other-4. A cell
+        // is a fixed width (32 px a swatch, 30 a day, 34 a time) and
+        // `layout` clamps the box to the offer, so a pad offered less than
+        // its grid drew its last columns past its right edge, where no
+        // press could reach them (`hit` is the box). A cell that starts
+        // outside the box is skipped, and the clip cuts the one it splits.
+        out.push_clip(r);
         let (x0, y0) = (r[0] + s.pad.0, r[1] + s.pad.1);
         if KIND == DATE {
             let (year, month) = self.shown_month();
@@ -798,6 +805,9 @@ impl<const KIND: u8, const N: usize, S: TextStorage> Node for Pad<KIND, N, S> {
             let (c, row) = (k % self.cols(), k / self.cols());
             let x = x0 + c as f32 * self.cell_w();
             let y = gy + row as f32 * self.cell_h;
+            if x >= r[2] || y >= r[3] {
+                continue;
+            }
             let cell = [x, y, x + self.cell_w(), y + self.cell_h];
             let selected = self.is_selected(k);
             if KIND == COLOR {
@@ -855,6 +865,7 @@ impl<const KIND: u8, const N: usize, S: TextStorage> Node for Pad<KIND, N, S> {
                 col,
             );
         }
+        out.pop_clip();
     }
 
     fn on_event(&mut self, ev: &Event, cx: &EventCtx) -> bool {

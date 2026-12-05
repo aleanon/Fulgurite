@@ -507,7 +507,6 @@ const KNOWN: &[(Rl, V, &str, &str)] = &[
     (Rl::Layout, V::Resize, "R-k-close-5", "video #Video at"),
     (Rl::Layout, V::Resize, "R-k-close-6", "#chooser-trigger"),
     (Rl::Layout, V::Resize, "R-k-close-7", "#picker-trigger"),
-    (Rl::Paint, V::Resize, "R-k-widgets-other-4", "colorpad #Pad:"),
     (Rl::Paint, V::Resize, "R-k-close-5", "video #Video:"),
 ];
 
