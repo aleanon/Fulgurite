@@ -172,13 +172,21 @@ pub fn shadow(st: &[NodeState], i: usize, out: &mut dyn crate::Painter) {
 /// the drop and [`crate::display::SHADOW_COLOR`], what every shadow was
 /// before. For a widget that paints a shadow of its own spread
 /// (`Surface`'s elevation) as well as [`shadow`].
+///
+/// **Faded with the node** — M97/T97.6, R-k-close-8: a disabled node's
+/// colours are 40% of their alpha ([`record_painted`]), and its shadow was
+/// drawn at full strength under them.
 #[inline]
 pub fn shadow_look(s: &NodeState) -> (Option<crate::desc::Point>, crate::display::Color) {
-    if HONOURS_SHADOW_LOOK {
+    let (at, c) = if HONOURS_SHADOW_LOOK {
         (s.shadow_offset.point(), s.shadow_color)
     } else {
         (None, crate::display::SHADOW_COLOR)
+    };
+    if s.disabled {
+        return (at, crate::display::Color(c.0, c.1, c.2, (c.3 as u16 * 2 / 5) as u8));
     }
+    (at, c)
 }
 
 /// Copy `style`'s shadow colour and offset into node `i`'s state, for

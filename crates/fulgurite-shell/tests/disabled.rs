@@ -406,7 +406,6 @@ fn own_colours(h: &Host<FormApp, fulgurite::Incremental, impl fulgurite::invalid
 /// an open finding with a text its failures carry; each must still be
 /// red, and its fix removes the line.
 const KNOWN: &[(&str, &str)] = &[
-    ("R-k-close-8", ": a shadow at"),
     ("R-k-close-9", "checkbox #CheckBox-on"),
     ("R-k-close-9", "switch #Switch-"),
     ("R-k-close-9", "radio #Radio-on"),

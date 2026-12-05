@@ -982,7 +982,7 @@ navigation keys T97.1 names; nothing in the plan contradicts Q1–Q13.
 | R-k-core-frame-2 | S2 | T97.5 | fixed | `ffe4eaae`: `List` and `Dyn` laid out across their offer; T97.5 Layout x Resize 8 to 0, `check_wrappers.sh` reads core |
 | R-k-core-frame-3 | S2 | T97.2 | fixed | `a4223418`: typed text never reveals its field; T97.0 Reveal x Text/Preedit/Commit/Paste to 0 |
 | R-k-core-frame-4 | S3 | T97.2 | fixed | `567eac2e`: re-hover after an action, an edit or a resize; the resize half shown red by T97.0 (Resize/Scale/Insets/Density 2/2, 2/2, 2/2, 8/8) |
-| R-k-core-style-lss-1 | S2 | T97.6 | open | paint half; Q5 |
+| R-k-core-style-lss-1 | S2 | T97.6 | fixed | `14c5bbce`: paint half (Q5); the cascade carries `disabled` down; T97.6 gate 142 to the two members it filed |
 | R-k-core-style-lss-2 | S3 | T97.24 | open | bare `#` |
 | R-k-core-style-lss-3 | S3 | T97.24 | open | unterminated `/*` |
 | R-k-core-style-lss-4 | S3 | T97.26 | open | kill rule; descendant backtracking |
