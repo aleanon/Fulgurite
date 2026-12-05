@@ -291,6 +291,10 @@ pub struct Driver<R: Retention, I: Invalidation, O: OverlaySink, Q> {
     /// that did not move: the next intake asks the hover again, once the
     /// layout has moved it — M95/T95.10 (R-i-frame-3).
     rehover: bool,
+    /// The same, owed from outside a pump ([`Driver::owe_rehover`]): the
+    /// next intake promotes it to `rehover`, so the ask waits for the
+    /// layout that pump makes — M97/T97.2 (R-k-core-frame-4).
+    rehover_owed: bool,
     long_press: LongPress,
     /// The touch id that drives the pointer.
     primary_touch: Option<u32>,
@@ -358,6 +362,7 @@ impl<R: Retention, I: Invalidation + Default, O: OverlaySink + Default, Q> Drive
             focus_owed: false,
             scroll_end: None,
             rehover: false,
+            rehover_owed: false,
             linger: None,
             long_press: LongPress::default(),
             primary_touch: None,
@@ -579,6 +584,16 @@ impl<R: Retention, I: Invalidation, O: OverlaySink, Q: AsRef<[Event]> + AsMut<[E
     /// its marks.
     pub fn owe_arenas(&mut self) {
         self.arenas_dirty = true;
+    }
+
+    /// **Positions moved under the pointer outside a pump** — M97/T97.2,
+    /// R-k-core-frame-4: a resize, a scale, insets or a density change,
+    /// or a reveal an edit made with no dispatch (`Host::compose`). The
+    /// next pump lays the tree out where it now is, and the one after
+    /// asks the hover again at a pointer that never moved, as a consumed
+    /// wheel does: hover stayed on whatever was under the pointer before.
+    pub fn owe_rehover(&mut self) {
+        self.rehover_owed = true;
     }
 
     /// Nothing retained describes the next frame (a resize, a scale
@@ -900,6 +915,10 @@ impl<R: Retention, I: Invalidation, O: OverlaySink, Q: AsRef<[Event]> + AsMut<[E
                 }
             }
         }
+        // Owed from outside the pump: asked on the next one, after this
+        // pump's layout has put the content where it moved to.
+        // take: a flag, read and cleared; it holds no buffer.
+        self.rehover |= core::mem::take(&mut self.rehover_owed);
         while let Some(ev) = self.queue.pop() {
             // A native menu activation is the application's (M90/T90.4),
             // and so is the desktop's theme (M92/T92.94).
@@ -943,8 +962,12 @@ impl<R: Retention, I: Invalidation, O: OverlaySink, Q: AsRef<[Event]> + AsMut<[E
             if let Event::PointerMove { .. } | Event::PointerLeft = ev {
                 self.linger = p.input.hovered.map(|n| (n, crate::event::LINGER_MS));
             }
-            // A wheel or a key someone took may scroll (M95/T95.10).
-            if took && matches!(ev, Event::Scroll { .. } | Event::Key { down: true, .. }) {
+            // Input someone took may move content under the pointer: a
+            // wheel scrolls (M95/T95.10), and input to the focus -- a key,
+            // a character, an action -- may reveal it (M97/T97.2,
+            // R-k-core-frame-4: a character or an action that revealed
+            // left hover where it was). `Event::moves_content`, exhaustive.
+            if took && ev.moves_content() {
                 self.rehover = true;
             }
             // A wheel someone took: its gesture ends when no other comes

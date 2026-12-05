@@ -648,6 +648,18 @@ impl Event {
         }
     }
 
+    /// **Taken, this may move content under a still pointer** —
+    /// M97/T97.2 (R-k-core-frame-4): a wheel scrolls, and input aimed at
+    /// the focus ([`Event::is_focus_input`]) may reveal it. What the
+    /// driver re-tracks hover after. The variants that are not wheels are
+    /// [`Event::is_focus_input`]'s answer, which is exhaustive.
+    pub fn moves_content(&self) -> bool {
+        match *self {
+            Event::Scroll { .. } => true,
+            _ => self.is_focus_input(),
+        }
+    }
+
     /// Pointer position, for the events that carry one.
     pub fn position(&self) -> Option<Point> {
         match *self {

@@ -1674,6 +1674,9 @@ impl<A: App, R: Retention, I: Invalidation> Host<A, R, I> {
         // set, whose ranges are about a tree that no longer has those
         // sizes.
         self.driver.reset();
+        // Every position moved under the pointer (M97/T97.2,
+        // R-k-core-frame-4).
+        self.driver.owe_rehover();
         // M64/T64.7: a breakpoint crossed composes and cascades; none
         // crossed, nothing.
         self.view_moved();
@@ -1876,6 +1879,9 @@ impl<A: App, R: Retention, I: Invalidation> Host<A, R, I> {
         }
         self.scale = scale;
         self.driver.reset();
+        // Every position moved under the pointer (M97/T97.2,
+        // R-k-core-frame-4).
+        self.driver.owe_rehover();
         self.view_moved();
     }
 
@@ -1895,6 +1901,9 @@ impl<A: App, R: Retention, I: Invalidation> Host<A, R, I> {
         }
         self.insets = insets;
         self.driver.reset();
+        // Every position moved under the pointer (M97/T97.2,
+        // R-k-core-frame-4).
+        self.driver.owe_rehover();
     }
 
     /// The insets [`Host::set_insets`] last set.
@@ -1914,6 +1923,9 @@ impl<A: App, R: Retention, I: Invalidation> Host<A, R, I> {
     pub fn set_density(&mut self, density: f32) {
         if self.driver.set_density(density) {
             self.driver.reset();
+            // Every row moved under the pointer (M97/T97.2,
+            // R-k-core-frame-4).
+            self.driver.owe_rehover();
         }
     }
 
@@ -2516,6 +2528,8 @@ impl<A: App, R: Retention, I: Invalidation> Host<A, R, I> {
         let mut consumed = pass::Consumed::default();
         if pass::reveal(&mut self.app, &self.states, i as u32, self.input.mods, &mut consumed) {
             self.driver.mark_handled::<A>(&consumed);
+            // The page moved under a still pointer (R-k-core-frame-4).
+            self.driver.owe_rehover();
         }
     }
 
