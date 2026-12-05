@@ -934,6 +934,20 @@ navigation keys T97.1 names; nothing in the plan contradicts Q1–Q13.
   "selectable text" is one line; under the matrix's face the label wraps
   at 40 and 90, and every tinted row is inside the box. `Video` does show,
   in both columns, and is filed as R-k-close-5.
+- **T97.8: the family is two fields, and the click counter is left out
+  on purpose.** Fed every `WindowEvent` kind a test can build (20), the
+  writer (`translate::window_input`) changes its value on two: a pointer
+  move and a modifier change. `CursorLeft` and `Touch`, which the plan
+  named, write nothing the window keeps (a touch's primary is the
+  session's, which a failed session refuses, so passing them would
+  change nothing). The click counter stays outside the value: a press
+  the screen swallows must not count toward a double click after R. A
+  move is `Track`, not `Pass`: the ordinary handler also stamps input
+  latency and asks a paced frame. The retry does not post the pointer
+  position to the host: `Host::recover_from_panic` releases the hover,
+  and the next real move re-tracks it (the review's skeptic). The live
+  leg needs a display with no window manager, since XTEST moves that
+  display's real pointer; with one it exits 77.
 - **T97.0/T97.7: the reach column is a judgement of the frame, not of
   handlers.** A member is a press point (a node's middle and 6 px in from
   its right edge, where a ×, a clear or a remove sits; the middle alone
@@ -1014,13 +1028,13 @@ navigation keys T97.1 names; nothing in the plan contradicts Q1–Q13.
 | R-k-widgets-other-2 | S3 | T97.4 | fixed | `5c24a46b`: `owns_arrows.rs`'s eight replaced by T97.0's key-ownership column over 31 focusable kinds; plants `Tree::owns_arrows` deleted (256) and a `Button` owning arrows (864) |
 | R-k-widgets-other-3 | S3 | T97.1 | fixed | `98f89117`: veil passes navigation keys; T97.0 Trap x Key 12/112 to 0 |
 | R-k-widgets-other-4 | S4 | T97.5 | fixed | `44870475`: a pad painted its cells past a narrow box; T97.5 Paint x Resize 4 to 0 |
-| R-k-widgets-other-5 | S3 | T97.7 | open | shown red at `67254732` (an action on a closable toast: handled false, shown); Q12 |
+| R-k-widgets-other-5 | S3 | T97.7 | fixed | `69633ebd`: shown red at `67254732` (an action on a closable toast: handled false, shown); the × is a focusable part (Q12); reach Key and ActDefault to 0 on it |
 | R-k-shell-1 | S3 | T97.3 | fixed | `c566e511`: `caret_rect` skips `live_focus`; T97.0 Live x Caret 24/132 to 0 |
 | R-k-shell-2 | S3 | T97.12 | open | `check_cache_bounds.sh` spellings |
 | R-k-shell-3 | S3 | T97.13 | open | `check_frame_take.sh` spellings |
 | R-k-shell-4 | S4 | T97.30 | open | plausible; kill rule; Q7 |
 | R-k-shell-5 | S4 | T97.28 | open | kill rule on the cost half; Q10 |
-| R-k-platform-1 | S3 | T97.8 | open | cursor across the panic screen |
+| R-k-platform-1 | S3 | T97.8 | open | cursor across the panic screen; fixed in the commit that adds this text, filled by the next |
 | R-k-gpu-1 | S2 | T97.17 | open | empty glyph bitmap |
 | R-k-gpu-2 | S4 | T97.18 | open | Q6 |
 | R-k-gpu-3 | S3 | T97.20 | open | glasswall's 1024 px claim |

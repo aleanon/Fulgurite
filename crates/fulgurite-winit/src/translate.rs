@@ -66,7 +66,7 @@ impl ClickCounter {
 /// winit reports a move and a click separately, and the click carries no
 /// coordinates — so a host that does not remember the last move cannot
 /// say where a click landed.
-#[derive(Clone, Copy, Debug, Default)]
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct Cursor {
     pub x: f32,
     pub y: f32,
@@ -117,6 +117,47 @@ pub fn key_reaches(is_synthetic: bool, pressed: bool) -> bool {
 pub fn is_synthetic_press(event: &WindowEvent) -> bool {
     matches!(event, WindowEvent::KeyboardInput { event, is_synthetic, .. }
         if !key_reaches(*is_synthetic, event.state == ElementState::Pressed))
+}
+
+/// **The window's own input state, as one plain value** — M97/T97.8
+/// (R-k-platform-1). What [`window_input`] writes as it translates: where
+/// the pointer is (a press is placed there, since winit's press carries
+/// no position) and the modifiers held (they decide whether a key types).
+/// One value, so a test can feed it every `WindowEvent` kind and ask the
+/// panic screen to keep each change current
+/// (`crate::panic_screen::while_failed`): a pointer move swallowed under
+/// the screen left a click after R at the pre-panic position.
+///
+/// The click counter is not in it, on purpose: a sequence of clicks is a
+/// gesture, not the window's state, and a press the screen swallows must
+/// not count toward a double click after R.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct WindowInput {
+    /// The last position the pointer moved to, logical.
+    pub cursor: Cursor,
+    /// As of the last `ModifiersChanged` (T14.2).
+    pub mods: Mods,
+}
+
+impl Default for WindowInput {
+    fn default() -> Self {
+        WindowInput { cursor: Cursor::default(), mods: Mods::NONE }
+    }
+}
+
+/// [`window_event`], writing [`WindowInput`]: the cursor as ever, and the
+/// modifiers, which the loop wrote beside it until M97/T97.8.
+pub fn window_input(
+    event: &WindowEvent,
+    state: &mut WindowInput,
+    clicks: &mut ClickCounter,
+    to_logical: impl Fn(f32, f32) -> (f32, f32),
+) -> Translated {
+    let t = window_event(event, &mut state.cursor, clicks, state.mods, to_logical);
+    if let WindowEvent::ModifiersChanged(m) = event {
+        state.mods = mods(m.state());
+    }
+    t
 }
 
 /// Translate one `WindowEvent`.

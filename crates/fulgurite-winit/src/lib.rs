@@ -1292,8 +1292,8 @@ impl Win {
             return false;
         }
         let slot = &mut self.slots[i];
-        let key = translate::shortcut_key(&event.logical_key, event.physical_key, slot.mods);
-        keys::clipboard_shortcut(slot.session.as_mut(), key, slot.mods, keys::Os::CURRENT, &mut self.clipboard)
+        let key = translate::shortcut_key(&event.logical_key, event.physical_key, slot.input.mods);
+        keys::clipboard_shortcut(slot.session.as_mut(), key, slot.input.mods, keys::Os::CURRENT, &mut self.clipboard)
     }
 
     /// One frame of slot `i`'s window. `event_loop` is in hand because
@@ -3389,10 +3389,19 @@ impl Win {
                     // ones the session refused as well (M95/T95.5,
                     // R-i-close-6), which is what carries them through
                     // `app.retry`; this re-post stays for R, and agrees.
-                    slot.session.post(fulgurite::Event::Modifiers(slot.mods));
+                    slot.session.post(fulgurite::Event::Modifiers(slot.input.mods));
                     slot.ask_redraw();
                 }
                 WhileFailed::Swallow => {}
+                // Where the pointer is, kept for the press after R
+                // (M97/T97.8); the events are the session's, which a
+                // failed one refuses, so none is posted.
+                WhileFailed::Track => {
+                    let slot = &mut self.slots[i];
+                    let session = &slot.session;
+                    let mut clicks = slot.clicks;
+                    let _ = translate::window_input(&event, &mut slot.input, &mut clicks, |x, y| session.to_logical(x, y));
+                }
                 WhileFailed::Hold => {
                     if let panic_screen::Seen::ThemeChanged { dark } = panic_screen::seen(&event) {
                         self.slots[i].theme_held = Some(dark);
@@ -3517,7 +3526,7 @@ impl Win {
             WindowEvent::KeyboardInput { event: ref k, .. } => {
                 let slot = &mut self.slots[i];
                 let down = k.state == winit::event::ElementState::Pressed;
-                if keys::deliver_key(&mut *slot.session, &k.logical_key, k.physical_key, k.text.as_deref(), down, slot.mods) {
+                if keys::deliver_key(&mut *slot.session, &k.logical_key, k.physical_key, k.text.as_deref(), down, slot.input.mods) {
                     slot.input_at.get_or_insert_with(Instant::now);
                     slot.ask_redraw();
                 }
@@ -3555,12 +3564,7 @@ impl Win {
                     }
                 }
                 let session = &slot.session;
-                let t = translate::window_event(event, &mut slot.cursor, &mut slot.clicks, slot.mods, |x, y| {
-                    session.to_logical(x, y)
-                });
-                if let winit::event::WindowEvent::ModifiersChanged(m) = event {
-                    slot.mods = translate::mods(m.state());
-                }
+                let t = translate::window_input(event, &mut slot.input, &mut slot.clicks, |x, y| session.to_logical(x, y));
                 let any = t.events[0].is_some();
                 if t.is_input {
                     slot.input_at.get_or_insert_with(Instant::now);

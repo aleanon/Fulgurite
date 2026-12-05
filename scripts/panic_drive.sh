@@ -16,6 +16,9 @@ cd "$(cd "$(dirname "$0")/.." && pwd)"
 . scripts/drive_window.sh  # live windows on the monitor the user is not reading
 LAUNCH="python3 scripts/live/launch.py --script panic-drive"
 $LAUNCH --display-only || exit $?
+# M97/T97.8's leg moves the real pointer through XTEST (python-xlib): a
+# prerequisite, so its absence is a skip and never a silent pass.
+python3 -c "import Xlib.ext.xtest" 2>/dev/null || { echo "panic-drive: python-xlib (XTEST) is missing -- skipped (77)"; exit 77; }
 for strategy in everything boundaries; do
     echo "== $strategy =="
     feats="agent,reload"
@@ -32,6 +35,10 @@ for strategy in everything boundaries; do
     # the timer step. Exact, so a fourteenth is a failure (M42/T42.3).
     $LAUNCH --leg "$strategy" --exe target/release/panic-app --arg=--window "${expect[@]}" --expect-panics 13 \
         -- python3 scripts/panic_drive.py {port} "$strategy"
+    # M97/T97.8 (R-k-platform-1): a pointer moved under the screen is where
+    # the click after R lands. One panic, provoked by a real click.
+    $LAUNCH --leg "$strategy-cursor" --exe target/release/panic-app --arg=--window "${expect[@]}" --expect-panics 1 \
+        -- python3 scripts/panic_cursor.py {port} "$strategy"
 done
 
 echo "== release without reload: must still die =="

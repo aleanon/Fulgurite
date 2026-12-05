@@ -15,8 +15,11 @@
 //! screen went up never presented again (R-i-platform-1). **A theme
 //! change is held** ([`WhileFailed::Hold`]): it is the application's to
 //! hear, and a failed session refuses it, so the window keeps it and
-//! posts it on retry. Everything else is swallowed, so no input piles up
-//! in the queue to replay into the application on retry.
+//! posts it on retry. **A pointer move is tracked**
+//! ([`WhileFailed::Track`], M97/T97.8): the window keeps where the pointer
+//! is, which places the next press, and posts nothing. Everything else is
+//! swallowed, so no input piles up in the queue to replay into the
+//! application on retry.
 //!
 //! The loop digests a `WindowEvent` with [`seen`] and asks
 //! [`while_failed`]; the two are split because a `KeyEvent` cannot be
@@ -35,6 +38,8 @@ pub enum Seen {
     RedrawRequested,
     /// The keyboard's modifiers changed.
     ModifiersChanged,
+    /// The pointer moved (M97/T97.8).
+    CursorMoved,
     /// The window's scale factor changed (a move to another monitor).
     ScaleFactorChanged,
     /// The window was covered entirely, or seen again (M95/T95.1).
@@ -74,6 +79,13 @@ pub enum WhileFailed {
     /// swallowed, a theme switched while the screen was up was never
     /// seen. Only the last change is kept.
     Hold,
+    /// **Keep the window's input state, and post nothing** — M97/T97.8
+    /// (R-k-platform-1). A pointer move writes where the window places
+    /// the next press (`translate::WindowInput`); swallowed, a click after
+    /// R with no motion landed where the pointer was before the panic.
+    /// Not `Pass`: the ordinary handler also stamps the input's latency
+    /// and asks for a paced frame, and a move under the screen is neither.
+    Track,
 }
 
 /// Digest a window event for [`while_failed`].
@@ -83,6 +95,7 @@ pub fn seen(event: &WindowEvent) -> Seen {
         WindowEvent::Resized(_) => Seen::Resized,
         WindowEvent::RedrawRequested => Seen::RedrawRequested,
         WindowEvent::ModifiersChanged(_) => Seen::ModifiersChanged,
+        WindowEvent::CursorMoved { .. } => Seen::CursorMoved,
         WindowEvent::ScaleFactorChanged { .. } => Seen::ScaleFactorChanged,
         WindowEvent::Occluded(_) => Seen::Occluded,
         WindowEvent::ThemeChanged(t) => Seen::ThemeChanged { dark: *t == winit::window::Theme::Dark },
@@ -125,6 +138,7 @@ pub fn while_failed(seen: Seen) -> WhileFailed {
         // `Occluded(false)` sets it back.
         Seen::ModifiersChanged | Seen::ScaleFactorChanged | Seen::Occluded => WhileFailed::Pass,
         Seen::ThemeChanged { .. } => WhileFailed::Hold,
+        Seen::CursorMoved => WhileFailed::Track,
         Seen::Key { .. } | Seen::Other => WhileFailed::Swallow,
     }
 }

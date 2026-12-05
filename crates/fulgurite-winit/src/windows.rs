@@ -51,7 +51,7 @@ use fulgurite_shell::session::Session;
 use fulgurite_shell::fonts::Fonts;
 use winit::window::Window;
 
-use crate::{translate, Backend, Cursor};
+use crate::{translate, Backend};
 
 /// The primary window's key: the program's own window (program 0).
 pub const PRIMARY: u32 = 1;
@@ -107,11 +107,11 @@ pub struct WindowSlot {
     /// This window's keyed waker ([`crate::ProxyWaker`]), installed on
     /// its session and on every session a swap puts here.
     pub(crate) waker: Option<Arc<dyn fulgurite::inbox::Waker>>,
-    pub(crate) cursor: Cursor,
+    /// Where the pointer is and the modifiers held, kept current under
+    /// M36's screen as well (`translate::WindowInput`, M97/T97.8).
+    pub(crate) input: translate::WindowInput,
     /// Single/double/triple click counting (T14.3).
     pub(crate) clicks: translate::ClickCounter,
-    /// Modifiers as of this window's last `ModifiersChanged` (T14.2).
-    pub(crate) mods: fulgurite::Mods,
     /// **A theme change that arrived while M36's panic screen was up**,
     /// posted on retry (M95/T95.1, R-i-platform-1,
     /// [`crate::panic_screen::WhileFailed::Hold`]); `true` is dark.
@@ -234,9 +234,8 @@ impl WindowSlot {
             images,
             font,
             waker: None,
-            cursor: Cursor::default(),
+            input: translate::WindowInput::default(),
             clicks: Default::default(),
-            mods: fulgurite::Mods::NONE,
             theme_held: None,
             cursor_shown: fulgurite::style::Cursor::Default,
             title_shown: String::new(),

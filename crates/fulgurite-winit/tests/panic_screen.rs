@@ -129,3 +129,74 @@ fn occlusion_and_theme_are_not_swallowed() {
     // swallowed, so nothing piles up to replay on retry.
     assert_eq!(while_failed(seen(&WindowEvent::Focused(false))), WhileFailed::Swallow, "a focus change passed");
 }
+
+/// winit 0.30 has no public `DeviceId` constructor (`translate.rs`).
+fn device() -> winit::event::DeviceId {
+    #[allow(deprecated)]
+    winit::event::DeviceId::dummy()
+}
+
+/// **Every event that changes the window's input state is kept current
+/// under the screen** — M97/T97.8 (R-k-platform-1). The family by
+/// behaviour, not by a list: one event of each `WindowEvent` kind a test
+/// can build is fed to `translate::window_input`, the writer the loop
+/// uses, from a state that is not the default; each that changes the
+/// `WindowInput` value must be `Pass`, `Hold` or `Track` under the screen.
+/// A pointer move was swallowed, so after a move and R a click with no
+/// motion landed where the pointer was before the panic.
+///
+/// Not built here, with the reason: `KeyboardInput` (a `KeyEvent` cannot
+/// be built outside winit; a key writes nothing to the value, which
+/// `window_event`'s signature shows: it reads `held`, it does not take it
+/// mutably), `ScaleFactorChanged` (winit's inner size writer has no public
+/// constructor; it is `Pass` already, M91/T91.37), and `Ime` (not
+/// translated: it reaches the session through `compose`).
+#[test]
+fn every_event_that_changes_the_windows_input_passes_the_screen() {
+    use fulgurite_winit::translate::{window_input, ClickCounter, Cursor, WindowInput};
+    use winit::dpi::{PhysicalPosition, PhysicalSize};
+    use winit::event::{ElementState, Modifiers, MouseButton, MouseScrollDelta, Touch, TouchPhase};
+    use winit::keyboard::ModifiersState;
+    let at = |x: f64, y: f64| PhysicalPosition::new(x, y);
+    let touch = |phase| WindowEvent::Touch(Touch { device_id: device(), phase, location: at(40.0, 50.0), force: None, id: 3 });
+    let events: Vec<(&str, WindowEvent)> = vec![
+        ("CursorMoved", WindowEvent::CursorMoved { device_id: device(), position: at(300.0, 200.0) }),
+        ("CursorEntered", WindowEvent::CursorEntered { device_id: device() }),
+        ("CursorLeft", WindowEvent::CursorLeft { device_id: device() }),
+        ("MouseInput pressed", WindowEvent::MouseInput { device_id: device(), state: ElementState::Pressed, button: MouseButton::Left }),
+        ("MouseInput released", WindowEvent::MouseInput { device_id: device(), state: ElementState::Released, button: MouseButton::Left }),
+        ("MouseWheel", WindowEvent::MouseWheel { device_id: device(), delta: MouseScrollDelta::LineDelta(0.0, 1.0), phase: TouchPhase::Moved }),
+        ("Touch started", touch(TouchPhase::Started)),
+        ("Touch moved", touch(TouchPhase::Moved)),
+        ("Touch ended", touch(TouchPhase::Ended)),
+        ("Touch cancelled", touch(TouchPhase::Cancelled)),
+        ("ModifiersChanged", WindowEvent::ModifiersChanged(Modifiers::from(ModifiersState::SHIFT))),
+        ("Focused", WindowEvent::Focused(true)),
+        ("Resized", WindowEvent::Resized(PhysicalSize::new(640, 480))),
+        ("Moved", WindowEvent::Moved(PhysicalPosition::new(5, 5))),
+        ("Occluded", WindowEvent::Occluded(true)),
+        ("ThemeChanged", WindowEvent::ThemeChanged(winit::window::Theme::Dark)),
+        ("RedrawRequested", WindowEvent::RedrawRequested),
+        ("CloseRequested", WindowEvent::CloseRequested),
+        ("Destroyed", WindowEvent::Destroyed),
+        ("HoveredFileCancelled", WindowEvent::HoveredFileCancelled),
+    ];
+    let start = WindowInput { cursor: Cursor { x: 10.0, y: 20.0 }, mods: fulgurite::Mods::CTRL };
+    let (mut changed, mut bad) = (0, Vec::new());
+    for (name, ev) in &events {
+        let mut v = start;
+        window_input(ev, &mut v, &mut ClickCounter::default(), |x, y| (x, y));
+        let decision = while_failed(seen(ev));
+        let moved = v != start;
+        println!("{name}: the value {} -> {decision:?}", if moved { "changed" } else { "unchanged" });
+        if moved {
+            changed += 1;
+            if !matches!(decision, WhileFailed::Pass | WhileFailed::Hold | WhileFailed::Track) {
+                bad.push(format!("{name} changes the window's input ({start:?} -> {v:?}) and is {decision:?} under the screen"));
+            }
+        }
+    }
+    println!("{} kinds fed, {changed} change the value", events.len());
+    assert!(changed >= 2, "setup: only {changed} kinds changed the value (a move and a modifier change should)");
+    assert!(bad.is_empty(), "{bad:#?}");
+}
