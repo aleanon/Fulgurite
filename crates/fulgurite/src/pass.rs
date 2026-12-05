@@ -954,7 +954,8 @@ pub fn tell_focus<S: crate::event::App>(
 /// **Whether the event just dispatched owes a reveal, and if so make it**
 /// — M95/T95.8 (`docs/reveal-decision.md` §2).
 ///
-/// Owed after a key-down or an action when keyboard focus moved (focus
+/// Owed after input aimed at the focus ([`is_focus_input`](crate::event::Event::is_focus_input): a
+/// key down, a character, an action) when keyboard focus moved (focus
 /// differs from `before` and the ring shows), or when the focused node
 /// itself consumed it — a row list's Down, a field typed into. A key the
 /// focused node declined and a scroller took (PageDown bubbling from a
@@ -969,8 +970,9 @@ fn reveal_owed<S: crate::event::App>(
     mark: u32,
     consumed: &mut Consumed,
 ) {
-    use crate::event::Event;
-    if !matches!(ev, Event::Key { down: true, .. } | Event::Action { .. }) {
+    // M97/T97.2, R-k-core-frame-3: typed text was not in the hand-written
+    // list this replaced, so a field scrolled away took characters unseen.
+    if !ev.is_focus_input() {
         return;
     }
     let Some(f) = input.focus else { return };

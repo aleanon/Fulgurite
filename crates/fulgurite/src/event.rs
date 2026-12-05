@@ -613,6 +613,41 @@ impl Event {
         }
     }
 
+    /// **Input aimed at the keyboard focus, or at a node it names** —
+    /// M97/T97.2 (R-k-core-frame-3): a key press, a typed character, an
+    /// assistive technology's action. What the focused node consuming
+    /// owes a reveal (`docs/reveal-decision.md` §2 item 2). A key release
+    /// is not: it ends a press that was already asked.
+    ///
+    /// **Exhaustive, with no wildcard**, so a new variant is a compile
+    /// error here until someone decides it. The rule was a hand-written
+    /// `matches!` of keys and actions, and typed text was the variant it
+    /// missed: a field scrolled out of view took the characters unseen.
+    pub fn is_focus_input(&self) -> bool {
+        match *self {
+            Event::Key { down, .. } => down,
+            Event::Text { .. } | Event::Action { .. } => true,
+            Event::PointerDown { .. }
+            | Event::PointerUp { .. }
+            | Event::PointerMove { .. }
+            | Event::PointerCancel { .. }
+            | Event::PointerLeft
+            | Event::Hover { .. }
+            | Event::Scroll { .. }
+            | Event::Focus { .. }
+            | Event::Leave
+            | Event::ScrollEnd
+            | Event::Linger
+            | Event::Reveal { .. }
+            | Event::Touch { .. }
+            | Event::Modifiers(_)
+            | Event::Visibility { .. }
+            | Event::ContextRequest { .. }
+            | Event::Menu { .. }
+            | Event::Theme { .. } => false,
+        }
+    }
+
     /// Pointer position, for the events that carry one.
     pub fn position(&self) -> Option<Point> {
         match *self {

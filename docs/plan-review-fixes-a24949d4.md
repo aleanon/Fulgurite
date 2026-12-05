@@ -899,7 +899,7 @@ navigation keys T97.1 names; nothing in the plan contradicts Q1–Q13.
 | R-k-widgets-text-4 | S4 | T97.3 | open | Q11; `TextArea` shares the gap |
 | R-k-widgets-other-1 | S2 | T97.4 | open | `DataGrid` and `Strip` arrows |
 | R-k-widgets-other-2 | S3 | T97.4 | open | `owns_arrows.rs` list |
-| R-k-widgets-other-3 | S3 | T97.1 | open | veil passes navigation keys |
+| R-k-widgets-other-3 | S3 | T97.1 | fixed | `98f89117`: veil passes navigation keys; T97.0 Trap x Key 12/112 to 0 |
 | R-k-widgets-other-4 | S4 | T97.5 | open | own-box paint |
 | R-k-widgets-other-5 | S3 | T97.7 | open | read only: show red first; Q12 |
 | R-k-shell-1 | S3 | T97.3 | open | `caret_rect` skips `live_focus` |

@@ -59,12 +59,21 @@ The pass asks after an event, in the two public entry points
    assistive technology's `Focus`, Escape handing focus back). A pointer
    press moves focus with the ring hidden and reveals nothing: what was
    clicked is on screen.
-2. **The focused node consumed a key or an action**: the node that took
-   the event is the focused one. That is what makes a row list's Down,
+2. **The focused node consumed a key, a character or an action**: the
+   node that took the event is the focused one (`Event::is_focus_input`,
+   an exhaustive classification since M97/T97.2: the hand-written list
+   it replaced left out typed text, R-k-core-frame-3). That is what makes a row list's Down,
    End or Home reveal its row, and a field typed into after the page was
    scrolled away come back. A key the focused node declined and a
    scroller took (PageDown bubbling from a button) reveals nothing, or it
    would undo the page it just turned.
+
+**Two entry points change the focused node with no dispatch at all**:
+`Host::compose` (an input method's preedit and commit) and the paste hook
+of `Host::paste_taken_with`. Each owes the same request itself when the
+node answers that it changed (M97/T97.2), and marks its consumers as the
+pass does; a paste the node kept nothing of owes nothing, as a declined
+character does.
 
 The second needs to know **who** consumed the event, and `Consumed::push`
 de-duplicates, so a node that consumed twice in one pump appends once:

@@ -2500,8 +2500,23 @@ impl<A: App, R: Retention, I: Invalidation> Host<A, R, I> {
         if changed {
             mark_node(&mut self.driver.invalidation, table, Some(i as u32));
             self.driver.owe_arenas();
+            self.reveal_edited(i);
         }
         changed || drained
+    }
+
+    /// **An edit with no dispatch owes the reveal dispatch would make** —
+    /// M97/T97.2, R-k-core-frame-3 (`docs/reveal-decision.md` §2 item 2).
+    /// [`Host::compose`] and the paste hook of [`Host::paste_taken_with`]
+    /// change the focused node directly, so the pass's `reveal_owed`
+    /// never sees them: a field scrolled out of its page took a whole
+    /// composition unseen. The same request the pass makes, and its
+    /// consumers marked, as the pass marks them.
+    fn reveal_edited(&mut self, i: usize) {
+        let mut consumed = pass::Consumed::default();
+        if pass::reveal(&mut self.app, &self.states, i as u32, self.input.mods, &mut consumed) {
+            self.driver.mark_handled::<A>(&consumed);
+        }
     }
 
     /// The pointer shape for whatever the pointer is currently over —
@@ -2683,6 +2698,7 @@ impl<A: App, R: Retention, I: Invalidation> Host<A, R, I> {
                 if n > 0 {
                     mark_node(&mut self.driver.invalidation, table, Some(i as u32));
                     self.driver.owe_arenas();
+                    self.reveal_edited(i);
                 }
                 Some(n)
             }

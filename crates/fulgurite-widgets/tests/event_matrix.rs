@@ -370,15 +370,11 @@ const CELLS: &[(Rl, V, C)] = &[
 const KNOWN: &[(Rl, V, &str)] = &[
     (Rl::Live, V::Caret, "R-k-shell-1"),
     (Rl::Reveal, V::Key, "R-k-close-1"),
-    (Rl::Reveal, V::Text, "R-k-core-frame-3"),
-    (Rl::Reveal, V::Preedit, "R-k-core-frame-3"),
-    (Rl::Reveal, V::Commit, "R-k-core-frame-3"),
-    (Rl::Reveal, V::Paste, "R-k-core-frame-3"),
     (Rl::Reveal, V::ActDefault, "R-k-close-1"),
-    (Rl::Rehover, V::Text, "R-k-core-frame-3"),
-    (Rl::Rehover, V::Preedit, "R-k-core-frame-3"),
-    (Rl::Rehover, V::Commit, "R-k-core-frame-3"),
-    (Rl::Rehover, V::Paste, "R-k-core-frame-3"),
+    (Rl::Rehover, V::Text, "R-k-core-frame-4"),
+    (Rl::Rehover, V::Preedit, "R-k-core-frame-4"),
+    (Rl::Rehover, V::Commit, "R-k-core-frame-4"),
+    (Rl::Rehover, V::Paste, "R-k-core-frame-4"),
     (Rl::Rehover, V::ActDefault, "R-k-core-frame-4"),
     (Rl::Rehover, V::ActFocus, "R-k-core-frame-4"),
     (Rl::Rehover, V::Resize, "R-k-core-frame-4"),
@@ -1058,7 +1054,10 @@ fn reveal() {
         }
         case!(V::Preedit, "a preedit", s => { let t = s.h.compose(Composition::Preedit("p")); s.pump(); t });
         case!(V::Commit, "a commit", s => { let t = s.h.compose(Composition::Commit("c")); s.pump(); t });
-        case!(V::Paste, "a paste", s => s.h.paste_taken_with("v", &mut s.m).is_some());
+        // Taken when it kept something: `Some(0)` is a field whose rule
+        // refused every character (a `NumberInput` and "v"), which is a
+        // declined paste, as a declined character owes nothing.
+        case!(V::Paste, "a paste", s => s.h.paste_taken_with("v", &mut s.m).is_some_and(|n| n > 0));
         case!(V::ActDefault, "a default action", s => { s.h.action(c as u32, Action::Default); s.pump() });
         case!(V::ActFocus, "a focus action", s => { s.h.input.focus = None; s.h.action(c as u32, Action::Focus); s.pump() });
     }
