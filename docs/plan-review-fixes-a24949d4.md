@@ -934,6 +934,24 @@ navigation keys T97.1 names; nothing in the plan contradicts Q1–Q13.
   "selectable text" is one line; under the matrix's face the label wraps
   at 40 and 90, and every tinted row is inside the box. `Video` does show,
   in both columns, and is filed as R-k-close-5.
+- **T97.0/T97.7: the reach column is a judgement of the frame, not of
+  handlers.** A member is a press point (a node's middle and 6 px in from
+  its right edge, where a ×, a clear or a remove sits; the middle alone
+  never found the toast) whose press and release are handled and change
+  the rendered display list, read with nothing focused and nothing
+  hovered, so a focus ring or a caret is not counted as what an input
+  did. The first draft read the frame with focus left in place and
+  passed a planted `Action::Focus`-only action list on all but two of 48
+  cases; read unfocused, the same plant fails 40 of 48, and a key list of
+  only Escape fails 48 of 48. Two kinds are exempt with reasons
+  (`colorpad`, a picker's popup whose keyboard is its trigger's;
+  `selectable`, M44's pointer selection). It filed R-k-close-11.
+- **T97.7: a toast is two nodes now.** Focusability is a static table
+  flag, so "the × is focusable when the toast is closable" (Q12) is a
+  part that lays out at no size without `closable`, the way an absent
+  node is expressed everywhere else; no dynamic hook was added to the
+  focus walk. Building it found R-k-close-10: Tab closed a window toast
+  as if it were a menu, so no Tab could have reached the ×.
 - **T97.6: the fade reaches the node through the cascade, neither of the
   plan's two routes.** A flag layout carries down needed every
   hand-written leaf's `record_painted` to see it (no `LayoutCx` there),
@@ -1029,5 +1047,6 @@ navigation keys T97.1 names; nothing in the plan contradicts Q1–Q13.
 | R-k-close-7 | S4 | T97.5 | fixed | `2c7e4e8a`: a picker laid its trigger out across its offer; T97.5 Layout x Resize 8 to 0 |
 | R-k-close-8 | S4 | T97.6 | fixed | `d04c86f5`: a disabled node's shadow was drawn at full strength; T97.6 gate 24 to 0 |
 | R-k-close-9 | S4 | T97.6 | fixed | `fe5c9081`: nine kinds painted colours their faded state did not carry; T97.6 gate 44 to 0 |
-| R-k-close-10 | S3 | T97.7 | open | Tab dismisses a window-anchored popup (a toast) as if it were a menu |
+| R-k-close-10 | S3 | T97.7 | fixed | `67254732`: Tab dismissed a window-anchored popup (a toast) as if it were a menu |
+| R-k-close-11 | S3 | T97.7 | open | five kinds' presses have no action an assistive technology can send; reach x ActDefault 16 |
 <!-- ledger:end -->

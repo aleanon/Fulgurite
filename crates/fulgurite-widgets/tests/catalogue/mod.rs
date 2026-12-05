@@ -303,7 +303,10 @@ pub fn build() -> Ui {
     ui.card = Card::new(Label::new("in a card".into()));
     ui.pin = Pin::new(Label::new("pinned".into()), 8.0, 4.0);
     ui.pop = Pop::new(Label::new("popped".into()));
+    // Closable, so the × (a focusable part since M97/T97.7) is in every
+    // sweep: its focus, its announcement, its click action.
     ui.toast = Toast::new("Saved".into());
+    ui.toast.closable = true;
     ui.tooltip = Tooltip::new(Label::new("anchor".into()), "a tip".into());
     ui.pagination = Pagination::new(5);
     ui.tree = Tree::new([Branch::new("root", 0), Branch::new("leaf", 1)]);

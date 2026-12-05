@@ -63,6 +63,12 @@
 //!   commands (its paint less its table children's, overlays deferred and
 //!   dropped, anything under a clip it pushed exempt) inside that box by
 //!   0.5 px.
+//! - **reach** — a control with a pointer path has a keyboard and an
+//!   action path (M97/T97.0's column, built for T97.7): every press point
+//!   (a node's middle, and 6 px in from its right edge) whose press and
+//!   release are handled and change the frame has a focusable node there
+//!   that some key changes the frame from, and an action that does. Kinds
+//!   decided pointer-only are listed with the reason (`REACH_EXEMPT`).
 //!
 //! **How each variant arrives.** Pointer, key, text and action go through
 //! `Host::post`; composition through `Host::compose`, paste through
@@ -264,9 +270,10 @@ enum Rl {
     Own,
     Layout,
     Paint,
+    Reach,
 }
 
-const RULES: [Rl; 9] = [Rl::Trap, Rl::Live, Rl::Reveal, Rl::Rehover, Rl::Filter, Rl::Marked, Rl::Own, Rl::Layout, Rl::Paint];
+const RULES: [Rl; 10] = [Rl::Trap, Rl::Live, Rl::Reveal, Rl::Rehover, Rl::Filter, Rl::Marked, Rl::Own, Rl::Layout, Rl::Paint, Rl::Reach];
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 enum V {
@@ -328,6 +335,8 @@ const NOT_FOCUS: &str = "reaches the node under it, not the focus";
 const OWN_BOX_INPUT: &str = "a box is the layout's, judged across the widths a window is given; input that changes a node's content re-lays it the same way";
 const OWN_BOX_RESIZE: &str = "a scale, an inset or a density is a change of the logical box the Resize cell's widths already span";
 const NOT_KEY: &str = "not a key: ownership is of the navigation keys a focused control is pressed with";
+const REACH_FROM: &str = "a press and its release are what find a member; its other two paths are the Key and ActDefault cells";
+const REACH_NOT: &str = "not one of a member's three paths (a press, a key on the focused control, an action)";
 
 /// **The table.** Every (rule, variant) pair appears once.
 const CELLS: &[(Rl, V, C)] = &[
@@ -496,6 +505,23 @@ const CELLS: &[(Rl, V, C)] = &[
     (Rl::Paint, V::Scale, Na(OWN_BOX_RESIZE)),
     (Rl::Paint, V::Insets, Na(OWN_BOX_RESIZE)),
     (Rl::Paint, V::Density, Na(OWN_BOX_RESIZE)),
+    (Rl::Reach, V::Down, Na(REACH_FROM)),
+    (Rl::Reach, V::Up, Na(REACH_FROM)),
+    (Rl::Reach, V::Move, Na(REACH_NOT)),
+    (Rl::Reach, V::Wheel, Na(REACH_NOT)),
+    (Rl::Reach, V::Key, By("reach")),
+    (Rl::Reach, V::Text, Na(REACH_NOT)),
+    (Rl::Reach, V::Preedit, Na(REACH_NOT)),
+    (Rl::Reach, V::Commit, Na(REACH_NOT)),
+    (Rl::Reach, V::Paste, Na(REACH_NOT)),
+    (Rl::Reach, V::ActDefault, By("reach")),
+    (Rl::Reach, V::ActFocus, Na("focus is the keyboard path's first step, judged in the Key cell")),
+    (Rl::Reach, V::Caret, Na(QUERY)),
+    (Rl::Reach, V::Copy, Na(QUERY)),
+    (Rl::Reach, V::Resize, Na(NOT_INPUT)),
+    (Rl::Reach, V::Scale, Na(NOT_INPUT)),
+    (Rl::Reach, V::Insets, Na(NOT_INPUT)),
+    (Rl::Reach, V::Density, Na(NOT_INPUT)),
 ];
 
 /// **Cells red on an open finding**: the cell, the finding, and a text
@@ -504,6 +530,13 @@ const CELLS: &[(Rl, V, C)] = &[
 /// own. Each must still be red; its fix removes the line. A failure in a
 /// known cell that no line's text matches fails as any other.
 const KNOWN: &[(Rl, V, &str, &str)] = &[
+    (Rl::Reach, V::Key, "R-k-widgets-other-5", "toast #Toast"),
+    (Rl::Reach, V::ActDefault, "R-k-widgets-other-5", "toast #Toast"),
+    (Rl::Reach, V::ActDefault, "R-k-close-11", "menubar #MenuBar"),
+    (Rl::Reach, V::ActDefault, "R-k-close-11", "tabs #Tabs"),
+    (Rl::Reach, V::ActDefault, "R-k-close-11", "bottomnav #BottomNav"),
+    (Rl::Reach, V::ActDefault, "R-k-close-11", "pagination #Pagination"),
+    (Rl::Reach, V::ActDefault, "R-k-close-11", "tree #Tree"),
 ];
 
 fn cell(r: Rl, v: V) -> C {
@@ -1850,3 +1883,147 @@ fn layout() {
     println!("layout: {} fields, {judged} boxes judged on one side", fields.len());
     out.finish("layout");
 }
+
+// ---- reach --------------------------------------------------------------------
+
+/// What the frame shows, as one string: the display list, with nothing
+/// hovered. Two frames that differ in it differ on screen.
+fn look<I: Invalidation>(s: &mut Side<I>) -> String {
+    struct Grab(String);
+    impl fulgurite::display::Renderer for Grab {
+        fn render_scene(&mut self, scene: fulgurite::display::Scene<'_>) {
+            self.0 = format!("{:?}", scene.list.cmds);
+        }
+    }
+    s.h.post(Event::PointerLeft);
+    s.pump();
+    s.pump();
+    let mut g = Grab(String::new());
+    s.h.render(&mut g);
+    g.0
+}
+
+/// [`look`] with nothing focused, so a focus ring or a caret that an
+/// input left behind is not counted as what it did.
+fn look_unfocused<I: Invalidation>(s: &mut Side<I>) -> String {
+    s.h.input.focus = None;
+    s.h.invalidate_all();
+    look(s)
+}
+
+/// Scroll the page so `i`'s middle is in the window; its press point,
+/// or `None` when it cannot be brought there.
+fn bring<I: Invalidation>(s: &mut Side<I>, i: usize, right: bool) -> Option<(f32, f32)> {
+    let st = s.h.states[i];
+    let y = (s.scroll() + st.pos.y + st.size.h / 2.0 - H as f32 / 2.0).max(0.0);
+    s.scroll_to(y);
+    let st = s.h.states[i];
+    let x = if right { st.pos.x + st.size.w - 6.0 } else { st.pos.x + st.size.w / 2.0 };
+    let y = st.pos.y + st.size.h / 2.0;
+    ((0.0..W as f32).contains(&x) && (0.0..H as f32).contains(&y) && st.size.w > 12.0 && st.size.h > 0.0).then_some((x, y))
+}
+
+/// The keys a keyboard path may be: activation, and the navigation keys.
+const REACH_KEYS: [Key; 10] =
+    [Key::Enter, Key::Space, Key::Up, Key::Down, Key::Left, Key::Right, Key::Home, Key::End, Key::PageUp, Key::PageDown];
+/// The actions an action path may be.
+const REACH_ACTIONS: [Action; 5] = [Action::Default, Action::Increment, Action::Decrement, Action::Expand, Action::Collapse];
+
+/// **Kinds whose pointer path is decided to have no keyboard twin**, with
+/// the reason (M44's pointer-only decisions; T97.0's data).
+const REACH_EXEMPT: &[(&str, &str)] = &[
+    ("colorpad", "a picker's popup (`Picker<KIND>`): its keyboard is its trigger's, whose arrows walk its cells and Enter chooses (M44/T44.10); the catalogue places one alone only to sweep its kind"),
+    ("selectable", "a press places or clears a text selection, which M44 decided is the pointer's (a drag); the keyboard selects with Shift and the arrows, and the Key cell holds that"),
+];
+
+/// **Reach** — M97/T97.0's column, built for T97.7 (R-k-widgets-other-5):
+/// a control with a pointer path has a keyboard and an action path.
+///
+/// A member is a press point (each catalogue node's middle, and 6 px in
+/// from its right edge, where a ×, a clear or a remove sits) whose press
+/// and release are handled and change the frame, read with nothing
+/// focused and nothing hovered. For each, from a fresh pair:
+/// - **Key**: the focusable node at the press (the hit, or its nearest
+///   focusable ancestor), focused, then some key of [`REACH_KEYS`] changes
+///   the frame;
+/// - **ActDefault**: some action of [`REACH_ACTIONS`] posted to that node
+///   (or to the hit, when nothing there is focusable) changes the frame.
+#[test]
+fn reach() {
+    let mut out = Out::default();
+    let base = Pair::new(vec![]);
+    let span: Vec<usize> = catalogue_span().filter(|&i| base.b.h.states[i].size.w > 0.0).collect();
+    drop(base);
+    let (mut probed, mut members) = (0, 0);
+    let mut seen = std::collections::BTreeSet::new();
+    for &i in &span {
+        for right in [false, true] {
+            // Discover on one side.
+            let mut d: Side<Boundaries<256>> = Side::new(sheet(vec![]));
+            let Some((x, y)) = bring(&mut d, i, right) else { continue };
+            let Some(hit) = d.h.probe(x, y).map(|h| h.node as usize) else { continue };
+            if !seen.insert((hit, right)) {
+                continue;
+            }
+            probed += 1;
+            let before = look_unfocused(&mut d);
+            let down = d.ev(Event::down(x, y));
+            let up = d.ev(Event::up(x, y));
+            if !(down || up) || look_unfocused(&mut d) == before {
+                continue;
+            }
+            let kind = d.h.app.ui.node(hit).kind_name();
+            let who = format!("{} #{} (node {hit}, pressed at {})", kind, T[i].wid, if right { "its right edge" } else { "its middle" });
+            if let Some((_, why)) = REACH_EXEMPT.iter().find(|(k, _)| *k == kind) {
+                println!("  exempt: {who}: {why}");
+                continue;
+            }
+            members += 1;
+            let mut f = hit;
+            while !T[f].is_focusable() && T[f].parent != fulgurite::desc::NO_PARENT {
+                f = T[f].parent as usize;
+            }
+            let focusable = T[f].is_focusable().then_some(f);
+            // The keyboard path.
+            let mut p = Pair::new(vec![]);
+            let keyed = each!(p, s => {
+                bring(s, i, right);
+                match focusable {
+                    None => None,
+                    Some(f) => {
+                        let before = look_unfocused(s);
+                        REACH_KEYS.iter().find(|&&k| {
+                            s.focus(f);
+                            s.key(k);
+                            look_unfocused(s) != before
+                        }).copied()
+                    }
+                }
+            });
+            for (side, k) in [("boundaries", keyed.0), ("everything", keyed.1)] {
+                out.case(Rl::Reach, V::Key, k.is_none().then(|| match focusable {
+                    None => format!("{side}: {who}: no focusable node at the press"),
+                    Some(f) => format!("{side}: {who}: focused node {f}, no key of {REACH_KEYS:?} changed the frame"),
+                }));
+            }
+            // The action path.
+            let target = focusable.unwrap_or(hit);
+            let mut p = Pair::new(vec![]);
+            let acted = each!(p, s => {
+                bring(s, i, right);
+                let before = look_unfocused(s);
+                REACH_ACTIONS.iter().find(|&&a| {
+                    s.ev(Event::Action { node: target as u32, action: a });
+                    look_unfocused(s) != before
+                }).copied()
+            });
+            for (side, a) in [("boundaries", acted.0), ("everything", acted.1)] {
+                out.case(Rl::Reach, V::ActDefault, a.is_none().then(|| format!("{side}: {who}: no action of {REACH_ACTIONS:?} on node {target} changed the frame")));
+            }
+        }
+    }
+    println!("reach: {probed} press points probed, {members} members (pressed, handled, the frame changed)");
+    assert!(members >= 10, "setup: only {members} members");
+    out.finish("reach");
+}
+

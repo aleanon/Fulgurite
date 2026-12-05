@@ -599,3 +599,9 @@ Defects found while building or closing the fixes are filed here as
 - **Showing.** `crates/fulgurite-shell/tests/toast.rs`, `tab_walks_past_a_window_toast_and_closes_a_menu`, under both strategies: a window-anchored popup stays open after Tab, a popup anchored below its trigger closes.
 - **Evidence.** At `d4811b7b`: "boundaries, WindowBottom: Tab handled true, popup open after false".
 
+**R-k-close-11: Five kinds' presses have no action an assistive technology can send.** S3, confirmed, shown by T97.0's reach column. `crates/fulgurite-widgets/src` (`menu.rs`, `nav.rs`, `data.rs`). Filed by T97.7.
+
+- **Claim.** A press on a `MenuBar`'s title opens its menu, on a `Tabs` or `BottomNav` item selects it, on a `Pagination` page goes to it, and on a `Tree` row selects or folds it; none of the five publishes or takes an action that does the same (no `Default`, `Increment`, `Decrement`, `Expand` or `Collapse` posted to the control changes the frame), and they publish no clickable item children a window could deliver a click to. Their keyboard paths exist (the Key cell is green for all five), so a keyboard user is served and a reader driving actions is not. R-k-widgets-other-5's family, in kinds the review did not name.
+- **Showing.** `crates/fulgurite-widgets/tests/event_matrix.rs`, `reach`, the ActDefault cell, under both strategies.
+- **Evidence.** At `67254732`: "boundaries: tabs #Tabs (node 94, pressed at its middle): no action of [Default, Increment, Decrement, Expand, Collapse] on node 94 changed the frame", and `MenuBar`, `BottomNav`, `Pagination`, `Tree` the same (16 failures).
+
