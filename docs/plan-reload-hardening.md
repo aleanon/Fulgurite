@@ -613,6 +613,10 @@ text under `Boundaries`; M41 fixes `adopt` there if its arm is red).
 > **Built 2026-09-26.** 24 rows, all kept: the 23 of T49.0's table plus a
 > widget enum, which the derive now accepts (saved **by variant name**,
 > not index, so reordering variants in an edit keeps the user's place).
+> *Amended by M97/T97.21 (R-k-agent-reload-macros-1, Q2 (b)): a saved
+> variant other than the one the new build boots is dropped and logged,
+> not built with `Default`; the state is restored only into the same
+> variant.*
 > `Fixed` saves nothing as well: its size is code. Containers save their
 > children under their own keys. `Repeat`'s count and row height come
 > from the build, so F1.4's hostile-extent tests became "a saved extent

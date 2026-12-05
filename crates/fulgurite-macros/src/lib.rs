@@ -2281,17 +2281,22 @@ fn expand_reloadable(input: DeriveInput) -> syn::Result<Ts2> {
 ///
 /// The shape `StaticTree` accepts: each variant holds exactly one widget.
 /// It saves **which variant is showing, by name**, and that variant's own
-/// save; restore switches to the saved variant (built with `Default`, as
-/// every other fresh row is) and restores into it. A name the new build
-/// does not have keeps the fresh variant and logs it — the §12.2 rule a
-/// kept serde enum already follows. By name rather than index, so
-/// reordering the variants in an edit keeps the user's place.
+/// save. Restore restores into the variant the new build booted when the
+/// saved one is the same variant; **when it is not, the booted variant is
+/// kept and the saved one dropped, with a log line naming both**
+/// (M97/T97.21, R-k-agent-reload-macros-1, decision Q2 (b) of
+/// `docs/plan-review-fixes-a24949d4.md`). Until T97.21 it switched to the
+/// saved variant built with `Default`, a second construction path (M31's
+/// defect) that dropped everything the build sets: a button's handler and
+/// label, a label's text. A name the new build does not have keeps the
+/// fresh variant and logs it too — the §12.2 rule a kept serde enum
+/// already follows. By name rather than index, so reordering the variants
+/// in an edit keeps the user's place.
 ///
 /// Before T49.5 the derive refused enums, so a `StaticTree` enum could
 /// not sit inside a kept subtree at all.
 fn expand_reloadable_enum(name: &syn::Ident, name_str: &str, data: &syn::DataEnum) -> syn::Result<Ts2> {
     let mut idents = Vec::new();
-    let mut tys = Vec::new();
     for v in &data.variants {
         let syn::Fields::Unnamed(f) = &v.fields else {
             return Err(syn::Error::new_spanned(v, "a Reloadable enum's variants each hold one widget: `Variant(Widget)`"));
@@ -2300,7 +2305,6 @@ fn expand_reloadable_enum(name: &syn::Ident, name_str: &str, data: &syn::DataEnu
             return Err(syn::Error::new_spanned(v, "a Reloadable enum's variants each hold exactly one widget"));
         }
         idents.push(v.ident.clone());
-        tys.push(f.unnamed[0].ty.clone());
     }
     let names: Vec<String> = idents.iter().map(|i| i.to_string()).collect();
     Ok(quote! { ::fulgurite::__reloadable! {
@@ -2319,16 +2323,20 @@ fn expand_reloadable_enum(name: &syn::Ident, name_str: &str, data: &syn::DataEnu
                     return;
                 };
                 let state = saved.get("state").unwrap_or(&::fulgurite::reload::Value::Null);
-                match variant {
-                    #(#names => {
-                        if !matches!(self, Self::#idents(_)) {
-                            *self = Self::#idents(<#tys as ::core::default::Default>::default());
-                        }
-                        if let Self::#idents(w) = self {
-                            ::fulgurite::reload::Reloadable::restore(w, state);
-                        }
-                    })*
-                    other => ::fulgurite::reload::log_fallback(
+                // The booted variant is the only one this build knows how
+                // to make (Q2 (b)): a saved one that differs is dropped,
+                // never built another way.
+                let booted = match self {
+                    #(Self::#idents(_) => #names,)*
+                };
+                match (variant, self) {
+                    #((#names, Self::#idents(w)) => ::fulgurite::reload::Reloadable::restore(w, state),)*
+                    (other, _) if [#(#names),*].contains(&other) => ::fulgurite::reload::log_fallback(
+                        #name_str,
+                        "<variant>",
+                        &format!("saved variant `{other}` dropped: this build booted `{booted}`, and only its boot builds a variant"),
+                    ),
+                    (other, _) => ::fulgurite::reload::log_fallback(
                         #name_str,
                         "<variant>",
                         &format!("variant `{other}` is not in this build"),

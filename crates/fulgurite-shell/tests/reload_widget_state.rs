@@ -21,17 +21,59 @@ use fulgurite_widgets::prelude::*;
 
 fn no_bind(_: &mut Label, _: usize, _: &()) {}
 
+/// The page the build boots on: a label and a button the build wires.
+#[derive(StaticTree, Default, fulgurite::Reloadable)]
+#[widget(column, spacing = 0.0)]
+pub struct Home {
+    pub title: Label,
+    pub go: Button<u32>,
+}
+
+/// The page a user opens: a slider and a button `open_settings` wires --
+/// a code half a variant built any other way does not have
+/// (R-k-agent-reload-macros-1).
+#[derive(StaticTree, Default, fulgurite::Reloadable)]
+#[widget(column, spacing = 0.0)]
+pub struct Settings {
+    pub volume: Slider,
+    pub save: Button<u32>,
+}
+
 /// A widget enum: which variant is showing is the user's too.
 #[derive(StaticTree, fulgurite::Reloadable)]
 pub enum Page {
-    Home(Label),
-    Settings(Slider),
+    Home(Home),
+    Settings(Settings),
 }
 
 impl Default for Page {
     fn default() -> Self {
-        Page::Home(Label::default())
+        Page::Home(Home::default())
     }
+}
+
+fn on_go(n: &mut u32, _: &EventCtx) {
+    *n += 10;
+}
+
+fn on_save(n: &mut u32, _: &EventCtx) {
+    *n += 100;
+}
+
+/// How the build makes its first page.
+fn home() -> Home {
+    let mut h = Home { title: Label::new("Home"), ..Home::default() };
+    h.go.label = "Settings";
+    h.go.on_click = Some(on_go);
+    h
+}
+
+/// How the application opens the settings page: the only way it is built.
+fn open_settings() -> Settings {
+    let mut s = Settings { volume: Slider::new(0.5), ..Settings::default() };
+    s.save.label = "Save";
+    s.save.on_click = Some(on_save);
+    s
 }
 
 #[derive(StaticTree, Default, fulgurite::Reloadable)]
@@ -90,6 +132,7 @@ fn build() -> Probe {
         ..Ui::default()
     };
     ui.toggle.on_toggle = Some(on_toggle);
+    ui.page = Page::Home(home());
     Probe { ui, count: 0 }
 }
 
@@ -127,7 +170,7 @@ fn rows() -> Vec<Row> {
         Row { name: "Pagination.page", logs_as: "Pagination", read: |p| p.ui.pages.page().to_string(), change: |p| { p.ui.pages.go(4); } },
         Row { name: "Picker.color", logs_as: "Picker", read: |p| p.ui.color.pad.content.color.to_string(), change: |p| p.ui.color.pad.content.color = 3 },
         Row { name: "RichTextEditor.text", logs_as: "RichTextEditor", read: |p| p.ui.editor.input.as_str().to_string(), change: |p| { p.ui.editor.input.set_str("# notes"); } },
-        Row { name: "enum variant + state", logs_as: "Page", read: |p| match &p.ui.page { Page::Home(_) => "Home".into(), Page::Settings(s) => format!("Settings {}", s.value()) }, change: |p| { let s = Slider::new(0.25); p.ui.page = Page::Settings(s); } },
+        Row { name: "enum variant + state", logs_as: "Page", read: |p| match &p.ui.page { Page::Home(_) => "Home".into(), Page::Settings(s) => format!("Settings {}", s.volume.value()) }, change: |p| { let mut s = open_settings(); s.volume.set_value(0.25); p.ui.page = Page::Settings(s); } },
     ]
 }
 
@@ -225,4 +268,48 @@ fn a_picker_refuses_an_index_this_build_has_no_cell_for_and_says_so() {
     let log = take_log();
     assert_eq!((v2.pad.content.file, v2.text().as_str()), (2, "c.rs"));
     assert!(log.is_empty(), "an in-range restore logged: {log:?}");
+}
+
+/// **A restored widget enum keeps one construction path** — M97/T97.21
+/// (R-k-agent-reload-macros-1, decision Q2 (b) of
+/// `docs/plan-review-fixes-a24949d4.md`). The user opened `Settings`
+/// (built by `open_settings`, its `Save` button wired); the new build
+/// boots on `Home`. Before T97.21 the restore switched to the saved variant
+/// and built it with `Default`: `Settings` showed, its button with no
+/// handler and no label, and nothing was logged. Under (b) the swapped
+/// tree shows the booted variant with the build's own handlers, the saved
+/// variant is gone, and the log names it.
+#[test]
+fn a_restored_enum_keeps_the_booted_variant_and_names_the_one_it_dropped() {
+    let mut v1 = build();
+    let mut s = open_settings();
+    s.volume.set_value(0.25);
+    v1.ui.page = Page::Settings(s);
+    let saved = v1.save();
+    let _ = take_log();
+    let mut v2 = build();
+    v2.restore(&saved);
+    let log = take_log();
+    let shown = match &v2.ui.page {
+        Page::Home(h) => format!("Home, title {:?}, go {:?} wired {}", &*h.title.text, h.go.label, h.go.on_click.is_some()),
+        Page::Settings(s) => format!("Settings, save {:?} wired {}", s.save.label, s.save.on_click.is_some()),
+    };
+    let named = log.iter().filter(|l| l.contains("Page") && l.contains("Settings")).count();
+    println!("saved Settings, booted Home; after the swap: {shown}; log lines naming Page and Settings: {named}; log {log:?}");
+    let Page::Home(h) = &v2.ui.page else {
+        panic!("the swapped tree shows the saved variant, built another way than the build builds it: {shown}");
+    };
+    assert!(h.go.on_click.is_some() && h.go.label == "Settings", "the booted variant lost the build's handler: {shown}");
+    assert_eq!(named, 1, "the restore did not say it dropped the saved variant: {log:?}");
+
+    // The accept direction: a build that boots on the saved variant keeps
+    // the user's state in it, with its own handler, and logs nothing.
+    let mut v3 = build();
+    v3.ui.page = Page::Settings(open_settings());
+    v3.restore(&saved);
+    let log = take_log();
+    let Page::Settings(s) = &v3.ui.page else { panic!("a build booted on Settings shows another variant") };
+    println!("booted Settings: volume {} (want 0.25), save wired {}, log {log:?}", s.volume.value(), s.save.on_click.is_some());
+    assert_eq!(s.volume.value(), 0.25, "the saved variant's state was not restored into the same booted variant");
+    assert!(s.save.on_click.is_some() && log.is_empty(), "same variant: the handler was lost or a line was logged: {log:?}");
 }

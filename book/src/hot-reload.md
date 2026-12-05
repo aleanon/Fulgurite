@@ -66,8 +66,17 @@ typed, scrolled, opened or chose survives it:
 | `Tree` | which rows are expanded |
 | `SplitPane`, `PaneGrid` | where the dividers are |
 | `Toggle` | on or off |
-| a widget enum (`#[derive(StaticTree, Reloadable)]`) | which variant shows, and its state |
+| a widget enum (`#[derive(StaticTree, Reloadable)]`) | its state, when the new build boots on the same variant |
 | `Button`, `Label`, `Fixed`, `Spacer` | nothing: they are code |
+
+A widget enum keeps its state only in the variant the new build's boot
+shows. When the user was on another variant, that variant is dropped and
+the restore logs it, naming both: only the boot knows how to build a
+variant, with its handlers and labels, and building the saved one any
+other way would show a page whose buttons do nothing (M97/T97.21). To
+put the user back on their page after a swap, keep the *route* as data
+(`#[reload(keep)]` on a field of your state) and build the page from it,
+as `after_update` does in [Containers](containers.md).
 
 A container keeps its children's halves too. A `Repeat`'s row count is
 not kept: it comes from the next update's binding, from your data. Each
