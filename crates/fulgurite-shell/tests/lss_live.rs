@@ -156,15 +156,17 @@ fn a_flat_calc_of_a_hundred_thousand_operands_is_refused_not_a_crash() {
 /// **The live reader refuses what it would ignore** — M97/T97.24. A bare
 /// `#` (R-k-core-style-lss-2) lowered to `Id("")`, which styled every
 /// unnamed node in a live window while `include_lss!` refused the same
-/// file. It is refused here now, by position, and a named rule beside it
-/// is still accepted.
+/// file; an unclosed `/*` (R-k-core-style-lss-3) dropped every rule after
+/// it at build time and live alike. Both are refused here now, by
+/// position, and a named rule beside them is still accepted.
 #[test]
-fn the_live_reader_refuses_a_bare_hash() {
+fn the_live_reader_refuses_a_bare_hash_and_an_unclosed_comment() {
     use fulgurite_shell::lss::load_str;
     let ok = load_str("ok.lss", "#title { color: #ff0000; }", None).expect("a named rule is accepted");
     assert_eq!(ok.len(), 1);
     for (src, want) in [
         ("# { color: #ff0000; }", "hash.lss:1:1: expected an id after `#`"),
+        ("#title { color: #ff0000; } /* note\n.b { color: #00ff00; }", "hash.lss:1:28: an unclosed `/*`"),
     ] {
         let e = load_str("hash.lss", src, None).expect_err("the live reader accepted it");
         println!("{src:?}: {:?}", e.messages);

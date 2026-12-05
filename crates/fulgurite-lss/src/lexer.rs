@@ -43,6 +43,10 @@ pub enum Tk {
     Bang,
     /// `*`.
     Star,
+    /// A `/*` with no `*/` after it — M97/T97.24 (R-k-core-style-lss-3).
+    /// The comment ran to the end of the file and took every rule after
+    /// it, silently; the parser refuses this token at the `/*`.
+    UnclosedComment,
     /// Any other character (`+`, `~`, `<`, `=`, …).
     Other(char),
     /// End of input.
@@ -62,18 +66,27 @@ struct Lexer<'a> {
     pos: usize,
     line: u32,
     col: u32,
+    /// Where a `/*` with no `*/` opened, if one did.
+    unclosed: Option<Span>,
 }
 
 /// Tokenize `src`. Lexing never fails; what it cannot use becomes a
 /// token the parser refuses with a span.
 pub fn lex(src: &str) -> Vec<Token> {
-    let mut lx = Lexer { src: src.as_bytes(), pos: 0, line: 1, col: 1 };
+    let mut lx = Lexer { src: src.as_bytes(), pos: 0, line: 1, col: 1, unclosed: None };
     let mut out = Vec::new();
     loop {
         let ws = lx.skip_trivia();
         let span = Span { line: lx.line, col: lx.col };
         let kind = lx.next_kind();
         let eof = kind == Tk::Eof;
+        // Before the end, at the `/*` (M97/T97.24): only the last comment
+        // can run to the end of the file.
+        if eof {
+            if let Some(at) = lx.unclosed {
+                out.push(Token { kind: Tk::UnclosedComment, span: at, ws_before: true });
+            }
+        }
         out.push(Token { kind, span, ws_before: ws });
         if eof {
             break;
@@ -116,10 +129,14 @@ impl Lexer<'_> {
                     }
                 }
                 b'/' if self.peek2() == b'*' => {
+                    let at = Span { line: self.line, col: self.col };
                     self.bump();
                     self.bump();
                     while !(self.peek() == b'*' && self.peek2() == b'/') && self.pos < self.src.len() {
                         self.bump();
+                    }
+                    if self.pos >= self.src.len() {
+                        self.unclosed = Some(at);
                     }
                     self.bump();
                     self.bump();

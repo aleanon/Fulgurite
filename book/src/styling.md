@@ -684,7 +684,8 @@ with.
 
 Everything else Lumen's grammar has is **refused with its own message,
 not ignored**: a sheet that silently dropped a rule would be worse than
-no sheet. After M64 that is, each with the reason its error gives
+no sheet. So is a `/*` never closed, which would hide every rule after
+it (M97/T97.24). After M64 that is, each with the reason its error gives
 (`docs/plan-lss-parity.md` §7 is the table):
 
 * `display`, `flex-direction`, `flex-wrap`, `grid-template-*`,

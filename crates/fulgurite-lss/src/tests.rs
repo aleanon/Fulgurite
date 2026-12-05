@@ -151,6 +151,11 @@ const REFUSED: &[(&str, &str, &str, u32, u32)] = &[
     // which the core reads as "every unnamed node", refused as a bare `.`.
     ("empty id", "# { color: #ff0000; }", "expected an id after `#`", 1, 1),
     ("empty id in a chain", "#a # { color: #ff0000; }", "expected an id after `#`", 1, 1),
+    // R-k-core-style-lss-3: an unclosed `/*` took every rule after it, at
+    // build time and live, and said nothing. (Its twin, an unclosed `"`,
+    // is never silent: no value lowers a string, and the block it opens in
+    // never closes.)
+    ("unclosed comment", ".a { color: #ff0000; } /* note\n.b { color: #00ff00; }", "an unclosed `/*`", 1, 24),
 ];
 
 #[test]

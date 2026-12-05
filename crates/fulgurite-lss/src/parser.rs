@@ -117,7 +117,21 @@ impl Error {
 
 /// Parse `src`. The stylesheet is usable only if the error list is empty.
 pub fn parse(src: &str) -> (Stylesheet, Vec<Error>) {
-    let mut p = Parser { toks: lex(src), pos: 0, errors: Vec::new(), calc_operands: 0, media: 0, fn_depth: 0 };
+    let mut toks = lex(src);
+    let mut errors = Vec::new();
+    // **An unclosed `/*` is an error at its line and column** — M97/T97.24
+    // (R-k-core-style-lss-3). It ran to the end of the file and took every
+    // rule after it, at build time and live, and nothing said so. Refused
+    // here and taken out of the stream, so the rules before it still
+    // report their own errors.
+    if let Some(i) = toks.iter().position(|t| t.kind == Tk::UnclosedComment) {
+        errors.push(Error::new(
+            toks[i].span,
+            "an unclosed `/*`: it runs to the end of the file and hides every rule after it -- close it with `*/`",
+        ));
+        toks.remove(i);
+    }
+    let mut p = Parser { toks, pos: 0, errors, calc_operands: 0, media: 0, fn_depth: 0 };
     let sheet = p.stylesheet();
     (sheet, p.errors)
 }
@@ -1400,6 +1414,7 @@ fn token_text(t: &Tk) -> String {
         Tk::Bang => "!".into(),
         Tk::Star => "*".into(),
         Tk::Other(c) => c.to_string(),
+        Tk::UnclosedComment => "/*".into(),
         Tk::Eof => String::new(),
     }
 }
