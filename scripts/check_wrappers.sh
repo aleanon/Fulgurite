@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # M96/T96.2 (docs/plan-review-fixes-c2108d4e.md, R-j-text-1, R-j-widgets-1):
-# every hand-written container in fulgurite-widgets is held to the two
-# wrapper contracts, by a case per type in
+# every hand-written container in fulgurite-widgets and in core
+# (crates/fulgurite/src, since M97/T97.5) is held to the two wrapper
+# contracts, by a case per type in
 # crates/fulgurite-shell/tests/wrapper_contract.rs.
 #
 # M57/B26's own-size rule (a wrapper lays its children out inside its own
@@ -10,9 +11,14 @@
 # still laying out across the offer, and PaneGrid routing no handlers at
 # all. Each sweep was a hand-written list. So the family is enumerated here:
 #
-# 1. A type whose `impl Node` has a `layout` that lays out a field
-#    (`self.<field>.layout(` or `self.<field>[..].layout(`) is a
+# 1. A type whose `impl Node` has a `layout` that lays out a child
+#    (`<binding>.layout(`: a field, `self.<field>[..]`, or a binding
+#    destructured from `self`, as core's `List` and `Dyn` lay out theirs;
+#    not `cx` and not `self.layout(`, a probe asking its own layout) is a
 #    hand-written container. Each must have an `own-size: <Type>` case.
+#    Until M97/T97.5 (R-k-core-frame-2) only `self.<field>.layout(` in the
+#    widgets crate was read, and `List` and `Dyn` laid out across their
+#    offer unasked.
 # 2. Of those, a type whose struct takes a `Widget` type parameter has
 #    slots a caller fills, and each must have a `forwards: <Type>` case
 #    (a probe button in every slot, clicked, its handler run).
@@ -32,9 +38,12 @@ ALLOW = {
 }
 
 impl_node = re.compile(r'^impl\b[^{]*?\bNode for (\w+)[^{]*\{', re.M)
-lays = re.compile(r'self\.\w+(?:\[[^\]]*\])?\.layout\(')
+# Any binding: `self.<field>.layout(`, `self.<field>[..].layout(`, and a
+# field reached through a destructured binding (`let List { items, .. } =
+# self; ... item.layout(`), which is how core's arena containers lay out.
+lays = re.compile(r'\b(?!cx\b|self\.layout)\w+(?:\[[^\]]*\])?\.layout\(')
 containers = {}  # type -> file
-for path in sorted(glob.glob("crates/fulgurite-widgets/src/**/*.rs", recursive=True)):
+for path in sorted(glob.glob("crates/fulgurite-widgets/src/**/*.rs", recursive=True) + glob.glob("crates/fulgurite/src/**/*.rs", recursive=True)):
     s = open(path, encoding="utf-8").read()
     for m in impl_node.finditer(s):
         depth, i = 1, m.end()

@@ -934,6 +934,13 @@ navigation keys T97.1 names; nothing in the plan contradicts Q1–Q13.
   "selectable text" is one line; under the matrix's face the label wraps
   at 40 and 90, and every tinted row is inside the box. `Video` does show,
   in both columns, and is filed as R-k-close-5.
+- **T97.5: `check_wrappers.sh`'s wider match met a probe.** Matching any
+  `<binding>.layout(` found five widgets whose `probe` calls
+  `self.layout(` (their own layout, not a child's); the match excludes
+  it and `cx`. Read over core, it found the five containers the plan
+  named and no other, and three slotted ones (`List`, `Repeat`,
+  `Either`) that needed a forwards case: `List` and `Repeat` share
+  `DataGrid`'s arena press, now `arena_forwards`.
 - **T97.5: `arena_node` answers only for an arena that can defer an
   overlay**, so the layout column reads `List` and `Repeat` rows through
   their own accessors (`item_state`, `row_state`); a generic walk saw no

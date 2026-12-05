@@ -738,12 +738,18 @@ impl<W: Widget> Node for List<W> {
         let view = crate::invalidate::Changed::arena_view(frame, i);
         let by_row = frame.can_skip() && !named.is_empty();
         cx.changed = view;
+        // **Inside its own box** — M97/T97.5, R-k-core-frame-2, M57/B26's
+        // rule: an item was offered `limits`, so a `Fixed(100)` list in a
+        // 400 px column laid a filling row out 400 wide, past its own
+        // edge (`event_matrix.rs`, `layout`). `Repeat` resolved its box
+        // first from M24/T24.2 on.
+        let own = crate::ops::within_own_size(limits, &style[i]);
         for (k, item) in items.iter_mut().enumerate() {
             let cc = Constraints {
                 min_w: 0.0,
-                max_w: limits.max_w,
+                max_w: own.max_w,
                 min_h: 0.0,
-                max_h: (limits.max_h - sum).max(0.0),
+                max_h: (own.max_h - sum).max(0.0),
             };
             let s = if by_row {
                 // A row nobody named, offered what it was offered last
@@ -1278,7 +1284,9 @@ impl<S> Node for Dyn<S> {
         // `Repeat` give their content (M41/T41.3).
         let frame = cx.changed;
         cx.changed = crate::invalidate::Changed::arena_view(frame, i);
-        let size = inner.layout(cx, limits, istyle, states, 0);
+        // Inside its own box (M97/T97.5, R-k-core-frame-2), as `List`.
+        let own = crate::ops::within_own_size(limits, &style[i]);
+        let size = inner.layout(cx, own, istyle, states, 0);
         cx.changed = frame;
         let size = crate::ops::resolve_self(limits, &style[i], size);
         st[i].constraints = limits;

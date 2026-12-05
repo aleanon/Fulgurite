@@ -14,8 +14,9 @@
 //!   control in any of its panes was hit and pressed and never ran.
 //!
 //! **The family is not written here.** `scripts/check_wrappers.sh` (in
-//! `just static`) finds every type in `fulgurite-widgets` whose `layout`
-//! lays out a field, and refuses one with no `own-size: <Type>` case
+//! `just static`) finds every type in `fulgurite-widgets` and in core
+//! (M97/T97.5: `List`, `Dyn`, `Repeat`, `Either`, `Option`) whose
+//! `layout` lays out a child, and refuses one with no `own-size: <Type>` case
 //! below; of those, every type that takes a `Widget` type parameter needs
 //! a `forwards: <Type>` case. Each case's setup is asserted: the wrapper
 //! is 200 wide, something in it was laid out, and each probe is laid out
@@ -59,6 +60,14 @@ fn in_flow<A: App>(h: &Host<A>, w: usize) -> Vec<usize> {
 
 /// Lay `app` out with `#w` at `Fixed(200)` and answer the overflow.
 fn own_size<A: App>(name: &str, app: A) -> Vec<(usize, f32)> {
+    own_size_rows(name, app, |_| Vec::new())
+}
+
+/// [`own_size`] for a container whose content is an arena (core's `List`,
+/// `Dyn`, `Repeat`), which the main table does not hold: `rows` answers
+/// each materialized row root's state, and each is judged as an in-flow
+/// node is (its row number stands for the node index).
+fn own_size_rows<A: App>(name: &str, app: A, rows: fn(&A) -> Vec<fulgurite::NodeState>) -> Vec<(usize, f32)> {
     let mut h: Host<A> = Host::new(app, WINDOW.0, WINDOW.1);
     h.set_stylesheet(&[Rule::new(Selector::Id("w"), Patch::new().width(Length::Fixed(BOX_W)))]);
     h.pump();
@@ -76,6 +85,16 @@ fn own_size<A: App>(name: &str, app: A) -> Vec<(usize, f32)> {
     // out into its own slot), or whose every part floats (`MenuBar`'s menu,
     // `Popup`'s content), has nothing in flow that could end past its edge.
     let flow = in_flow(&h, w);
+    let arena = rows(&h.app);
+    if !arena.is_empty() {
+        let edge = h.states[w].pos.x + h.states[w].size.w;
+        let laid: Vec<_> = arena.iter().filter(|s| s.size.w > 0.0 && s.size.h > 0.0).collect();
+        assert!(!laid.is_empty(), "{name}: setup: no row of the arena was laid out");
+        let over: Vec<(usize, f32)> =
+            laid.iter().enumerate().map(|(k, s)| (k, s.pos.x + s.size.w)).filter(|&(_, end)| end > edge + 0.5).collect();
+        println!("{name:16} {:>5.1} wide, {:>3} arena rows laid out inside, {} past its edge {:?}", h.states[w].size.w, laid.len(), over.len(), over);
+        return over;
+    }
     if flow.is_empty() {
         let n = fulgurite::style::subtree_range(table, w).len() - 1;
         let why = if n == 0 { "one node, its parts are not nodes".to_string() } else { format!("{n} parts, all floating") };
@@ -218,6 +237,15 @@ tree!(menu_bar, MenuBar);
 tree!(select, Select<App, ()>);
 tree!(video, Video<App>);
 
+// Core's hand-written containers (M97/T97.5, R-k-core-frame-2):
+// `check_wrappers.sh` reads `crates/fulgurite/src` too.
+tree!(list, fulgurite::hatch::List<Probe>);
+tree!(isle, fulgurite::hatch::Dyn<App>);
+tree!(repeat, fulgurite::repeat::Repeat<Probe, ()>);
+// The branch not shown is hidden, so its probe would never be laid out.
+tree!(either, fulgurite::hatch::Either<Probe, Spacer>);
+tree!(option, Option<Probe>);
+
 /// One own-size case: its name, and the run answering what overflowed.
 type Case = (&'static str, Box<dyn FnOnce() -> Vec<(usize, f32)>>);
 
@@ -295,6 +323,24 @@ fn apps() -> Vec<Case> {
         })),
         // own-size: Select
         ("Select", Box::new(|| own_size("Select", select::with(Select::default())))),
+        // own-size: List
+        ("List", Box::new(|| {
+            let l = fulgurite::hatch::List::new(vec![list::probe(), list::probe()]);
+            own_size_rows("List", list::with(l), |a| (0..a.ui.w.len()).map(|k| a.ui.w.item_state(k, 0)).collect())
+        })),
+        // own-size: Dyn
+        ("Dyn", Box::new(|| {
+            own_size_rows("Dyn", isle::with(fulgurite::hatch::Dyn::new(isle::probe())), |a| vec![a.ui.w.inner_state(0)])
+        })),
+        // own-size: Repeat
+        ("Repeat", Box::new(|| {
+            let r = fulgurite::repeat::Repeat::new(2, 30.0, fulgurite::repeat::noop_bind);
+            own_size_rows("Repeat", repeat::with(r), |a| (0..2).map(|k| a.ui.w.row_state(k)).collect())
+        })),
+        // own-size: Either
+        ("Either", Box::new(|| own_size("Either", either::with(fulgurite::hatch::Either::new(either::probe(), Spacer))))),
+        // own-size: Option
+        ("Option", Box::new(|| own_size("Option", option::with(Some(option::probe()))))),
         // own-size: Video
         ("Video", Box::new(|| {
             own_size("Video", video::with(Video::new(fulgurite::display::ImageId(1), fulgurite::Size { w: 320.0, h: 180.0 })))
@@ -364,20 +410,35 @@ fn every_slot_forwards_its_handlers() {
     // forwards: DataGrid -- its probes are rows of an arena, not main-table
     // nodes, so they are found by hit-testing the first row
     check("DataGrid", grid_forwards());
+    // forwards: List -- an arena, as DataGrid's
+    let l = fulgurite::hatch::List::new(vec![list::probe(), list::probe()]);
+    check("List", arena_forwards("List", list::with(l), list::hits));
+    // forwards: Repeat -- an arena, each row bound to a probe
+    let r = fulgurite::repeat::Repeat::new(2, 30.0, |p: &mut repeat::Probe, _: usize, _: &()| *p = repeat::probe());
+    check("Repeat", arena_forwards("Repeat", repeat::with(r), repeat::hits));
+    // forwards: Either -- the shown branch's probe
+    check("Either", forwards("Either", either::with(fulgurite::hatch::Either::new(either::probe(), Spacer)), either::hits));
     assert!(dead.is_empty(), "a wrapper routes no handler to what it holds:\n{}", dead.join("\n"));
 }
 
 /// Press the probe button in a data grid's first row; answers the
 /// grid's index when its handler did not run.
 fn grid_forwards() -> Vec<u32> {
-    let mut h: Host<data_grid::App> = Host::new(data_grid::with(grid()), WINDOW.0, WINDOW.1);
+    arena_forwards("DataGrid", data_grid::with(grid()), data_grid::hits)
+}
+
+/// Press the probe button in the first row of an arena (`DataGrid`'s
+/// rows, core's `List` and `Repeat`): its probes are not main-table
+/// nodes, so the wrapper's area is scanned for a point whose hit lands on
+/// node 1 of a row (the probe column is 0, its button 1). Answers the
+/// wrapper's index when the handler did not run.
+fn arena_forwards<A: App>(name: &str, app: A, hits: fn(&A) -> &[u32]) -> Vec<u32> {
+    let mut h: Host<A> = Host::new(app, WINDOW.0, WINDOW.1);
     h.set_stylesheet(&[Rule::new(Selector::Class("probe-box"), Patch::new().width(Length::Shrink))]);
     h.pump();
     h.pump();
-    let w = fulgurite::style::index_of_wid(<data_grid::Ui as Widget>::SUB_TABLE, "w").unwrap();
+    let w = fulgurite::style::index_of_wid(<A::Tree as Widget>::SUB_TABLE, "w").unwrap();
     let g = h.states[w];
-    // The probe's button is node 1 of the row template (the probe column
-    // is 0). Scan the grid's area for a point that lands on it.
     let mut at = None;
     'scan: for dy in 0..(g.size.h as i32) {
         for dx in 0..(g.size.w as i32) {
@@ -390,13 +451,13 @@ fn grid_forwards() -> Vec<u32> {
             }
         }
     }
-    let (x, y, row) = at.expect("DataGrid: setup: no point of the grid lands on a row's probe button");
-    let before = h.app.hits.len();
+    let (x, y, row) = at.unwrap_or_else(|| panic!("{name}: setup: no point of the wrapper lands on a row's probe button"));
+    let before = hits(&h.app).len();
     h.click(x, y);
     h.pump();
     h.pump();
-    let ran = h.app.hits.len() > before;
-    println!("{:16} row {row}'s probe pressed at ({x}, {y}): handler ran {ran}", "DataGrid");
+    let ran = hits(&h.app).len() > before;
+    println!("{name:16} row {row}'s probe pressed at ({x}, {y}): handler ran {ran}");
     if ran {
         Vec::new()
     } else {
