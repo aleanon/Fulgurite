@@ -1116,5 +1116,5 @@ navigation keys T97.1 names; nothing in the plan contradicts Q1–Q13.
 | R-k-close-10 | S3 | T97.7 | fixed | `67254732`: Tab dismissed a window-anchored popup (a toast) as if it were a menu |
 | R-k-close-11 | S3 | T97.7 | fixed | `0a8377f9` (Tabs, BottomNav, NavigationRail), `ff0fb703` (Pagination), `d514661d` (Tree), `af75d949` (MenuBar): each publishes and takes the actions a press's effect has (steps, a click, Expand and Collapse), only where they act; reach x ActDefault 16 to 0, `KNOWN` empty |
 | R-k-close-12 | S4 | M97a | fixed | `ff2c00bc`: process-wide counters read across a span their binary's sibling tests advance: the walk count (per thread now) and `font_coverage`'s maps and parses (its tests serialised) |
-| R-k-close-13 | S4 | M97a | open | `seam-node-count-gated` gates `ToastClose`'s hand-written `node_count` as the old trait would; red for another reason (E0407) to red by name |
+| R-k-close-13 | S4 | M97a | fixed | `1087bb9b`: `seam-node-count-gated` gates `ToastClose`'s hand-written `node_count` as the old trait would; red for another reason (E0407) to red by name |
 <!-- ledger:end -->
