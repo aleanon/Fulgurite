@@ -1,0 +1,1265 @@
+//! **The event-variant matrix** — M97/T97.0
+//! (`docs/plan-review-fixes-a24949d4.md`, R6 §3 B).
+//!
+//! Pointer, key, text, composition, paste and action each carried their
+//! own copy of the input rules — the modal trap, live focus, reveal,
+//! re-hover, the single-line filter — and R6 found one path missed in
+//! every one of them. So this file crosses the two axes: every **rule**
+//! (a column) against every **variant** (a row), each cell either judged
+//! over the catalogue or marked not to apply, with the reason, in
+//! [`CELLS`]. A variant or a rule added to the enums below fails
+//! [`every_cell_is_decided`] until the table says what it is.
+//!
+//! The tree is the crate's catalogue (`tests/catalogue`, one field per
+//! `Node` impl) on a page inside a `ScrollView`, with an open-able
+//! `Modal` holding one button above it, in an 800 × 600 window — so a
+//! key bubbling out of a control reaches a real scroller, and a modal
+//! has something behind it. **Every case runs on two hosts in lockstep**,
+//! one `Boundaries<256>` and one `Everything`: each rule is judged on
+//! both, and after every input of the case the two hosts' `NodeState`s
+//! are compared, which is the **consumer-marked** column (what the
+//! shadow oracle compares, without the `shadow-oracle` feature no test
+//! of this crate is built with).
+//!
+//! The columns:
+//!
+//! - **trap** — with the modal open, no input targeted at a node outside
+//!   its span, or bubbled out of its panel, changes the state outside the
+//!   span: every `NodeState` there, focus, and the count of catalogue
+//!   handlers that ran (a thread-local count, wired on the button, the toggles,
+//!   the chip, the video's seek and the linked markdown).
+//! - **live** — a focused node disabled, or hidden, after it took focus
+//!   answers nothing: no caret, no copy, no composition, no paste, no
+//!   key, no character, no action, and no focus by action.
+//! - **reveal** — input the focused node consumes brings its
+//!   `Node::reveal_rect` back inside the page when it was scrolled away.
+//! - **rehover** — after content moved under a still pointer, the
+//!   hovered node is what is under the pointer. A case that moved nothing
+//!   is not judged; a cell with no moving case fails.
+//! - **filter** — no control character reaches a single-line field's
+//!   value, nor any but the line break a multi-line one's: what its paste
+//!   keeps (read back by Ctrl+A and `Host::copy`). Every focused node with
+//!   a caret is a field.
+//! - **marked** — the two strategies agree after every input.
+//!
+//! **How each variant arrives.** Pointer, key, text and action go through
+//! `Host::post`; composition through `Host::compose`, paste through
+//! `Host::paste_taken_with`, and the caret and copy are read through
+//! `Host::caret_rect` and `Host::copy`, which reach the focused node with
+//! no dispatch in between. So those cells judge the `Host` entry point,
+//! not the pass.
+//!
+//! **Known members** ([`KNOWN`]) are cells red on an open finding. A known
+//! cell must still be red: once its fix lands the entry is removed in the
+//! same commit, so the table can only shrink. Prints every cell with its
+//! cases and failures (bound 0, or > 0 for a known cell).
+//!
+//! The key-ownership, own-box and reach columns land with the tasks that
+//! close their known members (T97.4, T97.5 and T97.7).
+
+mod catalogue;
+
+use std::collections::BTreeMap;
+
+use catalogue::CatApp;
+use fulgurite::display::Rect;
+use fulgurite::event::{Action, Composition, EventCtx, Key, Mods};
+use fulgurite::invalidate::{Boundaries, Everything, Invalidation};
+use fulgurite::retain::Incremental;
+use fulgurite::style::{index_of_wid, subtree_range, Length, Patch, Rule, Selector};
+use fulgurite::widget::{Node, Widget};
+use fulgurite::{App as DeriveApp, Event, StaticTree};
+use fulgurite_shell::text::{FontMetrics, FontStack};
+use fulgurite_shell::Host;
+use fulgurite_widgets::prelude::*;
+use fulgurite_widgets::Modal;
+
+#[path = "../../fulgurite-shell/tests/fonts/pinned.rs"]
+mod pinned;
+
+// ---- the tree ---------------------------------------------------------------
+
+#[derive(StaticTree, Default)]
+#[widget(column)]
+struct Dialog {
+    #[widget_id("ok")]
+    ok: Button<CatApp, String>,
+}
+
+#[derive(StaticTree, Default)]
+#[widget(column)]
+struct Dialog2 {
+    #[widget_id("ok2")]
+    ok2: Button<CatApp, String>,
+}
+
+/// The page: a modal **in its flow** (`#inner`), so a key bubbling out
+/// of the modal's panel reaches the page's scroller, then the catalogue.
+#[derive(StaticTree, Default)]
+#[widget(column, spacing = 4.0)]
+struct Page {
+    #[widget_id("inner")]
+    inner: Modal<Dialog2>,
+    cat: catalogue::Ui,
+}
+
+/// The page in a scroller, and a modal **over it** (`#over`, a stack),
+/// which covers the window as an application's modal does.
+#[derive(StaticTree, Default)]
+#[widget(stack)]
+struct Mat {
+    #[widget_id("page")]
+    page: ScrollView<Page>,
+    #[widget_id("over")]
+    over: Modal<Dialog>,
+}
+
+/// Split, so the catalogue's handlers (`fn(&mut CatApp, ..)`) are this
+/// application's: they run on `st`.
+#[derive(DeriveApp, Default)]
+struct MatApp {
+    #[tree]
+    ui: Mat,
+    #[state]
+    st: CatApp,
+}
+
+const T: &[fulgurite::desc::NodeDesc] = <Mat as Widget>::SUB_TABLE;
+const W: u32 = 800;
+const H: u32 = 600;
+
+fn idx(wid: &str) -> usize {
+    index_of_wid(T, wid).unwrap_or_else(|| panic!("no #{wid}"))
+}
+
+thread_local! {
+    /// Catalogue handlers wired to count have run, on either host of the
+    /// pair (both run on this thread).
+    static RAN: std::cell::Cell<u32> = const { std::cell::Cell::new(0) };
+}
+
+fn bump(_: &mut CatApp, _: &EventCtx) {
+    RAN.with(|r| r.set(r.get() + 1));
+}
+
+fn app() -> MatApp {
+    let mut a = MatApp::default();
+    a.ui.over = Modal::new(Dialog::default());
+    a.ui.over.panel.ok.label = "OK".into();
+    a.ui.page.content.inner = Modal::new(Dialog2::default());
+    a.ui.page.content.inner.panel.ok2.label = "OK".into();
+    let mut cat = catalogue::build();
+    cat.button.on_click = Some(bump);
+    for t in [&mut cat.cb_off, &mut cat.cb_on] {
+        t.on_toggle = Some(bump);
+    }
+    for t in [&mut cat.sw_off, &mut cat.sw_on] {
+        t.on_toggle = Some(bump);
+    }
+    for t in [&mut cat.ra_off, &mut cat.ra_on] {
+        t.on_toggle = Some(bump);
+    }
+    cat.chip.on_click = Some(bump);
+    cat.video.on_seek = Some(bump);
+    cat.linked.on_link = Some(bump);
+    a.ui.page.content.cat = cat;
+    a
+}
+
+/// The page fills the window; the modal in its flow, when open, is a
+/// window's height at the top of the page.
+fn base_rules() -> Vec<Rule> {
+    vec![
+        Rule::new(Selector::Id("page"), Patch::new().height(Length::FILL).width(Length::FILL)),
+        Rule::new(Selector::Id("inner"), Patch::new().height(Length::Fixed(H as f32)).width(Length::Fixed(W as f32 - 20.0))),
+    ]
+}
+
+fn sheet(extra: Vec<Rule>) -> &'static [Rule] {
+    let mut r = base_rules();
+    r.extend(extra);
+    Box::leak(r.into_boxed_slice())
+}
+
+// ---- the axes ---------------------------------------------------------------
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+enum Rl {
+    Trap,
+    Live,
+    Reveal,
+    Rehover,
+    Filter,
+    Marked,
+}
+
+const RULES: [Rl; 6] = [Rl::Trap, Rl::Live, Rl::Reveal, Rl::Rehover, Rl::Filter, Rl::Marked];
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+enum V {
+    Down,
+    Up,
+    Move,
+    Wheel,
+    Key,
+    Text,
+    Preedit,
+    Commit,
+    Paste,
+    ActDefault,
+    ActFocus,
+    Caret,
+    Copy,
+    Resize,
+    Scale,
+    Insets,
+    Density,
+}
+
+const VARIANTS: [V; 17] = [
+    V::Down,
+    V::Up,
+    V::Move,
+    V::Wheel,
+    V::Key,
+    V::Text,
+    V::Preedit,
+    V::Commit,
+    V::Paste,
+    V::ActDefault,
+    V::ActFocus,
+    V::Caret,
+    V::Copy,
+    V::Resize,
+    V::Scale,
+    V::Insets,
+    V::Density,
+];
+
+/// Whether a cell is judged, and which test judges it; or why it does
+/// not apply.
+#[derive(Clone, Copy, Debug)]
+enum C {
+    /// Judged by the named test function.
+    By(&'static str),
+    Na(&'static str),
+}
+
+use C::{By, Na};
+
+const NOT_INPUT: &str = "not input: it targets no node, and it moves every node by design";
+const QUERY: &str = "a query: it changes no state";
+const POINTER_REHOVERS: &str = "a pointer event re-tracks hover itself";
+const NO_TEXT: &str = "carries no text";
+const NOT_FOCUS: &str = "reaches the node under it, not the focus";
+
+/// **The table.** Every (rule, variant) pair appears once.
+const CELLS: &[(Rl, V, C)] = &[
+    // trap
+    (Rl::Trap, V::Down, By("trap")),
+    (Rl::Trap, V::Up, By("trap")),
+    (Rl::Trap, V::Move, By("trap")),
+    (Rl::Trap, V::Wheel, By("trap")),
+    (Rl::Trap, V::Key, By("trap")),
+    (Rl::Trap, V::Text, By("trap")),
+    (Rl::Trap, V::Preedit, By("trap")),
+    (Rl::Trap, V::Commit, By("trap")),
+    (Rl::Trap, V::Paste, By("trap")),
+    (Rl::Trap, V::ActDefault, By("trap")),
+    (Rl::Trap, V::ActFocus, By("trap")),
+    (Rl::Trap, V::Caret, Na(QUERY)),
+    (Rl::Trap, V::Copy, Na(QUERY)),
+    (Rl::Trap, V::Resize, Na(NOT_INPUT)),
+    (Rl::Trap, V::Scale, Na(NOT_INPUT)),
+    (Rl::Trap, V::Insets, Na(NOT_INPUT)),
+    (Rl::Trap, V::Density, Na(NOT_INPUT)),
+    // live focus
+    (Rl::Live, V::Down, Na(NOT_FOCUS)),
+    (Rl::Live, V::Up, Na(NOT_FOCUS)),
+    (Rl::Live, V::Move, Na(NOT_FOCUS)),
+    (Rl::Live, V::Wheel, Na(NOT_FOCUS)),
+    (Rl::Live, V::Key, By("live")),
+    (Rl::Live, V::Text, By("live")),
+    (Rl::Live, V::Preedit, By("live")),
+    (Rl::Live, V::Commit, By("live")),
+    (Rl::Live, V::Paste, By("live")),
+    (Rl::Live, V::ActDefault, By("live")),
+    (Rl::Live, V::ActFocus, By("live")),
+    (Rl::Live, V::Caret, By("live")),
+    (Rl::Live, V::Copy, By("live")),
+    (Rl::Live, V::Resize, Na(NOT_INPUT)),
+    (Rl::Live, V::Scale, Na(NOT_INPUT)),
+    (Rl::Live, V::Insets, Na(NOT_INPUT)),
+    (Rl::Live, V::Density, Na(NOT_INPUT)),
+    // reveal
+    (Rl::Reveal, V::Down, Na("a node scrolled out of view cannot be pointed at; a press that focuses owes no reveal (reveal-decision.md §2)")),
+    (Rl::Reveal, V::Up, Na("a node scrolled out of view cannot be pointed at")),
+    (Rl::Reveal, V::Move, Na("a node scrolled out of view cannot be pointed at")),
+    (Rl::Reveal, V::Wheel, Na("a wheel scrolls by intent; revealing would undo it")),
+    (Rl::Reveal, V::Key, By("reveal")),
+    (Rl::Reveal, V::Text, By("reveal")),
+    (Rl::Reveal, V::Preedit, By("reveal")),
+    (Rl::Reveal, V::Commit, By("reveal")),
+    (Rl::Reveal, V::Paste, By("reveal")),
+    (Rl::Reveal, V::ActDefault, By("reveal")),
+    (Rl::Reveal, V::ActFocus, By("reveal")),
+    (Rl::Reveal, V::Caret, Na(QUERY)),
+    (Rl::Reveal, V::Copy, Na(QUERY)),
+    (Rl::Reveal, V::Resize, Na("no input to a focus")),
+    (Rl::Reveal, V::Scale, Na("no input to a focus")),
+    (Rl::Reveal, V::Insets, Na("no input to a focus")),
+    (Rl::Reveal, V::Density, Na("no input to a focus")),
+    // re-hover
+    (Rl::Rehover, V::Down, Na(POINTER_REHOVERS)),
+    (Rl::Rehover, V::Up, Na(POINTER_REHOVERS)),
+    (Rl::Rehover, V::Move, Na(POINTER_REHOVERS)),
+    (Rl::Rehover, V::Wheel, By("rehover")),
+    (Rl::Rehover, V::Key, By("rehover")),
+    (Rl::Rehover, V::Text, By("rehover")),
+    (Rl::Rehover, V::Preedit, By("rehover")),
+    (Rl::Rehover, V::Commit, By("rehover")),
+    (Rl::Rehover, V::Paste, By("rehover")),
+    (Rl::Rehover, V::ActDefault, By("rehover")),
+    (Rl::Rehover, V::ActFocus, By("rehover")),
+    (Rl::Rehover, V::Caret, Na(QUERY)),
+    (Rl::Rehover, V::Copy, Na(QUERY)),
+    (Rl::Rehover, V::Resize, By("rehover")),
+    (Rl::Rehover, V::Scale, By("rehover")),
+    (Rl::Rehover, V::Insets, By("rehover")),
+    (Rl::Rehover, V::Density, By("rehover")),
+    // the single-line filter
+    (Rl::Filter, V::Down, Na(NO_TEXT)),
+    (Rl::Filter, V::Up, Na(NO_TEXT)),
+    (Rl::Filter, V::Move, Na(NO_TEXT)),
+    (Rl::Filter, V::Wheel, Na(NO_TEXT)),
+    (Rl::Filter, V::Key, Na("a key is not a character; Enter in a single-line field submits, it inserts nothing")),
+    (Rl::Filter, V::Text, By("filter")),
+    (Rl::Filter, V::Preedit, By("filter")),
+    (Rl::Filter, V::Commit, By("filter")),
+    (Rl::Filter, V::Paste, By("filter")),
+    (Rl::Filter, V::ActDefault, Na(NO_TEXT)),
+    (Rl::Filter, V::ActFocus, Na(NO_TEXT)),
+    (Rl::Filter, V::Caret, Na(QUERY)),
+    (Rl::Filter, V::Copy, Na(QUERY)),
+    (Rl::Filter, V::Resize, Na(NO_TEXT)),
+    (Rl::Filter, V::Scale, Na(NO_TEXT)),
+    (Rl::Filter, V::Insets, Na(NO_TEXT)),
+    (Rl::Filter, V::Density, Na(NO_TEXT)),
+    // consumer marked: the two strategies agree after the input
+    (Rl::Marked, V::Down, By("pointer")),
+    (Rl::Marked, V::Up, By("pointer")),
+    (Rl::Marked, V::Move, By("pointer")),
+    (Rl::Marked, V::Wheel, By("rehover")),
+    (Rl::Marked, V::Key, By("reveal")),
+    (Rl::Marked, V::Text, By("reveal")),
+    (Rl::Marked, V::Preedit, By("reveal")),
+    (Rl::Marked, V::Commit, By("reveal")),
+    (Rl::Marked, V::Paste, By("reveal")),
+    (Rl::Marked, V::ActDefault, By("pointer")),
+    (Rl::Marked, V::ActFocus, By("reveal")),
+    (Rl::Marked, V::Caret, Na(QUERY)),
+    (Rl::Marked, V::Copy, Na(QUERY)),
+    (Rl::Marked, V::Resize, By("rehover")),
+    (Rl::Marked, V::Scale, By("rehover")),
+    (Rl::Marked, V::Insets, By("rehover")),
+    (Rl::Marked, V::Density, By("rehover")),
+];
+
+/// **Cells red on an open finding.** Each must still be red; its fix
+/// removes the line.
+const KNOWN: &[(Rl, V, &str)] = &[
+    (Rl::Trap, V::Key, "R-k-widgets-other-3"),
+    (Rl::Trap, V::ActDefault, "R-k-core-frame-1"),
+    (Rl::Trap, V::ActFocus, "R-k-core-frame-1"),
+    (Rl::Live, V::Caret, "R-k-shell-1"),
+    (Rl::Reveal, V::Key, "R-k-close-1"),
+    (Rl::Reveal, V::Text, "R-k-core-frame-3"),
+    (Rl::Reveal, V::Preedit, "R-k-core-frame-3"),
+    (Rl::Reveal, V::Commit, "R-k-core-frame-3"),
+    (Rl::Reveal, V::Paste, "R-k-core-frame-3"),
+    (Rl::Reveal, V::ActDefault, "R-k-close-1"),
+    (Rl::Rehover, V::Text, "R-k-core-frame-3"),
+    (Rl::Rehover, V::Preedit, "R-k-core-frame-3"),
+    (Rl::Rehover, V::Commit, "R-k-core-frame-3"),
+    (Rl::Rehover, V::Paste, "R-k-core-frame-3"),
+    (Rl::Rehover, V::ActDefault, "R-k-core-frame-4"),
+    (Rl::Rehover, V::ActFocus, "R-k-core-frame-4"),
+    (Rl::Rehover, V::Resize, "R-k-core-frame-4"),
+    (Rl::Rehover, V::Scale, "R-k-core-frame-4"),
+    (Rl::Rehover, V::Insets, "R-k-core-frame-4"),
+    (Rl::Rehover, V::Density, "R-k-core-frame-4"),
+    (Rl::Filter, V::Preedit, "R-k-widgets-text-1"),
+    (Rl::Filter, V::Commit, "R-k-widgets-text-1"),
+];
+
+fn cell(r: Rl, v: V) -> C {
+    CELLS.iter().find(|c| c.0 == r && c.1 == v).map(|c| c.2).unwrap_or_else(|| panic!("no cell for {r:?} x {v:?}"))
+}
+
+#[test]
+fn every_cell_is_decided() {
+    for r in RULES {
+        for v in VARIANTS {
+            let n = CELLS.iter().filter(|c| c.0 == r && c.1 == v).count();
+            assert_eq!(n, 1, "{r:?} x {v:?} appears {n} times in CELLS (want exactly once)");
+        }
+    }
+    assert_eq!(CELLS.len(), RULES.len() * VARIANTS.len(), "CELLS has a cell outside the axes");
+    for &(r, v, id) in KNOWN {
+        assert!(matches!(cell(r, v), By(_)), "{id}: known member {r:?} x {v:?} is in a cell that is not judged");
+    }
+    for &(r, v, c) in CELLS {
+        if let Na(why) = c {
+            println!("  {r:?} x {v:?}: does not apply: {why}");
+        }
+    }
+    let judged = CELLS.iter().filter(|c| matches!(c.2, By(_))).count();
+    println!("cells {} = {} rules x {} variants; judged {judged}, not applying {}", CELLS.len(), RULES.len(), VARIANTS.len(), CELLS.len() - judged);
+}
+
+// ---- results ----------------------------------------------------------------
+
+#[derive(Default)]
+struct Out {
+    /// (rule, variant) -> (cases, failures).
+    cells: BTreeMap<(Rl, V), (usize, Vec<String>)>,
+}
+
+impl Out {
+    fn case(&mut self, r: Rl, v: V, fail: Option<String>) {
+        let e = self.cells.entry((r, v)).or_default();
+        e.0 += 1;
+        if let Some(f) = fail {
+            e.1.push(f);
+        }
+    }
+
+    /// Judge every cell owned by `test`: printed, then asserted.
+    fn finish(self, test: &str) {
+        let mut bad = Vec::new();
+        for &(r, v, c) in CELLS {
+            if !matches!(c, By(t) if t == test) {
+                continue;
+            }
+            let (cases, fails) = self.cells.get(&(r, v)).map(|e| (e.0, e.1.clone())).unwrap_or_default();
+            let known = KNOWN.iter().find(|k| k.0 == r && k.1 == v).map(|k| k.2);
+            println!(
+                "  {r:?} x {v:?}: cases {cases}, failures {} (bound {}){}",
+                fails.len(),
+                if known.is_some() { "> 0" } else { "0" },
+                known.map_or(String::new(), |k| format!(" known {k}"))
+            );
+            for f in fails.iter().take(6) {
+                println!("      {f}");
+            }
+            if fails.len() > 6 {
+                println!("      ... {} more", fails.len() - 6);
+            }
+            if cases == 0 {
+                bad.push(format!("{r:?} x {v:?}: setup: no case judged"));
+            }
+            match known {
+                Some(k) if fails.is_empty() => {
+                    bad.push(format!("{r:?} x {v:?}: known member {k} is green now: remove it from KNOWN"))
+                }
+                None if !fails.is_empty() => bad.push(format!("{r:?} x {v:?}: {} failures, first: {}", fails.len(), fails[0])),
+                _ => {}
+            }
+        }
+        // The two strategies must agree on every input of every test, not
+        // only on the cells this one owns.
+        for ((r, v), (_, fails)) in &self.cells {
+            if !matches!(cell(*r, *v), By(t) if t == test) && !fails.is_empty() {
+                bad.push(format!("{r:?} x {v:?} (recorded here, judged by another test): {}", fails[0]));
+            }
+        }
+        assert!(bad.is_empty(), "{test}: {bad:#?}");
+    }
+}
+
+// ---- one host, and the pair -------------------------------------------------
+
+struct Side<I: Invalidation> {
+    h: Host<MatApp, Incremental, I>,
+    m: FontMetrics,
+}
+
+impl<I: Invalidation> Side<I> {
+    fn new(sheet: &'static [Rule]) -> Self {
+        let font = FontStack::from_bytes(pinned::bytes(), None).expect("the pinned face parses");
+        let mut s = Side { h: Host::new(app(), W, H), m: FontMetrics::new(font) };
+        s.h.set_stylesheet(sheet);
+        s.pump();
+        s.pump();
+        s
+    }
+
+    fn pump(&mut self) -> bool {
+        self.h.pump_with(&mut self.m)
+    }
+
+    /// Post `e` and pump; whether it was handled. A second pump pays what
+    /// the first owed (a re-hover, an overlay settle).
+    fn ev(&mut self, e: Event) -> bool {
+        self.h.post(e);
+        let t = self.pump();
+        self.pump();
+        t
+    }
+
+    fn key(&mut self, k: Key) -> bool {
+        self.h.post(Event::Key { key: k, down: true });
+        let t = self.pump();
+        self.h.post(Event::Key { key: k, down: false });
+        self.pump();
+        self.pump();
+        t
+    }
+
+    fn focus(&mut self, i: usize) {
+        self.h.input.focus = Some(i as u32);
+        self.h.input.focus_visible = true;
+        self.h.invalidate_all();
+        self.pump();
+    }
+
+    fn scroll(&self) -> f32 {
+        self.h.app.ui.page.scroll
+    }
+
+    fn scroll_to(&mut self, y: f32) {
+        self.h.app.ui.page.scroll = y;
+        self.h.invalidate_all();
+        self.pump();
+        self.pump();
+    }
+
+    /// The page's box.
+    fn view(&self) -> Rect {
+        let v = self.h.states[idx("page")];
+        [v.pos.x, v.pos.y, v.pos.x + v.size.w, v.pos.y + v.size.h]
+    }
+
+    /// What a reveal of `i` shows: its own `reveal_rect`, or its box.
+    fn shown(&self, i: usize) -> Rect {
+        let s = self.h.states[i];
+        self.h.app.ui.node(i).reveal_rect(&self.h.states, i).unwrap_or([s.pos.x, s.pos.y, s.pos.x + s.size.w, s.pos.y + s.size.h])
+    }
+
+    fn in_view(&self, i: usize) -> bool {
+        let (r, v) = (self.shown(i), self.view());
+        r[1] >= v[1] - 0.5 && r[3] <= v[3] + 0.5 || (r[3] - r[1] > v[3] - v[1] && r[1] < v[3] && r[3] > v[1])
+    }
+
+    fn out_of_view(&self, i: usize) -> bool {
+        let (r, v) = (self.shown(i), self.view());
+        r[3] <= v[1] || r[1] >= v[3]
+    }
+
+    /// The focused field's value: Ctrl+A, then what a copy reads.
+    fn value(&mut self) -> Option<String> {
+        self.h.post(Event::Modifiers(Mods::CTRL));
+        self.h.post(Event::Key { key: Key::Char('a'), down: true });
+        self.h.post(Event::Key { key: Key::Char('a'), down: false });
+        self.h.post(Event::Modifiers(Mods::NONE));
+        self.pump();
+        self.h.copy().map(str::to_string)
+    }
+
+    fn rehovered(&self) -> Option<String> {
+        let at = self.h.input.pointer?;
+        let hit = self.h.hit_at(at.x, at.y).map(|h| h.node);
+        let hov = self.h.input.hovered;
+        (hit != hov).then(|| format!("hovered {hov:?}, under the pointer {hit:?} at ({:.0}, {:.0})", at.x, at.y))
+    }
+}
+
+struct Pair {
+    b: Side<Boundaries<256>>,
+    e: Side<Everything>,
+}
+
+/// Run `$body` on each side, with `$s` bound to it; the two answers.
+macro_rules! each {
+    ($p:expr, $s:ident => $body:expr) => {{
+        let rb = {
+            let $s = &mut $p.b;
+            $body
+        };
+        let re = {
+            let $s = &mut $p.e;
+            $body
+        };
+        (rb, re)
+    }};
+}
+
+impl Pair {
+    fn new(extra: Vec<Rule>) -> Pair {
+        let s = sheet(extra);
+        Pair { b: Side::new(s), e: Side::new(s) }
+    }
+
+    /// The consumer-marked cell for `v`: the two strategies' states agree.
+    /// Recorded by every test; judged by the one [`CELLS`] names.
+    fn marked(&self, out: &mut Out, v: V, what: &str) {
+        let n = T.len().min(self.b.h.states.len()).min(self.e.h.states.len());
+        let diff = (0..n).find(|&i| format!("{:?}", self.b.h.states[i]) != format!("{:?}", self.e.h.states[i]));
+        out.case(
+            Rl::Marked,
+            v,
+            diff.map(|i| {
+                format!(
+                    "{what}: node {i} ({} #{}) differs: boundaries {:?} / everything {:?}",
+                    self.b.h.app.ui.node(i).kind_name(),
+                    T[i].wid,
+                    self.b.h.states[i],
+                    self.e.h.states[i]
+                )
+            }),
+        );
+    }
+}
+
+/// The catalogue's nodes, and its focusable ones as laid out.
+fn catalogue_span() -> core::ops::Range<usize> {
+    subtree_range(T, T[idx("Label")].parent as usize)
+}
+
+fn candidates<I: Invalidation>(s: &Side<I>) -> Vec<usize> {
+    catalogue_span()
+        .filter(|&i| {
+            let st = s.h.states[i];
+            T[i].is_focusable() && s.h.styles[i].visible && st.size.w > 0.0 && st.size.h > 0.0
+        })
+        .collect()
+}
+
+fn name<I: Invalidation>(s: &Side<I>, i: usize) -> String {
+    format!("{} #{}", s.h.app.ui.node(i).kind_name(), T[i].wid)
+}
+
+/// The nearest node at or above `i` that carries an author id, for a
+/// stylesheet rule that reaches `i`.
+fn styled_by(i: usize) -> Option<&'static str> {
+    let mut k = i;
+    loop {
+        if !T[k].wid.is_empty() {
+            return Some(T[k].wid);
+        }
+        if T[k].parent == fulgurite::desc::NO_PARENT {
+            return None;
+        }
+        k = T[k].parent as usize;
+    }
+}
+
+// ---- trap -------------------------------------------------------------------
+
+/// The two modals: over the page (covering the window), and in the page's
+/// flow (inside its scroller). Each with its button's author id.
+///
+/// **Not judged: a modal with nothing focusable in it.** The focus it
+/// opened over stays where it was, behind it, and keys reach that control:
+/// `pass.rs`'s Tab rule says so ("a modal with nothing focusable keeps
+/// focus where it is", M44/T44.9), a decision and not a missed path, so it
+/// is not filed against this column (`docs/plan-review-fixes-a24949d4.md`
+/// §7).
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum Which {
+    Over,
+    Inner,
+}
+
+impl Which {
+    fn wid(self) -> &'static str {
+        match self {
+            Which::Over => "over",
+            Which::Inner => "inner",
+        }
+    }
+
+    fn ok(self) -> usize {
+        idx(match self {
+            Which::Over => "ok",
+            Which::Inner => "ok2",
+        })
+    }
+}
+
+/// What lies outside the open modal's span: every state, focus, and the
+/// handlers that ran.
+fn outside<I: Invalidation>(s: &Side<I>, w: Which) -> Vec<String> {
+    let span = subtree_range(T, idx(w.wid()));
+    let mut v: Vec<String> =
+        (0..T.len()).filter(|i| !span.contains(i)).map(|i| format!("{i} {:?}", s.h.states[i])).collect();
+    v.push(format!("focus outside {:?}", s.h.input.focus.filter(|f| !span.contains(&(*f as usize)))));
+    v.push(format!("handlers ran {}", RAN.with(|r| r.get())));
+    v
+}
+
+fn changed(before: &[String], after: &[String]) -> Option<String> {
+    before.iter().zip(after).find(|(a, b)| a != b).map(|(a, b)| format!("{a}  ->  {b}"))
+}
+
+/// Open `w` (again, if a case dismissed it) and put focus on its button.
+fn open_trap<I: Invalidation>(s: &mut Side<I>, w: Which) {
+    match w {
+        Which::Over => {
+            let v = &mut s.h.app.ui.over;
+            v.take_dismissed();
+            v.open();
+        }
+        Which::Inner => {
+            let v = &mut s.h.app.ui.page.content.inner;
+            v.take_dismissed();
+            v.open();
+        }
+    }
+    s.h.invalidate_all();
+    s.pump();
+    s.pump();
+    s.focus(w.ok());
+}
+
+fn trap_with(out: &mut Out, w: Which) {
+    let mut p = Pair::new(vec![]);
+    let cands = candidates(&p.b);
+    each!(p, s => open_trap(s, w));
+    let ok = w.ok() as u32;
+    let (fb, fe) = (p.b.h.input.focus, p.e.h.input.focus);
+    let modal = p.b.h.states[idx(w.wid())];
+    println!(
+        "trap ({w:?}): {} catalogue candidates; open overlays {}; modal box {:?} {:?}; focus {fb:?}/{fe:?} (its button {ok})",
+        cands.len(),
+        p.b.h.open_overlays(),
+        modal.pos,
+        modal.size
+    );
+    assert!(cands.len() >= 30, "setup: only {} focusable catalogue nodes", cands.len());
+    assert!(p.b.h.open_overlays() > 0 && p.e.h.open_overlays() > 0, "setup: the modal is not open");
+    assert_eq!((fb, fe), (Some(ok), Some(ok)), "setup: focus did not settle on the modal's button");
+    {
+        let (a, b) = (outside(&p.b, w), outside(&p.b, w));
+        assert_eq!(changed(&a, &b), None, "setup: two snapshots of an idle host differ");
+    }
+
+    // One input, judged on both sides and for marking.
+    let judge = |p: &mut Pair, out: &mut Out, v: V, what: &str, act: &mut dyn FnMut(&mut Pair)| {
+        let what = format!("{what} ({w:?} modal)");
+        let (bb, be) = (outside(&p.b, w), outside(&p.e, w));
+        act(p);
+        for (side, before, after) in [("boundaries", bb, outside(&p.b, w)), ("everything", be, outside(&p.e, w))] {
+            out.case(Rl::Trap, v, changed(&before, &after).map(|c| format!("{side}: {what}: {c}")));
+        }
+        p.marked(out, v, &what);
+        // Put the trap back as it was: open, focus on its button.
+        each!(p, s => open_trap(s, w));
+    };
+
+    // Pointer at every candidate's centre that the modal's box covers:
+    // a press outside its box is not the modal's (veil.rs, "a press
+    // outside the veil"), and a modal's box is the window by default.
+    let covers = |p: &Pair, x: f32, y: f32| {
+        let m = p.b.h.states[idx(w.wid())];
+        x >= m.pos.x && x < m.pos.x + m.size.w && y >= m.pos.y && y < m.pos.y + m.size.h && y < H as f32 && x < W as f32
+    };
+    for &c in &cands {
+        let st = p.b.h.states[c];
+        let (x, y) = (st.pos.x + st.size.w / 2.0, st.pos.y + st.size.h / 2.0);
+        if !covers(&p, x, y) {
+            continue;
+        }
+        let who = name(&p.b, c);
+        judge(&mut p, out, V::Move, &format!("move over {who}"), &mut |p| {
+            each!(p, s => s.ev(Event::PointerMove { x, y }));
+        });
+        judge(&mut p, out, V::Down, &format!("press on {who}"), &mut |p| {
+            each!(p, s => s.ev(Event::down(x, y)));
+        });
+        judge(&mut p, out, V::Up, &format!("press and release on {who}"), &mut |p| {
+            each!(p, s => {
+                s.ev(Event::down(x, y));
+                s.ev(Event::up(x, y))
+            });
+        });
+        judge(&mut p, out, V::Wheel, &format!("wheel over {who}"), &mut |p| {
+            each!(p, s => s.ev(Event::Scroll { x, y, dx: Default::default(), dy: -120.0 }));
+        });
+    }
+
+    // Keys and text from the modal's focused button, at the page's top and
+    // scrolled, so a key bubbling to the page has somewhere to go both ways.
+    for start in [0.0, 100.0] {
+        each!(p, s => {
+            s.scroll_to(start);
+            s.focus(w.ok());
+        });
+        for k in [
+            Key::Home,
+            Key::End,
+            Key::PageUp,
+            Key::PageDown,
+            Key::Up,
+            Key::Down,
+            Key::Left,
+            Key::Right,
+            Key::Tab,
+            Key::Space,
+            Key::Enter,
+            Key::Backspace,
+            Key::Delete,
+            Key::Char('a'),
+        ] {
+            judge(&mut p, out, V::Key, &format!("{k:?} from the modal's button, page at {start}"), &mut |p| {
+                each!(p, s => s.key(k));
+            });
+            each!(p, s => if s.scroll() != start {
+                s.scroll_to(start);
+            });
+        }
+        judge(&mut p, out, V::Text, &format!("'a' typed at the modal's button, page at {start}"), &mut |p| {
+            each!(p, s => s.ev(Event::Text { ch: 'a' }));
+        });
+        judge(&mut p, out, V::Preedit, &format!("a preedit at the modal's button, page at {start}"), &mut |p| {
+            each!(p, s => {
+                s.h.compose(Composition::Preedit("pre"));
+                s.pump()
+            });
+        });
+        judge(&mut p, out, V::Commit, &format!("a commit at the modal's button, page at {start}"), &mut |p| {
+            each!(p, s => {
+                s.h.compose(Composition::Commit("c"));
+                s.pump()
+            });
+        });
+        judge(&mut p, out, V::Paste, &format!("a paste at the modal's button, page at {start}"), &mut |p| {
+            each!(p, s => s.h.paste_taken_with("pasted\nline", &mut s.m));
+        });
+    }
+    each!(p, s => s.scroll_to(0.0));
+
+    // Actions aimed at every candidate behind the modal.
+    for &c in &cands {
+        let who = name(&p.b, c);
+        for (v, a) in [(V::ActDefault, Action::Default), (V::ActFocus, Action::Focus)] {
+            judge(&mut p, out, v, &format!("{a:?} action on {who}"), &mut |p| {
+                each!(p, s => {
+                    s.h.action(c as u32, a);
+                    s.pump();
+                    s.pump()
+                });
+            });
+        }
+    }
+}
+
+#[test]
+fn trap() {
+    let mut out = Out::default();
+    trap_with(&mut out, Which::Over);
+    trap_with(&mut out, Which::Inner);
+    out.finish("trap");
+}
+
+// ---- pointer, for marking ----------------------------------------------------
+
+/// **The consumer-marked column for the pointer and activation**: a move
+/// over, a press on and a release on every catalogue control in the
+/// window, then a default action on every control, with nothing open, so
+/// each one hovers, presses and activates what it is over.
+#[test]
+fn pointer() {
+    let mut out = Out::default();
+    let mut p = Pair::new(vec![]);
+    let cands = candidates(&p.b);
+    let mut over = 0;
+    for &c in &cands {
+        let st = p.b.h.states[c];
+        let (x, y) = (st.pos.x + st.size.w / 2.0, st.pos.y + st.size.h / 2.0);
+        if !(0.0..H as f32).contains(&y) || !(0.0..W as f32).contains(&x) {
+            continue;
+        }
+        over += 1;
+        let who = name(&p.b, c);
+        each!(p, s => s.ev(Event::PointerMove { x, y }));
+        p.marked(&mut out, V::Move, &format!("move over {who}"));
+        each!(p, s => s.ev(Event::down(x, y)));
+        p.marked(&mut out, V::Down, &format!("press on {who}"));
+        each!(p, s => s.ev(Event::up(x, y)));
+        p.marked(&mut out, V::Up, &format!("release on {who}"));
+        // Whatever the press opened is closed again, from the same place.
+        each!(p, s => s.key(Key::Escape));
+    }
+    // And a default action on every control, where it is: what a press
+    // activates, an assistive technology activates too.
+    for &c in &cands {
+        let who = name(&p.b, c);
+        each!(p, s => {
+            s.h.action(c as u32, Action::Default);
+            s.pump();
+            s.pump()
+        });
+        p.marked(&mut out, V::ActDefault, &format!("a default action on {who}"));
+        each!(p, s => s.key(Key::Escape));
+    }
+    println!("pointer: {over} of {} catalogue controls in the window", cands.len());
+    assert!(over >= 10, "setup: only {over} controls in the window");
+    out.finish("pointer");
+}
+
+// ---- live focus -------------------------------------------------------------
+
+#[test]
+fn live() {
+    let mut out = Out::default();
+    let probe = Pair::new(vec![]);
+    let cands = candidates(&probe.b);
+    drop(probe);
+    let mut judged = 0;
+    for &c in &cands {
+        let Some(wid) = styled_by(c) else { continue };
+        for (mode, patch) in [("disabled", Patch::new().disabled(true)), ("hidden", Patch::new().visible(false))] {
+            let mut p = Pair::new(vec![]);
+            let who = format!("{} ({mode} by #{wid})", name(&p.b, c));
+            each!(p, s => s.focus(c));
+            let rules = sheet(vec![Rule::new(Selector::Id(wid), patch)]);
+            each!(p, s => { s.h.set_stylesheet(rules); s.pump(); s.pump() });
+            let set = each!(p, s => s.h.input.focus == Some(c as u32)
+                && (s.h.states[c].disabled || mode == "hidden"));
+            if set != (true, true) {
+                // A node whose restyle moved focus itself has nothing to judge.
+                println!("live: {who}: focus did not survive the restyle ({set:?}); not judged");
+                continue;
+            }
+            judged += 1;
+            // The entry points with no dispatch in between, first: none of
+            // them moves focus.
+            let caret = each!(p, s => s.h.caret_rect());
+            for (side, r) in [("boundaries", caret.0), ("everything", caret.1)] {
+                out.case(Rl::Live, V::Caret, r.map(|r| format!("{side}: {who}: caret_rect {r:?}")));
+            }
+            let copy = each!(p, s => s.h.copy().map(str::to_string));
+            for (side, r) in [("boundaries", copy.0), ("everything", copy.1)] {
+                out.case(Rl::Live, V::Copy, r.map(|r| format!("{side}: {who}: copy {r:?}")));
+            }
+            let pre = each!(p, s => s.h.compose(Composition::Preedit("p")));
+            let com = each!(p, s => s.h.compose(Composition::Commit("c")));
+            let pas = each!(p, s => s.h.paste_taken_with("v", &mut s.m));
+            for (side, a, b, c2) in [("boundaries", pre.0, com.0, pas.0), ("everything", pre.1, com.1, pas.1)] {
+                out.case(Rl::Live, V::Preedit, a.then(|| format!("{side}: {who}: a preedit was taken")));
+                out.case(Rl::Live, V::Commit, b.then(|| format!("{side}: {who}: a commit was taken")));
+                out.case(Rl::Live, V::Paste, c2.map(|n| format!("{side}: {who}: a paste was taken, kept {n}")));
+            }
+            // Dispatched input, each with the focus put back on the node.
+            let t = each!(p, s => { s.h.input.focus = Some(c as u32); s.ev(Event::Text { ch: 'z' }) });
+            for (side, r) in [("boundaries", t.0), ("everything", t.1)] {
+                out.case(Rl::Live, V::Text, r.then(|| format!("{side}: {who}: a character was handled")));
+            }
+            for k in [Key::Left, Key::Right, Key::Up, Key::Down, Key::Space, Key::Enter, Key::Backspace, Key::Delete] {
+                let r = each!(p, s => { s.h.input.focus = Some(c as u32); s.key(k) });
+                for (side, r) in [("boundaries", r.0), ("everything", r.1)] {
+                    out.case(Rl::Live, V::Key, r.then(|| format!("{side}: {who}: {k:?} was handled")));
+                }
+            }
+            let a = each!(p, s => { s.h.input.focus = Some(c as u32); s.h.action(c as u32, Action::Default); s.pump() });
+            for (side, r) in [("boundaries", a.0), ("everything", a.1)] {
+                out.case(Rl::Live, V::ActDefault, r.then(|| format!("{side}: {who}: a default action was handled")));
+            }
+            let f = each!(p, s => { s.h.input.focus = None; s.h.action(c as u32, Action::Focus); s.pump(); s.h.input.focus });
+            for (side, r) in [("boundaries", f.0), ("everything", f.1)] {
+                out.case(Rl::Live, V::ActFocus, (r == Some(c as u32)).then(|| format!("{side}: {who}: a focus action focused it")));
+            }
+        }
+    }
+    println!("live: {judged} focused nodes restyled and judged, of {} candidates x 2", cands.len());
+    assert!(judged >= 40, "setup: only {judged} cases survived the restyle");
+    out.finish("live");
+}
+
+// ---- reveal -----------------------------------------------------------------
+
+/// Put `c` in focus and the page where `c` is out of view. Whether it
+/// could be placed so, on both sides.
+fn away(p: &mut Pair, c: usize) -> bool {
+    each!(p, s => s.focus(c));
+    let placed = each!(p, s => {
+        let v = s.view();
+        let r = s.shown(c);
+        let at = r[1] - v[1] + s.scroll();
+        let to = if at > (v[3] - v[1]) + 40.0 { 0.0 } else { at + (r[3] - r[1]) + 60.0 };
+        s.scroll_to(to);
+        if !s.out_of_view(c) {
+            s.scroll_to(0.0);
+        }
+        s.out_of_view(c) && s.h.input.focus == Some(c as u32)
+    });
+    placed == (true, true)
+}
+
+#[test]
+fn reveal() {
+    let mut out = Out::default();
+    let mut p = Pair::new(vec![]);
+    let cands = candidates(&p.b);
+    let mut unplaced = Vec::new();
+    // One input with the focus scrolled away; `took` says whether the
+    // focused node consumed it, and only then is a reveal owed.
+    fn judge(p: &mut Pair, out: &mut Out, c: usize, v: V, what: &str, act: &mut dyn FnMut(&mut Side<Boundaries<256>>) -> bool, act_e: &mut dyn FnMut(&mut Side<Everything>) -> bool) -> bool {
+        let (tb, te) = (act(&mut p.b), act_e(&mut p.e));
+        p.b.pump();
+        p.e.pump();
+        let mut any = false;
+        // The node owed the reveal: a focus the input moved (with the ring
+        // showing), or the focus that took it.
+        fn owed<I: Invalidation>(s: &Side<I>, c: usize, took: bool) -> Option<usize> {
+            match s.h.input.focus {
+                Some(f) if f as usize != c => s.h.input.focus_visible.then_some(f as usize),
+                Some(_) if took => Some(c),
+                _ => None,
+            }
+        }
+        let verdicts = [
+            ("boundaries", owed(&p.b, c, tb).map(|n| (n, p.b.in_view(n), p.b.shown(n), p.b.view(), p.b.scroll()))),
+            ("everything", owed(&p.e, c, te).map(|n| (n, p.e.in_view(n), p.e.shown(n), p.e.view(), p.e.scroll()))),
+        ];
+        for (side, verdict) in verdicts {
+            let Some((n, shown, r, view, scroll)) = verdict else { continue };
+            any = true;
+            out.case(
+                Rl::Reveal,
+                v,
+                (!shown).then(|| {
+                    format!(
+                        "{side}: {what}: owed a reveal of node {n}, still out of view: y {:.0}..{:.0} against the page's {:.0}..{:.0} (scroll {scroll})",
+                        r[1], r[3], view[1], view[3]
+                    )
+                }),
+            );
+        }
+        if any {
+            p.marked(out, v, what);
+        }
+        any
+    }
+    let mut taken: BTreeMap<V, usize> = BTreeMap::new();
+    for &c in &cands {
+        let who = name(&p.b, c);
+        macro_rules! case {
+            ($v:expr, $what:expr, $s:ident => $body:expr) => {{
+                if away(&mut p, c) {
+                    let t = judge(&mut p, &mut out, c, $v, &format!("{} into {who}", $what), &mut |$s| $body, &mut |$s| $body);
+                    *taken.entry($v).or_default() += t as usize;
+                } else {
+                    unplaced.push(who.clone());
+                }
+            }};
+        }
+        case!(V::Text, "'a' typed", s => { s.h.post(Event::Text { ch: 'a' }); s.pump() });
+        for k in [Key::Right, Key::Backspace, Key::Space] {
+            case!(V::Key, format!("{k:?}"), s => { s.h.post(Event::Key { key: k, down: true }); let t = s.pump(); s.h.post(Event::Key { key: k, down: false }); s.pump(); t });
+        }
+        case!(V::Preedit, "a preedit", s => { let t = s.h.compose(Composition::Preedit("p")); s.pump(); t });
+        case!(V::Commit, "a commit", s => { let t = s.h.compose(Composition::Commit("c")); s.pump(); t });
+        case!(V::Paste, "a paste", s => s.h.paste_taken_with("v", &mut s.m).is_some());
+        case!(V::ActDefault, "a default action", s => { s.h.action(c as u32, Action::Default); s.pump() });
+        case!(V::ActFocus, "a focus action", s => { s.h.input.focus = None; s.h.action(c as u32, Action::Focus); s.pump() });
+    }
+    unplaced.sort();
+    unplaced.dedup();
+    println!("reveal: {} candidates; cases taken by the focus {taken:?}; never out of view {unplaced:?}", cands.len());
+    out.finish("reveal");
+}
+
+// ---- re-hover ---------------------------------------------------------------
+
+/// The pointer, still, over the page's middle.
+const AT: (f32, f32) = (12.0, 200.0);
+
+/// One case: `act` is done with the pointer resting at [`AT`] (by the
+/// left edge, where the catalogue's column has a control on every row,
+/// and inside the window at scale 2); judged when the node under the
+/// pointer changed, which is when a re-hover is owed and visible.
+fn rehover_case(out: &mut Out, v: V, what: &str, setup: &mut dyn FnMut(&mut Pair), act: &mut dyn FnMut(&mut Pair)) -> bool {
+    let mut p = Pair::new(vec![]);
+    setup(&mut p);
+    each!(p, s => s.ev(Event::PointerMove { x: AT.0, y: AT.1 }));
+    let before = each!(p, s => s.h.hit_at(AT.0, AT.1).map(|h| h.node));
+    act(&mut p);
+    each!(p, s => {
+        s.pump();
+        s.pump()
+    });
+    let after = each!(p, s => {
+        let at = s.h.input.pointer.unwrap_or_default();
+        s.h.hit_at(at.x, at.y).map(|h| h.node)
+    });
+    if before.0 == after.0 && before.1 == after.1 {
+        return false;
+    }
+    for (side, r) in [("boundaries", p.b.rehovered()), ("everything", p.e.rehovered())] {
+        out.case(Rl::Rehover, v, r.map(|r| format!("{side}: {what}: {r}")));
+    }
+    p.marked(out, v, what);
+    true
+}
+
+#[test]
+fn rehover() {
+    let mut out = Out::default();
+    let probe = Pair::new(vec![]);
+    let cands = candidates(&probe.b);
+    let below: Vec<usize> = cands.iter().copied().filter(|&c| probe.b.shown(c)[1] > H as f32 + 100.0).collect();
+    let field = idx("TextInput");
+    drop(probe);
+    let mut moved = BTreeMap::<V, usize>::new();
+    let mut tally = |v: V, m: bool| *moved.entry(v).or_default() += m as usize;
+
+    let m = rehover_case(&mut out, V::Wheel, "a wheel", &mut |_| {}, &mut |p| {
+        each!(p, s => s.ev(Event::Scroll { x: AT.0, y: AT.1, dx: Default::default(), dy: -240.0 }));
+    });
+    tally(V::Wheel, m);
+    let m = rehover_case(&mut out, V::Key, "PageDown from a button in view", &mut |p| {
+            each!(p, s => s.focus(idx("Button")));
+        }, &mut |p| {
+        each!(p, s => s.key(Key::PageDown));
+    });
+    tally(V::Key, m);
+    for &c in below.iter().take(6) {
+        let m = rehover_case(&mut out, V::ActFocus, &format!("a focus action on node {c}"), &mut |_| {}, &mut |p| {
+            each!(p, s => { s.h.action(c as u32, Action::Focus); s.pump() });
+        });
+        tally(V::ActFocus, m);
+        let m = rehover_case(&mut out, V::ActDefault, &format!("a default action on focused node {c}"), &mut |p| {
+                each!(p, s => s.focus(c));
+            }, &mut |p| {
+            // The focus is below the fold; the action owes its reveal.
+            each!(p, s => { s.h.action(c as u32, Action::Default); s.pump() });
+        });
+        tally(V::ActDefault, m);
+    }
+    // Into the catalogue's field, scrolled out of view.
+    let into = |p: &mut Pair| {
+        each!(p, s => s.focus(field));
+        each!(p, s => s.scroll_to(1500.0));
+    };
+    let m = rehover_case(&mut out, V::Text, "'a' typed into a field scrolled away", &mut |p| into(p), &mut |p| {
+        each!(p, s => s.ev(Event::Text { ch: 'a' }));
+    });
+    tally(V::Text, m);
+    let m = rehover_case(&mut out, V::Preedit, "a preedit into a field scrolled away", &mut |p| into(p), &mut |p| {
+        each!(p, s => s.h.compose(Composition::Preedit("p")));
+    });
+    tally(V::Preedit, m);
+    let m = rehover_case(&mut out, V::Commit, "a commit into a field scrolled away", &mut |p| into(p), &mut |p| {
+        each!(p, s => s.h.compose(Composition::Commit("c")));
+    });
+    tally(V::Commit, m);
+    let m = rehover_case(&mut out, V::Paste, "a paste into a field scrolled away", &mut |p| into(p), &mut |p| {
+        each!(p, s => s.h.paste_taken_with("v", &mut s.m));
+    });
+    tally(V::Paste, m);
+    // The host's own changes: from the page's bottom, so a taller window
+    // clamps the scroll and the content slides.
+    let bottom = |p: &mut Pair| {
+        each!(p, s => s.scroll_to(1.0e6));
+    };
+    let m = rehover_case(&mut out, V::Resize, "a resize to 800 x 900 from the page's bottom", &mut |p| bottom(p), &mut |p| {
+        each!(p, s => s.h.resize(W, 900));
+    });
+    tally(V::Resize, m);
+    let m = rehover_case(&mut out, V::Scale, "scale 0.5 from the page's bottom", &mut |p| bottom(p), &mut |p| {
+        each!(p, s => s.h.set_scale(0.5));
+    });
+    tally(V::Scale, m);
+    let m = rehover_case(&mut out, V::Insets, "a 60 px top inset", &mut |_| {}, &mut |p| {
+        each!(p, s => s.h.set_insets([60, 0, 0, 0]));
+    });
+    tally(V::Insets, m);
+    // Taller rows push down whatever is under the pointer below a row
+    // list; from a few places on the page, so one has a list above it.
+    for at in [0.0, 600.0, 1200.0, 1800.0, 2400.0, 3000.0] {
+        let m = rehover_case(&mut out, V::Density, &format!("density 2 with the page at {at}"), &mut |p| {
+            each!(p, s => s.scroll_to(at));
+        }, &mut |p| {
+            each!(p, s => s.h.set_density(2.0));
+        });
+        tally(V::Density, m);
+    }
+    println!("rehover: {} candidates below the fold; cases that moved content {moved:?}", below.len());
+    // A cell whose cases moved nothing judged nothing: its reveal is
+    // missing, which is the known member that names it.
+    for v in [V::Text, V::Preedit, V::Commit, V::Paste] {
+        if moved.get(&v).copied().unwrap_or(0) == 0 {
+            out.case(Rl::Rehover, v, Some(format!("{v:?} into a field scrolled away moved nothing: no reveal")));
+        }
+    }
+    out.finish("rehover");
+}
+
+/// One filter case: its variant, what it offers, and how it offers it.
+type Case<'a> = (V, &'a str, &'a dyn Fn(&mut Pair));
+
+// ---- the single-line filter -------------------------------------------------
+
+/// Fields that keep one control character, the line break, by design:
+/// the filter a paste applies to them (`edit::printable(text, true)`).
+/// Every other field with a caret is single-line and keeps none.
+const MULTI: [&str; 1] = ["textarea"];
+
+#[test]
+fn filter() {
+    let mut out = Out::default();
+    let probe = Pair::new(vec![]);
+    let cands = candidates(&probe.b);
+    drop(probe);
+    let mut fields = Vec::new();
+    let mut unreadable = Vec::new();
+    for &c in &cands {
+        let mut p = Pair::new(vec![]);
+        each!(p, s => s.focus(c));
+        let kind = p.b.h.app.ui.node(c).kind_name();
+        if p.b.h.caret_rect().is_none() {
+            continue;
+        }
+        let lines = MULTI.contains(&kind);
+        let bad = move |ch: char| ch.is_control() && !(lines && ch == '\n');
+        let who = name(&p.b, c);
+        fields.push(format!("{who}{}", if lines { " (keeps line breaks)" } else { "" }));
+        let cases: [Case; 4] = [
+            (V::Commit, "a commit of \"a\\nb\\tc\"", &|p: &mut Pair| {
+                each!(p, s => { s.h.compose(Composition::Commit("a\nb\tc")); s.pump() });
+            }),
+            (V::Preedit, "a preedit of \"\\t\"", &|p: &mut Pair| {
+                each!(p, s => { s.h.compose(Composition::Preedit("\t")); s.pump() });
+            }),
+            (V::Paste, "a paste of \"x\\ny\\tz\"", &|p: &mut Pair| {
+                each!(p, s => s.h.paste_taken_with("x\ny\tz", &mut s.m));
+            }),
+            (V::Text, "a typed '\\t'", &|p: &mut Pair| {
+                each!(p, s => s.ev(Event::Text { ch: '\t' }));
+            }),
+        ];
+        for (v, what, act) in cases {
+            let mut p = Pair::new(vec![]);
+            each!(p, s => s.focus(c));
+            act(&mut p);
+            let val = each!(p, s => s.value());
+            for (side, val) in [("boundaries", val.0), ("everything", val.1)] {
+                match val {
+                    None => unreadable.push(format!("{side}: {who}")),
+                    Some(t) => out.case(
+                        Rl::Filter,
+                        v,
+                        t.chars().any(bad).then(|| format!("{side}: {what} into {who} left {t:?}")),
+                    ),
+                }
+            }
+        }
+    }
+    unreadable.sort();
+    unreadable.dedup();
+    println!("filter: fields with a caret {fields:?}; value unreadable {unreadable:?}");
+    assert!(fields.len() >= 3, "setup: only {} fields with a caret found", fields.len());
+    out.finish("filter");
+}

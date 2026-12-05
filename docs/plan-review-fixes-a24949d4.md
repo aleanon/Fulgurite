@@ -844,7 +844,34 @@ navigation keys T97.1 names; nothing in the plan contradicts Q1–Q13.
 
 ## 7. What building found
 
-Nothing yet.
+- **T97.0: the matrix lands with six of its nine rules.** Key ownership,
+  own-box layout and paint, and reach are each owned by the task that
+  first has a member (T97.4, T97.5, T97.7) and land as that task's column,
+  in the same file: shown red by a plant before T97.4's defects are
+  fixed, they would need the gate and the fix in one commit, which the
+  protocol forbids. The matrix's header names them.
+- **T97.0: the consumer-marked column does not call `state_divergence`.**
+  It is `pub(crate)` behind `shadow-oracle`, which no widgets test builds
+  (the plan says so for the oracle and missed that the comparison is
+  behind it too). The column compares each node's `NodeState` by its
+  `Debug` text across the two hosts, which names every field; shown red
+  by dropping `mark_handled` (Key 9 of 41, Text 3 of 6) and the pointer
+  focus marks (Down/Up/Move 8 of 10 each), among others.
+- **T97.0: a modal with nothing focusable is not judged.** M44/T44.9
+  decided such a modal leaves focus where it was, so a key reaches the
+  page behind it by design; judging it would file a decision as a defect.
+  The trap is driven from two modals that hold a button: one stacked over
+  the page (`Modal` at the tree's top) and one in flow inside the page's
+  `ScrollView`, which is R-k-widgets-other-3's shape.
+- **T97.0: the reveal rule follows the focus.** "Input a focused node
+  consumes brings it into view" is judged on the node focused *after* the
+  input when the ring moved with it (an arrow through a radio group moves
+  focus), and on the focus that took it otherwise; a key a scroller took
+  from a declining control owes nothing (`docs/reveal-decision.md` §2).
+- **T97.0 filed R-k-close-1**: an activation (Enter, Space, a Default
+  action) of a focused control scrolled away runs its handler in pass 2,
+  which records no taker, so `reveal_owed` never sees the control take it.
+  The plan's T97.2 had reveal judged on typed text and compose only.
 
 ## Appendix — every finding, its task and its status
 
@@ -893,4 +920,5 @@ Nothing yet.
 | R-k-embedded-docs-goals-2 | S2 | T97.16 | open | Q3 |
 | R-k-embedded-docs-goals-3 | S3 | T97.16 | open | read only: show red first |
 | R-k-critic-1 | S3 | T97.19 | open | unverified, read only: show red first; Q14 (a) |
+| R-k-close-1 | S3 | T97.2 | open | filed by T97.0's reveal column: pass 2's activation records no taker |
 <!-- ledger:end -->

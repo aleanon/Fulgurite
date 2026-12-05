@@ -538,3 +538,9 @@ The review advises against: a new feature milestone before M97a and M97b close; 
 
 Defects found while building or closing the fixes are filed here as
 `R-k-close-<n>`, each with a ledger row in the plan's appendix.
+
+**R-k-close-1: An activation of a focused control scrolled out of view does not reveal it: Enter, Space and an assistive technology's Default run the handler and record no taker.** S3, confirmed, shown by T97.0's matrix. `crates/fulgurite/src/pass.rs` (`dispatch_at`, pass 2). Filed by T97.0's reveal column.
+
+- **Claim.** `reveal_owed` reveals when the focused node consumed the input (`Consumed::taker_since(mark) == focus`). A control that activates by its handler (a `Button`, the toggles, a `Chip`) takes Enter, Space and `Action::Default` in pass 2, which runs the handler and calls `note_ran`, and pushes no node. So the focused control is never the taker, and a keyboard or screen-reader user who presses a control the page has scrolled away activates it unseen. `docs/reveal-decision.md` §2 item 2's "the focused node itself consumed it" holds for pass 1 only.
+- **Showing.** `crates/fulgurite-widgets/tests/event_matrix.rs`, `reveal`: each catalogue control focused and scrolled out of the page, then Space and a Default action.
+- **Evidence.** At `a01f9c90`, under both strategies: Space into `button #Button` "owed a reveal of node 8, still out of view: y -97..-60 against the page's 0..600 (scroll 124)", and the same for the six toggles, `Collapsible` and `Chip` (18 Key failures of 82 cases); a Default action the same on eight controls (16 of 18).
