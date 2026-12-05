@@ -1382,6 +1382,16 @@ found" section rather than silently replacing itself.
     that enumerates its family (`check_overlay_top.sh`,
     `check_dispatch_marks.sh`, `check_wrappers.sh`, `boundary_keys.rs`,
     `check_pointer_cancel.sh`); they filed R-j-close-2..4, 3 of Q4's 10.
+  - **M96 DONE 2026-12-05: `just ci-verify 976f86a6` green** (38 steps, 0
+    failed, 0 skipped), one record for M96c and M96d. Ledger: 47 of 47
+    fixed (R-j-close-1..10). The run at `aa25a995` failed `test-crates`
+    (T96.16's `a11y_follows_keys` unallowed when its crate is built alone,
+    R-j-close-10) and `selftest-build` on a corrupt cached rlib in the
+    selftest copy, not code. API breaks: `blit_to` returns `Result`,
+    `NumberInput::set_decimals` (capped at 3), `NodeDesc::with_classes`
+    refuses a fifth dynamic class, `Recording::replay` compares error
+    codes. **Run CI with nothing else driving a display**: a review agent
+    on `:73` broke the live step once.
 
 Unsequenced: ~~`docs/plan-harness.md`.~~ — **M12 DONE 2026-09-20.**
 T12.3 and T12.4 landed 2026-09-04; T12.1 (a locator and expectation API,

@@ -22,8 +22,14 @@
   contract gates; M96b the top of the gate chain, beside M96a; M96c
   resources and costs, each with a kill rule; M96d text, agent, GPU and
   embedded truth.
-- **Q1–Q8 decided 2026-12-04, all as recommended (§4).** Nothing is built
-  yet; M96b goes first.
+- **Q1–Q8 decided 2026-12-04, all as recommended (§4).**
+- **DONE 2026-12-05.** M96b closed on `just ci-verify c2335015`, M96a on
+  `just ci-verify bfbec108`, and M96c with M96d on `just ci-verify
+  976f86a6` (38 steps, 0 failed, 0 skipped). Its first run, at `aa25a995`,
+  failed two steps: `test-crates` on an unallowed zero-test binary
+  (R-j-close-10, fixed) and `selftest-build` on a corrupt cached rlib in
+  the selftest copy (the machine's instability, not code). Ledger: 47 of
+  47 fixed.
 
 ## 1. The protocol every task follows
 
@@ -257,7 +263,7 @@ all eight as recommended**; the tasks that cite them build that answer.
 
 ## 6. What building found
 
-- **M96b (T96.7–T96.10), built 2026-12-04, awaiting its `just ci-verify`.**
+- **M96b (T96.7–T96.10), built 2026-12-04; closed (header).**
   `ci-verify` now derives the full step set at the commit itself and
   compares the record's driver blob with the commit's, so a record made by
   this branch's `ci.sh` is the first that can verify under those checks;
@@ -277,7 +283,7 @@ all eight as recommended**; the tasks that cite them build that answer.
   stay, contrary to their own note. The check's token set is Rust code
   only, and no Rust code names either variable.
 
-- **M96a batch 2 (T96.3–T96.6), built 2026-12-04, awaiting its `just ci-verify`.**
+- **M96a batch 2 (T96.3–T96.6), built 2026-12-04; closed (header).**
   - **T96.3's gate (`tests/boundary_keys.rs`) enumerates every focusable
     catalogue node, closed and opened.** It decided more than the
     finding named: `DataGrid`, the colour, date and time pickers' pads
@@ -299,7 +305,7 @@ all eight as recommended**; the tasks that cite them build that answer.
     It is left as it was: Backspace is not in the held-key mask
     (M57/A10), so nothing reads the missing release.
 
-- **M96c (T96.11–T96.14), built 2026-12-04, awaiting its `just ci-verify`.**
+- **M96c (T96.11–T96.14), built 2026-12-04; closed (header).**
   No kill rule fired.
   - **T96.11**: the budget came out of the arm at 8 MiB (4,096 entries of a
     1080p page's distinct runs hold 6.79 MB), so the count still binds
@@ -322,7 +328,7 @@ all eight as recommended**; the tasks that cite them build that answer.
     `Repeat` already answered by index, and the widgets crate's three owners
     forward.
 
-- **M96d batch 1 (T96.15, T96.16), built 2026-12-04, awaiting its `just ci-verify`.**
+- **M96d batch 1 (T96.15, T96.16), built 2026-12-04; closed (header).**
   - **Each sweep enumerates its family from the source or the catalogue.**
     `selection_line_ends.rs` reads every `caret::spans(` call and refuses
     one passing no line ends; `stand_in_press.rs` every `fn offset_at`;
@@ -349,7 +355,7 @@ all eight as recommended**; the tasks that cite them build that answer.
     two reruns of that leg alone and two six-leg runs of SearchField alone.
     It is recorded here, not filed, because nothing here shows it again.
 
-- **M96d batch 2 (T96.17, T96.18), built 2026-12-04, awaiting its `just ci-verify`.**
+- **M96d batch 2 (T96.17, T96.18), built 2026-12-04; closed (header).**
   No new defect: every sweep came back with only its finding.
   - **T96.17's `blit_to` takes the texture, not a view** (D4): only the
     texture can make the non-sRGB view Q8 asks for, and a view format the
