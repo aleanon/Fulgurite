@@ -1412,9 +1412,10 @@ found" section rather than silently replacing itself.
     accept what they ignore (T97.17–T97.25); M97d costs, each with a kill
     rule (T97.26–T97.30).
   - **Base: `a24949d4`**, the review's commit (K2's milestone base).
-  - **Questions Q1–Q8 DECIDED 2026-12-05, all as recommended**; Q9–Q13
-    OPEN, awaiting the owner (§4). `python3 scripts/check_review_ledger.py
-    m97` holds its ledger.
+  - **Questions Q1–Q13 DECIDED 2026-12-05, all as recommended** (§4).
+    The plan's adversarial review (§6: 25 findings, 7 blocking, applied)
+    added Q14 (R-k-critic-1's mechanism), OPEN; T97.19 waits on it.
+    `python3 scripts/check_review_ledger.py m97` holds its ledger.
 
 Unsequenced: ~~`docs/plan-harness.md`.~~ — **M12 DONE 2026-09-20.**
 T12.3 and T12.4 landed 2026-09-04; T12.1 (a locator and expectation API,
