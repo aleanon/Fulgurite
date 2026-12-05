@@ -15,9 +15,14 @@
 //! For each node and each pair of keys (Home/End, PageUp/PageDown) it
 //! presses the first key twelve times, the second twelve times and the
 //! first twelve times again, which walks any control in the catalogue to
-//! each end and presses past it. A key is **owned** when some press of it
-//! was consumed; an owned key must be consumed at every press, at either
-//! end. "Consumed" is `Host::pump`'s answer: the catalogue's root is a
+//! each end and presses past it. A key is **owned** when its kind's row in
+//! `tests/catalogue/keys.rs` lists it, or some press of it was consumed;
+//! an owned key must be consumed at every press, at either end. **The
+//! row, not the presses, is the enumeration** — M97/T97.4, R-k-gates-1:
+//! a key counted as owned only when some press took it let a control
+//! that stopped handling the key altogether own nothing, so it was never
+//! judged (`DataGrid`'s PageUp and PageDown dropped left this file green).
+//! "Consumed" is `Host::pump`'s answer: the catalogue's root is a
 //! column, so a key no node took is a key a `ScrollView` around the
 //! control would have taken. `tests/own_keys_in_scroll.rs` holds the same
 //! cases inside a real `ScrollView`, by its scroll.
@@ -93,9 +98,16 @@ fn name(t: &T, i: usize) -> String {
     format!("{} #{}", t.h.app.ui.node(i).kind_name(), <catalogue::Ui as Widget>::SUB_TABLE[i].wid)
 }
 
+/// The page keys `node`'s kind's row lists, closed or `open`.
+fn listed(t: &T, node: usize, open: bool) -> Vec<Key> {
+    let kind = t.h.app.ui.node(node).kind_name();
+    let r = catalogue::keys::row(kind, open).unwrap_or_else(|| panic!("no row for kind {kind:?} (open {open}) in tests/catalogue/keys.rs"));
+    r.takes.iter().chain(r.holds).copied().filter(|k| PAIRS.iter().any(|(a, b)| a == k || b == k)).collect()
+}
+
 /// One node's verdict in its current state: the owned keys' counts, and
 /// the presses of an owned key that bubbled.
-fn judge(t: &mut T, who: &str, owned: &mut Vec<String>, bad: &mut Vec<String>) {
+fn judge(t: &mut T, who: &str, listed: &[Key], owned: &mut Vec<String>, bad: &mut Vec<String>) {
     for (a, b) in PAIRS {
         let mut took = [(0usize, 0usize); 2];
         let mut fell = [Vec::new(), Vec::new()];
@@ -112,7 +124,7 @@ fn judge(t: &mut T, who: &str, owned: &mut Vec<String>, bad: &mut Vec<String>) {
         }
         for (run, k) in [(0, a), (1, b)] {
             let (c, of) = took[run];
-            if c > 0 {
+            if c > 0 || listed.contains(&k) {
                 owned.push(format!("{who}: {k:?} {c}/{of}"));
                 if c < of {
                     bad.push(format!("{who}: {k:?} consumed {c} of {of} presses; bubbled at the end (presses {:?})", fell[run]));
@@ -137,7 +149,8 @@ fn every_focusable_control_keeps_its_navigation_keys_at_both_ends() {
         t.focus(i);
         assert_eq!(t.h.input.focus, Some(i as u32), "setup: focus did not stay on {who}");
         let before = owned.len();
-        judge(&mut t, &who, &mut owned, &mut bad);
+        let keys = listed(&t, i, false);
+        judge(&mut t, &who, &keys, &mut owned, &mut bad);
         if who == "button #Button" {
             button_owned = Some(owned.len() - before);
         }
@@ -152,7 +165,8 @@ fn every_focusable_control_keeps_its_navigation_keys_at_both_ends() {
             if t.h.open_overlays() > shut {
                 let who = format!("{who} (open by {opener:?}, focus {})", t.h.input.focus.map_or("none".into(), |f| name(&t, f as usize)));
                 opened.push(who.clone());
-                judge(&mut t, &who, &mut owned, &mut bad);
+                let keys = t.h.input.focus.map_or(Vec::new(), |f| listed(&t, f as usize, true));
+                judge(&mut t, &who, &keys, &mut owned, &mut bad);
                 break;
             }
         }
@@ -171,7 +185,8 @@ fn every_focusable_control_keeps_its_navigation_keys_at_both_ends() {
         let who = format!("{} (Menu open from code)", name(&t, fresh[0]));
         t.focus(fresh[0]);
         opened.push(who.clone());
-        judge(&mut t, &who, &mut owned, &mut bad);
+        let keys = listed(&t, fresh[0], true);
+        judge(&mut t, &who, &keys, &mut owned, &mut bad);
     }
     for o in &owned {
         println!("  owned {o}");
