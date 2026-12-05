@@ -106,6 +106,33 @@ fn the_keyboard_moves_the_selection_and_stops_at_the_ends() {
     assert_eq!(t.selected(), 0, "it ran past the first item: {}", t.selected());
 }
 
+fn act(n: &mut dyn Node, a: fulgurite::Action) -> bool {
+    let ev = Event::Action { node: 0, action: a };
+    n.on_event(&ev, &EventCtx::for_event(0, ev))
+}
+
+/// **A reader steps the strip as a press selects** — M97/T97.7
+/// (R-k-close-11): `Increment` and `Decrement` move the selection one
+/// item and are declined at either end, so a reader is not told a step
+/// happened that did not. The live pass, both strategies, is
+/// `event_matrix.rs`'s reach column.
+#[test]
+fn a_reader_steps_the_selection_and_is_refused_at_the_ends() {
+    use fulgurite::Action::{Decrement, Increment};
+    let mut t = Tabs::new(LABELS);
+    lay(&mut t);
+    assert!(!act(&mut t, Decrement), "Decrement at the first item was handled");
+    let mut steps = 0;
+    while act(&mut t, Increment) {
+        steps += 1;
+        assert!(steps <= 3, "Increment ran past the last item");
+    }
+    println!("Increment steps from the first item: {steps} (want 3); selected {}", t.selected());
+    assert_eq!((steps, t.selected()), (3, 3), "Increment did not walk to the last item");
+    assert!(act(&mut t, Decrement), "Decrement from the last item was declined");
+    assert_eq!(t.selected(), 2, "Decrement did not step back one");
+}
+
 /// A press on the already-selected item is still **handled**. Declining
 /// would let it bubble, and a scroller above would then take it as a
 /// drag — which is the bug this arm exists to prevent, not a nicety.

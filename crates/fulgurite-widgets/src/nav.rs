@@ -44,6 +44,11 @@ pub const RAIL: u8 = 2;
 /// bar at one node instead of six and makes the selection a field rather
 /// than a search.
 ///
+/// **A reader steps it.** A press selects the item under the pointer and
+/// the arrows step the selection; an assistive technology's `Increment`
+/// and `Decrement` step it too, published only where they would move
+/// (M97/T97.7, R-k-close-11).
+///
 /// # Capacity and storage — M92/T92.92
 ///
 /// **`N` is how many items it holds, and the application's to choose**:
@@ -479,6 +484,13 @@ impl<const KIND: u8, const N: usize, S: TextStorage> Node for Strip<KIND, N, S> 
                 self.select(usize::MAX);
                 true
             }
+            // **What a press does, for an assistive technology** —
+            // M97/T97.7 (R-k-close-11). A press selects the item under the
+            // pointer; the strip is one node, so a reader steps the
+            // selection as the arrows do, and `observe` publishes each
+            // step only where it would move.
+            Event::Action { action: fulgurite::Action::Increment, .. } => self.select(self.selected + 1),
+            Event::Action { action: fulgurite::Action::Decrement, .. } => self.select(self.selected.saturating_sub(1)),
             _ => false,
         }
     }
@@ -509,6 +521,15 @@ impl<const KIND: u8, const N: usize, S: TextStorage> Node for Strip<KIND, N, S> 
         // a screenshot — which is what M27/T27.5 found every widget in
         // this crate was missing.
         node.set_value(self.label(self.selected));
+        // The press's twin (M97/T97.7, R-k-close-11): the next or the
+        // previous item, exactly the steps that would move, handled as
+        // `Event::Action` in `on_event`.
+        if self.selected + 1 < self.count {
+            node.add_action(fulgurite::observe::accesskit::Action::Increment);
+        }
+        if self.selected > 0 && self.count > 0 {
+            node.add_action(fulgurite::observe::accesskit::Action::Decrement);
+        }
     }
     }
 }
