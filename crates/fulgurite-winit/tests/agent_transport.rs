@@ -218,25 +218,53 @@ fn frame_report(which: &str) -> (Option<u64>, String, String) {
 /// and whether `addr` answered within 60 s (a hang ceiling: a window
 /// starts in a second, and a loaded machine can take several;
 /// docs/results-load-independence.md).
+///
+/// **A child that never answers says why** (M97, R-k-close-16): the wait
+/// ends as soon as the child has exited, and the child's exit status and
+/// the end of its stderr (kept in a file under `CARGO_TARGET_TMPDIR`, not
+/// discarded) are printed to this test's stderr, which nextest shows with
+/// the failure. `just ci bc89a2ae` failed one case on "window up false"
+/// after the full 60 s and left nothing to tell a crash from a refused
+/// bind from a server that never connected.
 fn session_child(env: &[(&str, &str)], addr: &str) -> (std::process::Child, bool) {
+    let err_path = std::path::Path::new(env!("CARGO_TARGET_TMPDIR"))
+        .join(format!("session-child-{}.stderr", addr.replace([':', '.'], "-")));
+    let err = std::fs::File::create(&err_path).expect("create the session child's stderr file");
     let mut cmd = std::process::Command::new(std::env::current_exe().unwrap());
     cmd.env("FULGURITE_SESSION_CHILD", "1")
         .env_remove("FULGURITE_AGENT_ADDR")
         .env_remove("FULGURITE_AGENT")
         .env_remove("FULGURITE_AGENT_CLIPBOARD")
         .stdout(std::process::Stdio::null())
-        .stderr(std::process::Stdio::null());
+        .stderr(err);
     for (k, v) in env {
         cmd.env(k, v);
     }
-    let child = cmd.spawn().expect("spawn the session child");
+    let mut child = cmd.spawn().expect("spawn the session child");
     let deadline = Instant::now() + HANG;
     let mut up = false;
+    let mut exited = None;
     while Instant::now() < deadline && !up {
         up = rpc(addr, "ui.getTree", "{}").is_some();
         if !up {
+            exited = child.try_wait().ok().flatten();
+            if exited.is_some() {
+                break;
+            }
             std::thread::sleep(Duration::from_millis(50));
         }
+    }
+    if !up {
+        let text = std::fs::read_to_string(&err_path).unwrap_or_default();
+        let tail: Vec<&str> = text.lines().rev().take(12).collect::<Vec<_>>().into_iter().rev().collect();
+        eprintln!(
+            "session child for {addr} never answered: {}; its stderr ends:\n{}",
+            match exited {
+                Some(st) => format!("it exited, {st}"),
+                None => format!("still running after {} s", HANG.as_secs()),
+            },
+            tail.join("\n")
+        );
     }
     (child, up)
 }

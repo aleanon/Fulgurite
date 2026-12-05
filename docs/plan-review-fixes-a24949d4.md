@@ -1098,6 +1098,13 @@ navigation keys T97.1 names; nothing in the plan contradicts Q1–Q13.
   The widened scan (78 files, five spellings) required a reason at twelve
   sites, none a frame buffer; `spawn.rs`'s `run_pending` allocates one
   batch `Vec` per call with spawns pending, which its reason says.
+- **M97b's close: a window child that never answered left no reason
+  (R-k-close-16).** `just ci bc89a2ae` failed `dev-shape` on one
+  `agent_transport` case, "window up false" after the whole 60 s ceiling,
+  with the child's output discarded, no core dump and no kernel trap; the
+  binary passed 4 of 4 alone. The failure is not attributed. What is fixed
+  is that the next one will be: the wait ends when the child exits, and its
+  exit status and stderr tail are printed with the failure.
 - **T97.14: the owners are found, not listed.** `arena_owners.rs` takes
   every type with a `fn arena_mut` body from the source (six) and refuses
   one with no row; the scan skips the trait's own default (`_a`).
@@ -1178,4 +1185,5 @@ navigation keys T97.1 names; nothing in the plan contradicts Q1–Q13.
 | R-k-close-13 | S4 | M97a | fixed | `1087bb9b`: `seam-node-count-gated` gates `ToastClose`'s hand-written `node_count` as the old trait would; red for another reason (E0407) to red by name |
 | R-k-close-14 | S4 | T97.10 | fixed | `b6ff05a4`: the release seeks only when it takes its own press's preview; the sweep's control 4 to 0, `CANCEL_KNOWN` empty |
 | R-k-close-15 | S4 | T97.12 | fixed | `82004274`: the judge reads a file, not a pipe; reproducer 20 of 20 missed to 0, `build/gpu-hidden` red by name |
+| R-k-close-16 | S4 | M97b | open | `agent_transport`'s window child: the wait ends when it exits, and its exit status and stderr tail are printed; injection 63.0 s and no reason to 3.2 s with exit 3 and its message |
 <!-- ledger:end -->
