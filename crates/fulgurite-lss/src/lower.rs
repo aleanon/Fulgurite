@@ -11,10 +11,12 @@
 //! `fulgurite_shell::lss` as values at run time. T61.5's parity gate
 //! is what holds the two to each other.
 //!
-//! **`scripts/check_lss_setters.sh` holds the table to the core**: every
-//! `Patch` setter must be named here, and every name here must be a
-//! setter, or `just static` fails. The mirrored enums ([`Align`], [`TextOverflow`], [`TextAlign`],
-//! [`Cursor`], [`Role`], [`Scheme`]) are held to theirs the same way.
+//! **The parsed source index holds the table to the core**
+//! (`tools/source-index/tests/lss_setters.rs`, `just scans`, M98/T98.11):
+//! every `Patch` setter, in any `impl Patch` block, must be named here, and
+//! every name here must be a setter. Every `mirror!` enum ([`Align`],
+//! [`TextOverflow`], [`TextAlign`], [`Cursor`], [`Role`], [`Scheme`], ..)
+//! is held to the core's variants, in order, the same way.
 
 use std::collections::HashMap;
 
@@ -674,9 +676,9 @@ pub struct Property {
 /// **The property table**: every declaration v1 accepts, and the `Patch`
 /// setter it lowers to. CSS-shaped names where CSS has one.
 ///
-/// One entry per line in this exact shape: `scripts/check_lss_setters.sh`
-/// reads the `setter:` and `role_setter:` strings to prove every `Patch`
-/// setter has a declaration.
+/// The parsed source index reads the `setter:` and `role_setter:` strings
+/// of this `const` to prove every `Patch` setter has a declaration
+/// (`tools/source-index/tests/lss_setters.rs`), whatever the layout.
 pub const PROPERTIES: &[Property] = &[
     Property { name: "width", setter: "width", role_setter: None, takes: Takes::Length },
     Property { name: "height", setter: "height", role_setter: None, takes: Takes::Length },
@@ -774,9 +776,8 @@ pub struct Also {
 /// [`PROPERTIES`] maps a property to one setter, and every other property
 /// lowers to exactly that call. `box-shadow`'s full form sets three
 /// fields, so its blur goes through the row's `shadow` and its offset and
-/// colour through these. One entry per line in this exact shape:
-/// `scripts/check_lss_setters.sh` reads the `also_setter:` strings beside
-/// the table's, and `tests/lss_parity.rs` requires the every-variant sheet
+/// colour through these. The parsed source index reads the `also_setter:`
+/// strings beside the table's (`tools/source-index/tests/lss_setters.rs`), and `tests/lss_parity.rs` requires the every-variant sheet
 /// to set each one.
 pub const ALSO: &[Also] = &[
     Also { property: "box-shadow", also_setter: "shadow_offset" },

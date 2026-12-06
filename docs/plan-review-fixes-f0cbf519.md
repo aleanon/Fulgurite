@@ -1803,6 +1803,23 @@ decision.
   static plants as build plants on real call sites, R7's three, and a
   non-`#[must_use]` relay, each red by name.
 
+- **T98.11, R-m-core-style-lss-2: `check_lss_setters.sh` retired; both
+  sides parsed.** `tools/source-index/tests/lss_setters.rs` (in `just
+  scans`): a setter is a `pub` method of any inherent `impl Patch` under
+  `crates/fulgurite/src` taking `self` by value and returning `Self` or
+  `Patch`; a declaration is the string of a `setter:`, `also_setter:` or
+  `role_setter: Some(..)` field in a module-level `const` of `lower.rs`.
+  **Only `const` items count**: four `Property` literals built inside
+  functions (palette roles, `@fills`) carry `setter: ""`, which the
+  script's `\w+` skipped by accident and the first parse read as a
+  declaration naming no setter. The mirrors are every `mirror!` in
+  `lower.rs` (nine today, found, not listed), each against the one core
+  enum of its name, in order. Red: `letter_spacing` (a `const` setter in
+  the third `impl Patch` block), `word_gap` (non-`const`) and `tab_gap`
+  (`self` rebound, returning `Patch`) left the script at "Patch has 49
+  setters, the .lss table names 49 ... []", rc 0; the index (52 setters) names all three. Plants: those three, the script's two (moved
+  to `build`), and a drifted `Align` mirror, each red by name.
+
 ## Appendix — every finding, its task and its status
 
 <!-- ledger:start -->

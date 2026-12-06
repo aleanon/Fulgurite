@@ -502,7 +502,7 @@ What v1 accepts:
 * **Palette roles as tokens**: `$page`, `$surface`, `$control`, `$text`,
   `$muted`, `$accent`, `$on-accent`, `$focus`, `$raised`, `$border`,
   `$track`, `$placeholder`, `$scrim`, `$danger`, `$on-danger` — every
-  `Role`, held to the enum by `scripts/check_lss_setters.sh` — lower to the `*_role`
+  `Role`, held to the enum by `tools/source-index/tests/lss_setters.rs` — lower to the `*_role`
   setters, so the colour follows the palette as `Patch::color_role` does.
   A `@tokens` name may not shadow one — it would silently stop following
   the palette — which is why the tally's `page` token is `ground`.

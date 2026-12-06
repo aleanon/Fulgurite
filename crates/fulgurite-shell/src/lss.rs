@@ -223,7 +223,7 @@ fn rule(r: &lower::Rule) -> Rule {
 
 /// One setter call, by name — the run-time twin of the macro's
 /// `.#method(#value)`. An unknown pairing is a bug in this function or in
-/// the table, and `scripts/check_lss_setters.sh` plus the parity gate are
+/// the table, and `tools/source-index/tests/lss_setters.rs` plus the parity gate are
 /// what would show it; it panics rather than drop a declaration.
 fn set(p: Patch, method: &str, v: Val) -> Patch {
     match (method, v) {

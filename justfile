@@ -41,7 +41,6 @@ static:
     ./scripts/check_default_features_doc.sh # M95/T95.19: a crate doc's "The default features are ..." is its manifest's default
     ./scripts/check_derive_errors.sh    # M55: every derive error sentence is pinned by a .stderr
     python3 scripts/check_derive_attr_cases.py # M97/T97.22: every attribute every derive declares has an unknown-key, a duplicate and an empty compile-fail case
-    ./scripts/check_lss_setters.sh      # M61/T61.2: every Patch setter has a .lss declaration
     ./scripts/check_lss_coverage.sh     # M61/T61.5: every .lss is read both ways by some test
     ./scripts/check_one_agent_server.sh # M39: one agent transport; nothing else binds a listener
     ./scripts/check_locks.sh            # both Cargo.lock files match their manifests (--locked)
@@ -99,6 +98,7 @@ scans:
     cargo test -q -p fulgurite-source-index --test arena_owners # M98/T98.8: every `arena_mut` owner, however its impl is spelled, has a row in the empty-and-filled sweep (fulgurite-widgets/tests/arena_owners.rs)
     cargo test -q -p fulgurite-source-index --test containers # M98/T98.9: core's hand-written containers have an own-size case, and every type with a widget slot a forwards case (the catalogue's containers are found by the program, a11y_roles.rs)
     cargo test -q -p fulgurite-source-index --test dispatch_answers # M98/T98.10: every dispatch call consumes its answer in a listed shape (a branch, a scrutinee, a binding read later, a #[must_use] return), and nothing outside the pass reads a Consumed set's length as a mark
+    cargo test -q -p fulgurite-source-index --test lss_setters # M61/T61.2, M98/T98.11: every Patch setter, in any `impl Patch` block, has a .lss declaration and every declaration a setter; every mirror! enum matches the core's
 
 # Default features == the shipped shape. This is the ONLY build that compiles
 # what docs/verification-notes.md scopes its argument to; `--workspace` cannot
