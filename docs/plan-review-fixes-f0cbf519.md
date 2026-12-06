@@ -1743,6 +1743,20 @@ decision.
   `every_node_impl_has_a_row` green at "Node impls: 58 (57 covered)"; the
   index names all three.
 
+- **T98.8, R-m-core-style-lss-1: `check_arena_mut.sh` retired, its five
+  plants became four behaviour plants and two index plants.** The index
+  finds seven `arena_mut` bodies, the six owners and none else; `OWNERS`
+  is read from its initializer as `ROWS` is. Red: R7's owner (`impl
+  fulgurite::widget::Node for Owner`, `.first_mut()`, `Option::None`)
+  planted in core's src left `check_arena_mut.sh` at "7 owners (3
+  forward), 8 counts", rc 0, and the sweep's `owners_in_source` without
+  `Owner`; the index names it. With every owner in the sweep, the sweep
+  is the rule: the `?` guard, `.first().map(..)`, a tail `None` and a
+  count read from the rows each make the empty `List` disagree with the
+  filled one (`[(0, 1, [None])] against [(0, 1, [Some(["fixed"])])]`; the
+  count `[(0, 0, ..)]`), so those plants edit `hatch.rs` against the
+  sweep instead of a regex.
+
 ## Appendix — every finding, its task and its status
 
 <!-- ledger:start -->

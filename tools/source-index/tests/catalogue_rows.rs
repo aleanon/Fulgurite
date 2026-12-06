@@ -105,6 +105,12 @@ fn every_node_impl_in_the_widgets_crate_has_a_catalogue_row() {
     let missing: Vec<_> = impls.difference(&rows).collect();
     let stale: Vec<_> = rows.difference(&impls).collect();
     assert!(impls.len() > 30 && rows.len() > 30, "setup: {} impls and {} rows -- the index is blind", impls.len(), rows.len());
-    assert!(missing.is_empty(), "Node impls in fulgurite-widgets/src with no row in {ROWS_FILE}'s ROWS: {missing:?}");
-    assert!(stale.is_empty(), "rows in {ROWS_FILE}'s ROWS naming no `impl Node` in fulgurite-widgets/src: {stale:?}");
+    let mut bad = Vec::new();
+    if !missing.is_empty() {
+        bad.push(format!("Node impls in fulgurite-widgets/src with no row in {ROWS_FILE}'s ROWS: {missing:?}"));
+    }
+    if !stale.is_empty() {
+        bad.push(format!("rows in {ROWS_FILE}'s ROWS naming no `impl Node` in fulgurite-widgets/src: {stale:?}"));
+    }
+    assert!(bad.is_empty(), "{}", bad.join("\n"));
 }

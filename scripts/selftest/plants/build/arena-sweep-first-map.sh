@@ -1,8 +1,8 @@
-# M97/T97.14 (R-k-core-style-lss-5): `List::arena_mut` rewritten as
-# `items.first().map(..)`, which has no `?` and no `None` at all and hides
-# the template while the list is empty. Refused by name.
-CHECK='./scripts/check_arena_mut.sh'
-EXPECT='hatch\.rs:[0-9]+ `arena_mut` reads what the owner holds \(`\.first\(`\)'
+# M97/T97.14 (R-k-core-style-lss-5), moved to the behaviour by M98/T98.8
+# (tier: build): `List::arena_mut` rewritten as `items.first().map(..)`,
+# with no `?` and no `None`, hides the template while the list is empty.
+CHECK='cargo test -q -p fulgurite-widgets --test arena_owners'
+EXPECT='an empty `List` answers its arenas differently'
 plant() {
     replace crates/fulgurite/src/hatch.rs '        let List { arena, .. } = self;
         arena.ensure_style(W::SEEDS);

@@ -1,8 +1,8 @@
-# M97/T97.14 (R-k-core-style-lss-5): `List::arena_mut` rewritten to answer
-# its arena only while it holds rows, with a tail `None` and no `?` and no
-# `return None` -- a spelling the M96 scan passed. Refused by name.
-CHECK='./scripts/check_arena_mut.sh'
-EXPECT='hatch\.rs:[0-9]+ `arena_mut` answers None other than under a guard on the index'
+# M97/T97.14 (R-k-core-style-lss-5), moved to the behaviour by M98/T98.8
+# (tier: build): `List::arena_mut` answering its arena only while it holds
+# rows, with a tail `None` -- a spelling the M96 scan passed.
+CHECK='cargo test -q -p fulgurite-widgets --test arena_owners'
+EXPECT='an empty `List` answers its arenas differently'
 plant() {
     replace crates/fulgurite/src/hatch.rs '        let List { arena, .. } = self;
         arena.ensure_style(W::SEEDS);

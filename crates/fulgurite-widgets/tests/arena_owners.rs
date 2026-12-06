@@ -10,15 +10,19 @@
 //!
 //! So the family is enumerated from the source, not listed: every type with
 //! a `fn arena_mut` body under `crates/*/src` must have a row in `OWNERS`,
-//! and each row builds its owner **empty and filled** and requires the two
+//! which the parsed source index holds (`tools/source-index/tests/
+//! arena_owners.rs`, `just scans`, M98/T98.8: this file's own line scan
+//! missed a qualified `Node for` header, R-m-core-style-lss-1), and each
+//! row builds its owner **empty and filled** and requires the two
 //! to agree on what an outside walk sees: per node, its `arena_count`, and
 //! per arena, the template's kinds; and the lint's findings for a sheet of
 //! one rule per template kind. The filled leg is the setup check that the
 //! template is reached at all. `Dyn` always holds its one island, so it has
 //! no empty form, and its row builds it once.
 //!
-//! `scripts/check_arena_mut.sh` stays beside this (M97 Q9) for an owner
-//! outside this crate's reach.
+//! With every owner found, this sweep is the rule: the spelling scan that
+//! stood beside it (`check_arena_mut.sh`, M97 Q9) retired in M98/T98.8,
+//! and its plants are edits to real owners that this sweep refuses.
 
 extern crate alloc;
 
@@ -105,57 +109,10 @@ const OWNERS: &[(&str, fn() -> [(Seen, Vec<String>); 2])] = &[
     ("DataGrid", || case(|full| DataGrid::<Label<String>, (), 2>::new(["A", "B"], full as usize, 20.0, noop_bind))),
 ];
 
-/// The types with a `fn arena_mut` body under `crates/*/src`.
-fn owners_in_source() -> Vec<String> {
-    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
-    let mut found = Vec::new();
-    let mut stack = vec![root.clone()];
-    while let Some(d) = stack.pop() {
-        for e in std::fs::read_dir(&d).unwrap().flatten() {
-            let p = e.path();
-            let name = p.file_name().unwrap().to_string_lossy().to_string();
-            if p.is_dir() {
-                // Only each crate's `src`, at any depth below it.
-                let under_src = p.strip_prefix(&root).unwrap().components().nth(1).is_some_and(|c| c.as_os_str() == "src");
-                if p.parent() == Some(root.as_path()) || under_src || name == "src" {
-                    stack.push(p);
-                }
-            } else if name.ends_with(".rs") && p.strip_prefix(&root).unwrap().components().nth(1).is_some_and(|c| c.as_os_str() == "src") {
-                let s = std::fs::read_to_string(&p).unwrap();
-                let mut owner: Option<String> = None;
-                for line in s.lines() {
-                    let t = line.trim_start();
-                    if let Some(rest) = t.strip_prefix("impl") {
-                        // `impl<..> Node for Name<..> {`
-                        if let Some(at) = rest.find(" Node for ") {
-                            let ty = &rest[at + " Node for ".len()..];
-                            owner = Some(ty.split(|c: char| !c.is_alphanumeric() && c != '_').next().unwrap().to_string());
-                        } else if !rest.starts_with(|c: char| c.is_alphanumeric()) {
-                            owner = None;
-                        }
-                    }
-                    if t.starts_with("fn arena_mut(") && !t.ends_with(';') {
-                        if let Some(o) = &owner {
-                            found.push(o.clone());
-                        }
-                    }
-                }
-            }
-        }
-    }
-    found.sort();
-    found.dedup();
-    found
-}
-
 #[test]
 fn every_arena_owner_shows_its_template_empty_or_filled() {
-    let source = owners_in_source();
     let listed: Vec<&str> = OWNERS.iter().map(|(n, _)| *n).collect();
-    println!("arena owners in source: {source:?}; in the sweep: {listed:?}");
-    let missing: Vec<_> = source.iter().filter(|s| !listed.contains(&s.as_str())).collect();
-    assert!(missing.is_empty(), "arena owners with no empty/filled row in OWNERS: {missing:?}");
-    assert!(source.len() >= 6, "setup: found {} owners in source, expected at least 6 -- the enumeration is blind", source.len());
+    println!("arena owners in the sweep: {listed:?}");
 
     let mut bad = Vec::new();
     for (name, run) in OWNERS {

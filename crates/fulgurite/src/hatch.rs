@@ -653,8 +653,9 @@ impl<W: Widget> Node for List<W> {
         // template-instance era M26/T26.10 removed: an empty list answered
         // no arena, so the sheet lint never saw its template and reported
         // a rule styling its rows `W1010` Unmatched, at startup, when such
-        // lists are usually empty. `scripts/check_arena_mut.sh` holds
-        // every `arena_mut` to this.
+        // lists are usually empty. `fulgurite-widgets/tests/arena_owners.rs`
+        // builds every owner empty and filled, and the parsed source index
+        // (`tools/source-index`, M98/T98.8) holds it to every owner.
         let List { arena, .. } = self;
         arena.ensure_style(W::SEEDS);
         Some(crate::arena::ArenaMut {

@@ -61,7 +61,6 @@ static:
     ./scripts/check_dispatch_marks.sh   # M96/T96.1: every call that dispatches uses its answer (its consumer is marked), and no Consumed length is read as a mark
     ./scripts/check_wrappers.sh         # M96/T96.2: every hand-written container (a layout that lays out a field) has an own-size case, and every one with a widget slot a forwards case, in tests/wrapper_contract.rs
     ./scripts/check_pointer_cancel.sh   # M96/T96.4: every function that handles a pointer release handles its cancel or says why not, and every gesture receiver that does has a `// cancel: <Type>` behaviour case
-    ./scripts/check_arena_mut.sh   # M96/T96.14: every `arena_mut` answers by its index alone, so an empty arena owner still shows the sheet lint its template
     ./scripts/check_frame_take.sh   # M96/T96.12: a buffer the frame path keeps is drained in place or put back, never taken and freed
     ./scripts/check_cache_bounds.sh # M96/T96.11: every map a renderer keeps across frames says what bounds its bytes
     ./scripts/check_fill_paint.sh       # M82/T82.3: every border site paints the node's fill first, and declares the bit
@@ -99,6 +98,7 @@ static:
 scans:
     cargo test -q -p fulgurite-source-index --test index # M98/T98.7: R7's planted-mutation set is found, and the index's blind spots are reported unseen
     cargo test -q -p fulgurite-source-index --test catalogue_rows # M98/T98.8: every `impl Node` in fulgurite-widgets has a row in the catalogue's table (a11y_roles.rs ROWS), however it is spelled
+    cargo test -q -p fulgurite-source-index --test arena_owners # M98/T98.8: every `arena_mut` owner, however its impl is spelled, has a row in the empty-and-filled sweep (fulgurite-widgets/tests/arena_owners.rs)
 
 # Default features == the shipped shape. This is the ONLY build that compiles
 # what docs/verification-notes.md scopes its argument to; `--workspace` cannot
