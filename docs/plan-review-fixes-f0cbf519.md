@@ -1820,7 +1820,7 @@ decision.
 | R-m-gates-4 | S3 | T98.14 | open | the overlay-top scan misses `sink`, `- 1usize` and `.map(..).last()` |
 | R-m-gates-5 | S3 | T98.15 | open | the frame-take scan accepts a fresh `Vec` put back |
 | R-m-gates-6 | S3 | T98.28 | open | a `NumberInput` step allocates every time |
-| R-m-gates-7 | S3 | T98.9 | open | the wrapper scan misses a UFCS layout call |
+| R-m-gates-7 | S3 | T98.9 | fixed | `4ef041e5`: containers found from the program (catalogue) and the index (core, slots); `check_wrappers.sh` retired; Toast and `Option` gained their cases |
 | R-m-gates-8 | S3 | T98.16 | open | the cache-bounds scan reads one of `RunStore`'s four stores |
 | R-m-embedded-docs-goals-1 | S2 | T98.24 | open | the stack model under-predicts a sibling-bearing level (Q1) |
 | R-m-embedded-docs-goals-2 | S3 | T98.24 | open | the stack slope gate fits only the shape the constant came from |
