@@ -3,8 +3,8 @@
 > **Written 2026-12-06.** The review is `docs/results-review-f0cbf519.md`
 > ("R7"): 43 findings, no S0 or S1, 6 S2, 28 S3, 9 S4. This plan fixes all
 > of them in four groups, each closing on its own `just ci-verify`. **R7's
-> Q1–Q5 and this plan's Q6–Q13 are OPEN, awaiting the owner (§4).** Nothing
-> is built.
+> Q1–Q5 and this plan's Q6–Q13 were DECIDED 2026-12-06, all as
+> recommended (§4).** Nothing is built.
 > **Revised 2026-12-06 after three adversarial reviews of this plan (red
 > showings and gates; mechanisms against the code; completeness and
 > process): 71 findings, 11 blocking (9 distinct), 44 should-fix, 16 nits
@@ -1258,10 +1258,13 @@ round has run. Its findings are a new review's, not `R-m-close` members.
 - **T98.30 and T98.37 are added**, for Q5 and Q4; they close no R7
   finding and have no ledger row.
 
-## 4. Questions for the owner — Q1–Q13 OPEN
+## 4. Questions for the owner — Q1–Q13 DECIDED
 
 Asked 2026-12-06, each with a recommended answer. **Q1–Q5 are R7 §6's;
-Q6–Q13 are this plan's**, Q13 added by its review. All are open.
+Q6–Q13 are this plan's**, Q13 added by its review. **All thirteen were
+DECIDED 2026-12-06 by the owner, each as recommended**; the "If otherwise"
+column is kept as the record of what was declined. T98.37 is therefore not
+built (Q4).
 
 | | Question | Recommended | If otherwise |
 |---|---|---|---|

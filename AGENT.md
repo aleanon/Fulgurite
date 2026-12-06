@@ -1495,8 +1495,8 @@ found" section rather than silently replacing itself.
   - **Base: `f0cbf519`**, the review's commit (K2's milestone base).
   - **Revised 2026-12-06 after three adversarial reviews of the plan** (§6:
     71 findings, 11 blocking, applied in place; one nit rejected in part).
-  - **Questions Q1–Q13 OPEN**, awaiting the owner (§4): R7's Q1–Q5 and the
-    plan's Q6–Q13, Q9 the cap on new `R-m-close` members, Q13 the reversal
+  - **Questions Q1–Q13 DECIDED 2026-12-06, all as recommended** (§4): R7's
+    Q1–Q5 and the plan's Q6–Q13, Q9 the cap on new `R-m-close` members, Q13 the reversal
     of the combobox filter's recorded ASCII-only fold.
     `python3 scripts/check_review_ledger.py m98` holds its ledger.
 

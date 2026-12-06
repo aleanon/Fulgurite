@@ -484,7 +484,7 @@ and the skeptic's reading.
 
 ## 6. Owner decisions
 
-Asked 2026-12-06 with this review and its plan, M98
+**Q1–Q5 were DECIDED 2026-12-06, all as recommended.** Asked 2026-12-06 with this review and its plan, M98
 (`docs/plan-review-fixes-f0cbf519.md`), whose §4 adds the plan's own.
 
 **The grouping the questions refer to** (the review's recommendation, base `f0cbf519`, the next milestone number M98):
