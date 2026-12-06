@@ -1658,6 +1658,13 @@ decision.
   holds its list as it does `Session`'s, and T98.7's index has nothing to
   add there.
 
+- **T98.5: five fields outlived the panic reset, not one.** The field
+  sweep, set before the panic, found `clicks`, `state_writes`,
+  `overlay_return`, `held` and `pointer` all surviving the hand-listed
+  reset; only `held` had a symptom anyone had shown. The struct update
+  resets all five, and `state_writes` (a diagnostic count) restarting at
+  zero after a retry is the cost.
+
 ## Appendix — every finding, its task and its status
 
 <!-- ledger:start -->

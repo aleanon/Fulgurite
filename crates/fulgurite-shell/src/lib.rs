@@ -1061,26 +1061,33 @@ impl<A: App, R: Retention, I: Invalidation> Host<A, R, I> {
     ///
     /// The display list, the overlays and the retained journal were
     /// possibly half-built, so the next frame is full damage. The marks
-    /// may be partial, so everything is marked. Pointer state that
-    /// dispatch latched before the panic — capture, the pressed and
-    /// hovered node — is released, or a retried frame keeps a hover shade
-    /// nothing will clear; so is the primary touch and its long press
-    /// (M91/T91.37), whose lift the screen swallows. Events queued
-    /// behind the one that panicked were produced against a frame that
-    /// never finished, and are dropped. Focus is kept.
+    /// may be partial, so everything is marked. **The input state is reset
+    /// whole, naming only what it keeps** (M98/T98.5, R-m-platform-1):
+    /// the focus with `focus_published` (coupled: the next focus move
+    /// clears the old node's `focused` bit through it), the modifiers and
+    /// the focus's visibility. Everything else dispatch latched before the
+    /// panic is released — capture, the pressed and hovered node, the
+    /// press latch, the click count, the overlays' return focus, and the
+    /// activation keys held down, whose release the screen swallows (kept,
+    /// the first whole Enter after R read as an auto-repeat) — and so is
+    /// any field added later. So is the primary touch and its long press
+    /// (M91/T91.37), whose lift the screen swallows. Events queued behind
+    /// the one that panicked were produced against a frame that never
+    /// finished, and are dropped.
     #[cfg(panic = "unwind")]
     fn recover_from_panic(&mut self) {
         self.list.clear();
         self.driver.overlays = Default::default();
         self.driver.reset();
         self.driver.owe_arenas();
-        self.input.capture = None;
-        self.input.pressed = None;
-        self.input.hovered = None;
-        self.input.hover_inner = None;
-        self.input.swallow_release = false;
-        // T44.2's latch goes with the press it identified.
-        self.input.press = None;
+        let kept = self.input;
+        self.input = fulgurite::event::InputState {
+            focus: kept.focus,
+            focus_published: kept.focus_published,
+            mods: kept.mods,
+            focus_visible: kept.focus_visible,
+            ..Default::default()
+        };
         // **And the touch that drove the pointer** (M91/T91.37,
         // R-shell-host-1): the screen swallows its `End`, so a latched
         // primary made every later finger a second one, and its long

@@ -150,7 +150,13 @@ and prints the measured quantity beside its bound.*
   `Damage::All`, `mark_all()` is called and `arenas_dirty` is set.
   **Pointer state is reset**: capture is released, `input`'s hovered
   and pressed are cleared, and every `NodeState.hovered` and `.pressed`
-  is cleared. Focus is kept.
+  is cleared. Focus is kept. *(M98/T98.5, R-m-platform-1: that was a
+  hand list, and it missed the activation keys held down, so an Enter
+  whose handler panicked left Enter "held" and the first whole press
+  after R activated nothing. The input state is reset whole from its
+  default now, keeping only the focus with `focus_published`, the
+  modifiers and the focus's visibility; `tests/panic_queue.rs` sets every
+  field first and asserts the reset by field name.)*
 - **Events queued behind the trigger in the same pump are dropped.**
   They were produced against a frame that never finished. (The first
   draft said the drain stops the *triggering* event re-firing. That

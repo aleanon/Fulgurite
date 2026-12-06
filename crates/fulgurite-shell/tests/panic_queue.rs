@@ -239,3 +239,175 @@ fn the_cursor_over_the_panic_screen_is_the_default() {
     println!("cursor after the retry and a move: {after:?} (want Pointer)");
     assert_eq!(after, Cursor::Pointer, "a recovered session lost the button's cursor");
 }
+
+// ---- M98/T98.5 (R-m-platform-1): the panic reset names what it keeps ----
+//
+// `Host::recover_from_panic` released the input state field by field, and
+// the list missed `held` (M57/A10's activation keys held down): a handler
+// that panicked on an Enter press left Enter "held", the window swallows
+// its release under the screen, and after R the next whole press read as
+// an auto-repeat and activated nothing. The reset is a struct update from
+// `InputState::default()` now, naming only what it keeps.
+
+mod held_keys {
+    use fulgurite::event::{EventCtx, InputState, Key, Mods, PressLatch};
+    use fulgurite::hit::Inner;
+    use fulgurite::prelude::*;
+    use fulgurite::{Event, Point};
+    use fulgurite_shell::Host;
+    use fulgurite_widgets::prelude::*;
+
+    #[derive(StaticTree, Default)]
+    #[widget(row, spacing = 4.0)]
+    struct Ui {
+        #[widget_id("go")]
+        go: Button<App>,
+        #[widget_id("other")]
+        other: Button<App>,
+    }
+
+    #[derive(DeriveApp, Default)]
+    struct App {
+        #[tree]
+        ui: Ui,
+        presses: u32,
+        armed: bool,
+    }
+
+    fn host() -> Host<App> {
+        let mut app = App::default();
+        app.ui.go.label = "Go";
+        app.ui.go.on_click = Some(|s: &mut App, _: &EventCtx| {
+            if core::mem::take(&mut s.armed) {
+                panic!("an activation handler panicked on purpose (M98/T98.5)");
+            }
+            s.presses += 1
+        });
+        app.ui.other.label = "Other";
+        let mut h = Host::new(app, 240, 100);
+        h.pump();
+        h
+    }
+
+    fn key(h: &mut Host<App>, key: Key, down: bool) {
+        h.post(Event::Key { key, down });
+        let _ = h.guard(|h| h.pump());
+    }
+
+    fn press(h: &mut Host<App>, k: Key) {
+        key(h, k, true);
+        key(h, k, false);
+    }
+
+    /// The probe of R7 (`r7-platform/heldkey`), for Enter and Space.
+    #[test]
+    fn a_key_held_when_the_panic_hit_is_not_held_after_the_retry() {
+        let mut wrong = Vec::new();
+        for k in [Key::Enter, Key::Space] {
+            let mut h = host();
+            press(&mut h, Key::Tab);
+            assert!(h.input.focus.is_some(), "setup: Tab focused nothing");
+            press(&mut h, k);
+            assert_eq!(h.app.presses, 1, "setup: a whole {k:?} press did not activate the focused button");
+            // The handler panics on the down; the window swallows the up
+            // while the screen is up (`panic_screen::while_failed`).
+            h.app.armed = true;
+            key(&mut h, k, true);
+            assert!(h.failure().is_some(), "setup: the armed {k:?} press did not panic");
+            h.retry();
+            let _ = h.guard(|h| h.pump());
+            press(&mut h, k);
+            println!("{k:?}: held after the retry {:#04b}; presses after a fresh press {} (want 2)", h.input.held, h.app.presses);
+            if h.app.presses != 2 {
+                wrong.push(format!("{k:?}: a whole press after R activated nothing ({} presses, want 2)", h.app.presses));
+            }
+        }
+        assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+    }
+
+    /// `Debug`'s `name: value` pairs, split at the top level.
+    fn fields(s: &InputState) -> Vec<(String, String)> {
+        let text = format!("{s:?}");
+        let body = text.strip_prefix("InputState { ").and_then(|t| t.strip_suffix(" }")).expect("InputState's Debug shape");
+        let (mut out, mut depth, mut start) = (Vec::new(), 0i32, 0usize);
+        let b = body.as_bytes();
+        for i in 0..=b.len() {
+            let c = b.get(i).copied();
+            match c {
+                Some(b'(' | b'[' | b'{') => depth += 1,
+                Some(b')' | b']' | b'}') => depth -= 1,
+                Some(b',') | None if depth == 0 => {
+                    let pair = body[start..i].trim();
+                    let (name, value) = pair.split_once(": ").expect("a name: value pair");
+                    out.push((name.to_owned(), value.to_owned()));
+                    start = i + 1;
+                }
+                _ => {}
+            }
+        }
+        out
+    }
+
+    /// What the reset keeps, and why.
+    const KEPT: [(&str, &str); 4] = [
+        ("focus", "the focused control is the application's, and a retry returns to it (M36 §2.2)"),
+        ("focus_published", "coupled to `focus`: the next move clears the old node's `focused` bit through it"),
+        ("mods", "the keys the user still holds; the window hands a change under the screen over on retry (M95/T95.5)"),
+        ("focus_visible", "how the kept focus was reached, which its ring follows"),
+    ];
+
+    /// **Every field, set; the reset, read by field.** A field nobody set
+    /// before the panic passes a reset whether or not it was reset, so the
+    /// setup asserts every field differs from the default first, by name:
+    /// a field added to `InputState` fails here until it gets a stimulus
+    /// below or a reason in [`KEPT`].
+    #[test]
+    fn the_panic_reset_releases_every_input_field_but_what_it_keeps() {
+        let mut h = host();
+        press(&mut h, Key::Tab);
+        h.post(Event::Modifiers(Mods::CTRL));
+        let _ = h.guard(|h| h.pump());
+        // The rest, written: each is a latch a live session sets on its
+        // own, and together no one input state holds them at once.
+        let i = &mut h.input;
+        i.swallow_release = true;
+        i.capture = Some(1);
+        i.hovered = Some(1);
+        i.hover_inner = Some(Inner { row: 3, node: 1 });
+        i.pressed = Some(1);
+        i.clicks = 2;
+        i.state_writes.add(7);
+        i.press = Some(PressLatch { node: 1, row: Some(3), generation: 4 });
+        i.overlay_return[0] = Some((1, Some(0)));
+        i.held = 0b11;
+        i.pointer = Some(Point { x: 5.0, y: 5.0 });
+        let before = fields(&h.input);
+        let default = fields(&InputState::default());
+        let unset: Vec<_> = before.iter().zip(&default).filter(|(b, d)| b.1 == d.1).map(|(b, _)| b.0.clone()).collect();
+        println!("{} fields; set before the panic: {}; unset: {unset:?} (bound none)", before.len(), before.len() - unset.len());
+        assert!(unset.is_empty(), "setup: these fields hold their default before the panic, so the reset is not tested on them: {unset:?}");
+
+        let _ = h.guard(|_| -> () { panic!("a guarded entry panicked on purpose (M98/T98.5)") });
+        assert!(h.failure().is_some(), "setup: the guarded panic was not kept");
+        let after = fields(&h.input);
+        let mut wrong = Vec::new();
+        for ((name, b), ((_, a), (_, d))) in before.iter().zip(after.iter().zip(&default)) {
+            let kept = KEPT.iter().any(|(k, _)| k == name);
+            let want = if kept { b } else { d };
+            println!("  {name:<16} before {b:<28} after {a:<28} {}", if kept { "kept" } else { "reset" });
+            if a != want {
+                wrong.push(format!("`{name}` {} the panic reset: {a}, want {want}", if kept { "was lost by" } else { "survived" }));
+            }
+        }
+        assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+
+        // Focus kept, one ring: a move after the retry leaves one node
+        // with its `focused` bit.
+        h.retry();
+        let _ = h.guard(|h| h.pump());
+        press(&mut h, Key::Tab);
+        let rings = h.states.iter().filter(|s| s.focused).count();
+        println!("after the retry and a Tab: {rings} nodes focused (want 1), focus {:?}", h.input.focus);
+        assert_eq!(rings, 1, "a focus move after the retry left {rings} focus rings");
+    }
+}
