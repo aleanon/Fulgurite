@@ -43,6 +43,10 @@ bring that rect into view:
   overlay pass, so no scroller behind the popup holds its rect, and a
   page asked to reveal it scrolled a few pixels a key without end. A
   scroller *inside* the popup is still asked.
+- **The walk stops at the root of the open modal it starts in**
+  (M98/T98.1, R-m-close-1), for the same reason: a modal's panel is
+  placed in window coordinates by the overlay pass, and `Event::Reveal`
+  from a dialog's button reached the page's ancestors on every Enter.
 - **The walk starts at the node itself**, so a row list that scrolls its
   own rows (`CommandList`, a `Tree` with a fixed height) answers its own
   request with the same arm a `ScrollView` uses for a child's, and one

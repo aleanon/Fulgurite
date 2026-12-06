@@ -1576,7 +1576,7 @@ decision.
   rather than kept unshown.
 - **T98.1's API breaks (D4).** `pass::deliver` and `pass::tell_focus`
   take the open modal's span (`Option<Range<usize>>`, `None` with no
-  overlay list); `pass::modal_span` is new and public, for a host that
+  overlay list), and so does `pass::reveal` (R-m-close-1); `pass::modal_span` is new and public, for a host that
   delivers outside the pass (the driver's clocks and focus funnel).
 
 ## Appendix — every finding, its task and its status

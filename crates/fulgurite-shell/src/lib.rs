@@ -2533,7 +2533,9 @@ impl<A: App, R: Retention, I: Invalidation> Host<A, R, I> {
     /// consumers marked, as the pass marks them.
     fn reveal_edited(&mut self, i: usize) {
         let mut consumed = pass::Consumed::default();
-        if pass::reveal(&mut self.app, &self.states, i as u32, self.input.mods, &mut consumed) {
+        // Not out of an open modal (M98/T98.1, R-m-close-1), as the pass's.
+        let trap = pass::modal_span(&self.app, &self.states, &self.driver.overlays);
+        if pass::reveal(&mut self.app, &self.states, i as u32, self.input.mods, trap, &mut consumed) {
             self.driver.mark_handled::<A>(&consumed);
             // The page moved under a still pointer (R-k-core-frame-4).
             self.driver.owe_rehover();

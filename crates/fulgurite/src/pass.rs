@@ -425,9 +425,10 @@ pub fn dispatch_overlaid_into<S: crate::event::App, O: crate::overlay::OverlaySi
     let before = input.focus;
     let mark = consumed.mark();
     let handled = overlaid(state, style, st, input, ov, ev, consumed);
-    reveal_owed(state, st, input, before, ev, mark, consumed);
+    let trap = modal_span(state, st, ov);
+    reveal_owed(state, st, input, before, ev, mark, trap.clone(), consumed);
     publish_focus(st, input);
-    tell_focus(state, input, before, modal_span(state, st, ov), consumed);
+    tell_focus(state, input, before, trap, consumed);
     handled
 }
 
@@ -982,7 +983,7 @@ pub fn dispatch<S: crate::event::App>(
     let before = input.focus;
     let mut consumed = Consumed::default();
     let handled = dispatch_at(state, style, st, input, ev, None, None, &mut consumed);
-    reveal_owed(state, st, input, before, ev, 0, &mut consumed);
+    reveal_owed(state, st, input, before, ev, 0, None, &mut consumed);
     publish_focus(st, input);
     tell_focus(state, input, before, None, &mut consumed);
     handled
@@ -1030,6 +1031,7 @@ pub fn tell_focus<S: crate::event::App>(
 /// focused node declined and a scroller took (PageDown bubbling from a
 /// button) owes nothing: revealing then would undo the page it turned. A
 /// pointer press that moves focus hides the ring and owes nothing either.
+#[allow(clippy::too_many_arguments)]
 fn reveal_owed<S: crate::event::App>(
     state: &mut S,
     st: &[NodeState],
@@ -1037,6 +1039,7 @@ fn reveal_owed<S: crate::event::App>(
     before: Option<u32>,
     ev: &crate::event::Event,
     mark: u32,
+    trap: Option<core::ops::Range<usize>>,
     consumed: &mut Consumed,
 ) {
     // M97/T97.2, R-k-core-frame-3: typed text was not in the hand-written
@@ -1047,7 +1050,7 @@ fn reveal_owed<S: crate::event::App>(
     let Some(f) = input.focus else { return };
     let moved = before != input.focus && input.focus_visible;
     if moved || consumed.taker_since(mark) == Some(f) {
-        reveal(state, st, f, input.mods, consumed);
+        reveal(state, st, f, input.mods, trap, consumed);
     }
 }
 
@@ -1056,9 +1059,11 @@ fn reveal_owed<S: crate::event::App>(
 /// (`docs/reveal-decision.md` §1).
 ///
 /// [`Event::Reveal`](crate::event::Event::Reveal) is offered to `node`
-/// and then to each ancestor, up to the root or to the first that floats
+/// and then to each ancestor, up to the root, to the first that floats
 /// its children ([`Node::floats_children`]:
-/// a popup, whose content no scroller behind it holds), with `ctx.local`
+/// a popup, whose content no scroller behind it holds), or to the root
+/// of the open modal `node` is in (`trap`, [`modal_span`]; M98/T98.1,
+/// R-m-close-1), with `ctx.local`
 /// the rect's top-left from the receiving node. The walk does not stop at a consumer: one that
 /// scrolled has put the rect inside its own box, so the rect is moved
 /// there by the least distance and the walk goes on with it. Each
@@ -1069,6 +1074,7 @@ pub fn reveal<S: crate::event::App>(
     st: &[NodeState],
     node: u32,
     mods: crate::event::Mods,
+    trap: Option<core::ops::Range<usize>>,
     consumed: &mut Consumed,
 ) -> bool {
     use crate::event::Event;
@@ -1079,6 +1085,7 @@ pub fn reveal<S: crate::event::App>(
     }
     let mut r = state.tree().node(n).reveal_rect(st, n).unwrap_or_else(|| crate::ops::ring_rect(&st[n]));
     let mut any = false;
+    let root = walk_root(&trap, n);
     let mut i = n;
     loop {
         let s = &st[i];
@@ -1095,7 +1102,12 @@ pub fn reveal<S: crate::event::App>(
             let dy = crate::ops::reveal_by(r[1], r[3], b[1], b[3]);
             r = [r[0] - dx, r[1] - dy, r[2] - dx, r[3] - dy];
         }
-        if table[i].parent == crate::desc::NO_PARENT {
+        // **Not out of an open modal** — M98/T98.1 (R-m-close-1): a
+        // modal's panel is placed by the overlay pass in window
+        // coordinates, so no scroller behind it holds its rect, and
+        // `Event::Reveal` reached a page ancestor on every Enter in a
+        // dialog. `floats_children` below is the same rule for a popup.
+        if i == root || table[i].parent == crate::desc::NO_PARENT {
             return any;
         }
         i = table[i].parent as usize;
