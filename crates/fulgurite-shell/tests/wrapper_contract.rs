@@ -1,6 +1,6 @@
 //! **Every hand-written container keeps the two wrapper contracts** —
 //! M96/T96.2 (`docs/plan-review-fixes-c2108d4e.md`, R-j-text-1,
-//! R-j-widgets-1), over the family `scripts/check_wrappers.sh` enumerates.
+//! R-j-widgets-1), over a family found, not listed (M98/T98.9).
 //!
 //! - **Own size** (M57/B26): a wrapper lays its children out inside its
 //!   own box, not across what it was offered. Each type is put at
@@ -13,14 +13,20 @@
 //!   pressed at its centre, runs its handler. `PaneGrid` routed none, so a
 //!   control in any of its panes was hit and pressed and never ran.
 //!
-//! **The family is not written here.** `scripts/check_wrappers.sh` (in
-//! `just static`) finds every type in `fulgurite-widgets` and in core
-//! (M97/T97.5: `List`, `Dyn`, `Repeat`, `Either`, `Option`) whose
-//! `layout` lays out a child, and refuses one with no `own-size: <Type>` case
-//! below; of those, every type that takes a `Widget` type parameter needs
-//! a `forwards: <Type>` case. Each case's setup is asserted: the wrapper
-//! is 200 wide, something in it was laid out, and each probe is laid out
-//! and is what a press at its centre lands on.
+//! **The family is not written here.** Which widgets are containers is
+//! answered by the program: every catalogue row whose node owns another
+//! row of its table or an arena must have an `own-size: <Type>` case below
+//! (`fulgurite-widgets/tests/a11y_roles.rs`,
+//! `every_catalogue_container_has_an_own_size_case`). Core's hand-written
+//! `impl Node`s (`List`, `Dyn`, `Repeat`, `Either`, `Option`) are containers
+//! unless listed with a reason, and every type whose self takes a type
+//! parameter bound by `Widget` needs a `forwards: <Type>` case: both held by
+//! the parsed source index (`tools/source-index/tests/containers.rs`, `just
+//! scans`). Until M98/T98.9 a script counted a type as a container when its
+//! `layout` matched `<binding>.layout(`, and a UFCS call passed it
+//! (R-m-gates-7). Each case's setup is asserted: the wrapper is 200 wide,
+//! something in it was laid out, and each probe is laid out and is what a
+//! press at its centre lands on.
 
 use fulgurite::event::{App, EventCtx};
 use fulgurite::style::{Length, Patch, Rule, Selector};
@@ -236,9 +242,12 @@ tree!(color_picker, ColorPicker);
 tree!(menu_bar, MenuBar);
 tree!(select, Select<App, ()>);
 tree!(video, Video<App>);
+// M98/T98.9: found from the program (its × is a second row of its table),
+// which no `layout` spelling had shown the old scan.
+tree!(toast, Toast<String>);
 
 // Core's hand-written containers (M97/T97.5, R-k-core-frame-2):
-// `check_wrappers.sh` reads `crates/fulgurite/src` too.
+// The parsed index holds every core `impl Node` to a case (M98/T98.9).
 tree!(list, fulgurite::hatch::List<Probe>);
 tree!(isle, fulgurite::hatch::Dyn<App>);
 tree!(repeat, fulgurite::repeat::Repeat<Probe, ()>);
@@ -341,6 +350,13 @@ fn apps() -> Vec<Case> {
         ("Either", Box::new(|| own_size("Either", either::with(fulgurite::hatch::Either::new(either::probe(), Spacer))))),
         // own-size: Option
         ("Option", Box::new(|| own_size("Option", option::with(Some(option::probe()))))),
+        // own-size: Toast (shown, closable: its × is a part)
+        ("Toast", Box::new(|| {
+            let mut t = Toast::new(String::from("a message long enough to wrap inside a toast two hundred pixels wide"));
+            t.closable = true;
+            t.show(None);
+            own_size("Toast", toast::with(t))
+        })),
         // own-size: Video
         ("Video", Box::new(|| {
             own_size("Video", video::with(Video::new(fulgurite::display::ImageId(1), fulgurite::Size { w: 320.0, h: 180.0 })))
@@ -418,6 +434,9 @@ fn every_slot_forwards_its_handlers() {
     check("Repeat", arena_forwards("Repeat", repeat::with(r), repeat::hits));
     // forwards: Either -- the shown branch's probe
     check("Either", forwards("Either", either::with(fulgurite::hatch::Either::new(either::probe(), Spacer)), either::hits));
+    // forwards: Option -- the held widget's probe (M98/T98.9: the old scan
+    // read only `pub struct`s, and `Option` is std's)
+    check("Option", forwards("Option", option::with(Some(option::probe())), option::hits));
     assert!(dead.is_empty(), "a wrapper routes no handler to what it holds:\n{}", dead.join("\n"));
 }
 

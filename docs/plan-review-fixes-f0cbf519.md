@@ -1757,6 +1757,27 @@ decision.
   count `[(0, 0, ..)]`), so those plants edit `hatch.rs` against the
   sweep instead of a regex.
 
+- **T98.9, R-m-gates-7: `check_wrappers.sh` retired; containers from the
+  program, core and slots from the index.** The catalogue half lives in
+  `a11y_roles.rs`, beside `ROWS` (a row's `impl_name` is the case's
+  name): a row whose node owns another table row or an arena is a
+  container. It finds 24, and one the scan never had: **`Toast`**, whose
+  × is a second row; its new `own-size` case passes (200 px, the × inside,
+  0 past its edge), so it is an edit, not an `R-m-close` member. The
+  scan's `NumberInput`, `Markdown` and `Selectable` own no table row (their
+  parts are not nodes) and keep their cases. The index half holds core's
+  five `impl Node`s (`Vacant` listed with its reason) and every self type
+  taking a `Widget`-bound parameter: 20 slots, one more than the scan's 19,
+  **`Option<W>`**, which it skipped for want of a `pub struct` in the
+  workspace; its new `forwards` case passes (1 probe, its handler ran).
+  Red: R7's `Frame2` (UFCS) and `Frame3` (`.layout (`) left the scan at
+  "containers 31 (own-size cases 31), slotted 19", rc 0; the index names
+  both for want of a `forwards` case (and `catalogue_rows` for want of a
+  row). Plants: `Pin` re-spelled by UFCS, by `.layout (` and through
+  `lay_in_margin`, its marker dropped, each red in the catalogue half as
+  "Pin (#Pin: 1 child rows, 0 arenas)"; the scan's three plants rewritten
+  for the index.
+
 ## Appendix — every finding, its task and its status
 
 <!-- ledger:start -->

@@ -21,7 +21,7 @@ use std::collections::BTreeMap;
 
 use fulgurite::observe::accesskit::{Role, Toggled};
 use fulgurite::observe::{emit_root, AkNode, NodeId};
-use fulgurite::widget::Widget;
+use fulgurite::widget::{Node, Widget};
 use fulgurite::{pass, Constraints};
 
 mod catalogue;
@@ -712,4 +712,52 @@ fn a_menu_bar_opens_and_closes_by_a_readers_actions() {
     pass::layout(&mut app.ui, &styles, &mut st, lim);
     println!("Collapse handled {closed}, open {:?}", app.ui.menubar.open_title());
     assert!(closed && app.ui.menubar.open_title().is_none(), "Collapse did not close the menu");
+}
+
+/// **Every container in the catalogue keeps the wrapper contracts** —
+/// M98/T98.9 (`docs/plan-review-fixes-f0cbf519.md`, R-m-gates-7).
+///
+/// `scripts/check_wrappers.sh` counted a type as a container when its
+/// `layout` body matched `<binding>.layout(`, so a child laid out by UFCS
+/// (`Node::layout(&mut self.inner, ..)`), by `.layout (`, through a helper
+/// (`fulgurite::ops::lay_in_margin`) or by a derive was never asked for a
+/// case. Any spelling is beaten by the next, so containers are found from
+/// the program: a catalogue row whose node owns more than one row of the
+/// table (a child's `parent` is it) or an arena is a container, however
+/// it lays its children out, and its `impl_name` must have an `own-size:`
+/// case in `fulgurite-shell/tests/wrapper_contract.rs`. Core's containers,
+/// which the catalogue does not hold, and the `forwards:` cases for types
+/// with a widget slot, are held by the parsed source index
+/// (`tools/source-index/tests/containers.rs`, `just scans`).
+#[test]
+fn every_catalogue_container_has_an_own_size_case() {
+    let mut ui = build();
+    let table = <Ui as Widget>::SUB_TABLE;
+    let cases = std::fs::read_to_string(
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../fulgurite-shell/tests/wrapper_contract.rs"),
+    )
+    .expect("wrapper_contract.rs");
+    let has_case = |t: &str| {
+        cases.lines().any(|l| {
+            l.trim_start().strip_prefix("// own-size: ").is_some_and(|r| r.split(|c: char| !c.is_alphanumeric()).next() == Some(t))
+        })
+    };
+    let mut containers = BTreeMap::new();
+    for r in ROWS {
+        let i = at_wid(table, r.wid).unwrap_or_else(|| panic!("setup: no #{}", r.wid));
+        let rows = table.iter().filter(|d| d.parent as usize == i).count();
+        let arenas = ui.node_mut(i).arena_count();
+        if rows > 0 || arenas > 0 {
+            containers.entry(r.impl_name).or_insert((r.wid, rows, arenas));
+        }
+    }
+    let missing: Vec<String> = containers
+        .iter()
+        .filter(|(t, _)| !has_case(t))
+        .map(|(t, (wid, rows, arenas))| format!("{t} (#{wid}: {rows} child rows, {arenas} arenas)"))
+        .collect();
+    println!("catalogue containers: {} {:?}", containers.len(), containers.keys().collect::<Vec<_>>());
+    println!("with no `own-size:` case: {missing:?} (bound [])");
+    assert!(containers.len() >= 20, "setup: only {} containers in the catalogue", containers.len());
+    assert!(missing.is_empty(), "catalogue containers with no `own-size: <Type>` case in wrapper_contract.rs: {missing:?}");
 }

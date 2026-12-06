@@ -59,7 +59,6 @@ static:
     ./scripts/check_on_event_tests.sh   # M57/D2: a direct on_event test goes through the pass or says why not
     ./scripts/check_overlay_top.sh      # M96/T96.0: overlay rules about focus ask pass::top_active (the topmost non-passive overlay), Escape alone reads the last entry, and each caller has a case with a passive overlay open
     ./scripts/check_dispatch_marks.sh   # M96/T96.1: every call that dispatches uses its answer (its consumer is marked), and no Consumed length is read as a mark
-    ./scripts/check_wrappers.sh         # M96/T96.2: every hand-written container (a layout that lays out a field) has an own-size case, and every one with a widget slot a forwards case, in tests/wrapper_contract.rs
     ./scripts/check_pointer_cancel.sh   # M96/T96.4: every function that handles a pointer release handles its cancel or says why not, and every gesture receiver that does has a `// cancel: <Type>` behaviour case
     ./scripts/check_frame_take.sh   # M96/T96.12: a buffer the frame path keeps is drained in place or put back, never taken and freed
     ./scripts/check_cache_bounds.sh # M96/T96.11: every map a renderer keeps across frames says what bounds its bytes
@@ -99,6 +98,7 @@ scans:
     cargo test -q -p fulgurite-source-index --test index # M98/T98.7: R7's planted-mutation set is found, and the index's blind spots are reported unseen
     cargo test -q -p fulgurite-source-index --test catalogue_rows # M98/T98.8: every `impl Node` in fulgurite-widgets has a row in the catalogue's table (a11y_roles.rs ROWS), however it is spelled
     cargo test -q -p fulgurite-source-index --test arena_owners # M98/T98.8: every `arena_mut` owner, however its impl is spelled, has a row in the empty-and-filled sweep (fulgurite-widgets/tests/arena_owners.rs)
+    cargo test -q -p fulgurite-source-index --test containers # M98/T98.9: core's hand-written containers have an own-size case, and every type with a widget slot a forwards case (the catalogue's containers are found by the program, a11y_roles.rs)
 
 # Default features == the shipped shape. This is the ONLY build that compiles
 # what docs/verification-notes.md scopes its argument to; `--workspace` cannot

@@ -374,8 +374,10 @@ defect, fixed in M56 for derived containers and in M57 for the
 hand-written ones (`fulgurite::ops::within_own_size`, held by
 `crates/fulgurite/tests/fixed_container.rs` and
 `crates/fulgurite-shell/tests/wrapper_contract.rs`, which since M96 has
-a case for every hand-written container `scripts/check_wrappers.sh`
-finds, because each hand-written list of them had missed one). The lesson
+a case for every hand-written container, because each hand-written list
+of them had missed one; since M98 the containers are found from the
+program, by what each node owns in its table, because a scan of how a
+`layout` is spelled had missed a UFCS call). The lesson
 outlived the defect: if you are driving an application in a test,
 **assert that the action landed** — a changed count, a `handled` flag —
 and not only that two results match.
