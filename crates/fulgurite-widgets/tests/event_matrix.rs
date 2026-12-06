@@ -95,6 +95,16 @@
 //!   release are handled and change the frame has a focusable node there
 //!   that some key changes the frame from, and an action that does. Kinds
 //!   decided pointer-only are listed with the reason (`REACH_EXEMPT`).
+//! - **bubble** — an action its target declined (M98/T98.2,
+//!   R-m-widgets-other-2): every action kind but `Focus` (which walks
+//!   nothing) posted to every catalogue node the pass would deliver to,
+//!   with every `Collapsible` open and the `SplitPane` given a height so
+//!   what they hold is a target. No ancestor takes it and no application
+//!   handler runs, read from the pass's own `Consumed` (the taker, and
+//!   whether a handler ran). By design, a `ScrollPage` is the enclosing
+//!   scroller's (`SCROLLS_A_PAGE`) and a part's disclosure its owner's
+//!   (`TAKEN_BY_ITS_OWNER`); `Default` and `ContextMenu` bubble by design
+//!   and are `Na`, each reason held by a printed count of cases that did.
 //!
 //! Beside the table, one sweep over a variant the table does not cross:
 //! **cancel** (M97/T97.10, [`cancel`]) — a press, a drag and a
@@ -510,9 +520,10 @@ enum Rl {
     Layout,
     Paint,
     Reach,
+    Bubble,
 }
 
-const RULES: [Rl; 10] = [Rl::Trap, Rl::Live, Rl::Reveal, Rl::Rehover, Rl::Filter, Rl::Marked, Rl::Own, Rl::Layout, Rl::Paint, Rl::Reach];
+const RULES: [Rl; 11] = [Rl::Trap, Rl::Live, Rl::Reveal, Rl::Rehover, Rl::Filter, Rl::Marked, Rl::Own, Rl::Layout, Rl::Paint, Rl::Reach, Rl::Bubble];
 
 /// **The host's entries that are not events** (M98/T98.0): composition,
 /// paste, the caret and copy queries, and the resets a window makes. Each
@@ -624,13 +635,14 @@ struct Row {
     layout: C,
     paint: C,
     reach: C,
+    bubble: C,
 }
 
 impl Row {
     /// A row no rule applies to, for one reason that holds for every rule
     /// (the input reaches no node, or no host sends it).
     const fn na(why: &'static str) -> Row {
-        Row { trap: Na(why), live: Na(why), reveal: Na(why), rehover: Na(why), filter: Na(why), marked: Na(why), own: Na(why), layout: Na(why), paint: Na(why), reach: Na(why) }
+        Row { trap: Na(why), live: Na(why), reveal: Na(why), rehover: Na(why), filter: Na(why), marked: Na(why), own: Na(why), layout: Na(why), paint: Na(why), reach: Na(why), bubble: Na(why) }
     }
 
     fn get(&self, r: Rl) -> C {
@@ -645,6 +657,7 @@ impl Row {
             Rl::Layout => self.layout,
             Rl::Paint => self.paint,
             Rl::Reach => self.reach,
+            Rl::Bubble => self.bubble,
         }
     }
 }
@@ -669,6 +682,9 @@ const HOOKS: &str = "addressed to the program's hook (`Program::on_menu`, `Progr
 const PER_ACTION_REACH: &str = "one of `REACH_ACTIONS`, judged together in the ActDefault cell: a member needs some action, not each";
 const ACT_REHOVER: &str = "a re-hover follows any focus input that moved content by one path (the pump's re-hover after `reveal_owed`), whichever action it was: the ActDefault and ActFocus cells judge it";
 const SCROLLS_BY_INTENT: &str = "scrolls by intent; revealing would undo it";
+const NOT_ACTION: &str = "not an action: the bubble column judges an action its target declined; a press, key or character that bubbles is each container's to refuse (`ctx.target`, M57/A4), and its walk out of a modal is the trap's";
+const BUBBLES_DEFAULT: &str = "bubbles by design: pass 2 runs the nearest ancestor's activation handler for a default action its target declined, as a click on a button's label activates the button (held by `bubble`'s count of such cases)";
+const BUBBLES_CONTEXT: &str = "bubbles by design: a context request walks to the nearest ancestor that offers a menu (M90/T90.3, `request_context`; held by `bubble`'s count of such cases)";
 
 /// **The event rows** — every [`EventKind`], with no wildcard arm: a
 /// variant added to `Event` fails core's `Event::kind` until it has a
@@ -687,6 +703,7 @@ fn ev_row(k: EventKind) -> Row {
             layout: Na(OWN_BOX_INPUT),
             paint: Na(OWN_BOX_INPUT),
             reach: Na(REACH_FROM),
+            bubble: Na(NOT_ACTION),
         },
         E::PointerUp => Row {
             trap: By("trap"),
@@ -699,6 +716,7 @@ fn ev_row(k: EventKind) -> Row {
             layout: Na(OWN_BOX_INPUT),
             paint: Na(OWN_BOX_INPUT),
             reach: Na(REACH_FROM),
+            bubble: Na(NOT_ACTION),
         },
         E::PointerMove => Row {
             trap: By("trap"),
@@ -711,6 +729,7 @@ fn ev_row(k: EventKind) -> Row {
             layout: Na(OWN_BOX_INPUT),
             paint: Na(OWN_BOX_INPUT),
             reach: Na(REACH_NOT),
+            bubble: Na(NOT_ACTION),
         },
         E::Scroll => Row {
             trap: By("trap"),
@@ -723,6 +742,7 @@ fn ev_row(k: EventKind) -> Row {
             layout: Na(OWN_BOX_INPUT),
             paint: Na(OWN_BOX_INPUT),
             reach: Na(REACH_NOT),
+            bubble: Na(NOT_ACTION),
         },
         E::Key => Row {
             trap: By("trap"),
@@ -735,6 +755,7 @@ fn ev_row(k: EventKind) -> Row {
             layout: Na(OWN_BOX_INPUT),
             paint: Na(OWN_BOX_INPUT),
             reach: By("reach"),
+            bubble: Na(NOT_ACTION),
         },
         E::Text => Row {
             trap: By("trap"),
@@ -747,6 +768,7 @@ fn ev_row(k: EventKind) -> Row {
             layout: Na(OWN_BOX_INPUT),
             paint: Na(OWN_BOX_INPUT),
             reach: Na(REACH_NOT),
+            bubble: Na(NOT_ACTION),
         },
         // A cancel goes to the capture and activates nothing (T44.4);
         // pressed inside the modal and cancelled there, it must change
@@ -762,6 +784,7 @@ fn ev_row(k: EventKind) -> Row {
             layout: Na(OWN_BOX_INPUT),
             paint: Na(OWN_BOX_INPUT),
             reach: Na(REACH_NOT),
+            bubble: Na(NOT_ACTION),
         },
         E::PointerLeft => Row {
             // M98/T98.0: no walk to bound. It goes to `track_hover`'s leave,
@@ -778,6 +801,7 @@ fn ev_row(k: EventKind) -> Row {
             layout: Na(OWN_BOX_INPUT),
             paint: Na(OWN_BOX_INPUT),
             reach: Na(REACH_NOT),
+            bubble: Na(NOT_ACTION),
         },
         E::Hover | E::Leave => Row::na(SYNTH_ONE),
         // Delivered by `tell_focus` through `pass::deliver`, which walks
@@ -804,6 +828,7 @@ fn ev_row(k: EventKind) -> Row {
             layout: Na(OWN_BOX_INPUT),
             paint: Na(OWN_BOX_INPUT),
             reach: Na("promoted to a press and a release: the PointerDown and PointerUp rows'"),
+            bubble: Na(NOT_ACTION),
         },
         E::Modifiers => Row::na("modifier state: `dispatch_at` keeps it in `input.mods` and returns before any node is asked"),
         E::Action => Row::na(AS_ACTIONS),
@@ -830,6 +855,7 @@ fn act_row(k: ActionKind) -> Row {
             layout: Na(OWN_BOX_INPUT),
             paint: Na(OWN_BOX_INPUT),
             reach: By("reach"),
+            bubble: Na(BUBBLES_DEFAULT),
         },
         A::Focus => Row {
             trap: By("trap"),
@@ -842,6 +868,7 @@ fn act_row(k: ActionKind) -> Row {
             layout: Na(OWN_BOX_INPUT),
             paint: Na(OWN_BOX_INPUT),
             reach: Na("focus is the keyboard path's first step, judged in the Key cell"),
+            bubble: Na("dispatch's own: the Action arm focuses its target, if focusable, and returns before any node is asked, so nothing walks; what it pushes is the reveal's scroller, which the reveal column judges"),
         },
         A::Increment | A::Decrement | A::SetValue | A::Expand | A::Collapse => Row {
             trap: By("trap"),
@@ -857,6 +884,7 @@ fn act_row(k: ActionKind) -> Row {
             layout: Na(OWN_BOX_INPUT),
             paint: Na(OWN_BOX_INPUT),
             reach: if matches!(k, A::SetValue) { Na(REACH_NOT) } else { Na(PER_ACTION_REACH) },
+            bubble: By("bubble"),
         },
         A::ContextMenu => Row {
             trap: By("trap"),
@@ -869,6 +897,7 @@ fn act_row(k: ActionKind) -> Row {
             layout: Na(OWN_BOX_INPUT),
             paint: Na(OWN_BOX_INPUT),
             reach: Na(REACH_NOT),
+            bubble: Na(BUBBLES_CONTEXT),
         },
         A::ScrollPage => Row {
             trap: By("trap"),
@@ -881,6 +910,7 @@ fn act_row(k: ActionKind) -> Row {
             layout: Na(OWN_BOX_INPUT),
             paint: Na(OWN_BOX_INPUT),
             reach: Na(REACH_NOT),
+            bubble: By("bubble"),
         },
     }
 }
@@ -900,6 +930,7 @@ fn host_row(h: HostEntry) -> Row {
             layout: Na(OWN_BOX_INPUT),
             paint: Na(OWN_BOX_INPUT),
             reach: Na(REACH_NOT),
+            bubble: Na(NOT_ACTION),
         },
         H::Paste => Row {
             trap: By("trap"),
@@ -912,6 +943,7 @@ fn host_row(h: HostEntry) -> Row {
             layout: Na(OWN_BOX_INPUT),
             paint: Na(OWN_BOX_INPUT),
             reach: Na(REACH_NOT),
+            bubble: Na(NOT_ACTION),
         },
         H::Caret | H::Copy => Row { live: By("live"), ..Row::na(QUERY) },
         H::Resize => Row {
@@ -925,6 +957,7 @@ fn host_row(h: HostEntry) -> Row {
             layout: By("layout"),
             paint: By("paint"),
             reach: Na(NOT_INPUT),
+            bubble: Na(NOT_ACTION),
         },
         H::Scale | H::Insets | H::Density => Row {
             trap: Na(NOT_INPUT),
@@ -937,6 +970,7 @@ fn host_row(h: HostEntry) -> Row {
             layout: Na(OWN_BOX_RESIZE),
             paint: Na(OWN_BOX_RESIZE),
             reach: Na(NOT_INPUT),
+            bubble: Na(NOT_ACTION),
         },
     }
 }
@@ -1924,6 +1958,123 @@ fn reveal() {
     println!("reveal: {} candidates; cases taken by the focus {taken:?}; never out of view {unplaced:?}; disclosure cases left to an owner {owner_used}", cands.len());
     assert!(owner_used > 0, "`TAKEN_BY_ITS_OWNER` names no candidate any more: remove the stale entry");
     out.finish("reveal");
+}
+
+// ---- bubble -----------------------------------------------------------------
+
+/// **Kinds an action that pages bubbles to by design** (M98/T98.2): a
+/// scroller declines a `ScrollPage` across its axis so that an outer one
+/// on that axis takes it (`scroll.rs`), so a page request on a node that
+/// does not scroll is the enclosing scroller's, as PageDown is.
+const SCROLLS_A_PAGE: &[&str] = &["scrollview"];
+
+impl<I: Invalidation> Side<I> {
+    /// **Post `a` at node `i` and answer who took it**: the pass's own
+    /// record (`Consumed::taker_since`, which the host does not publish),
+    /// whether an application handler ran, and where focus went. Through
+    /// `pass::dispatch_overlaid_into`, the call `Host::pump` makes for a
+    /// queued event; everything is marked after, so the frame the next
+    /// pump paints is whole on both strategies.
+    fn taken_by(&mut self, i: usize, a: Action) -> (Option<u32>, bool, Option<u32>) {
+        let ev = Event::Action { node: i as u32, action: a };
+        let mut consumed = fulgurite::pass::Consumed::default();
+        let mark = consumed.mark();
+        let h = &mut self.h;
+        let _ = fulgurite::pass::dispatch_overlaid_into(&mut h.app, &h.styles, &mut h.states, &mut h.input, &h.driver.overlays, &ev, &mut consumed);
+        let r = (consumed.taker_since(mark), consumed.ran(), h.input.focus);
+        h.invalidate_all();
+        self.pump();
+        self.pump();
+        r
+    }
+}
+
+/// The catalogue with every `Collapsible` open and the `SplitPane` given
+/// a height, so what each holds is on screen and a target: the pass
+/// refuses an action aimed at a hidden node or one with no area
+/// (`pass::gone`), and the split lays out 0 px tall in the catalogue's
+/// column, so with the split's own guard deleted the column stayed green
+/// (M98/T98.2).
+fn opened() -> Pair {
+    let mut p = Pair::new(vec![Rule::new(Selector::Id("SplitPane"), Patch::new().height(Length::Fixed(80.0)))]);
+    let shut: Vec<usize> = catalogue_span().filter(|&i| p.b.h.app.ui.node(i).kind_name() == "collapsible").collect();
+    for &c in &shut {
+        each!(p, s => { s.h.action(c as u32, Action::Expand); s.pump(); s.pump() });
+    }
+    assert!(!shut.is_empty(), "setup: the catalogue holds no `Collapsible`");
+    p
+}
+
+#[test]
+fn bubble() {
+    let mut out = Out::default();
+    let mut p = opened();
+    let span = catalogue_span();
+    // (kind, taker's kind) for every action an ancestor took by design.
+    let mut by_design: BTreeMap<(ActionKind, String), usize> = BTreeMap::new();
+    let (mut owner_used, mut rebuilt) = (0usize, 0usize);
+    // What the pass would refuse as gone is no target: listed, so a
+    // container left with no area is visible in the output.
+    let (targets, gone): (Vec<usize>, Vec<usize>) = span.clone().partition(|&i| !fulgurite::pass::gone(T.len(), &p.b.h.styles, &p.b.h.states, i));
+    println!("bubble: not targets, gone (hidden or no area): {:?}", gone.iter().map(|&i| name(&p.b, i)).collect::<Vec<_>>());
+    assert!(targets.iter().any(|&i| T[i].parent as usize == idx("SplitPane")), "setup: nothing the split holds is a target");
+    for &i in &targets {
+        for &kind in ActionKind::ALL {
+            // `Na` in the table: nothing walks.
+            if kind == ActionKind::Focus {
+                continue;
+            }
+            let a = action_of(kind);
+            let focus0 = each!(p, s => s.h.input.focus);
+            let (rb, re) = each!(p, s => s.taken_by(i, a));
+            let who = name(&p.b, i);
+            let sub = subtree_range(T, i);
+            let mut moved = false;
+            for (side, (taker, ran, focus), f0) in [("boundaries", rb, focus0.0), ("everything", re, focus0.1)] {
+                moved |= taker.is_some() || ran || focus != f0;
+                // Who took it, if not the target or what it holds.
+                let outside = taker.filter(|t| !sub.contains(&(*t as usize)));
+                let taker_kind = outside.map(|t| p.b.h.app.ui.node(t as usize).kind_name().to_string());
+                let mut fail = None;
+                if let Some(t) = outside {
+                    let tk = taker_kind.clone().unwrap_or_default();
+                    let owner = TAKEN_BY_ITS_OWNER.iter().any(|(id, _)| who.contains(id)) && T[i].parent == t;
+                    let scroller = kind == ActionKind::ScrollPage && SCROLLS_A_PAGE.contains(&tk.as_str());
+                    if matches!(kind, ActionKind::Default | ActionKind::ContextMenu) || scroller {
+                        *by_design.entry((kind, tk)).or_default() += 1;
+                    } else if owner {
+                        owner_used += 1;
+                    } else {
+                        fail = Some(format!("{side}: a {a:?} action aimed at {who} (node {i}), which declined it, was taken by its ancestor {tk} #{} (node {t})", T[t as usize].wid));
+                    }
+                }
+                if ran && !matches!(kind, ActionKind::Default) && taker.is_none_or(|t| !sub.contains(&(t as usize))) {
+                    fail = Some(format!("{side}: a {a:?} action aimed at {who} (node {i}) ran an application handler"));
+                }
+                if ran && kind == ActionKind::Default && taker.is_none_or(|t| t as usize != i) {
+                    *by_design.entry((kind, "a handler".to_string())).or_default() += 1;
+                }
+                if !matches!(kind, ActionKind::Default | ActionKind::ContextMenu) {
+                    out.case(Rl::Bubble, V::Act(kind), fail);
+                }
+            }
+            // Whatever an action changed, the next target starts from the
+            // catalogue as built.
+            if moved {
+                p = opened();
+                rebuilt += 1;
+            }
+        }
+    }
+    println!("bubble: {} targets x {} action kinds (less Focus); rebuilt after {rebuilt}; taken by an ancestor by design {by_design:?}; parts left to their owner {owner_used}", targets.len(), ActionKind::ALL.len());
+    // The two kinds that bubble by design are `Na` in the table; each
+    // reason is held by a case here.
+    for k in [ActionKind::Default, ActionKind::ContextMenu] {
+        let n: usize = by_design.iter().filter(|((kk, _), _)| *kk == k).map(|(_, n)| n).sum();
+        assert!(n > 0, "{k:?} is `Na` as bubbling by design, and no case bubbled: the reason is stale");
+    }
+    assert!(targets.len() >= 60, "setup: only {} catalogue targets", targets.len());
+    out.finish("bubble");
 }
 
 // ---- re-hover ---------------------------------------------------------------

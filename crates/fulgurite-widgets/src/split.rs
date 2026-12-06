@@ -728,9 +728,15 @@ impl<W: Widget, S: TextStorage> Node for Collapsible<W, S> {
             // Enter toggled).
             Event::Key { key: Key::Enter | Key::Space, down: true } if cx.target == cx.node => self.toggle(),
             // A screen reader's open and close (M54/T54.4): each only
-            // when it changes something.
+            // when it changes something. A `Collapse` only **aimed at this
+            // node** (M98/T98.2, R-m-widgets-other-2): an action bubbles
+            // from its target as a key does, so one aimed at what the open
+            // section holds (a closed inner section, a shut pick list, a
+            // label) folded this one. An `Expand` cannot bubble here: what
+            // a shut section holds is hidden, and the pass refuses an
+            // action aimed at a hidden node (`pass::gone`).
             Event::Action { action: fulgurite::Action::Expand, .. } if !self.open => self.toggle(),
-            Event::Action { action: fulgurite::Action::Collapse, .. } if self.open => self.toggle(),
+            Event::Action { action: fulgurite::Action::Collapse, .. } if cx.target == cx.node && self.open => self.toggle(),
             _ => false,
         }
     }

@@ -1578,6 +1578,23 @@ decision.
   take the open modal's span (`Option<Range<usize>>`, `None` with no
   overlay list), and so does `pass::reveal` (R-m-close-1); `pass::modal_span` is new and public, for a host that
   delivers outside the pass (the driver's clocks and focus funnel).
+- **T98.2: the bubble column reads the taker from the pass, and its
+  first build judged nothing inside the split.** `Host` does not publish
+  who took an event, so the column calls `pass::dispatch_overlaid_into`
+  (the call `Host::pump` makes) with its own `Consumed`. With
+  `SplitPane`'s target guard deleted it stayed green: the catalogue lays
+  the split out 0 px tall, and the pass refuses an action aimed at a node
+  with no area (`pass::gone`), so its panes were never targets. The
+  column now gives the split a height, prints what it skips as gone, and
+  asserts that something the split holds is a target. `Focus` is `Na`:
+  the Action arm focuses its target or nothing and returns before any
+  node is asked; what it pushes is the reveal's scroller. `ScrollPage`
+  bubbles by design to the enclosing scroller (172 cases, the page): a
+  scroller declines the other axis's page so an outer one takes it.
+- **T98.2: only `Collapse`'s guard is built.** An `Expand` cannot bubble
+  to a `Collapsible`: it is taken only when the section is shut, and what
+  a shut section holds is hidden, which the pass refuses as a target. No
+  case could show it, so the arm is unchanged.
 
 ## Appendix — every finding, its task and its status
 
