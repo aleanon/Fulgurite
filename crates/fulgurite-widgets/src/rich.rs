@@ -1178,6 +1178,28 @@ fn link_from(b: &[u8], open: usize) -> Option<(usize, usize, usize)> {
     (k < b.len() && k > t).then_some((j, t, k + 1))
 }
 
+/// **Markdown's source lines**, each with its byte offset: CommonMark's
+/// line endings, `\n`, `\r\n` and a lone `\r` (M98/R-m-close-5; a split
+/// at `'\n'` set the line after a lone `\r` in a heading). Every other
+/// `fulgurite::text::ends_line` character is not a CommonMark line ending:
+/// it is whitespace (`char::is_whitespace`) to the word split
+/// (`split_whitespace`), so it is never inside a span the measurer sees.
+/// `Markdown` and [`link_target`] read the same lines through it. Like
+/// `str::split('\n')`, a source ending in a break has a last, empty line.
+fn source_lines(src: &str) -> impl Iterator<Item = (usize, &str)> {
+    let mut at = 0usize;
+    core::iter::from_fn(move || {
+        let rest = src.get(at..)?;
+        // line-break: CommonMark's three line endings, the Markdown source's
+        // own (the doc above).
+        let end = rest.find(['\n', '\r']).unwrap_or(rest.len());
+        let sep = if rest[end..].starts_with("\r\n") { 2 } else { 1 };
+        let base = at;
+        at += end + sep;
+        Some((base, &rest[..end]))
+    })
+}
+
 /// Link `n`'s target in `src` — M87/T87.3: the `n`th `[text](target)` in
 /// source order, counted the way `Markdown` counts it (the same scanner
 /// over the same lines), so a `LinkedMarkdown` handler handed `n` in
@@ -1185,11 +1207,8 @@ fn link_from(b: &[u8], open: usize) -> Option<(usize, usize, usize)> {
 /// holds. `None` past the last link.
 pub fn link_target(src: &str, n: usize) -> Option<&str> {
     let mut seen = 0usize;
-    let mut at = 0usize;
     let mut found = None;
-    for line in src.split('\n') {
-        let base = at;
-        at += line.len() + 1;
+    for (base, line) in source_lines(src) {
         let trimmed = line.trim_start();
         let indent = line.len() - trimmed.len();
         if found.is_some() || trimmed.is_empty() {
@@ -1336,10 +1355,7 @@ impl<S: 'static, const LINKS: bool> Markdown<S, LINKS> {
         let text = core::mem::take(&mut self.inner.text);
         let theme = self.theme;
         let mut blank_pending = false;
-        let mut next = 0usize;
-        for line in text.split('\n') {
-            let base = next;
-            next += line.len() + 1;
+        for (base, line) in source_lines(&text) {
             let trimmed = line.trim_start();
             let indent = line.len() - trimmed.len();
             if trimmed.is_empty() {

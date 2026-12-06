@@ -2022,6 +2022,11 @@ decision.
   set with `\r\n`, a lone `\r` or another `ends_line` character reads
   back with `'\n'` (an area) or without it (a single-line field).
 
+- **T98.6's index half found R-m-close-5.** The Markdown parser's reason
+  for splitting at `'\n'` was to be "CommonMark's lines", and CommonMark
+  has a lone `\r` too. `rich::source_lines` splits at all three and is
+  the one reader for the parser and `link_target`.
+
 ## Appendix — every finding, its task and its status
 
 <!-- ledger:start -->
@@ -2074,4 +2079,5 @@ decision.
 | R-m-close-2 | S4 | T98.3 | fixed | `d53261b1`: the ×'s box is the band `hit` answers; drag off 2 to 0 |
 | R-m-close-3 | S3 | T98.4 | fixed | `cced5a73`: `copy` guarded, the key spent on the screen; the sweep's copy and Ctrl+C over a panicking selection, failed false to true |
 | R-m-close-4 | S3 | T98.6 | open | an application's `set_str`, `new` and `insert` keep line breaks the field cannot lay out (found by T98.6's index half) |
+| R-m-close-5 | S4 | T98.6 | open | `Markdown` ends a line at `'\n'` only, so a lone `\r` joins two lines (found by T98.6's index half) |
 <!-- ledger:end -->

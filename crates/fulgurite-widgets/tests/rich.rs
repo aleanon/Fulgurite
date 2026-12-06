@@ -311,3 +311,23 @@ fn a_marker_inside_a_word_splits_it_without_a_gap() {
     assert!(!r.spans()[1].space);
     assert!(r.spans()[2].space, "and the word's last segment keeps its gap");
 }
+
+/// **A lone `\r` ends a Markdown line, as `\n` and `\r\n` do** —
+/// M98/R-m-close-5: CommonMark's three line endings. The parser split its
+/// source at `'\n'` only, so `"# Title\rbody"` set `body` in the heading.
+/// U+2028 is not a CommonMark line ending; it is whitespace to the word
+/// split, and stays inside the line.
+#[test]
+fn a_lone_carriage_return_ends_a_markdown_line() {
+    for src in ["# Title\nbody", "# Title\r\nbody", "# Title\rbody"] {
+        let m = Markdown::new(src);
+        let r = m.rich();
+        let got: Vec<_> = (0..r.spans().len()).map(|i| (r.span_str(i).to_string(), r.spans()[i].scale, r.spans()[i].br)).collect();
+        println!("{src:?}: {got:?}");
+        assert_eq!(r.span_str(1), "body", "{src:?}: {got:?}");
+        assert_eq!(r.spans()[1].scale, 1.0, "{src:?}: the body was set in the heading: {got:?}");
+        assert!(r.spans()[1].br, "{src:?}: the body does not start its own line: {got:?}");
+    }
+    // A link's index counts the same lines: the second link's target.
+    assert_eq!(fulgurite_widgets::rich::link_target("a [x](t)\r[y](u)\r\n[z](v)", 2), Some("v"));
+}
