@@ -1692,7 +1692,7 @@ decision.
 | R-m-platform-1 | S3 | T98.5 | fixed | `49e54ea2`: the reset is a struct update from the default; presses after R 1 to 2 (Enter, Space), surviving fields 5 to 0 |
 | R-m-platform-3 | S4 | T98.34 | open | read only: three window-crate diagnostics bypass the hook |
 | R-m-platform-4 | S3 | T98.15 | open | `mem::swap`, `Option::take` and `drain(0..)` pass the frame-take scan |
-| R-m-platform-5 | S4 | T98.5 | open | read only: the cursor cache outlives a recreated window |
+| R-m-platform-5 | S4 | T98.5 | fixed | `f77d6540`: shown red by a unit test over `suspend_slots`; the slot's `Shown` replaced whole, kept mirrors 2 to 0 |
 | R-m-gpu-1 | S3 | T98.16 | open | the cache-bounds scan misses VecDeque, aliases and other maps |
 | R-m-gpu-2 | S3 | T98.26 | open | the glyph and path atlases never shrink |
 | R-m-gpu-3 | S3 | T98.27 | open | glass re-runs an O(n²) window search every frame |
