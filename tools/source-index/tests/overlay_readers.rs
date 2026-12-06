@@ -137,6 +137,10 @@ fn is_sink_type(t: &syn::Type, impls: &BTreeSet<String>, params: &BTreeSet<Strin
     ids.contains(SINK) || ids.iter().any(|i| impls.contains(i) || params.contains(i))
 }
 
+/// A function's name, its sink-bounded generics, its sink bindings, and
+/// every binding's declared type name.
+type FnScope = (String, BTreeSet<String>, BTreeSet<String>, BTreeMap<String, String>);
+
 struct Reader {
     at: String,
     key: String,
@@ -152,7 +156,7 @@ struct Scan<'a> {
     impl_ctx: Vec<(Option<String>, BTreeSet<String>)>,
     /// Per function: its name, its sink-bounded generics, its sink
     /// bindings, and every binding's declared type name (for `p.f`).
-    fns: Vec<(String, BTreeSet<String>, BTreeSet<String>, BTreeMap<String, String>)>,
+    fns: Vec<FnScope>,
     out: Vec<Reader>,
     seen_methods: usize,
 }

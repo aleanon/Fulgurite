@@ -309,16 +309,14 @@ impl<'ast> Visit<'ast> for Body<'_> {
             // A `&mut` buffer handed to a function.
             for (i, a) in args.iter().enumerate() {
                 if let syn::Expr::Reference(r) = a {
-                    if r.mutability.is_some() && self.buffer_place(&r.expr) {
-                        if mem_fn(&path).is_none() {
-                            self.passes.push(Pass {
-                                line: line(c.func.span()),
-                                place: norm(a),
-                                param: ident_of(&r.expr).filter(|n| self.params.contains(n)),
-                                callee: path.last().cloned().unwrap_or_default(),
-                                arg: i,
-                            });
-                        }
+                    if r.mutability.is_some() && self.buffer_place(&r.expr) && mem_fn(&path).is_none() {
+                        self.passes.push(Pass {
+                            line: line(c.func.span()),
+                            place: norm(a),
+                            param: ident_of(&r.expr).filter(|n| self.params.contains(n)),
+                            callee: path.last().cloned().unwrap_or_default(),
+                            arg: i,
+                        });
                     }
                 } else if let Some(n) = ident_of(a).filter(|n| self.params.contains(n)) {
                     // A `&mut` parameter handed on as itself.

@@ -603,6 +603,10 @@ impl<S: TextBuffer> TextArea<S> {
     /// have said. Never slices: every offset comes from `get`, which the
     /// leaf tier needs (`crate::edit`'s module note).
     fn move_line_logical(&mut self, delta: i32) -> bool {
+        // line-break: a `TextArea`'s value holds only `'\n'` as a line break:
+        // typing, paste and composition keep each `ends_line` character as
+        // one (`edit::printable`), and an application's `set_str` and
+        // `insert` too (`edit::line_breaks`, R-m-close-4)
         let t = self.text.as_ref();
         let caret = self.caret.min(t.len());
         let before = t.get(..caret).unwrap_or("");
@@ -633,6 +637,10 @@ impl<S: TextBuffer> TextArea<S> {
     /// own, between newlines, not the visual line a wrap made: that is
     /// the line a user typed and the one a `\n` ends.
     pub fn move_home(&mut self) -> bool {
+        // line-break: a `TextArea`'s value holds only `'\n'` as a line break:
+        // typing, paste and composition keep each `ends_line` character as
+        // one (`edit::printable`), and an application's `set_str` and
+        // `insert` too (`edit::line_breaks`, R-m-close-4)
         let t = self.text.as_ref();
         let at = t[..self.caret].rfind('\n').map_or(0, |k| k + 1);
         core::mem::replace(&mut self.caret, at) != at
@@ -640,6 +648,10 @@ impl<S: TextBuffer> TextArea<S> {
 
     /// To the end of the caret's line, before its newline.
     pub fn move_end(&mut self) -> bool {
+        // line-break: a `TextArea`'s value holds only `'\n'` as a line break:
+        // typing, paste and composition keep each `ends_line` character as
+        // one (`edit::printable`), and an application's `set_str` and
+        // `insert` too (`edit::line_breaks`, R-m-close-4)
         let t = self.text.as_ref();
         let at = t[self.caret..].find('\n').map_or(t.len(), |k| self.caret + k);
         core::mem::replace(&mut self.caret, at) != at
@@ -750,6 +762,10 @@ impl<S: TextBuffer> TextArea<S> {
     ///
     /// [`paint_lines`]: TextArea::paint_lines
     fn caret_at(&self, size: f32) -> (f32, f32) {
+        // line-break: a `TextArea`'s value holds only `'\n'` as a line break:
+        // typing, paste and composition keep each `ends_line` character as
+        // one (`edit::printable`), and an application's `set_str` and
+        // `insert` too (`edit::line_breaks`, R-m-close-4)
         if self.clusters.as_slice().is_empty() {
             let head = &self.text.as_ref()[..self.caret.min(self.text.as_ref().len())];
             let line = head.matches('\n').count();
@@ -786,6 +802,10 @@ impl<S: TextBuffer> TextArea<S> {
     /// caret at the box's origin). With no line height either, the value
     /// is one run as before.
     fn paint_lines(&self, inner: [f32; 4], s: &NodeState, out: &mut dyn Painter) {
+        // line-break: a `TextArea`'s value holds only `'\n'` as a line break:
+        // typing, paste and composition keep each `ends_line` character as
+        // one (`edit::printable`), and an application's `set_str` and
+        // `insert` too (`edit::line_breaks`, R-m-close-4)
         let text = self.text.as_ref();
         let cl = self.clusters.as_slice();
         let lh = self.line_h;
@@ -967,6 +987,10 @@ impl<S: TextBuffer> TextArea<S> {
     ///
     /// [`paint_lines`]: TextArea::paint_lines
     fn selection_runs(&self, sel: &core::ops::Range<usize>, mut f: impl FnMut(f32, f32, fulgurite::cx::LineIx)) {
+        // line-break: a `TextArea`'s value holds only `'\n'` as a line break:
+        // typing, paste and composition keep each `ends_line` character as
+        // one (`edit::printable`), and an application's `set_str` and
+        // `insert` too (`edit::line_breaks`, R-m-close-4)
         let cl = self.clusters.as_slice();
         // **Only the lines in view** (M97/T97.27, R-k-widgets-text-3): the
         // window `paint_lines` paints, from the scroll and the box height
@@ -1095,6 +1119,10 @@ impl<S: TextBuffer> TextArea<S> {
     /// in, at the nearest column** (M96/T96.15, R-j-text-3): `caret_at`'s
     /// inverse. It answered the text's end for every press.
     fn offset_at(&self, x: f32, y: f32) -> usize {
+        // line-break: a `TextArea`'s value holds only `'\n'` as a line break:
+        // typing, paste and composition keep each `ends_line` character as
+        // one (`edit::printable`), and an application's `set_str` and
+        // `insert` too (`edit::line_breaks`, R-m-close-4)
         let line = if self.line_h > 0.0 { fulgurite::cx::line_ix((y / self.line_h).max(0.0) as usize) } else { 0 };
         let cl = self.clusters.as_slice();
         let len = self.text.as_ref().len();
@@ -1434,6 +1462,8 @@ impl<S: TextBuffer> Node for TextArea<S> {
                 self.commit_preedit();
                 false
             }
+            // line-break: Enter and a typed separator write `'\n'`, the
+            // one break this field keeps.
             // A newline is the one key a single-line field must refuse
             // and this one must accept. Typed, it arrives as Enter; pasted,
             // it arrives whole through `Node::paste` (M45/T45.7) — never as

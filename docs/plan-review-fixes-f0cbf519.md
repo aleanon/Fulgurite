@@ -2027,6 +2027,23 @@ decision.
   has a lone `\r` too. `rich::source_lines` splits at all three and is
   the one reader for the parser and `link_target`.
 
+- **T98.6's index half (rule 13), carried by M98b.**
+  `tools/source-index/tests/line_breaks.rs` (in `just scans`) reads the
+  predicate's set from `ends_line`'s own body and lists every literal in
+  `crates/fulgurite-widgets/src` (outside `#[cfg(test)]`) that is or holds
+  one of its characters, in an expression, a pattern or a macro's tokens,
+  and every `.lines()` call: 31 sites in 13 functions, each now with a
+  `// line-break:` reason in its function (`printable` and `line_breaks`
+  are the filters; `TextArea`'s helpers and `line_at` read a value that
+  holds only `'\n'`; the Enter arm and `Markdown`'s published value write
+  one; `rich::source_lines` splits at CommonMark's three). The plan's
+  list of 15 `split`/`find`/`lines`/`==` matches was the spelling count;
+  the literal count is twice it. Writing the reasons found R-m-close-4
+  (the area's reason was false for an application's `set_str`) and
+  R-m-close-5 (Markdown's was false for a lone `\r`), each fixed rather
+  than excused. Plants (build): a `split('\n')`, a named separator
+  const, a `.lines()`, a CR LF in `matches!`, a dropped reason.
+
 ## Appendix — every finding, its task and its status
 
 <!-- ledger:start -->

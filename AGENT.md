@@ -1818,7 +1818,8 @@ that holds a family of sites (every `impl Node`, every `arena_mut`, every
 dispatch call, every `Patch` setter, every `caret::spans` caller, every
 function handed a pointer release, every reader of an overlay sink, every
 take of a kept buffer, every store a renderer keeps, every `Node` hook
-the hostile session test must override) reads
+the hostile session test must override, every line-break literal in the
+widgets) reads
 one parsed index of the source,
 `tools/source-index`, from that crate's tests, which `just scans` runs and
 `just check` and `just ci` include; their plants are the `build` tier's,

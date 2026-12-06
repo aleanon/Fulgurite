@@ -48,7 +48,7 @@ struct Types<'a> {
 }
 
 impl Types<'_> {
-    fn strip<'t>(t: &'t syn::Type) -> &'t syn::Type {
+    fn strip(t: &syn::Type) -> &syn::Type {
         match t {
             syn::Type::Reference(r) => Self::strip(&r.elem),
             syn::Type::Paren(p) => Self::strip(&p.elem),

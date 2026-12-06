@@ -815,6 +815,8 @@ impl Node for RichText {
             }
             if k > 0 && !v.is_empty() {
                 if self.spans[k].br {
+                    // line-break: the published value joins a broken line
+                    // with `'\n'`, the break a reader is handed.
                     v.push('\n');
                 } else if self.spans[k - 1].space {
                     v.push(' ');

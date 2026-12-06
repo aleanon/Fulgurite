@@ -123,6 +123,8 @@ pub(crate) fn next_boundary(s: &str, at: usize) -> Option<usize> {
 /// copy otherwise. The leaf profile has no allocator to copy into, so
 /// there it keeps the text up to the first character it would drop.
 pub(crate) fn printable(text: &str, lines: bool) -> Str<'_> {
+    // line-break: this is the filter that makes `'\n'` the one break a
+    // multi-line field keeps; it asks `ends_line` for the rest
     let ends = fulgurite::text::ends_line;
     let clean = |c: char| !(c.is_control() || ends(c)) || (lines && c == '\n');
     if !text.contains('\r') && text.chars().all(clean) {
@@ -168,6 +170,8 @@ pub(crate) fn printable(text: &str, lines: bool) -> Str<'_> {
 /// Borrowed when nothing changes; with no allocator, the text up to the
 /// first character it would change.
 pub(crate) fn line_breaks(text: &str, lines: bool) -> Str<'_> {
+    // line-break: this is the filter that makes `'\n'` the one break a
+    // multi-line field keeps; it asks `ends_line` for the rest
     let ends = fulgurite::text::ends_line;
     let kept = |c: char| !ends(c) || (lines && c == '\n');
     if text.chars().all(kept) {
@@ -344,6 +348,8 @@ pub(crate) fn word_at(s: &str, at: usize) -> core::ops::Range<usize> {
 /// The `\n`-delimited line holding `at`, without its line break.
 #[cfg(feature = "editing")]
 pub(crate) fn line_at(s: &str, at: usize) -> core::ops::Range<usize> {
+    // line-break: its callers are `TextArea`'s, whose value holds only `'\n'`
+    // as a break (`printable`, `line_breaks`); a `TextInput`'s holds none
     let at = at.min(s.len());
     // `get`, not a range slice (see `prev_boundary`). An `at` inside a
     // character, which was a panic, answers the string's last line.
