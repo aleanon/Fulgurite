@@ -1866,7 +1866,7 @@ decision.
 | R-m-widgets-text-1 | S2 | T98.6 | fixed | `771e2308`: one predicate, `ends_line`; measurers off it 2 to 0 of 4 (63,488 scalars each), filter column 40 to 0, ellipsis 6 to 0 |
 | R-m-widgets-text-2 | S3 | T98.25 | open | `place_line` quadratic in a line's runs |
 | R-m-widgets-text-3 | S3 | T98.20 | open | the `selectable` exemption's reason is false (Q7) |
-| R-m-widgets-text-4 | S3 | T98.12 | open | the caret-span caller scan misses an alias |
+| R-m-widgets-text-4 | S3 | T98.12 | fixed | `c98407ea`: the caller scan is the index's (4 callers, R7's four spellings red); the pixel sweep over 8 Ctrl+A members, ink past the tint 1 px clean against 4 to 13 with `&[]` (bound 2) |
 | R-m-widgets-text-5 | S4 | T98.31 | open | the stand-in's end caret at the byte width |
 | R-m-widgets-other-1 | S3 | T98.3 | fixed | `f3ac38fb`: the captured release is judged against the ×'s band, both axes and bounds; matrix drag off x PointerUp 6 to 0 (the video track's 4 by design) |
 | R-m-widgets-other-2 | S3 | T98.2 | fixed | `fc81ca0d`: `Collapse` takes `cx.target == cx.node`; matrix bubble x Collapse 2 to 0, the column red on a guardless `SplitPane` |
