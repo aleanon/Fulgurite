@@ -1558,6 +1558,14 @@ decision.
   it and stepped through the whole table. The step now walks inside the
   modal's span when one is open; Shift+Tab out of a dialog with its menu
   open is green (B3).
+- **T98.1: a press elsewhere in a dialog never closed the dialog's
+  menu** (R-m-core-frame-2). `dismiss_outside` returned on any overlay
+  hit, and a `Veil` hits its whole box. It now dismisses only the
+  overlays stacked above the topmost one hit. A press that closes only
+  passive overlays answers handled, so `Boundaries` repaints what closed
+  (a tip's label stayed on screen otherwise); `secondary` no longer
+  re-hits the bare tree after a dismissal, since nothing it dismissed was
+  hit.
 - **T98.1's API breaks (D4).** `pass::deliver` and `pass::tell_focus`
   take the open modal's span (`Option<Range<usize>>`, `None` with no
   overlay list); `pass::modal_span` is new and public, for a host that

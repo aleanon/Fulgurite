@@ -521,9 +521,18 @@ fn overlaid<S: crate::event::App, O: crate::overlay::OverlaySink>(
     // first, and is *consumed* — the click that closes a menu should
     // not also press the button underneath it, which is what every
     // desktop toolkit does and what a user expects.
-    if matches!(ev, Event::PointerDown { .. }) && dismiss_outside(state, style, st, input, ov, ev, consumed) {
-        input.swallow_release = true;
-        return true;
+    //
+    // A press that closed only passive overlays goes on, and answers
+    // handled whatever it then reaches (M98/T98.1): an overlay closed, so
+    // the frame changed, and an unhandled answer left it unmarked.
+    let mut closed = false;
+    if matches!(ev, Event::PointerDown { .. }) {
+        let (consumes, any) = dismiss_outside(state, style, st, input, ov, ev, consumed);
+        if consumes {
+            input.swallow_release = true;
+            return true;
+        }
+        closed = any;
     }
 
     // **Tab and the topmost overlay** — M44/T44.9
@@ -675,16 +684,24 @@ fn overlaid<S: crate::event::App, O: crate::overlay::OverlaySink>(
         on_overlay = (0..ov.len()).rev().find_map(|k| overlay_hit(state.tree(), st, ov.entry(k), p.x, p.y));
     }
 
-    dispatch_at(state, style, st, input, ev, on_overlay, trap, consumed)
+    dispatch_at(state, style, st, input, ev, on_overlay, trap, consumed) || closed
 }
 
-/// **A press outside every open overlay dismisses them**, topmost first
-/// — the body of [`dispatch_overlaid`]'s dismissal, shared by a left
-/// press and (M90/T90.2) a right one. Answers whether a dismissed
-/// overlay consumes the press; then focus has gone back to where the
-/// bottom one opened over (T44.9). A passive overlay (a tooltip) closes
-/// without taking the press, so a press that closed only passive ones
-/// answers `false` and goes on.
+/// **A press outside an open overlay dismisses it**, topmost first —
+/// the body of [`dispatch_overlaid`]'s dismissal, shared by a left press
+/// and (M90/T90.2) a right one. Answers whether a dismissed overlay
+/// consumes the press (then focus has gone back to where the bottom one
+/// it closed opened over, T44.9), and whether it closed any. A passive
+/// overlay (a tooltip) closes without taking the press, so a press that
+/// closed only passive ones answers `(false, true)` and goes on.
+///
+/// **Outside means above the topmost overlay the press hit** —
+/// M98/T98.1 (R-m-core-frame-2). The press dismisses the overlays stacked
+/// over the one it landed on and leaves that one and those under it. It
+/// used to return as soon as *any* overlay was hit, and a `Veil` hits its
+/// whole box, so a menu open inside a dialog was never dismissed by a
+/// press elsewhere in the dialog: the menu stayed, and the press went
+/// through to the control under it.
 fn dismiss_outside<S: crate::event::App, O: crate::overlay::OverlaySink>(
     state: &mut S,
     style: &[Style],
@@ -693,19 +710,19 @@ fn dismiss_outside<S: crate::event::App, O: crate::overlay::OverlaySink>(
     ov: &O,
     ev: &crate::event::Event,
     consumed: &mut Consumed,
-) -> bool {
+) -> (bool, bool) {
     if ov.is_empty() {
-        return false;
+        return (false, false);
     }
-    let Some(p) = ev.position() else { return false };
-    if (0..ov.len()).any(|k| overlay_hit(state.tree(), st, ov.entry(k), p.x, p.y).is_some()) {
-        return false;
-    }
+    let Some(p) = ev.position() else { return (false, false) };
+    // The overlays above the topmost one hit; all of them when none is.
+    let above = (0..ov.len()).rev().find(|&k| overlay_hit(state.tree(), st, ov.entry(k), p.x, p.y).is_some()).map_or(0, |k| k + 1);
     let mut consumes_press = false;
+    let mut closed = false;
     // Topmost first, so the focus the *bottom* overlay opened over is the
     // one that is kept (T44.9).
     let mut back = input.focus;
-    for k in (0..ov.len()).rev() {
+    for k in (above..ov.len()).rev() {
         let at = ov.entry(k);
         let i = at.node as usize;
         let Some((node, _, _)) = overlay_node(state.tree(), st, at) else { continue };
@@ -715,6 +732,7 @@ fn dismiss_outside<S: crate::event::App, O: crate::overlay::OverlaySink>(
         let consumes = node.dismissal_consumes_press();
         if overlay_dismiss(state.tree_mut(), at) {
             consumes_press |= consumes;
+            closed = true;
             consumed.push(i);
             tell_owner(state, at, ev, input, consumed);
             back = take_return(state, style, st, input, i as u32);
@@ -723,7 +741,7 @@ fn dismiss_outside<S: crate::event::App, O: crate::overlay::OverlaySink>(
     if consumes_press {
         input.focus = back;
     }
-    consumes_press
+    (consumes_press, closed)
 }
 
 /// **A secondary button never reaches the press machinery** — M90/T90.2
@@ -772,11 +790,14 @@ fn secondary<S: crate::event::App, O: crate::overlay::OverlaySink>(
     #[cfg(feature = "std")]
     if matches!(*ev, Event::PointerDown { button: PointerButton::Right, .. }) {
         settle_overlays(state, style, st, input, ov);
-        let dismissed = dismiss_outside(state, style, st, input, ov, ev, consumed);
-        // What is under the point now: a dismissed overlay is still in
-        // `ov` until the next paint, and the request belongs to what the
-        // person sees once it has gone.
-        let hit = if dismissed { state.tree().hit(st, 0, x, y) } else { hit };
+        let (_, dismissed) = dismiss_outside(state, style, st, input, ov, ev, consumed);
+        // **What is under the point, with the overlays that remain on top**
+        // — M98/T98.1. A dismissal closes only overlays stacked above the
+        // topmost one the press hit, so none it closed was hit, and the
+        // hit taken above with every overlay on top is already the hit
+        // once they have gone. This re-hit the tree alone after a
+        // dismissal, which ignores the overlays still open: a right press
+        // that closed a menu inside a dialog asked the page behind it.
         let asked = hit.is_some_and(|h| request_context(state, st, input.mods, h.node, Point { x, y }, consumed));
         return Some(dismissed || asked);
     }
