@@ -4,7 +4,10 @@
 > ("R7"): 43 findings, no S0 or S1, 6 S2, 28 S3, 9 S4. This plan fixes all
 > of them in four groups, each closing on its own `just ci-verify`. **R7's
 > Q1–Q5 and this plan's Q6–Q13 were DECIDED 2026-12-06, all as
-> recommended (§4).** Nothing is built.
+> recommended (§4).**
+> **M98a DONE 2026-12-06: `just ci-verify db37929e` green** (38 steps, 0
+> failed, 0 skipped) on its first run. Filed R-m-close-1..3 (3 of Q9's 15).
+> Its trigger for the targeted round over R7 §5's unread list (§3) fired.
 > **Revised 2026-12-06 after three adversarial reviews of this plan (red
 > showings and gates; mechanisms against the code; completeness and
 > process): 71 findings, 11 blocking (9 distinct), 44 should-fix, 16 nits

@@ -1499,6 +1499,18 @@ found" section rather than silently replacing itself.
     Q1–Q5 and the plan's Q6–Q13, Q9 the cap on new `R-m-close` members, Q13 the reversal
     of the combobox filter's recorded ASCII-only fold.
     `python3 scripts/check_review_ledger.py m98` holds its ledger.
+  - **M98a DONE 2026-12-06: `just ci-verify db37929e` green** (38 steps, 0
+    failed, 0 skipped) on its first run. The matrix's rows are core's
+    `EventKind`, `ActionKind` and `KeyKind` and the `Session` entries, each
+    list compiler-held; every walk that starts inside an open modal ends at
+    its root (`pass::modal_span`), a press closes only the overlays above
+    the one it hit, and a context request stops at the dialog; all 47
+    `Session` entries are guarded, caught or unreached, checked against a
+    session whose hooks all panic; the panic reset keeps four named input
+    fields and releases the rest; every measurer breaks at the seven
+    characters `fulgurite::text::ends_line` names. API breaks:
+    `Session::cursor` and `copy` take `&mut self`; `deliver`, `tell_focus`
+    and `reveal` take the modal span. Filed R-m-close-1..3.
 
 Unsequenced: ~~`docs/plan-harness.md`.~~ — **M12 DONE 2026-09-20.**
 T12.3 and T12.4 landed 2026-09-04; T12.1 (a locator and expectation API,
