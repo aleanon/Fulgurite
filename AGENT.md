@@ -1794,5 +1794,12 @@ implement `observe` or be listed with the reason it has nothing to say
 (since M57/A17), and a widget test that hands `on_event` a press or a key
 and never pumps must say why (`// on_event only:`, since M57/D2 — that
 shape hid A4, A7, A13 and the first `Hover` test). They run before
-any compile. The first three read `book/src/*.md` as well as `docs/*.md`,
+any compile. **The structural scans do not** (since M98/T98.7): a scan
+that holds a family of sites (every `impl Node`, every `arena_mut`, every
+dispatch call, every `Patch` setter) reads one parsed index of the source,
+`tools/source-index`, from that crate's tests, which `just scans` runs and
+`just check` and `just ci` include; their plants are the `build` tier's,
+`check_static_plants.sh` holds `scans:` (and both recipes' dependencies)
+to them as it does `static:`, and each scan's header says what the index
+cannot see. The first three read `book/src/*.md` as well as `docs/*.md`,
 from 2026-09-10.

@@ -51,6 +51,9 @@ members = [
     "fixtures/text-paint",
     "fixtures/renderer-seam",
     "fixtures/baked-window",
+    # M98/T98.7: the parsed source index the structural scans read
+    # (`just scans`); a dev tool, outside `crates/`, depended on by nothing.
+    "tools/source-index",
 ]
 # The Step 1 firewall experiment is its own generated workspace.
 exclude = ["experiments"]
@@ -92,6 +95,11 @@ gif = { version = "0.14", default-features = false, features = ["std"] }
 # The thread CPU clock the load-independent timing tests read
 # (`crates/fulgurite-shell/tests/support/patience.rs`); dev-only.
 libc = "0.2"
+# The derives' parser, and the source index the structural scans read
+# (M98/T98.7): one version for both; each names its own features.
+syn = "2"
+quote = "1"
+proc-macro2 = "1"
 
 [profile.bench-opt]
 inherits = "release"

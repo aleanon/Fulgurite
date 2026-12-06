@@ -1,0 +1,23 @@
+[package]
+name = "fulgurite-source-index"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish = false
+description = "A parsed index of the workspace's source, which the structural scans read (M98/T98.7). A dev tool: nothing shipping depends on it."
+
+# M98/T98.7 (docs/plan-review-fixes-f0cbf519.md, Q2): the structural scans
+# that were regexes over the source text read this crate's index instead,
+# from its tests (`just scans`). It is not under `crates/`, so
+# `scripts/check_manifests.sh` and `scripts/test_crates.sh` do not reach it,
+# and no shipped crate depends on it: `syn`'s `visit` is enabled here only.
+# A build that selects a shipped package by `-p` (every
+# firmware, the K2 arm of `scripts/lss_build_cost.sh`) does not unify this
+# crate's features into the derives' `syn`.
+[dependencies]
+syn = { workspace = true, features = ["full", "visit"] }
+quote = { workspace = true }
+# Line numbers for the scans' messages: spans outside a proc macro carry
+# them only with this feature, which the derives' manifest asks for too.
+proc-macro2 = { workspace = true, features = ["span-locations"] }

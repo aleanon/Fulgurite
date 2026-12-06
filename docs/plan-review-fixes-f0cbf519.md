@@ -1702,6 +1702,33 @@ decision.
   `'\n'`, which the filters now guarantee), `edit.rs`'s line bounds, and
   `PickList`'s type-ahead `Event::Text` arm.
 
+- **T98.7: the index, and `just scans`.** `tools/source-index`
+  (`fulgurite-source-index`, `publish = false`) parses every `.rs` under
+  `crates/*/src` with `syn` (`full`, `visit`): 136 files, 64 `impl Node`,
+  4,624 functions, 24,905 calls. Its self-test finds R7 §3 A's spellings
+  (qualified, wrapped, submodule, renamed trait and function, UFCS and
+  `.layout (`, aliases, `hashbrown`, `VecDeque`, a release in a tuple, an
+  `Option` and `matches!`, a call inside `assert!`), and reports what it
+  cannot read as **unseen**: in the tree, eleven sites, three
+  `macro_rules!` (`wrapper_tables`, `no_handlers`, `stateless`, `wraps`)
+  and seven `quote!` impls in the derives. Injections: a walk that does
+  not recurse misses `Inner`; a trait named by its first segment misses
+  `Qualified` and `Renamed`; macro arguments unparsed miss the call in
+  `assert!`; each red by name, and three `build` plants keep them.
+  **`just scans` is in `check`'s closure**, so `just ci`'s step set grows
+  from 38 to 39 (`ci.sh` and `ci_verify.py` both derive it from the
+  justfile). **K2 cannot move, by construction**: `syn`'s `visit` reaches
+  a build only when it selects this crate; `cargo tree -p counter-window`
+  and `-p showcase` (the K2 arms of `scripts/lss_build_cost.sh`) show no
+  `visit`, `--workspace` shows it. M84's K2 is a default window's crate
+  list, which no default build reaches either. **`check_static_plants.sh`
+  reads `scans:` and, since the targeted round's report, every recipe
+  either one depends on** (`just --dump`'s graph): a `static: dep` whose
+  dependency ran an unplanted check had read "0 with neither". Two new
+  `static` plants hold both. `syn`, `quote` and `proc-macro2` moved to
+  `[workspace.dependencies]`, which `check_manifests.sh` asks of a version
+  two manifests write.
+
 ## Appendix — every finding, its task and its status
 
 <!-- ledger:start -->

@@ -89,6 +89,16 @@ static:
     ./scripts/check_filtered_tests.sh   # M94/T94.15: a `cargo test` line that selects by name checks it ran a test (scripts/tests_ran.sh)
     ./scripts/check_static_plants.sh    # M91/T91.53: every check above has a planted self-test, or is a self-test of canned input
 
+# The structural scans, over one parsed index of the source (M98/T98.7,
+# docs/plan-review-fixes-f0cbf519.md Q2): `tools/source-index`, a dev tool
+# on `syn` that nothing shipping depends on. They compile, so they are not
+# in `static`; their plants are the `build` tier's, and
+# check_static_plants.sh holds this recipe to them as it does `static`.
+# Each scan's header says what the index cannot see (receiver types,
+# macro-emitted items, what a call does at run time).
+scans:
+    cargo test -q -p fulgurite-source-index --test index # M98/T98.7: R7's planted-mutation set is found, and the index's blind spots are reported unseen
+
 # Default features == the shipped shape. This is the ONLY build that compiles
 # what docs/verification-notes.md scopes its argument to; `--workspace` cannot
 # produce it, because fulgurite-agent, examples/counter and fixtures/hot-app
@@ -495,10 +505,11 @@ adversary-plant:
 # Pre-push / CI
 # ---------------------------------------------------------------------------
 
-# Before calling work done: everything in `test`, the `check-extra` builds,
-# and every live gate. **No display is a failure**, not "skipped" and green
-# (R17-F8): `live` exits 77, and so does `check`, unless FULGURITE_ALLOW_SKIP=1.
-check: test check-extra selftest-build live
+# Before calling work done: everything in `test`, the structural scans
+# (`scans`, M98/T98.7), the `check-extra` builds, and every live gate.
+# **No display is a failure**, not "skipped" and green (R17-F8): `live`
+# exits 77, and so does `check`, unless FULGURITE_ALLOW_SKIP=1.
+check: test scans check-extra selftest-build live
 
 # **Tier 1: what a hosted runner runs on every push** (owner, 2026-10-08;
 # docs/results-ci-time.md, "Tier 1"). A subset of `check` chosen for
