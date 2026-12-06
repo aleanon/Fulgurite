@@ -136,6 +136,17 @@ PAIRS = {
         "subsections": (),
         "floor": 43,
     },
+    # M99: the targeted round at a78486f0 ("R8"). `## 4. Findings by area`
+    # (27, as `R-n-<area>-<n>`), `## 5. Reopened` (R-i-platform-3, which
+    # M95's ledger also rows), and `## 8. Found while closing`
+    # (`R-n-close-n`) once it exists.
+    "m99": {
+        "plan": "docs/plan-review-fixes-a78486f0.md",
+        "results": "docs/results-review-a78486f0.md",
+        "sections": ("Findings by area", "Reopened", "Found while closing"),
+        "subsections": (),
+        "floor": 28,
+    },
 }
 STATUSES = {
     "open", "fixed", "fixed-unshown", "not-reproduced",
