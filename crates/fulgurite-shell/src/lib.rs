@@ -1058,9 +1058,8 @@ impl<A: App, R: Retention, I: Invalidation> Host<A, R, I> {
     }
 
     /// **Forget the activation keys held down** — M98/T98.5
-    /// (R-m-platform-1). The window calls it (through
-    /// [`Session::forget_held_keys`](crate::session::Session::forget_held_keys))
-    /// when it loses keyboard focus: winit's Wayland back end sends no key
+    /// (R-m-platform-1). The window calls it (through the `session`
+    /// feature's `Session::forget_held_keys`) when it loses keyboard focus: winit's Wayland back end sends no key
     /// release then, so an Enter held as focus left stayed held (M57/A10's
     /// latch), and the first whole press after focus returned read as an
     /// auto-repeat and activated nothing. No key-up is posted: one would
