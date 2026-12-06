@@ -1708,5 +1708,5 @@ decision.
 | R-m-critic-2 | S3 | T98.0 | fixed | shown red (a planted `Event` variant left the matrix green), fixed in `248dfedc`: rows are core's kinds (Q6) |
 | R-m-close-1 | S3 | T98.1 | fixed | `2f2c7b5a`: `reveal` stops at the modal's root; trap Key 36, Default 6 to 0 |
 | R-m-close-2 | S4 | T98.3 | fixed | `d53261b1`: the ×'s box is the band `hit` answers; drag off 2 to 0 |
-| R-m-close-3 | S3 | T98.4 | open | a panic in `selection` during a copy raises no screen |
+| R-m-close-3 | S3 | T98.4 | fixed | `cced5a73`: `copy` guarded, the key spent on the screen; the sweep's copy and Ctrl+C over a panicking selection, failed false to true |
 <!-- ledger:end -->
