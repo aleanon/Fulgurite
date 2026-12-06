@@ -1820,6 +1820,38 @@ decision.
   setters, the .lss table names 49 ... []", rc 0; the index (52 setters) names all three. Plants: those three, the script's two (moved
   to `build`), and a drifted `Align` mirror, each red by name.
 
+- **T98.12, R-m-widgets-text-4: the caller scan is the index's, and the
+  behaviour is a pixel sweep over the catalogue.**
+  `crates/fulgurite-shell/tests/selection_tint_sweep.rs` (`fonts`-gated,
+  not with the shell's `shader`, as `disabled.rs`; its allowance line is
+  in `scripts/zero-tests-alone.allow`) focuses every catalogue node and
+  presses Ctrl+A: **8 of 135 nodes** are members (`TextInput`, `TextArea`,
+  `NumberInput`, the search field, both chooser triggers, the editor's
+  input, `Selectable`), floored at the three known. Each is painted alone
+  (its own display list, so a chooser's chevron and a neighbour's ink are
+  not judged) at widths 40 and 90 under the pinned face at 24 px, an
+  editable one holding a 52-letter word, focus taken away so no caret is
+  drawn; per tint rect, the middle third of its rows (where no
+  neighbour's ascender or descender reaches) must hold no ink past the
+  tint's right edge by more than 2 px, and every row with ink must lie in
+  a tint rect. **Clean: at most 1 px past** (DejaVu's overhangs);
+  `Selectable` with `&[]` for its ends: 4 to 13 px on 4 of its 6 lines at
+  40, 12 px at 90; `TextArea` with `&[]`: 28 rows of ink no tint rect
+  spans, and it no longer wraps into separate rects. The pixel reference
+  was chosen over the display list's text rects because a run's rect
+  holds the whole run, not where its last glyph ends.
+  `tools/source-index/tests/caret_spans.rs` replaces M96's
+  `every_caller_of_caret_spans_has_a_case`: 4 callers found through the
+  index, each judged by rule 2's shapes (a field, a non-empty array, a
+  local binding that is no `const`); a caller outside the catalogue (no
+  `impl Node` in the widgets crate for its owner) needs a `CASES` entry,
+  and there are none. Red: R7's aliased caller in a planted file left the
+  old test green ("callers: textarea.rs 1001, 1006, selectable.rs 233,
+  input.rs 821"); the index names it twice (empty ends, no case). Plants:
+  R7's four spellings (alias, bare import with `&[][..]`, a subdirectory
+  with `[].as_slice()`, a `const` empty slice in `Selectable`), and the
+  sweep's `&[]` in `Selectable`, all `build`.
+
 ## Appendix — every finding, its task and its status
 
 <!-- ledger:start -->

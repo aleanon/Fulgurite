@@ -99,6 +99,7 @@ scans:
     cargo test -q -p fulgurite-source-index --test arena_owners # M98/T98.8: every `arena_mut` owner, however its impl is spelled, has a row in the empty-and-filled sweep (fulgurite-widgets/tests/arena_owners.rs)
     cargo test -q -p fulgurite-source-index --test containers # M98/T98.9: core's hand-written containers have an own-size case, and every type with a widget slot a forwards case (the catalogue's containers are found by the program, a11y_roles.rs)
     cargo test -q -p fulgurite-source-index --test dispatch_answers # M98/T98.10: every dispatch call consumes its answer in a listed shape (a branch, a scrutinee, a binding read later, a #[must_use] return), and nothing outside the pass reads a Consumed set's length as a mark
+    cargo test -q -p fulgurite-source-index --test caret_spans # M98/T98.12: every `caret::spans` caller, through renames and in any directory, passes line ends in a shape of correct use, and one outside the catalogue has a case (the behaviour: fulgurite-shell/tests/selection_tint_sweep.rs)
     cargo test -q -p fulgurite-source-index --test lss_setters # M61/T61.2, M98/T98.11: every Patch setter, in any `impl Patch` block, has a .lss declaration and every declaration a setter; every mirror! enum matches the core's
 
 # Default features == the shipped shape. This is the ONLY build that compiles

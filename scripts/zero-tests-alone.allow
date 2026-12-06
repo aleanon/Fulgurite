@@ -28,6 +28,7 @@ fulgurite-shell/measurer_generation: `cfg(feature = "fonts")`, off in the crate'
 fulgurite-shell/partial_text_edge: `cfg(feature = "fonts")`, off in the crate's default build
 fulgurite-shell/scaled_popup_damage: `cfg(feature = "fonts")`, off in the crate's default build
 fulgurite-shell/selection_behind_text: `cfg(feature = "fonts")`, off in the crate's default build
+fulgurite-shell/selection_tint_sweep: `cfg(all(feature = "fonts", not(feature = "shader")))`, off in the crate's default build
 fulgurite-shell/shaping: `cfg(feature = "fonts")`, off in the crate's default build
 fulgurite-shell/subpixel_phase: `cfg(all(feature = "fonts", feature = "shaping"))`, off in the crate's default build
 fulgurite-shell/text_align: `cfg(feature = "fonts")`, off in the crate's default build

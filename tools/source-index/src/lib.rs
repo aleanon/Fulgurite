@@ -233,6 +233,15 @@ fn rs_files(dir: &Path, out: &mut Vec<PathBuf>) {
     }
 }
 
+impl File {
+    /// A path as this file's `use` renames resolve it (`tint` ->
+    /// `["crate", "caret", "spans"]`); unchanged when its first segment is
+    /// not a rename.
+    pub fn resolve(&self, path: &syn::Path) -> Vec<String> {
+        resolve(self, path)
+    }
+}
+
 impl Index {
     /// Every `.rs` under every `crates/*/src`, recursively.
     pub fn workspace() -> Index {

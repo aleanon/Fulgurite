@@ -10,10 +10,14 @@
 //! letter of every soft-wrapped line and of a full inline area was never
 //! tinted, nor underlined while composing.
 //!
-//! **The family is enumerated, not listed** (M96 §1 item 1):
-//! `every_caller_of_caret_spans_has_a_case` reads every `caret::spans(`
-//! call in the widgets crate, refuses one that passes no ends, and
-//! requires a behaviour case below for the widget it is in.
+//! **The family is enumerated, not listed**, in two halves since M98/T98.12
+//! (R-m-widgets-text-4): `selection_tint_sweep.rs` paints every catalogue
+//! node that Ctrl+A leaves holding selected text and judges each line's
+//! last glyph by its pixels, and `tools/source-index/tests/caret_spans.rs`
+//! (in `just scans`) finds every `caret::spans` caller through the parsed
+//! source and refuses one that passes no ends. M96's caller scan, which
+//! read the text `caret::spans(` here, went with them: R7 planted an
+//! aliased caller it never found.
 //!
 //! The measurer is `Wrap`: a cluster per character, 8 px apart, wrapping
 //! mid-word at the width it is offered, with the end reported as a real
@@ -184,50 +188,6 @@ fn a_soft_wrapped_composition_is_underlined_to_its_last_letter() {
     println!("underline {under:?} covers {} px (want {}; {before} fg rects before)", covered(&under), 52.0 * ADV);
     assert!(!under.is_empty(), "setup: no underline painted");
     assert_eq!(covered(&under), 52.0 * ADV, "the composition underline misses a wrapped line's last letter");
-}
-
-// ---- the family -----------------------------------------------------------
-
-/// The widgets a behaviour case above covers, by the file their
-/// `caret::spans` call is in.
-const CASES: &[(&str, &str)] = &[("input.rs", "TextInput"), ("textarea.rs", "TextArea"), ("selectable.rs", "Selectable")];
-
-/// Every `caret::spans(` call in the widgets crate passes ends and is in a
-/// widget a case above covers. A new caller fails here until it has one.
-#[test]
-fn every_caller_of_caret_spans_has_a_case() {
-    let dir = concat!(env!("CARGO_MANIFEST_DIR"), "/../fulgurite-widgets/src");
-    let mut sites = Vec::new();
-    for e in std::fs::read_dir(dir).expect("the widgets crate's src") {
-        let p = e.unwrap().path();
-        if p.extension().is_none_or(|x| x != "rs") || p.file_name().is_some_and(|f| f == "caret.rs") {
-            continue;
-        }
-        let s = std::fs::read_to_string(&p).unwrap();
-        for (n, line) in s.lines().enumerate() {
-            let code = line.split("//").next().unwrap_or("");
-            if let Some(k) = code.find("caret::spans(") {
-                sites.push((p.file_name().unwrap().to_string_lossy().into_owned(), n + 1, code[k..].to_string()));
-            }
-        }
-    }
-    println!("caret::spans callers: {:?}", sites.iter().map(|s| (&s.0, s.1)).collect::<Vec<_>>());
-    // A positive control: the three callers that existed when this was
-    // written, so a scan that finds nothing cannot pass.
-    assert!(sites.len() >= 3, "the scan found {} callers; it is broken", sites.len());
-    for (file, line, code) in &sites {
-        assert!(
-            CASES.iter().any(|c| c.0 == file),
-            "{file}:{line} calls caret::spans and no case in this file covers it; add one to CASES with a behaviour test"
-        );
-        // The ends argument is the third: `&[]` gives every line-final
-        // cluster a zero width.
-        let args: Vec<&str> = code.split(',').collect();
-        assert!(
-            args.get(2).is_some_and(|a| a.trim() != "&[]"),
-            "{file}:{line} passes no line ends to caret::spans: `{code}`"
-        );
-    }
 }
 
 /// **A hidden `Selectable` paints no selection** — R-j-close-6, found when
