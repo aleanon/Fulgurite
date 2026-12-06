@@ -64,9 +64,20 @@ and prints the measured quantity beside its bound.*
 4. **One guarded entry, and every path goes through it.** The redraw,
    window events, IME composition, paste, ticks, and **the agent's
    `Live::pump`** all go through it. The review found that the agent's
-   inputs bypass redraw entirely (§5, finding 1).
+   inputs bypass redraw entirely (§5, finding 1). *(M98/T98.4,
+   R-m-shell-1: "every path" was a hand list, and `Session::cursor`, a
+   widget's `cursor_at` asked after each frame, was not on it, so its
+   panic killed the window. The list is the compiler's now:
+   `crates/fulgurite-shell/tests/session_guard.rs` implements `Session`
+   from one token list and decides every method guarded, caught with a
+   reason, or unreached, each asserted against a session whose hooks all
+   panic. `cursor` is guarded, and so is the widget-code half of
+   `resize` and `set_scale` (the `@media` queries); the size and scale
+   themselves are applied outside the guard, which runs nothing while a
+   failure is kept.)*
 5. **Every site a panic can come from is exercised, not assumed.** There
-   are seven, listed in T36.0.
+   are seven, listed in T36.0 (thirteen since M98/T98.4's `cursor_at`,
+   `fixtures/panic-app`'s `SITES`).
 
 ## 1. What exists today
 

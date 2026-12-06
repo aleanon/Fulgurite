@@ -1578,12 +1578,28 @@ impl<A: App, R: Retention, I: Invalidation> Host<A, R, I> {
     }
 
     /// The window as the queries see it, from the size and the scale.
+    /// **Asks nothing**: the queries are owed (`Composed::pending`), and
+    /// asked by [`Host::settle_view`] or by the next pump's after-update
+    /// hook — M98/T98.4 (R-m-shell-1). Asking them runs widget code (a
+    /// widget-state rule asks `Node::style_state`; the cascade walks the
+    /// tree), and a session applies a size or a scale outside its guard.
     fn view_moved(&mut self) {
         let v = &mut self.composed.view;
         v.width = self.size.0 as f32 / self.scale;
         v.height = self.size.1 as f32 / self.scale;
         v.scale = self.scale;
-        if !self.composed.blocks.is_empty() {
+        self.composed.pending |= !self.composed.blocks.is_empty();
+    }
+
+    /// **Ask the media queries a resize or a scale change left owed** —
+    /// M98/T98.4 (R-m-shell-1): compose and cascade when the blocks that
+    /// match changed. Widget code, so a session runs it inside its guard;
+    /// nothing owed, nothing done. [`Host::resize`] and [`Host::set_scale`]
+    /// call it at once, and the next pump's after-update hook asks
+    /// whatever is still owed, so a size given while M36's screen was up
+    /// is laid out and queried on the first frame after the retry.
+    pub fn settle_view(&mut self) {
+        if self.composed.pending {
             self.remedia(false);
         }
     }
@@ -1670,8 +1686,19 @@ impl<A: App, R: Retention, I: Invalidation> Host<A, R, I> {
 
     /// A new viewport. Everything is laid out against it, so nothing
     /// retained from the previous size describes the next frame:
-    /// retention is reset and the next frame is a full redraw.
+    /// retention is reset and the next frame is a full redraw. The media
+    /// queries are asked at once ([`Host::settle_view`]).
     pub fn resize(&mut self, width: u32, height: u32) {
+        self.resize_deferred(width, height);
+        self.settle_view();
+    }
+
+    /// **[`Host::resize`], with the media queries left owed** — M98/T98.4
+    /// (R-m-shell-1). The size is the platform's and is applied whatever
+    /// state the host is in, M36's screen included; the queries are widget
+    /// code, asked by [`Host::settle_view`] or the next pump. What a
+    /// session calls, outside its guard.
+    pub fn resize_deferred(&mut self, width: u32, height: u32) {
         if self.size == (width, height) {
             return;
         }
@@ -1685,7 +1712,7 @@ impl<A: App, R: Retention, I: Invalidation> Host<A, R, I> {
         // R-k-core-frame-4).
         self.driver.owe_rehover();
         // M64/T64.7: a breakpoint crossed composes and cascades; none
-        // crossed, nothing.
+        // crossed, nothing. Owed, not asked (M98/T98.4).
         self.view_moved();
     }
 
@@ -1880,6 +1907,13 @@ impl<A: App, R: Retention, I: Invalidation> Host<A, R, I> {
     /// Resets retention: every laid-out position changes, so nothing
     /// kept from the previous frame describes the next one.
     pub fn set_scale(&mut self, scale: f32) {
+        self.set_scale_deferred(scale);
+        self.settle_view();
+    }
+
+    /// **[`Host::set_scale`], with the media queries left owed** —
+    /// M98/T98.4 (R-m-shell-1), as [`Host::resize_deferred`] is.
+    pub fn set_scale_deferred(&mut self, scale: f32) {
         let scale = if scale.is_finite() && scale > 0.0 { scale } else { 1.0 };
         if self.scale == scale {
             return;

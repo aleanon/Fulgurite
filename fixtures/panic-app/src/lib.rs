@@ -1,7 +1,7 @@
 //! **An application that panics where you ask it to** — M36/T36.0
 //! (`docs/plan-panic-recovery.md`).
 //!
-//! Twelve sites, each a place a frame runs application code — the eighth,
+//! Thirteen sites, each a place a frame runs application code — the eighth,
 //! a focused field's `caret_rect`, is asked after the frame, by the
 //! window placing its IME area (M80/T80.5), the ninth,
 //! `App::wake_in_ms`, by the window computing its next deadline
@@ -10,7 +10,9 @@
 //! (M84/T84.6), and the eleventh, `App::answered`, by the window answering
 //! a screenshot request after the click that pushed it (M88/T88.3), and the
 //! twelfth, the tray spec's `enabled` function, by the window asking
-//! `Session::menu_state` after a frame (M90/T90.6). Each panic
+//! `Session::menu_state` after a frame (M90/T90.6), and the thirteenth, a
+//! widget's `cursor_at`, by the window asking `Session::cursor` for the
+//! pointer's shape after a frame (M98/T98.4, R-m-shell-1). Each panic
 //! line carries a `// SITE n` marker, and [`site_line`] finds it by
 //! scanning this file's own source — so a test compares a report's line
 //! with the real one and nobody copies a number. (The first version
@@ -28,7 +30,7 @@ use fulgurite::{Constraints, NodeState, Painter};
 use fulgurite_widgets::prelude::*;
 
 /// Where each site's panic is raised.
-pub const SITES: [(u8, &str); 12] = [
+pub const SITES: [(u8, &str); 13] = [
     (1, "a click handler"),
     (2, "an applied message"),
     (3, "update (a binding's source)"),
@@ -41,23 +43,36 @@ pub const SITES: [(u8, &str); 12] = [
     (10, "App::images (the store the renderer reads)"),
     (11, "App::answered (a screenshot request's answer)"),
     (12, "a tray's enabled fn (Session::menu_state)"),
+    (13, "a widget's cursor_at (Session::cursor, the pointer's shape)"),
 ];
 
 /// The node a site's session presses: `#fuse` for site 8, whose panic
-/// needs the field focused, and `#go` for every other.
+/// needs the field focused, `#bomb` for site 13, whose panic needs the
+/// pointer over it, and `#go` for every other.
 pub fn target(site: u8) -> &'static str {
-    if site == 8 {
-        "fuse"
-    } else {
-        "go"
+    match site {
+        8 => "fuse",
+        13 => "bomb",
+        _ => "go",
     }
 }
 
 /// A leaf that panics in `layout` or `paint` when armed — the fixture's
-/// own widget, because no shipped widget can be made to.
+/// own widget, because no shipped widget can be made to — or in
+/// `cursor_at`, site 13 (M98/T98.4): a `Cell`, because `cursor_at` takes
+/// `&self`; it disarms itself as it fires, as `Fuse` does for site 8.
+///
+/// **Site 13 fires only once the pointer has rested on the bomb**
+/// (`Event::Linger`, `rested`). A move arms the hover-intent deadline, and
+/// the frame that deadline wakes would draw the screen whether or not the
+/// window asked for one; the frame that delivers the rest arms nothing,
+/// so a panic in the cursor asked after it is drawn only if the window
+/// asks for the frame (`scripts/panic_cursor.py` step 6).
 #[derive(Default)]
 pub struct Bomb {
     pub arm: u8,
+    pub pointer_arm: core::cell::Cell<bool>,
+    pub rested: bool,
 }
 
 impl Widget for Bomb {
@@ -92,6 +107,25 @@ impl Node for Bomb {
             let _ = st;
             panic!("site 5: a widget's paint"); // SITE 5
         }
+    }
+    fn on_event(&mut self, ev: &fulgurite::Event, _cx: &EventCtx) -> bool {
+        match ev {
+            fulgurite::Event::Linger => {
+                self.rested = true;
+                true
+            }
+            fulgurite::Event::PointerMove { .. } => {
+                self.rested = false;
+                false
+            }
+            _ => false,
+        }
+    }
+    fn cursor_at(&self, _local: fulgurite::desc::Point) -> Option<fulgurite::style::Cursor> {
+        if self.rested && self.pointer_arm.replace(false) {
+            panic!("site 13: a widget's cursor_at"); // SITE 13
+        }
+        None
     }
     fulgurite::leaf_common!(Bomb, 0);
 }
@@ -183,6 +217,8 @@ pub struct Arms {
     pub a11: Button<Fx>,
     #[widget_id("arm12")]
     pub a12: Button<Fx>,
+    #[widget_id("arm13")]
+    pub a13: Button<Fx>,
 }
 
 /// A 120 ms timer and its count — M47/T47.1's panic-path step: a retry
@@ -258,8 +294,8 @@ pub struct Fx {
 pub const SITE_ANSWERED: u64 = 11;
 
 /// The trigger for `bad_job`: a job's panic, which is the spawner's and
-/// not a site. 13 since M90/T90.6 gave 12 to the tray's `enabled`.
-pub const JOB_PANIC: u8 = 13;
+/// not a site. 14 since M98/T98.4 gave 13 to a widget's `cursor_at`.
+pub const JOB_PANIC: u8 = 14;
 
 /// The timer's descriptor kind and key, and so the message it lands as.
 pub const TICK: u8 = 9;
@@ -276,9 +312,9 @@ fn echo(d: Descriptor, tx: &fulgurite::inbox::Sender<u8>) {
     let _ = tx.send(d.payload as u8);
 }
 
-/// A job that panics — trigger 13 (8 until M80/T80.5, 10 until
-/// M84/T84.6, 11 until M88/T88.3 and 12 until M90/T90.6 gave those
-/// numbers to sites). M28's spawner catches it as
+/// A job that panics — trigger 14 (8 until M80/T80.5, 10 until
+/// M84/T84.6, 11 until M88/T88.3, 12 until M90/T90.6 and 13 until
+/// M98/T98.4 gave those numbers to sites). M28's spawner catches it as
 /// `Failure::Panicked`; the frame guard must not report it (M36/T36.1).
 fn bad_job(_: Descriptor, _: &fulgurite::inbox::Sender<u8>) {
     panic!("a job's panic, which the spawner owns");
@@ -403,6 +439,12 @@ impl App for Fx {
             self.menu_arm.set(true);
             self.fire();
         }
+        // Site 13: arm the bomb's `cursor_at`, which disarms itself when
+        // it fires; the window asks it once the pointer rests on the bomb.
+        if self.armed == 13 {
+            self.ui.bomb.pointer_arm.set(true);
+            self.fire();
+        }
         let text = format!("{shown}");
         let a = fulgurite::bind::set_if_changed(&mut self.ui.title, &text);
         let b = fulgurite::bind::BindValue::bind_value(&mut self.ui.bomb.arm, &bomb);
@@ -417,7 +459,7 @@ pub fn build() -> Fx {
     f.ui.go.label = "go";
     f.ui.go.on_click = Some(on_go);
     type Arm<'a> = (&'a mut Button<Fx>, &'static str, fn(&mut Fx, &EventCtx));
-    let arms: [Arm<'_>; 12] = [
+    let arms: [Arm<'_>; 13] = [
         (&mut f.ui.arms.a1, "1", |s, _| s.armed = 1),
         (&mut f.ui.arms.a2, "2", |s, _| s.armed = 2),
         (&mut f.ui.arms.a3, "3", |s, _| s.armed = 3),
@@ -430,6 +472,7 @@ pub fn build() -> Fx {
         (&mut f.ui.arms.a10, "10", |s, _| s.armed = 10),
         (&mut f.ui.arms.a11, "11", |s, _| s.armed = 11),
         (&mut f.ui.arms.a12, "12", |s, _| s.armed = 12),
+        (&mut f.ui.arms.a13, "13", |s, _| s.armed = 13),
     ];
     for (b, label, h) in arms {
         b.label = label;

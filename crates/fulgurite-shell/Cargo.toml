@@ -423,6 +423,12 @@ required-features = ["shader", "fonts"]
 name = "panic_queue"
 required-features = ["fonts"]
 
+# M98/T98.4: every `Session` entry against a session whose application
+# code panics; `Local` is the `session` module's.
+[[test]]
+name = "session_guard"
+required-features = ["session"]
+
 [[test]]
 name = "failure_scale"
 required-features = ["session"]

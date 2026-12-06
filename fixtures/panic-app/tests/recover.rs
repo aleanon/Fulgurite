@@ -1,7 +1,7 @@
 //! **Capture and host recovery, headless** — M36/T36.1
 //! (`docs/plan-panic-recovery.md`).
 //!
-//! For each of the twelve sites: the guarded entry catches the panic; the
+//! For each of the thirteen sites: the guarded entry catches the panic; the
 //! report's location is the site's marker line (site 7: inside the
 //! framework, with the *application* frame at the fixture's calling
 //! line); the retried frame is full damage and byte-identical to a host
@@ -37,6 +37,9 @@ fn centre(h: &Host<Fx>, wid: &str) -> (f32, f32) {
 /// (`App::images`, which `Local`'s frame asks guarded, M84/T84.6), guarded too.
 fn session(h: &mut Host<Fx>, site: u8) {
     let (x, y) = centre(h, target(site));
+    // A move first, which arms hover intent: site 13 fires once the
+    // pointer has rested (M98/T98.4).
+    h.post(fulgurite::Event::PointerMove { x, y });
     h.click(x, y);
     for _ in 0..3 {
         if h.guard(|h| {
@@ -72,6 +75,16 @@ fn session(h: &mut Host<Fx>, site: u8) {
         // And the tray's enabled entries, guarded as `Local::menu_state`
         // asks them (M90/T90.6): site 12.
         if h.guard(|h| h.tray_enabled()).is_none() {
+            return;
+        }
+        // And the pointer's shape, guarded as `Local::cursor` asks it
+        // (M98/T98.4): site 13.
+        if h.guard(|h| {
+            h.rest_now();
+            h.cursor()
+        })
+        .is_none()
+        {
             return;
         }
     }

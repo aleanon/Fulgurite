@@ -15,6 +15,15 @@ condition with a hang ceiling:
      counting), not on #go where the pointer was when the panic fired (a
      second failure). Its counting is the leg accepting good input: the
      real pointer reached #timer and its click landed.
+  6. M98/T98.4 (R-m-shell-1): arm site 13 over the agent and move the
+     real pointer onto #bomb, then ask the agent nothing. The bomb panics
+     in `cursor_at` once the pointer has rested (its `Event::Linger`), so
+     the frame the hover-intent deadline wakes is the one after which the
+     window asks the cursor, and that frame arms no deadline: the screen
+     the panic raises is drawn only if the window asks for a frame. Read
+     from the window's own pixels (X GetImage), since every agent request
+     renders a frame of its own and would draw the screen for it. R
+     retries.
 Usage: panic_cursor.py PORT STRATEGY. Needs python-xlib (the launcher
 script checks, exit 77) and a display with no window manager, since XTEST
 moves the display's real pointer (exit 77 otherwise).
@@ -143,3 +152,34 @@ assert again is None, (f"{tag}: the click after R landed on #go, where the point
 assert after > stopped + 1, f"{tag}: the click after R did not start #timer ({stopped} -> {after})"
 click()  # stop the timer again
 print(f"  ok  {tag}: the pointer moved under the screen is where the click after R lands")
+
+# 6. Site 13 by the real pointer, the screen read from the window's own
+# pixels: no agent call between the motion and the screen.
+PANIC_PAGE = (0x1b, 0x1f, 0x2a)
+
+
+def own_pixel():
+    """The window's own pixel at (2, 2), as presented: X GetImage."""
+    raw = win.get_image(2, 2, 1, 1, X.ZPixmap, 0xFFFFFFFF).data
+    return (raw[2], raw[1], raw[0])
+
+
+bomb = centre("#bomb")
+before = own_pixel()
+assert before != PANIC_PAGE, f"{tag}: setup: the window shows the panic page before site 13 is armed"
+call("input.click", {"selector": "#arm13"})
+move(*bomb)
+t0 = time.time()
+until("the window to present the panic screen by itself after site 13's cursor_at panicked",
+      lambda: own_pixel() == PANIC_PAGE)
+print(f"  ok  site 13 by the real pointer at {bomb}: the window drew the screen itself in "
+      f"{(time.time() - t0) * 1000:.0f} ms ({before} -> {own_pixel()})")
+fail = failure()
+assert fail and fail["location"]["line"] and "lib.rs" in fail["location"]["file"], f"{tag}: site 13: {fail!r}"
+move(*timer)
+win.set_input_focus(X.RevertToParent, X.CurrentTime)
+xtest.fake_input(d, X.KeyPress, kc)
+xtest.fake_input(d, X.KeyRelease, kc)
+d.sync()
+until("R to retry after site 13 (app.failure clears)", lambda: failure() is None)
+print(f"  ok  {tag}: a cursor_at panic under a still pointer raised a screen the window drew")

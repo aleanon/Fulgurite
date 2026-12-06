@@ -28,16 +28,19 @@ for strategy in everything boundaries; do
         expect=(--expect-strategy Everything --expect-features reload)
     fi
     cargo build --release -q -p panic-app --features "$feats"
-    # Thirteen panics, all provoked: the twelve sites (site 8 since M80/T80.5,
+    # Fourteen panics, all provoked: the thirteen sites (site 8 since M80/T80.5,
     # site 9 -- App::wake_in_ms -- since M84/T84.3, site 10 -- App::images
     # -- since M84/T84.6, site 11 -- App::answered -- since M88/T88.3, site
-    # 12 -- a tray's enabled fn -- since M90/T90.6), and site 1 again for
-    # the timer step. Exact, so a fourteenth is a failure (M42/T42.3).
-    $LAUNCH --leg "$strategy" --exe target/release/panic-app --arg=--window "${expect[@]}" --expect-panics 13 \
+    # 12 -- a tray's enabled fn -- since M90/T90.6, site 13 -- a widget's
+    # cursor_at -- since M98/T98.4), and site 1 again for the timer step.
+    # Exact, so a fifteenth is a failure (M42/T42.3).
+    $LAUNCH --leg "$strategy" --exe target/release/panic-app --arg=--window "${expect[@]}" --expect-panics 14 \
         -- python3 scripts/panic_drive.py {port} "$strategy"
     # M97/T97.8 (R-k-platform-1): a pointer moved under the screen is where
-    # the click after R lands. One panic, provoked by a real click.
-    $LAUNCH --leg "$strategy-cursor" --exe target/release/panic-app --arg=--window "${expect[@]}" --expect-panics 1 \
+    # the click after R lands. One panic, provoked by a real click; and
+    # M98/T98.4's second, site 13 by the real pointer, its screen read from
+    # the window's own pixels.
+    $LAUNCH --leg "$strategy-cursor" --exe target/release/panic-app --arg=--window "${expect[@]}" --expect-panics 2 \
         -- python3 scripts/panic_cursor.py {port} "$strategy"
 done
 

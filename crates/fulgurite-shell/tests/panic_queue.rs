@@ -221,13 +221,13 @@ fn the_cursor_over_the_panic_screen_is_the_default() {
     let (x, y) = (st.pos.x + st.size.w / 2.0, st.pos.y + st.size.h / 2.0);
     s.post(Event::PointerMove { x, y });
     s.frame(16.0, W, H);
-    let before = Session::cursor(&s);
+    let before = Session::cursor(&mut s);
     assert_eq!(before, Cursor::Pointer, "setup: hovering #boom must show the pointing hand");
     s.post(Event::down(x, y));
     s.post(Event::up(x, y));
     s.frame(16.0, W, H);
     assert!(s.failed(), "setup: the click on #boom did not fail the session");
-    let over_screen = Session::cursor(&s);
+    let over_screen = Session::cursor(&mut s);
     println!("cursor: {before:?} over #boom, {over_screen:?} over the panic screen (want Default)");
     assert_eq!(over_screen, Cursor::Default, "the panic screen kept the dead application's cursor");
 
@@ -235,7 +235,7 @@ fn the_cursor_over_the_panic_screen_is_the_default() {
     assert!(s.retry(), "setup: the retry was refused");
     s.post(Event::PointerMove { x, y });
     s.frame(16.0, W, H);
-    let after = Session::cursor(&s);
+    let after = Session::cursor(&mut s);
     println!("cursor after the retry and a move: {after:?} (want Pointer)");
     assert_eq!(after, Cursor::Pointer, "a recovered session lost the button's cursor");
 }

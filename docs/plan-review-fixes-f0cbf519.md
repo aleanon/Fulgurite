@@ -1613,6 +1613,37 @@ decision.
   "its × closes it"), and a wider box is a larger target; the focus ring
   and a reader's bounds now cover what takes the press.
 
+- **T98.4: the guard's entries are the compiler's.** `tests/support/session_entries.rs`
+  holds `Session`'s and `FrameSource`'s 47 methods as one token list;
+  `tests/session_guard.rs` implements both traits from it (neither has a
+  provided method, so a method missing from the list does not compile)
+  and decides each exhaustively: 13 guarded, 4 caught with a reason, 30
+  unreached under `session` alone (14, 6 and 27 with `agent` and `a11y`).
+  Each is asserted on a fresh session whose application and widget hooks
+  all panic, once, when armed: a guarded entry must reach a hook and
+  fail, a caught one reach a hook and not fail, an unreached one reach
+  none. Before the fix `cursor`, `resize` and `set_scale` each let the
+  panic escape (`cursor_at`, and `style_state` asked by the `@media`
+  queries' widget-state watch). The event matrix reads the same list:
+  `host_row`'s hand-listed `HostEntry::ALL` is `entry_rows` over
+  `SessionEntry::ALL` now, 7 of 47 entries driving its 8 session rows and
+  `Density` a host-only row (`Program::density`, not a session entry).
+- **T98.4: the window's redraw after a cursor panic was invisible to the
+  first live leg.** Every agent request renders a frame, so the agent's
+  screenshot drew the screen whether or not the window asked; and a
+  pointer move arms the 500 ms hover-intent deadline, whose frame drew it
+  too. With the redraw request deleted both stayed green. So site 13
+  fires only once the pointer has rested (`Event::Linger`, whose frame
+  arms nothing), and `scripts/panic_cursor.py` step 6 moves the real
+  pointer and reads the window's own pixels (an X GetImage request) with no agent
+  call: deleted, it hangs on "the window to present the panic screen by
+  itself" (60 s); kept, the screen is drawn in about 530 ms.
+- **T98.4's API breaks (D4).** `Session::cursor` takes `&mut self`;
+  `Host::resize_deferred`, `Host::set_scale_deferred` and
+  `Host::settle_view` are new (`Host::resize` and `Host::set_scale` keep
+  their behaviour). `fixtures/panic-app`'s job trigger is 14, its window
+  600 px wide.
+
 ## Appendix — every finding, its task and its status
 
 <!-- ledger:start -->

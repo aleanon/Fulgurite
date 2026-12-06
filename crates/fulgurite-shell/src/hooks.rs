@@ -98,8 +98,11 @@ pub(crate) struct Composed {
     pub on: u64,
     /// What the queries are asked about.
     pub view: fulgurite::style::Viewport,
-    /// A theme event moved `view.dark`: the after-update hook asks the
-    /// queries again (the resize and scale paths ask at once).
+    /// The queries are owed an answer: a theme event moved `view.dark`,
+    /// or a resize or a scale change moved the size (M98/T98.4). The
+    /// after-update hook asks them again, and `Host::settle_view` does at
+    /// once; `Host::resize` and `Host::set_scale` call it, a session asks
+    /// it inside its guard.
     pub pending: bool,
     pub restyled: crate::SheetCascades,
 }
@@ -811,8 +814,10 @@ impl<A: App, I: Invalidation> Hooks<A, I> for HostHooks<'_, A> {
             self.composed.restyled.count(<A::Tree as Widget>::SUB_TABLE.len());
             cx.invalidation.mark_all();
         }
-        // A theme event moved what `prefers-color-scheme` asks (M64/T64.7):
-        // the frame that carried it is drawn with the blocks that match.
+        // A theme event moved what `prefers-color-scheme` asks (M64/T64.7),
+        // or a size or scale was given while the queries could not be asked
+        // (M98/T98.4: a session's resize under M36's screen): the frame that
+        // carried it is drawn with the blocks that match.
         if self.composed.pending {
             remedia(
                 cx.app,

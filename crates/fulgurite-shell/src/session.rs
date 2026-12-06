@@ -252,9 +252,17 @@ pub trait Session: FrameSource {
     /// and records nothing, so a panicking caret would have been a silent
     /// `None` (`docs/plan-text-fit.md`, "What building found", T80.5).
     fn caret_rect(&mut self) -> Option<[f32; 4]>;
+    /// The display's scale. **Applied whatever state the session is in**,
+    /// M36's screen included, so the screen is drawn at the scale it is
+    /// shown at; the half that is widget code (the `@media` queries, which
+    /// can ask a widget's state and cascade the tree) runs inside the
+    /// guard, or on the first frame after a retry (M98/T98.4,
+    /// R-m-shell-1: `Host::set_scale_deferred`, `Host::settle_view`).
     fn set_scale(&mut self, scale: f32);
     fn scale(&self) -> f32;
     fn to_logical(&self, x: f32, y: f32) -> (f32, f32);
+    /// The surface's size, applied as [`Session::set_scale`] is: always,
+    /// with its widget-code half guarded (M98/T98.4).
     fn resize(&mut self, width: u32, height: u32);
     /// **What the platform covers at each edge** — M92/T92.53
     /// (R-g-mob-5): `[left, top, right, bottom]` in physical pixels
@@ -296,7 +304,17 @@ pub trait Session: FrameSource {
     /// `session_after_frame`). A title that is a function of the state is
     /// computed each time and may own its text.
     fn title(&self) -> Cow<'static, str>;
-    fn cursor(&self) -> Cursor;
+    /// **The pointer's shape over what it is on** — the hovered node's
+    /// `Node::inner_cursor` or `Node::cursor_at`, else its style's.
+    ///
+    /// **Guarded, and `&mut`** (M98/T98.4, R-m-shell-1), as
+    /// [`Session::caret_rect`] is: the answer is widget code, and asked
+    /// bare it let a panicking `cursor_at` kill a recovering window instead
+    /// of raising M36's screen. The window asks after a frame, so a panic
+    /// here flips [`Session::failed`] after the frame was drawn; the window
+    /// then asks for a redraw, or an idle window would show no screen.
+    /// [`Cursor::Default`] when it panicked and while the screen is up.
+    fn cursor(&mut self) -> Cursor;
     /// What the window waits on after a frame: the host's soonest
     /// deadline, the application's `App::wake_in_ms` among them, asked
     /// guarded (M84/T84.3). `None` waits for input.
@@ -1132,7 +1150,9 @@ impl<A: App + 'static, P: RecoverPolicy, I: Invalidation, R: Retention> Session 
 
     fn set_scale(&mut self, scale: f32) {
         let was = self.host.scale();
-        self.host.set_scale(scale);
+        // The scale always; the queries it moved guarded (M98/T98.4).
+        self.host.set_scale_deferred(scale);
+        let _ = self.guarded(|h, _| h.settle_view());
         // A measurer is for one scale ([`Fonts::measurer`]): a face's
         // advances are not linear in size, so the session asks for another
         // at the host's new scale. Only when it moved, so a window that
@@ -1154,10 +1174,19 @@ impl<A: App + 'static, P: RecoverPolicy, I: Invalidation, R: Retention> Session 
     }
 
     fn resize(&mut self, width: u32, height: u32) {
-        self.host.resize(width, height);
+        // **The size always, the queries guarded** (M98/T98.4,
+        // R-m-shell-1). `Host::guard` runs nothing while a failure is
+        // kept, so a guarded resize under M36's screen would be dropped:
+        // the screen drawn at a stale size and, after R, the application
+        // laid out at its old one (R-close-1's shape). What the guard does
+        // not run stays owed, and the first frame after the retry asks it.
+        self.host.resize_deferred(width, height);
+        let _ = self.guarded(|h, _| h.settle_view());
     }
 
     fn set_insets(&mut self, insets: [u32; 4]) {
+        // No widget code: the insets reset retention and owe a re-hover,
+        // which the next frame's guarded pump runs (M98/T98.4).
         self.host.set_insets(insets);
     }
 
@@ -1227,8 +1256,11 @@ impl<A: App + 'static, P: RecoverPolicy, I: Invalidation, R: Retention> Session 
         }
     }
 
-    fn cursor(&self) -> Cursor {
-        self.host.cursor()
+    fn cursor(&mut self) -> Cursor {
+        // Guarded (M98/T98.4, R-m-shell-1): `cursor_at` and `inner_cursor`
+        // are widget code. A failed host answers the default arrow without
+        // asking.
+        self.guarded(|h, _| h.cursor()).unwrap_or(Cursor::Default)
     }
 
     fn next_deadline_ms(&mut self) -> Option<f32> {

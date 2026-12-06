@@ -12,8 +12,9 @@ fn main() {
         // The endpoint is `FULGURITE_AGENT_ADDR`, read by the window (M48/T48.11).
         // M90/T90.6: a tray, so the window asks its `enabled` after every
         // frame (site 12); 540 px wide since then, so the twelfth arm button
-        // is laid out inside the window (site 11's was not at 420 px).
-        let program = application(panic_app::build_window).title("panic-app").size(540, 220).tray(panic_app::TRAY);
+        // is laid out inside the window (site 11's was not at 420 px), and
+        // 600 since M98/T98.4's thirteenth.
+        let program = application(panic_app::build_window).title("panic-app").size(600, 220).tray(panic_app::TRAY);
         // M55/T55.4: the strategy is this application's choice.
         #[cfg(feature = "everything")]
         let program = program.invalidation::<fulgurite::Everything>();
@@ -34,7 +35,10 @@ fn main() {
     let i = fulgurite::style::index_of_wid(<panic_app::Ui as fulgurite::Widget>::SUB_TABLE, panic_app::target(site))
         .unwrap();
     let s = h.states[i];
-    h.click(s.pos.x + s.size.w / 2.0, s.pos.y + s.size.h / 2.0);
+    let (x, y) = (s.pos.x + s.size.w / 2.0, s.pos.y + s.size.h / 2.0);
+    // Site 13's pointer moves onto the bomb, which arms its hover intent.
+    h.post(fulgurite::Event::PointerMove { x, y });
+    h.click(x, y);
     for _ in 0..3 {
         h.tick(16.0);
         h.pump();
@@ -51,6 +55,10 @@ fn main() {
         }
         // And the tray's enabled entries (M90/T90.6): site 12.
         let _ = h.tray_enabled();
+        // And the pointer's shape over the bomb, once it has rested there
+        // (M98/T98.4): site 13.
+        h.rest_now();
+        let _ = h.cursor();
     }
     println!("no panic");
 }

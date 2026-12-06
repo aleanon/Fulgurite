@@ -12,7 +12,8 @@
 //!
 //! **Where each enumeration comes from** (M98/T98.0, R-m-critic-2). The
 //! rows are core's kinds, not a hand list: `EventKind::ALL`,
-//! `ActionKind::ALL` and the host entries in [`HostEntry::ALL`]. Core's
+//! `ActionKind::ALL` and the host rows every `Session` entry drives
+//! ([`host_rows`], over `SessionEntry::ALL`, M98/T98.4). Core's
 //! `Event`, `Action` and `Key` are `#[non_exhaustive]`, so a match on
 //! them outside core needs a wildcard arm, which is what let a new
 //! variant through; each kind enum and its `ALL` are written by one macro
@@ -540,12 +541,14 @@ const RULES: [Rl; 12] = [Rl::Trap, Rl::Live, Rl::Reveal, Rl::Rehover, Rl::Filter
 /// reaches the focused node or every node with no dispatch in between,
 /// so each is a row of its own.
 ///
-/// **Hand-listed here until T98.4** (`docs/plan-review-fixes-f0cbf519.md`,
-/// Q6): T98.4 builds the compiler-held `Session` wrapper, a macro that
-/// writes the wrapper beside the list of its methods' names, and this
-/// enum is then that list's, every name a judged row or `Na` with a
-/// reason. The hook is [`host_row`]'s exhaustive `match`: a name the
-/// wrapper adds fails to compile there until it is decided.
+/// **Not a hand list of rows since T98.4** (R-m-shell-1, Q6): the rows
+/// are what [`entry_rows`] says each `Session` entry drives, over
+/// `SessionEntry::ALL`, which the shell's `tests/support/session_entries.rs`
+/// writes from the one list `tests/session_guard.rs` implements the trait
+/// with (so the list is the trait's methods, held by the compiler). A
+/// method added to `Session` fails [`entry_rows`]'s exhaustive `match`
+/// here until it is a row or decided with a reason. [`HostEntry::Density`]
+/// is no session entry ([`HOST_ONLY`]).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 enum HostEntry {
     Preedit,
@@ -559,18 +562,76 @@ enum HostEntry {
     Density,
 }
 
-impl HostEntry {
-    const ALL: [HostEntry; 9] = [
-        HostEntry::Preedit,
-        HostEntry::Commit,
-        HostEntry::Paste,
-        HostEntry::Caret,
-        HostEntry::Copy,
-        HostEntry::Resize,
-        HostEntry::Scale,
-        HostEntry::Insets,
-        HostEntry::Density,
-    ];
+include!("../../fulgurite-shell/tests/support/session_entries.rs");
+session_entries!(session_entry_enum);
+
+const ENTRY_FRAME: &str = "a renderer's read of the frame, not input";
+const ENTRY_QUERY: &str = "a query of the session's state: it changes no node";
+const ENTRY_PLUMBING: &str = "the window's plumbing (a waker, a face, the journal, a reload's save, log and jobs, a full repaint): no input reaches a node";
+
+/// **What each `Session` entry drives**: the host rows it is, or why it
+/// is none — exhaustive over `SessionEntry` (M98/T98.4).
+fn entry_rows(e: SessionEntry) -> Result<&'static [HostEntry], &'static str> {
+    use HostEntry as H;
+    use SessionEntry as E;
+    Ok(match e {
+        E::compose => &[H::Preedit, H::Commit],
+        E::paste => &[H::Paste],
+        E::caret_rect => &[H::Caret],
+        E::copy => &[H::Copy],
+        E::resize => &[H::Resize],
+        E::set_scale => &[H::Scale],
+        E::set_insets => &[H::Insets],
+        E::post => return Err("an event: its kinds are the `EventKind` rows"),
+        E::a11y_action => return Err("a screen reader's action, posted as `Event::Action`: the `ActionKind` rows"),
+        E::agent => return Err("the agent's input reaches the host as the events, actions, pastes and compositions the other rows judge"),
+        E::frame => return Err("the frame every case runs: not an input of its own"),
+        E::lifecycle => return Err("the program's hook (`Program::on_lifecycle`), not a node"),
+        E::menu_state => return Err("the tray's enabled entries, the program's function, not a node"),
+        E::take_requests | E::answer => return Err("a platform request's round trip: its answer reaches `App::answered`, not a node"),
+        E::retry => return Err("M36's recovery, judged by the shell's `tests/panic_queue.rs` and `tests/session_guard.rs`"),
+        E::list | E::take_damage_for_age | E::timings | E::images => return Err(ENTRY_FRAME),
+        E::has_focus
+        | E::focus
+        | E::scale
+        | E::to_logical
+        | E::failed
+        | E::title
+        | E::cursor
+        | E::next_deadline_ms
+        | E::poll_ms
+        | E::poll
+        | E::more_deferred
+        | E::page
+        | E::damage
+        | E::shape
+        | E::wants_quit
+        | E::font_source
+        | E::shaders
+        | E::reissued
+        | E::tray_model
+        | E::a11y_tree => return Err(ENTRY_QUERY),
+        E::set_waker
+        | E::set_fonts
+        | E::agent_frame_done
+        | E::save
+        | E::take_restore_log
+        | E::repaint_all
+        | E::start_carried => return Err(ENTRY_PLUMBING),
+    })
+}
+
+/// **Host rows no `Session` entry drives**, each with why it is a row.
+const HOST_ONLY: &[(HostEntry, &str)] = &[(
+    HostEntry::Density,
+    "`Host::set_density`, applied from `Program::density` when the host is built, not through the session; a row because a density re-lays every node as a resize does",
+)];
+
+/// The host rows: what the session's entries drive, then [`HOST_ONLY`].
+fn host_rows() -> Vec<HostEntry> {
+    let mut out: Vec<HostEntry> = SessionEntry::ALL.iter().filter_map(|&e| entry_rows(e).ok()).flatten().copied().collect();
+    out.extend(HOST_ONLY.iter().map(|&(h, _)| h));
+    out
 }
 
 /// **A row**: an [`EventKind`], an [`ActionKind`] (one row per action,
@@ -614,7 +675,7 @@ fn rows() -> Vec<V> {
         .iter()
         .map(|&k| V::Ev(k))
         .chain(ActionKind::ALL.iter().map(|&k| V::Act(k)))
-        .chain(HostEntry::ALL.iter().map(|&h| V::Host(h)))
+        .chain(host_rows().into_iter().map(V::Host))
         .collect()
 }
 
@@ -943,7 +1004,8 @@ fn act_row(k: ActionKind) -> Row {
     }
 }
 
-/// **The host's rows** — every [`HostEntry`], exhaustively; T98.4's hook.
+/// **The host's rows** — every [`HostEntry`], exhaustively; the entries
+/// themselves are [`entry_rows`]'s, over the session's (M98/T98.4).
 fn host_row(h: HostEntry) -> Row {
     use HostEntry as H;
     match h {
@@ -1076,15 +1138,36 @@ fn every_cell_is_decided() {
     let rows = rows();
     // The rows are core's kinds and the host's entries, nothing else: a
     // printed count a reader can hold against `event.rs`.
+    let host = host_rows();
     println!(
-        "rows {} = {} event kinds + {} action kinds + {} host entries; trap keys: {} key kinds",
+        "rows {} = {} event kinds + {} action kinds + {} host rows; trap keys: {} key kinds",
         rows.len(),
         EventKind::ALL.len(),
         ActionKind::ALL.len(),
-        HostEntry::ALL.len(),
+        host.len(),
         KeyKind::ALL.len()
     );
-    assert_eq!(rows.len(), EventKind::ALL.len() + ActionKind::ALL.len() + HostEntry::ALL.len(), "setup: a row is missing");
+    assert_eq!(rows.len(), EventKind::ALL.len() + ActionKind::ALL.len() + host.len(), "setup: a row is missing");
+    // The session's entries (M98/T98.4): each drives rows or says why not,
+    // and no host row is driven twice.
+    let mut drives = 0;
+    for &e in SessionEntry::ALL {
+        match entry_rows(e) {
+            Ok(hs) => {
+                drives += 1;
+                println!("  session entry {e:?}: rows {hs:?}");
+            }
+            Err(why) => println!("  session entry {e:?}: no row: {why}"),
+        }
+    }
+    for &(h, why) in HOST_ONLY {
+        println!("  host row {h:?}: no session entry: {why}");
+    }
+    let mut seen = host.clone();
+    seen.sort();
+    seen.dedup();
+    assert_eq!(seen.len(), host.len(), "a host row is driven twice: {host:?}");
+    println!("session entries {}: {drives} drive host rows; host rows {}", SessionEntry::ALL.len(), host.len());
     for &(r, v, id, _) in KNOWN {
         assert!(matches!(cell(r, v), By(_)), "{id}: known member {r:?} x {v:?} is in a cell that is not judged");
     }

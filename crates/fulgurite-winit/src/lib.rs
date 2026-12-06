@@ -1538,8 +1538,9 @@ impl Win {
         let slot = &mut self.slots[i];
         // After the frame: the hover bit is set by dispatch and the
         // shape is read from the resolved style, both of which the pump
-        // above has just brought up to date (T14.6).
-        cursor::apply(&window, slot.session.cursor(), &mut slot.cursor_shown);
+        // above has just brought up to date (T14.6). Guarded, and a panic
+        // there asks for the frame that draws the screen (M98/T98.4).
+        slot.show_cursor(&window);
 
         // The journal, fed beside the frame it describes — this is what
         // `ui.lastChange`, `ui.lastDamage` and `ui.waitSettled` read, and
@@ -2187,6 +2188,27 @@ impl WindowSlot {
             self.ask_redraw();
         }
         changed
+    }
+
+    /// **The pointer's shape, asked after a frame and shown** — T14.6,
+    /// guarded since M98/T98.4 (R-m-shell-1, `just panic-drive` site 13).
+    ///
+    /// `Session::cursor` runs the hovered widget's `cursor_at` or
+    /// `inner_cursor`, which is widget code: asked bare, a panic there
+    /// killed a recovering window. The session catches it now and raises
+    /// M36's screen, after the frame was presented, so this asks for the
+    /// frame that draws it, as [`WindowSlot::ask_menu_state`] does.
+    fn show_cursor(&mut self, window: &Window) {
+        let want = self.session.cursor();
+        if self.session.failed() {
+            self.ime.clear_area();
+            self.ask_redraw();
+            // The screen's own arrow (M91/R-l-17), as the failed branch of
+            // the redraw shows it.
+            cursor::apply(window, fulgurite::style::Cursor::Default, &mut self.cursor_shown);
+            return;
+        }
+        cursor::apply(window, want, &mut self.cursor_shown);
     }
 }
 

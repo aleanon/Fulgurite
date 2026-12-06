@@ -1,6 +1,6 @@
 """M36/T36.3 (docs/plan-panic-recovery.md): the panic screen, live.
 
-For each of panic-app's twelve sites, over the agent endpoint:
+For each of panic-app's thirteen sites, over the agent endpoint:
   1. arm the site (and press #go where the site needs a click, or focus
      #fuse for site 8, whose panic is the window asking the focused
      field's caret for its IME area -- M80/T80.5; site 9's is the window
@@ -11,7 +11,10 @@ For each of panic-app's twelve sites, over the agent endpoint:
      which the window reaches answering the screenshot request #go
      pushed, after that agent call -- M88/T88.3; site 12's is the tray
      spec's enabled fn, which the window asks through Session::menu_state
-     after the arming click's agent call -- M90/T90.6);
+     after the arming click's agent call -- M90/T90.6; site 13's is the
+     bomb's cursor_at, which the window asks through Session::cursor for
+     the pointer's shape after the frame the pointer rests on it -- M98/T98.4,
+     R-m-shell-1: it was asked bare, so the window died instead);
   2. wait for app.failure, and assert its file and line are the site's;
   3. check a screenshot pixel is the panic screen's page, not the app's;
   4. assert input.* is refused, and app.imeArea is null, while the screen
@@ -80,8 +83,8 @@ def corner():
 src = open("fixtures/panic-app/src/lib.rs").read().splitlines()
 line_of = {int(m.group(1)): i + 1 for i, l in enumerate(src) for m in [re.search(r"// SITE (\d+)$", l.rstrip())] if m}
 SITES = sorted(line_of)
-assert SITES == list(range(1, 13)), f"panic-drive: the fixture's SITE markers are {SITES}, not 1..12"
-print(f"  ..  {len(SITES)} sites in fixtures/panic-app/src/lib.rs (twelve since M90/T90.6's tray enabled fn)")
+assert SITES == list(range(1, 14)), f"panic-drive: the fixture's SITE markers are {SITES}, not 1..13"
+print(f"  ..  {len(SITES)} sites in fixtures/panic-app/src/lib.rs (thirteen since M98/T98.4's cursor_at)")
 
 PANIC_PAGE = (0x1b, 0x1f, 0x2a)
 first = call("app.failure")
@@ -150,6 +153,12 @@ for site in SITES:
         # A press on the field: the frame focuses it and the window asks
         # its caret after the frame. The press itself must land.
         r = rpc("input.click", {"selector": "#fuse"})
+    if site == 13:
+        # The pointer onto the bomb: the window asks its cursor after the
+        # frame. Unguarded, the window died here (M98/T98.4), and the next
+        # call below found no endpoint.
+        r = rpc("input.hover", {"selector": "#bomb", "rest": True})
+        assert "error" not in r, f"panic-drive [{strategy}]: setup: the hover on #bomb failed: {r!r}"
     deadline, fail = time.time() + 5, None
     while time.time() < deadline:
         fail = call("app.failure")["failure"]

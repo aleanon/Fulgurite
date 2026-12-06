@@ -1323,8 +1323,8 @@ pub mod hot {
         fn title(&self) -> std::borrow::Cow<'static, str> {
             self.s().title()
         }
-        fn cursor(&self) -> fulgurite::style::Cursor {
-            self.s().cursor()
+        fn cursor(&mut self) -> fulgurite::style::Cursor {
+            self.m().cursor()
         }
         fn next_deadline_ms(&mut self) -> Option<f32> {
             self.m().next_deadline_ms()
