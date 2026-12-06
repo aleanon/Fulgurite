@@ -2095,6 +2095,6 @@ decision.
 | R-m-close-1 | S3 | T98.1 | fixed | `2f2c7b5a`: `reveal` stops at the modal's root; trap Key 36, Default 6 to 0 |
 | R-m-close-2 | S4 | T98.3 | fixed | `d53261b1`: the ×'s box is the band `hit` answers; drag off 2 to 0 |
 | R-m-close-3 | S3 | T98.4 | fixed | `cced5a73`: `copy` guarded, the key spent on the screen; the sweep's copy and Ctrl+C over a panicking selection, failed false to true |
-| R-m-close-4 | S3 | T98.6 | open | an application's `set_str`, `new` and `insert` keep line breaks the field cannot lay out (found by T98.6's index half) |
-| R-m-close-5 | S4 | T98.6 | open | `Markdown` ends a line at `'\n'` only, so a lone `\r` joins two lines (found by T98.6's index half) |
+| R-m-close-4 | S3 | T98.6 | fixed | `15f90d3b`: `edit::line_breaks` on `set_str` and `insert`; a `TextInput` set to `"a\nb"` 2 lines to 1, a `TextArea`'s Home on a set U+2028 at 0 to the second line's start |
+| R-m-close-5 | S4 | T98.6 | fixed | `31efe68b`: `rich::source_lines` splits at `\n`, `\r\n` and a lone `\r`; `"# Title\rbody"`'s body out of the heading |
 <!-- ledger:end -->
