@@ -1498,7 +1498,50 @@ decision.
 
 ## 7. What building found
 
-Nothing yet.
+- **T98.0: the matrix is 39 rows by 10 rules, 390 cells: 90 judged, 300
+  `Na` with a reason** (it was 17 by 10, 62 judged). The rows are
+  `EventKind::ALL` (21), `ActionKind::ALL` (9) and nine host entries; the
+  trap's keys are `KeyKind::ALL` (18), Escape excused as the modal's own
+  dismissal. Before the kinds, `Event::Planted` (with its arms in
+  `is_focus_input` and `position`) left `every_cell_is_decided` green at
+  "cells 170 = 10 rules x 17 variants; judged 62", which is R-m-critic-2
+  shown red. The host entries are a test-local `HostEntry` until T98.4's
+  `Session` wrapper exists; `host_row`'s exhaustive match is the hook it
+  replaces.
+- **T98.0: no stock widget is an ancestor that takes everything**, so a
+  walk leaving the outer modal's span had nowhere to land and could not
+  be seen. The fixture wraps that modal in a test-local `Catch`, which
+  takes every event but a key's release and a focus change (a card is
+  told neither) and counts what it took; the walk then reddens the trap
+  as "the catch-all took". The inner modal's walks land on the page and
+  its lone sibling instead.
+- **T98.0: R-m-critic-1 is shown red**, so it is verified, not
+  unverified: in the inner modal a right press, a posted request, the Menu
+  key, Shift+F10, `Action::ContextMenu` and a held touch each open the
+  page's `ContextMenu` (48 of 84 ContextRequest cases, 36 of 84 Touch).
+- **T98.0: the trap with a menu open inside the modal is B3 as the plan
+  said**: Shift+Tab walks out, and a `Default`, `Focus`, `ContextMenu` or
+  `ScrollPage` action behind the modal is delivered, because the Action
+  arm's `top_active` answers the menu. Those members are filed under
+  R-m-core-frame-1 (the trap's span), not R-m-core-frame-2 (the menu's
+  dismissal), since one routine fixes them.
+- **T98.0: three planned cells cannot exhibit their rule and are `Na`.**
+  Trap × PointerLeft: it tells the one hovered node and walks nothing.
+  Trap × ScrollEnd: `deliver` starts at the node that took the wheel, and
+  inside a modal that is the `Veil`, which takes what is aimed at itself.
+  Marked × Increment, Decrement and SetValue: a value is the widget's own
+  field, which no `NodeState` carries; with `mark_handled` emptied they
+  stayed green (Expand and Collapse went red, 6 of 7 each). Trap × Focus
+  is `Na` too: `tell_focus` delivers it through `deliver`, the walk the
+  Linger cell judges.
+- **T98.0: a combobox's `Expand` and `Collapse` are its owner's.** The
+  reveal column judged "handled" as "taken by the focus", and the
+  `Chooser` above the focused trigger takes them, which rule 2 of
+  `docs/reveal-decision.md` owes no reveal. The cases name the owner
+  (`TAKEN_BY_ITS_OWNER`, asserted still to match) rather than reading the
+  pass's own taker, which would make the column agree with the code by
+  construction. Every disclosure in the catalogue starts open, so an
+  `Expand` case first collapses.
 
 ## Appendix — every finding, its task and its status
 

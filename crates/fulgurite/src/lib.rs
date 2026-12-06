@@ -277,7 +277,7 @@ pub use inline::{InlineClusters, InlineText};
 pub use text::{ClusterBuf, Dirty, Fold, FoldedKey, MeasureKey, Measured, NoClusters, TextBuffer, TextStorage};
 #[cfg(feature = "reload")]
 pub use text::TextRestore;
-pub use event::{Action, Event, EventCtx, InputQueue, InputRing, Key, Mods, Pan, PointerButton, TouchPhase};
+pub use event::{Action, ActionKind, Event, EventCtx, EventKind, InputQueue, InputRing, Key, KeyKind, Mods, Pan, PointerButton, TouchPhase};
 // `App` is both a trait and a derive; they live in different namespaces,
 // so `use fulgurite::App` brings in whichever the position calls for.
 pub use event::App;

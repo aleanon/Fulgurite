@@ -3,6 +3,7 @@
 # scripts/check_doc_identifiers.sh.
 
 # --- not ours: C library / toolchain / upstream crate surface ---
+variant_count        # unstable `core::mem::variant_count`, why event.rs writes each kind's `ALL` from one macro list
 dlclose              # libdl; docs/step4-hot-reload.md §7 says we never call it
 dlsym                # libdl; where M88/T88.1's loader defect died (fulgurite-reload's COPIES)
 SIGSEGV              # the signal that defect died with
@@ -31,6 +32,7 @@ vk_icdNegotiateLoaderICDInterfaceVersion  # likewise, the call the other thread 
 VK_ICD_FILENAMES     # the Vulkan loader's driver-list variable, as `just gpu` sets it
 
 # --- documented as deliberately removed ---
+VARIANTS             # the event matrix's hand list of 17 rows, which M98/T98.0 replaced with core's kinds; R7 cites it
 # Prose of the form "`X` is gone". Keep these: the sentence is the record of
 # the removal, and deleting the sentence loses the history.
 long_running_const_eval  # rustc lint name, not ours (widget.rs, F5.1)

@@ -6,9 +6,22 @@
 //! re-hover, the single-line filter — and R6 found one path missed in
 //! every one of them. So this file crosses the two axes: every **rule**
 //! (a column) against every **variant** (a row), each cell either judged
-//! over the catalogue or marked not to apply, with the reason, in
-//! [`CELLS`]. A variant or a rule added to the enums below fails
+//! over the catalogue or marked not to apply, with the reason, by
+//! [`rows`]. A variant or a rule added to the enums below fails
 //! [`every_cell_is_decided`] until the table says what it is.
+//!
+//! **Where each enumeration comes from** (M98/T98.0, R-m-critic-2). The
+//! rows are core's kinds, not a hand list: `EventKind::ALL`,
+//! `ActionKind::ALL` and the host entries in [`HostEntry::ALL`]. Core's
+//! `Event`, `Action` and `Key` are `#[non_exhaustive]`, so a match on
+//! them outside core needs a wildcard arm, which is what let a new
+//! variant through; each kind enum and its `ALL` are written by one macro
+//! list in `event.rs`, `Event::kind()` and its siblings are exhaustive
+//! there, and [`ev_row`], [`act_row`] and [`host_row`] are exhaustive
+//! here. A variant added to `Event` fails core's `kind()`; its kind fails
+//! `ev_row`; a rule added to [`Rl`] fails every `Row` literal, since the
+//! rules are a struct's fields. The trap's keys are `KeyKind::ALL`
+//! ([`trap_keys`]), each pressed or excused with a reason.
 //!
 //! The tree is the crate's catalogue (`tests/catalogue`, one field per
 //! `Node` impl) on a page inside a `ScrollView`, with an open-able
@@ -28,9 +41,19 @@
 //!   span: every `NodeState` there, focus, and the count of catalogue
 //!   handlers that ran (a thread-local count, wired on the button, the toggles,
 //!   the chip, the video's seek and the linked markdown). Every case runs
-//!   twice, the second time with a passive tip open over the modal
-//!   (M97/T97.11, R-k-gates-5): a rule that reads the topmost overlay
-//!   rather than `pass::top_active`'s topmost non-passive one sees the tip.
+//!   three times: plainly, with a passive tip open over the modal
+//!   (M97/T97.11, R-k-gates-5: a rule that reads the topmost overlay
+//!   rather than `pass::top_active`'s topmost non-passive one sees the
+//!   tip), and with a non-passive menu open inside the modal (M98/T98.0,
+//!   R-m-core-frame-2: a rule that reads `top_active` sees the menu, not
+//!   the modal). The fixtures give each walk out of the modal somewhere
+//!   to land (M98/T98.0): a singly focusable sibling beside each modal
+//!   (`#lone`, `#lone2`, shown only here, for the arrow group's climb), a
+//!   `ContextMenu` around the whole page (`#ctx`, for a context request
+//!   that bubbles out), and the outer modal under [`Catch`], an ancestor
+//!   that takes everything (for pass 1, pass 2, the activation redirect,
+//!   and `deliver`). The Touch cell holds a touch past the long-press
+//!   threshold on the host's clock, not a wall clock.
 //! - **live** — a focused node disabled, or hidden, after it took focus
 //!   answers nothing: no caret, no copy, no composition, no paste, no
 //!   key, no character, no action, and no focus by action.
@@ -106,7 +129,8 @@ use std::collections::BTreeMap;
 
 use catalogue::CatApp;
 use fulgurite::display::Rect;
-use fulgurite::event::{Action, Composition, EventCtx, Key, Mods};
+use fulgurite::event::{Action, ActionKind, Composition, EventCtx, EventKind, Key, KeyKind, Mods};
+use fulgurite::menu::MenuEntry;
 use fulgurite::invalidate::{Boundaries, Everything, Invalidation};
 use fulgurite::retain::Incremental;
 use fulgurite::style::{index_of_wid, subtree_range, Length, Patch, Rule, Selector};
@@ -115,7 +139,7 @@ use fulgurite::{App as DeriveApp, Event, StaticTree};
 use fulgurite_shell::text::{FontMetrics, FontStack};
 use fulgurite_shell::Host;
 use fulgurite_widgets::prelude::*;
-use fulgurite_widgets::Modal;
+use fulgurite_widgets::{ContextMenu, Modal};
 
 #[path = "../../fulgurite-shell/tests/fonts/pinned.rs"]
 mod pinned;
@@ -125,12 +149,26 @@ mod pinned;
 #[derive(StaticTree, Default)]
 #[widget(column)]
 struct Dialog {
+    /// The modal's only control (M98/T98.0): a dialog with one control
+    /// beside a page whose group has another is the shape an arrow walked
+    /// out of (R-m-core-frame-1).
     #[widget_id("ok")]
     ok: Button<CatApp, String>,
     /// A passive overlay over the modal, open in the trap's second pass
     /// (M97/T97.11): a tooltip's tip is one.
     #[widget_id("tip")]
     tip: fulgurite_widgets::popup::Popup<Label<String>>,
+    /// A non-passive overlay inside the modal, open in the trap's third
+    /// pass (M98/T98.0): a menu over the modal is the topmost non-passive
+    /// overlay, so a rule that asks `top_active` alone finds the menu and
+    /// not the modal (R-m-core-frame-2, the plan's B3).
+    #[widget_id("menu")]
+    menu: fulgurite_widgets::popup::Popup<Label<String>>,
+    /// Words on the panel that take nothing: a press on them, or an
+    /// action aimed at them, is the panel's to decline, and what declines
+    /// it bubbles towards the page (the plan's B4–B6).
+    #[widget_id("note")]
+    note: Label<String>,
 }
 
 #[derive(StaticTree, Default)]
@@ -140,6 +178,129 @@ struct Dialog2 {
     ok2: Button<CatApp, String>,
     #[widget_id("tip2")]
     tip2: fulgurite_widgets::popup::Popup<Label<String>>,
+    #[widget_id("menu2")]
+    menu2: fulgurite_widgets::popup::Popup<Label<String>>,
+    #[widget_id("note2")]
+    note2: Label<String>,
+}
+
+/// **An ancestor that takes everything** (M98/T98.0): a press, a key, an
+/// action, a context request, a delivered `Linger`, each counted in [`CAUGHT`], and a handler of its own that bumps [`RAN`]. It
+/// stands where a clickable card stands around a dialog, so **a walk that
+/// leaves the covering modal's span has somewhere to land**: without it,
+/// the modal's ancestors declined what bubbled out of the `Veil` and a
+/// walk past it changed nothing anyone could see (the plan's B4–B6).
+/// Transparent to hits: it claims nothing its content does not, so with
+/// the modal closed nothing reaches it and the other columns never meet
+/// it.
+#[derive(Default)]
+struct Catch<W: Widget>(W);
+
+fulgurite::wrapper_tables! {
+    struct CatchTable<W>;
+    max = 64;
+    flags = fulgurite::desc::NodeDesc::CONTAINER;
+    seed = fulgurite::style::Seed::new(
+        <Catch<W> as Widget>::KIND,
+        <Catch<W> as Widget>::type_defaults,
+        fulgurite::style::Fields::of(&[fulgurite::style::Fields::WIDTH, fulgurite::style::Fields::HEIGHT, fulgurite::style::Fields::VISIBLE]),
+    );
+}
+
+impl<W: Widget> Widget for Catch<W> {
+    const ARENA_NAMES: fulgurite::widget::ArenaNames = fulgurite::widget::ArenaNames::union(&[<W as Widget>::ARENA_NAMES]);
+    const NODE_COUNT: usize = 1 + W::NODE_COUNT;
+    const DEPTH: usize = 1 + W::DEPTH;
+    const IS_RIGID: bool = W::IS_RIGID;
+    const SUB_TABLE: &'static [fulgurite::desc::NodeDesc] = CatchTable::<W>::NODES;
+    const KIND: &'static str = "catch";
+    const SEEDS: &'static [fulgurite::style::Seed] = CatchTable::<W>::SEEDS;
+
+    fn type_defaults() -> fulgurite::style::Style {
+        fulgurite::style::Style { width: Length::FILL, height: Length::FILL, ..fulgurite::style::Style::default() }
+    }
+}
+
+impl<W: Widget> Node for Catch<W> {
+    fulgurite::node_count!();
+
+    fn kind_name(&self) -> &'static str {
+        <Self as Widget>::KIND
+    }
+
+    fn defaults(&self) -> fulgurite::style::Style {
+        <Self as Widget>::type_defaults()
+    }
+
+    fn layout(
+        &mut self,
+        cx: &mut fulgurite::LayoutCx,
+        limits: fulgurite::desc::Constraints,
+        style: &[fulgurite::style::Style],
+        st: &mut [fulgurite::NodeState],
+        i: usize,
+    ) -> fulgurite::desc::Size {
+        let me = style[i];
+        if !me.visible {
+            return fulgurite::ops::hide_subtree(st, i, limits, Self::NODE_COUNT);
+        }
+        let own = fulgurite::ops::within_own_size(limits, &me);
+        let inner = fulgurite::desc::Constraints { min_w: 0.0, max_w: own.max_w, min_h: 0.0, max_h: own.max_h };
+        let c = self.0.layout(cx, inner, style, st, i + 1);
+        let s = fulgurite::ops::resolve_self(limits, &me, c);
+        fulgurite::ops::record_painted(st, i, limits, s, &me)
+    }
+
+    fn place(&mut self, origin: fulgurite::desc::Point, style: &[fulgurite::style::Style], st: &mut [fulgurite::NodeState], i: usize) {
+        st[i].pos = origin;
+        self.0.place(origin, style, st, i + 1);
+    }
+
+    fn paint(&self, st: &[fulgurite::NodeState], i: usize, out: &mut dyn fulgurite::Painter) {
+        fulgurite::ops::paint_child(&self.0, st, i + 1, out);
+    }
+
+    fn hit(&self, st: &[fulgurite::NodeState], i: usize, x: f32, y: f32) -> Option<fulgurite::Hit> {
+        self.0.hit(st, i + 1, x, y)
+    }
+
+    /// Everything a control acts on. Not a key's release, which no
+    /// stock control acts on and which reaches every ancestor of a focus
+    /// that declines it, nor a focus change, which a card is not told of:
+    /// a leaving focus is told through `pass::deliver`, the path the
+    /// Linger cell judges.
+    fn on_event(&mut self, ev: &Event, _: &EventCtx) -> bool {
+        if matches!(ev, Event::Focus { .. } | Event::Key { down: false, .. }) {
+            return false;
+        }
+        CAUGHT.with(|c| c.set(c.get() + 1));
+        true
+    }
+
+    fn node(&self, k: usize) -> &dyn Node {
+        if k == 0 {
+            self
+        } else {
+            self.0.node(k - 1)
+        }
+    }
+
+    fn node_mut(&mut self, k: usize) -> &mut dyn Node {
+        if k == 0 {
+            self
+        } else {
+            self.0.node_mut(k - 1)
+        }
+    }
+}
+
+impl<W: Widget + fulgurite::event::Handlers<S>, S> fulgurite::event::Handlers<S> for Catch<W> {
+    fn handler(&self, sel: fulgurite::event::NodeSel) -> Option<fn(&mut S, &EventCtx)> {
+        if sel.i == 0 {
+            return Some(|_, _| RAN.with(|r| r.set(r.get() + 1)));
+        }
+        self.0.handler(fulgurite::event::NodeSel { i: sel.i - 1, inner: sel.inner })
+    }
 }
 
 /// A row for core's containers: a button and a spacer that fills, so a
@@ -177,6 +338,11 @@ struct Core {
 struct Page {
     #[widget_id("inner")]
     inner: Modal<Dialog2>,
+    /// A singly focusable sibling of the in-flow modal, shown in the
+    /// trap only (M98/T98.0): with it, the modal's parent is a group of
+    /// two, the modal standing for its one button (R-m-core-frame-1).
+    #[widget_id("lone2")]
+    lone2: Button<CatApp, String>,
     cat: catalogue::Ui,
     #[widget_id("core")]
     core: Core,
@@ -189,8 +355,22 @@ struct Page {
 struct Mat {
     #[widget_id("page")]
     page: ScrollView<Page>,
+    /// The covering modal's singly focusable sibling, shown in the trap
+    /// only, as `#lone2` is the in-flow one's.
+    #[widget_id("lone")]
+    lone: Button<CatApp, String>,
+    /// `#over` names the catch-all ancestor; the modal is its content.
     #[widget_id("over")]
-    over: Modal<Dialog>,
+    over: Catch<Modal<Dialog>>,
+}
+
+/// **The page's context menu, around everything** (M98/T98.0): a context
+/// request that bubbles out of either modal opens it (R-m-critic-1).
+#[derive(StaticTree, Default)]
+#[widget(column)]
+struct Root {
+    #[widget_id("ctx")]
+    ctx: ContextMenu<Mat>,
 }
 
 /// Split, so the catalogue's handlers (`fn(&mut CatApp, ..)`) are this
@@ -198,12 +378,14 @@ struct Mat {
 #[derive(DeriveApp, Default)]
 struct MatApp {
     #[tree]
-    ui: Mat,
+    ui: Root,
     #[state]
     st: CatApp,
 }
 
-const T: &[fulgurite::desc::NodeDesc] = <Mat as Widget>::SUB_TABLE;
+static PAGE_MENU: [MenuEntry; 1] = [MenuEntry::new("Delete page", 1)];
+
+const T: &[fulgurite::desc::NodeDesc] = <Root as Widget>::SUB_TABLE;
 const W: u32 = 800;
 const H: u32 = 600;
 
@@ -221,15 +403,43 @@ fn bump(_: &mut CatApp, _: &EventCtx) {
     RAN.with(|r| r.set(r.get() + 1));
 }
 
+thread_local! {
+    /// Events the catch-all ancestor took: every walk that left the
+    /// covering modal's span and landed on it.
+    static CAUGHT: std::cell::Cell<u32> = const { std::cell::Cell::new(0) };
+    /// The covering and in-flow modals' buttons' own handler: inside the
+    /// span, so not part of what the trap holds still, but what a press
+    /// that should have closed a menu instead activates (R-m-core-frame-2).
+    static OK_RAN: std::cell::Cell<u32> = const { std::cell::Cell::new(0) };
+}
+
+fn ok_bump(_: &mut CatApp, _: &EventCtx) {
+    OK_RAN.with(|r| r.set(r.get() + 1));
+}
+
 fn app() -> MatApp {
     let mut a = MatApp::default();
-    a.ui.over = Modal::new(Dialog::default());
-    a.ui.over.panel.ok.label = "OK".into();
-    a.ui.page.content.inner = Modal::new(Dialog2::default());
-    a.ui.page.content.inner.panel.ok2.label = "OK".into();
-    for tip in [&mut a.ui.over.panel.tip, &mut a.ui.page.content.inner.panel.tip2] {
+    a.ui.ctx = ContextMenu::new(Mat::default(), &PAGE_MENU);
+    let m = &mut a.ui.ctx.content;
+    m.over = Catch(Modal::new(Dialog::default()));
+    m.over.0.panel.ok.label = "OK".into();
+    m.over.0.panel.ok.on_click = Some(ok_bump);
+    m.over.0.panel.note = Label::new("Words on the panel".into());
+    m.page.content.inner = Modal::new(Dialog2::default());
+    m.page.content.inner.panel.ok2.label = "OK".into();
+    m.page.content.inner.panel.ok2.on_click = Some(ok_bump);
+    m.page.content.inner.panel.note2 = Label::new("Words on the panel".into());
+    for lone in [&mut m.lone, &mut m.page.content.lone2] {
+        lone.label = "lone".into();
+        lone.on_click = Some(bump);
+    }
+    for tip in [&mut m.over.0.panel.tip, &mut m.page.content.inner.panel.tip2] {
         *tip = fulgurite_widgets::popup::Popup::new(Label::new("a tip".into()));
         tip.passive = true;
+    }
+    for menu in [&mut m.over.0.panel.menu, &mut m.page.content.inner.panel.menu2] {
+        *menu = fulgurite_widgets::popup::Popup::new(Label::new("a menu".into()));
+        menu.passive = false;
     }
     let mut cat = catalogue::build();
     cat.button.on_click = Some(bump);
@@ -245,8 +455,8 @@ fn app() -> MatApp {
     cat.chip.on_click = Some(bump);
     cat.video.on_seek = Some(bump);
     cat.linked.on_link = Some(bump);
-    a.ui.page.content.cat = cat;
-    let core = &mut a.ui.page.content.core;
+    a.ui.ctx.content.page.content.cat = cat;
+    let core = &mut a.ui.ctx.content.page.content.core;
     core.list = fulgurite::hatch::List::new(vec![Item::default(), Item::default()]);
     core.isle = fulgurite::hatch::Dyn::new(Item::default());
     core.rep = fulgurite::repeat::Repeat::new(2, 30.0, fulgurite::repeat::noop_bind);
@@ -266,6 +476,17 @@ fn base_rules() -> Vec<Rule> {
         Rule::new(Selector::Id("inner"), Patch::new().height(Length::Fixed(H as f32)).width(Length::Fixed(W as f32 - 20.0))),
         // Its two rows: a repeater fills the height it is offered.
         Rule::new(Selector::Id("core-repeat"), Patch::new().height(Length::Fixed(60.0))),
+        // The modals' singly focusable siblings are the trap's alone.
+        Rule::new(Selector::Id("lone"), Patch::new().visible(false)),
+        Rule::new(Selector::Id("lone2"), Patch::new().visible(false)),
+    ]
+}
+
+/// The trap's sheet: the two lone siblings shown (M98/T98.0).
+fn trap_rules() -> Vec<Rule> {
+    vec![
+        Rule::new(Selector::Id("lone"), Patch::new().visible(true).width(Length::Fixed(60.0)).height(Length::Fixed(30.0))),
+        Rule::new(Selector::Id("lone2"), Patch::new().visible(true)),
     ]
 }
 
@@ -293,19 +514,22 @@ enum Rl {
 
 const RULES: [Rl; 10] = [Rl::Trap, Rl::Live, Rl::Reveal, Rl::Rehover, Rl::Filter, Rl::Marked, Rl::Own, Rl::Layout, Rl::Paint, Rl::Reach];
 
+/// **The host's entries that are not events** (M98/T98.0): composition,
+/// paste, the caret and copy queries, and the resets a window makes. Each
+/// reaches the focused node or every node with no dispatch in between,
+/// so each is a row of its own.
+///
+/// **Hand-listed here until T98.4** (`docs/plan-review-fixes-f0cbf519.md`,
+/// Q6): T98.4 builds the compiler-held `Session` wrapper, a macro that
+/// writes the wrapper beside the list of its methods' names, and this
+/// enum is then that list's, every name a judged row or `Na` with a
+/// reason. The hook is [`host_row`]'s exhaustive `match`: a name the
+/// wrapper adds fails to compile there until it is decided.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
-enum V {
-    Down,
-    Up,
-    Move,
-    Wheel,
-    Key,
-    Text,
+enum HostEntry {
     Preedit,
     Commit,
     Paste,
-    ActDefault,
-    ActFocus,
     Caret,
     Copy,
     Resize,
@@ -314,25 +538,64 @@ enum V {
     Density,
 }
 
-const VARIANTS: [V; 17] = [
-    V::Down,
-    V::Up,
-    V::Move,
-    V::Wheel,
-    V::Key,
-    V::Text,
-    V::Preedit,
-    V::Commit,
-    V::Paste,
-    V::ActDefault,
-    V::ActFocus,
-    V::Caret,
-    V::Copy,
-    V::Resize,
-    V::Scale,
-    V::Insets,
-    V::Density,
-];
+impl HostEntry {
+    const ALL: [HostEntry; 9] = [
+        HostEntry::Preedit,
+        HostEntry::Commit,
+        HostEntry::Paste,
+        HostEntry::Caret,
+        HostEntry::Copy,
+        HostEntry::Resize,
+        HostEntry::Scale,
+        HostEntry::Insets,
+        HostEntry::Density,
+    ];
+}
+
+/// **A row**: an [`EventKind`], an [`ActionKind`] (one row per action,
+/// `EventKind::Action` deciding none of its own) or a host entry. The kinds
+/// are core's (M98/T98.0, R-m-critic-2): `Event`, `Action` and `Key` are
+/// `#[non_exhaustive]`, so a test outside core cannot match them
+/// exhaustively, and this file's own hand-written list of 17 is how
+/// fourteen `Event` variants and seven `Action` variants went unjudged.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+enum V {
+    Ev(EventKind),
+    Act(ActionKind),
+    Host(HostEntry),
+}
+
+/// The names the columns' tests were written with, as rows.
+#[allow(non_upper_case_globals)]
+impl V {
+    const Down: V = V::Ev(EventKind::PointerDown);
+    const Up: V = V::Ev(EventKind::PointerUp);
+    const Move: V = V::Ev(EventKind::PointerMove);
+    const Wheel: V = V::Ev(EventKind::Scroll);
+    const Key: V = V::Ev(EventKind::Key);
+    const Text: V = V::Ev(EventKind::Text);
+    const ActDefault: V = V::Act(ActionKind::Default);
+    const ActFocus: V = V::Act(ActionKind::Focus);
+    const Preedit: V = V::Host(HostEntry::Preedit);
+    const Commit: V = V::Host(HostEntry::Commit);
+    const Paste: V = V::Host(HostEntry::Paste);
+    const Caret: V = V::Host(HostEntry::Caret);
+    const Copy: V = V::Host(HostEntry::Copy);
+    const Resize: V = V::Host(HostEntry::Resize);
+    const Scale: V = V::Host(HostEntry::Scale);
+    const Insets: V = V::Host(HostEntry::Insets);
+    const Density: V = V::Host(HostEntry::Density);
+}
+
+/// Every row: core's `ALL`s, then the host's entries.
+fn rows() -> Vec<V> {
+    EventKind::ALL
+        .iter()
+        .map(|&k| V::Ev(k))
+        .chain(ActionKind::ALL.iter().map(|&k| V::Act(k)))
+        .chain(HostEntry::ALL.iter().map(|&h| V::Host(h)))
+        .collect()
+}
 
 /// Whether a cell is judged, and which test judges it; or why it does
 /// not apply.
@@ -345,6 +608,47 @@ enum C {
 
 use C::{By, Na};
 
+/// **One row's cells, one per rule.** A struct literal names every field,
+/// so a rule added here does not compile until every row decides it, as
+/// a kind added in core does not compile until [`ev_row`], [`act_row`] or
+/// [`host_row`] decides it (M98/T98.0).
+#[derive(Clone, Copy, Debug)]
+struct Row {
+    trap: C,
+    live: C,
+    reveal: C,
+    rehover: C,
+    filter: C,
+    marked: C,
+    own: C,
+    layout: C,
+    paint: C,
+    reach: C,
+}
+
+impl Row {
+    /// A row no rule applies to, for one reason that holds for every rule
+    /// (the input reaches no node, or no host sends it).
+    const fn na(why: &'static str) -> Row {
+        Row { trap: Na(why), live: Na(why), reveal: Na(why), rehover: Na(why), filter: Na(why), marked: Na(why), own: Na(why), layout: Na(why), paint: Na(why), reach: Na(why) }
+    }
+
+    fn get(&self, r: Rl) -> C {
+        match r {
+            Rl::Trap => self.trap,
+            Rl::Live => self.live,
+            Rl::Reveal => self.reveal,
+            Rl::Rehover => self.rehover,
+            Rl::Filter => self.filter,
+            Rl::Marked => self.marked,
+            Rl::Own => self.own,
+            Rl::Layout => self.layout,
+            Rl::Paint => self.paint,
+            Rl::Reach => self.reach,
+        }
+    }
+}
+
 const NOT_INPUT: &str = "not input: it targets no node, and it moves every node by design";
 const QUERY: &str = "a query: it changes no state";
 const POINTER_REHOVERS: &str = "a pointer event re-tracks hover itself";
@@ -355,192 +659,339 @@ const OWN_BOX_RESIZE: &str = "a scale, an inset or a density is a change of the 
 const NOT_KEY: &str = "not a key: ownership is of the navigation keys a focused control is pressed with";
 const REACH_FROM: &str = "a press and its release are what find a member; its other two paths are the Key and ActDefault cells";
 const REACH_NOT: &str = "not one of a member's three paths (a press, a key on the focused control, an action)";
+const UNPOINTED: &str = "a node scrolled out of view cannot be pointed at";
+const VALUE_UNSTATED: &str = "a value action writes the widget's own field, which no `NodeState` carries (its paint reads it), so the two strategies' states cannot differ: with `mark_handled` emptied the cell stayed green";
+const SYNTH: &str = "synthesized by the pass or the driver and delivered to the node it concerns; no host posts it. Its walk out of a modal is judged where it is synthesized";
+const SYNTH_ONE: &str = "synthesized for one node, with no ancestor walk (`dispatch_at`'s hover re-ask, `track_hover`'s leave); no host posts it: the PointerMove row is its path";
+const ONLY_TRAP: &str = "judged in the trap, where it starts inside the modal; the rule is not one this input can break elsewhere (it moves no focus, carries no text, owns no key and moves no box)";
+const AS_ACTIONS: &str = "an action event is judged per action, in the action rows";
+const HOOKS: &str = "addressed to the program's hook (`Program::on_menu`, `Program::on_theme`), not to a node: the host's pump hands it over and dispatches nothing";
+const PER_ACTION_REACH: &str = "one of `REACH_ACTIONS`, judged together in the ActDefault cell: a member needs some action, not each";
+const ACT_REHOVER: &str = "a re-hover follows any focus input that moved content by one path (the pump's re-hover after `reveal_owed`), whichever action it was: the ActDefault and ActFocus cells judge it";
+const SCROLLS_BY_INTENT: &str = "scrolls by intent; revealing would undo it";
 
-/// **The table.** Every (rule, variant) pair appears once.
-const CELLS: &[(Rl, V, C)] = &[
-    // trap
-    (Rl::Trap, V::Down, By("trap")),
-    (Rl::Trap, V::Up, By("trap")),
-    (Rl::Trap, V::Move, By("trap")),
-    (Rl::Trap, V::Wheel, By("trap")),
-    (Rl::Trap, V::Key, By("trap")),
-    (Rl::Trap, V::Text, By("trap")),
-    (Rl::Trap, V::Preedit, By("trap")),
-    (Rl::Trap, V::Commit, By("trap")),
-    (Rl::Trap, V::Paste, By("trap")),
-    (Rl::Trap, V::ActDefault, By("trap")),
-    (Rl::Trap, V::ActFocus, By("trap")),
-    (Rl::Trap, V::Caret, Na(QUERY)),
-    (Rl::Trap, V::Copy, Na(QUERY)),
-    (Rl::Trap, V::Resize, Na(NOT_INPUT)),
-    (Rl::Trap, V::Scale, Na(NOT_INPUT)),
-    (Rl::Trap, V::Insets, Na(NOT_INPUT)),
-    (Rl::Trap, V::Density, Na(NOT_INPUT)),
-    // live focus
-    (Rl::Live, V::Down, Na(NOT_FOCUS)),
-    (Rl::Live, V::Up, Na(NOT_FOCUS)),
-    (Rl::Live, V::Move, Na(NOT_FOCUS)),
-    (Rl::Live, V::Wheel, Na(NOT_FOCUS)),
-    (Rl::Live, V::Key, By("live")),
-    (Rl::Live, V::Text, By("live")),
-    (Rl::Live, V::Preedit, By("live")),
-    (Rl::Live, V::Commit, By("live")),
-    (Rl::Live, V::Paste, By("live")),
-    (Rl::Live, V::ActDefault, By("live")),
-    (Rl::Live, V::ActFocus, By("live")),
-    (Rl::Live, V::Caret, By("live")),
-    (Rl::Live, V::Copy, By("live")),
-    (Rl::Live, V::Resize, Na(NOT_INPUT)),
-    (Rl::Live, V::Scale, Na(NOT_INPUT)),
-    (Rl::Live, V::Insets, Na(NOT_INPUT)),
-    (Rl::Live, V::Density, Na(NOT_INPUT)),
-    // reveal
-    (Rl::Reveal, V::Down, Na("a node scrolled out of view cannot be pointed at; a press that focuses owes no reveal (reveal-decision.md §2)")),
-    (Rl::Reveal, V::Up, Na("a node scrolled out of view cannot be pointed at")),
-    (Rl::Reveal, V::Move, Na("a node scrolled out of view cannot be pointed at")),
-    (Rl::Reveal, V::Wheel, Na("a wheel scrolls by intent; revealing would undo it")),
-    (Rl::Reveal, V::Key, By("reveal")),
-    (Rl::Reveal, V::Text, By("reveal")),
-    (Rl::Reveal, V::Preedit, By("reveal")),
-    (Rl::Reveal, V::Commit, By("reveal")),
-    (Rl::Reveal, V::Paste, By("reveal")),
-    (Rl::Reveal, V::ActDefault, By("reveal")),
-    (Rl::Reveal, V::ActFocus, By("reveal")),
-    (Rl::Reveal, V::Caret, Na(QUERY)),
-    (Rl::Reveal, V::Copy, Na(QUERY)),
-    (Rl::Reveal, V::Resize, Na("no input to a focus")),
-    (Rl::Reveal, V::Scale, Na("no input to a focus")),
-    (Rl::Reveal, V::Insets, Na("no input to a focus")),
-    (Rl::Reveal, V::Density, Na("no input to a focus")),
-    // re-hover
-    (Rl::Rehover, V::Down, Na(POINTER_REHOVERS)),
-    (Rl::Rehover, V::Up, Na(POINTER_REHOVERS)),
-    (Rl::Rehover, V::Move, Na(POINTER_REHOVERS)),
-    (Rl::Rehover, V::Wheel, By("rehover")),
-    (Rl::Rehover, V::Key, By("rehover")),
-    (Rl::Rehover, V::Text, By("rehover")),
-    (Rl::Rehover, V::Preedit, By("rehover")),
-    (Rl::Rehover, V::Commit, By("rehover")),
-    (Rl::Rehover, V::Paste, By("rehover")),
-    (Rl::Rehover, V::ActDefault, By("rehover")),
-    (Rl::Rehover, V::ActFocus, By("rehover")),
-    (Rl::Rehover, V::Caret, Na(QUERY)),
-    (Rl::Rehover, V::Copy, Na(QUERY)),
-    (Rl::Rehover, V::Resize, By("rehover")),
-    (Rl::Rehover, V::Scale, By("rehover")),
-    (Rl::Rehover, V::Insets, By("rehover")),
-    (Rl::Rehover, V::Density, By("rehover")),
-    // the single-line filter
-    (Rl::Filter, V::Down, Na(NO_TEXT)),
-    (Rl::Filter, V::Up, Na(NO_TEXT)),
-    (Rl::Filter, V::Move, Na(NO_TEXT)),
-    (Rl::Filter, V::Wheel, Na(NO_TEXT)),
-    (Rl::Filter, V::Key, Na("a key is not a character; Enter in a single-line field submits, it inserts nothing")),
-    (Rl::Filter, V::Text, By("filter")),
-    (Rl::Filter, V::Preedit, By("filter")),
-    (Rl::Filter, V::Commit, By("filter")),
-    (Rl::Filter, V::Paste, By("filter")),
-    (Rl::Filter, V::ActDefault, Na(NO_TEXT)),
-    (Rl::Filter, V::ActFocus, Na(NO_TEXT)),
-    (Rl::Filter, V::Caret, Na(QUERY)),
-    (Rl::Filter, V::Copy, Na(QUERY)),
-    (Rl::Filter, V::Resize, Na(NO_TEXT)),
-    (Rl::Filter, V::Scale, Na(NO_TEXT)),
-    (Rl::Filter, V::Insets, Na(NO_TEXT)),
-    (Rl::Filter, V::Density, Na(NO_TEXT)),
-    // consumer marked: the two strategies agree after the input
-    (Rl::Marked, V::Down, By("pointer")),
-    (Rl::Marked, V::Up, By("pointer")),
-    (Rl::Marked, V::Move, By("pointer")),
-    (Rl::Marked, V::Wheel, By("rehover")),
-    (Rl::Marked, V::Key, By("reveal")),
-    (Rl::Marked, V::Text, By("reveal")),
-    (Rl::Marked, V::Preedit, By("reveal")),
-    (Rl::Marked, V::Commit, By("reveal")),
-    (Rl::Marked, V::Paste, By("reveal")),
-    (
-        Rl::Marked,
-        V::ActDefault,
-        Na("no widget takes a default action itself (none matches `Action::Default` in `on_event`); it runs an application handler, which writes application state and changes no node's state here: the 33 defaults the pointer test made changed none, so a judged cell compared frames in which nothing happened"),
-    ),
-    (Rl::Marked, V::ActFocus, By("reveal")),
-    (Rl::Marked, V::Caret, Na(QUERY)),
-    (Rl::Marked, V::Copy, Na(QUERY)),
-    (Rl::Marked, V::Resize, By("rehover")),
-    (Rl::Marked, V::Scale, By("rehover")),
-    (Rl::Marked, V::Insets, By("rehover")),
-    (Rl::Marked, V::Density, By("rehover")),
-    // key ownership: an owned key never leaves the control
-    (Rl::Own, V::Down, Na(NOT_KEY)),
-    (Rl::Own, V::Up, Na(NOT_KEY)),
-    (Rl::Own, V::Move, Na(NOT_KEY)),
-    (Rl::Own, V::Wheel, Na(NOT_KEY)),
-    (Rl::Own, V::Key, By("keys")),
-    (Rl::Own, V::Text, Na("a character, not a navigation key: the filter column's")),
-    (Rl::Own, V::Preedit, Na(NOT_KEY)),
-    (Rl::Own, V::Commit, Na(NOT_KEY)),
-    (Rl::Own, V::Paste, Na(NOT_KEY)),
-    (Rl::Own, V::ActDefault, Na(NOT_KEY)),
-    (Rl::Own, V::ActFocus, Na(NOT_KEY)),
-    (Rl::Own, V::Caret, Na(QUERY)),
-    (Rl::Own, V::Copy, Na(QUERY)),
-    (Rl::Own, V::Resize, Na(NOT_INPUT)),
-    (Rl::Own, V::Scale, Na(NOT_INPUT)),
-    (Rl::Own, V::Insets, Na(NOT_INPUT)),
-    (Rl::Own, V::Density, Na(NOT_INPUT)),
-    // own-box layout and paint: a node lays out and paints inside its box
-    (Rl::Layout, V::Down, Na(OWN_BOX_INPUT)),
-    (Rl::Layout, V::Up, Na(OWN_BOX_INPUT)),
-    (Rl::Layout, V::Move, Na(OWN_BOX_INPUT)),
-    (Rl::Layout, V::Wheel, Na(OWN_BOX_INPUT)),
-    (Rl::Layout, V::Key, Na(OWN_BOX_INPUT)),
-    (Rl::Layout, V::Text, Na(OWN_BOX_INPUT)),
-    (Rl::Layout, V::Preedit, Na(OWN_BOX_INPUT)),
-    (Rl::Layout, V::Commit, Na(OWN_BOX_INPUT)),
-    (Rl::Layout, V::Paste, Na(OWN_BOX_INPUT)),
-    (Rl::Layout, V::ActDefault, Na(OWN_BOX_INPUT)),
-    (Rl::Layout, V::ActFocus, Na(OWN_BOX_INPUT)),
-    (Rl::Layout, V::Caret, Na(QUERY)),
-    (Rl::Layout, V::Copy, Na(QUERY)),
-    (Rl::Layout, V::Resize, By("layout")),
-    (Rl::Layout, V::Scale, Na(OWN_BOX_RESIZE)),
-    (Rl::Layout, V::Insets, Na(OWN_BOX_RESIZE)),
-    (Rl::Layout, V::Density, Na(OWN_BOX_RESIZE)),
-    (Rl::Paint, V::Down, Na(OWN_BOX_INPUT)),
-    (Rl::Paint, V::Up, Na(OWN_BOX_INPUT)),
-    (Rl::Paint, V::Move, Na(OWN_BOX_INPUT)),
-    (Rl::Paint, V::Wheel, Na(OWN_BOX_INPUT)),
-    (Rl::Paint, V::Key, Na(OWN_BOX_INPUT)),
-    (Rl::Paint, V::Text, Na(OWN_BOX_INPUT)),
-    (Rl::Paint, V::Preedit, Na(OWN_BOX_INPUT)),
-    (Rl::Paint, V::Commit, Na(OWN_BOX_INPUT)),
-    (Rl::Paint, V::Paste, Na(OWN_BOX_INPUT)),
-    (Rl::Paint, V::ActDefault, Na(OWN_BOX_INPUT)),
-    (Rl::Paint, V::ActFocus, Na(OWN_BOX_INPUT)),
-    (Rl::Paint, V::Caret, Na(QUERY)),
-    (Rl::Paint, V::Copy, Na(QUERY)),
-    (Rl::Paint, V::Resize, By("paint")),
-    (Rl::Paint, V::Scale, Na(OWN_BOX_RESIZE)),
-    (Rl::Paint, V::Insets, Na(OWN_BOX_RESIZE)),
-    (Rl::Paint, V::Density, Na(OWN_BOX_RESIZE)),
-    (Rl::Reach, V::Down, Na(REACH_FROM)),
-    (Rl::Reach, V::Up, Na(REACH_FROM)),
-    (Rl::Reach, V::Move, Na(REACH_NOT)),
-    (Rl::Reach, V::Wheel, Na(REACH_NOT)),
-    (Rl::Reach, V::Key, By("reach")),
-    (Rl::Reach, V::Text, Na(REACH_NOT)),
-    (Rl::Reach, V::Preedit, Na(REACH_NOT)),
-    (Rl::Reach, V::Commit, Na(REACH_NOT)),
-    (Rl::Reach, V::Paste, Na(REACH_NOT)),
-    (Rl::Reach, V::ActDefault, By("reach")),
-    (Rl::Reach, V::ActFocus, Na("focus is the keyboard path's first step, judged in the Key cell")),
-    (Rl::Reach, V::Caret, Na(QUERY)),
-    (Rl::Reach, V::Copy, Na(QUERY)),
-    (Rl::Reach, V::Resize, Na(NOT_INPUT)),
-    (Rl::Reach, V::Scale, Na(NOT_INPUT)),
-    (Rl::Reach, V::Insets, Na(NOT_INPUT)),
-    (Rl::Reach, V::Density, Na(NOT_INPUT)),
-];
+/// **The event rows** — every [`EventKind`], with no wildcard arm: a
+/// variant added to `Event` fails core's `Event::kind` until it has a
+/// kind, and that kind fails here until it is decided (M98/T98.0).
+fn ev_row(k: EventKind) -> Row {
+    use EventKind as E;
+    match k {
+        E::PointerDown => Row {
+            trap: By("trap"),
+            live: Na(NOT_FOCUS),
+            reveal: Na("a node scrolled out of view cannot be pointed at; a press that focuses owes no reveal (reveal-decision.md §2)"),
+            rehover: Na(POINTER_REHOVERS),
+            filter: Na(NO_TEXT),
+            marked: By("pointer"),
+            own: Na(NOT_KEY),
+            layout: Na(OWN_BOX_INPUT),
+            paint: Na(OWN_BOX_INPUT),
+            reach: Na(REACH_FROM),
+        },
+        E::PointerUp => Row {
+            trap: By("trap"),
+            live: Na(NOT_FOCUS),
+            reveal: Na(UNPOINTED),
+            rehover: Na(POINTER_REHOVERS),
+            filter: Na(NO_TEXT),
+            marked: By("pointer"),
+            own: Na(NOT_KEY),
+            layout: Na(OWN_BOX_INPUT),
+            paint: Na(OWN_BOX_INPUT),
+            reach: Na(REACH_FROM),
+        },
+        E::PointerMove => Row {
+            trap: By("trap"),
+            live: Na(NOT_FOCUS),
+            reveal: Na(UNPOINTED),
+            rehover: Na(POINTER_REHOVERS),
+            filter: Na(NO_TEXT),
+            marked: By("pointer"),
+            own: Na(NOT_KEY),
+            layout: Na(OWN_BOX_INPUT),
+            paint: Na(OWN_BOX_INPUT),
+            reach: Na(REACH_NOT),
+        },
+        E::Scroll => Row {
+            trap: By("trap"),
+            live: Na(NOT_FOCUS),
+            reveal: Na("a wheel scrolls by intent; revealing would undo it"),
+            rehover: By("rehover"),
+            filter: Na(NO_TEXT),
+            marked: By("rehover"),
+            own: Na(NOT_KEY),
+            layout: Na(OWN_BOX_INPUT),
+            paint: Na(OWN_BOX_INPUT),
+            reach: Na(REACH_NOT),
+        },
+        E::Key => Row {
+            trap: By("trap"),
+            live: By("live"),
+            reveal: By("reveal"),
+            rehover: By("rehover"),
+            filter: Na("a key is not a character; Enter in a single-line field submits, it inserts nothing"),
+            marked: By("reveal"),
+            own: By("keys"),
+            layout: Na(OWN_BOX_INPUT),
+            paint: Na(OWN_BOX_INPUT),
+            reach: By("reach"),
+        },
+        E::Text => Row {
+            trap: By("trap"),
+            live: By("live"),
+            reveal: By("reveal"),
+            rehover: By("rehover"),
+            filter: By("filter"),
+            marked: By("reveal"),
+            own: Na("a character, not a navigation key: the filter column's"),
+            layout: Na(OWN_BOX_INPUT),
+            paint: Na(OWN_BOX_INPUT),
+            reach: Na(REACH_NOT),
+        },
+        // A cancel goes to the capture and activates nothing (T44.4);
+        // pressed inside the modal and cancelled there, it must change
+        // nothing outside.
+        E::PointerCancel => Row {
+            trap: By("trap"),
+            live: Na(NOT_FOCUS),
+            reveal: Na(UNPOINTED),
+            rehover: Na("a cancel ends the gesture where the pointer is; it moves nothing"),
+            filter: Na(NO_TEXT),
+            marked: Na("a cancel's own sweep (`cancel`) compares it with a release node by node; in the trap it changes nothing, so a judged cell would compare frames in which nothing happened"),
+            own: Na(NOT_KEY),
+            layout: Na(OWN_BOX_INPUT),
+            paint: Na(OWN_BOX_INPUT),
+            reach: Na(REACH_NOT),
+        },
+        E::PointerLeft => Row {
+            // M98/T98.0: no walk to bound. It goes to `track_hover`'s leave,
+            // which tells the one node the pointer was over, and is dropped
+            // under a capture (`dispatch_at`), so nothing inside the modal
+            // can hand it outward.
+            trap: Na("it tells the one node the pointer was over (`track_hover`'s leave, no ancestor walk), and is dropped under a capture"),
+            live: Na(NOT_FOCUS),
+            reveal: Na(UNPOINTED),
+            rehover: Na("the pointer is over nothing: there is no hover to re-track"),
+            filter: Na(NO_TEXT),
+            marked: Na("it clears one hover bit through `track_hover`, the path the PointerMove cell's marking judges"),
+            own: Na(NOT_KEY),
+            layout: Na(OWN_BOX_INPUT),
+            paint: Na(OWN_BOX_INPUT),
+            reach: Na(REACH_NOT),
+        },
+        E::Hover | E::Leave => Row::na(SYNTH_ONE),
+        // Delivered by `tell_focus` through `pass::deliver`, which walks
+        // ancestors as the Linger row's clock does.
+        E::Focus => Row::na("synthesized by the pass (`tell_focus`) and delivered through `pass::deliver`, the walk the Linger cell's trap judges; no host posts it"),
+        // The hover-intent clock delivers through `pass::deliver`: judged by
+        // a rest inside the modal with the host's clock advanced past it.
+        E::Linger => Row { trap: By("trap"), ..Row::na(SYNTH) },
+        // The wheel-end clock starts `deliver` at the node that took the
+        // wheel. Inside a modal that is the `Veil`, which swallows every
+        // wheel and takes whatever is aimed at itself (`veil.rs`), so the
+        // walk ends where it starts; the walk is the Linger cell's.
+        E::ScrollEnd => Row::na("delivered to the node that took the wheel; inside a modal that is the `Veil`, which takes what is aimed at itself, so `deliver`'s walk ends where it starts (judged by the Linger cell)"),
+        E::Reveal => Row::na("asked of a focus's ancestors by `reveal_owed`, which the reveal column judges for every input that owes one"),
+        E::Visibility => Row::na("the host's report to a `Pop` (`hooks.rs`, `NodeSel::visibility`), run by nothing a person does; neither modal holds a `Pop`"),
+        E::Touch => Row {
+            trap: By("trap"),
+            live: Na(NOT_FOCUS),
+            reveal: Na(UNPOINTED),
+            rehover: Na("promoted to the pointer's press, move and release, which re-track hover themselves"),
+            filter: Na(NO_TEXT),
+            marked: Na("promoted to the pointer's events (`promote_touch`), whose marking the PointerDown and PointerUp cells judge"),
+            own: Na(NOT_KEY),
+            layout: Na(OWN_BOX_INPUT),
+            paint: Na(OWN_BOX_INPUT),
+            reach: Na("promoted to a press and a release: the PointerDown and PointerUp rows'"),
+        },
+        E::Modifiers => Row::na("modifier state: `dispatch_at` keeps it in `input.mods` and returns before any node is asked"),
+        E::Action => Row::na(AS_ACTIONS),
+        // A right press, Shift+F10, the Menu key, `Action::ContextMenu`,
+        // a long press and a posted request all become one; judged from
+        // inside the modal (R-m-critic-1).
+        E::ContextRequest => Row { trap: By("trap"), ..Row::na(ONLY_TRAP) },
+        E::Menu | E::Theme => Row::na(HOOKS),
+    }
+}
+
+/// **The action rows** — every [`ActionKind`], exhaustively.
+fn act_row(k: ActionKind) -> Row {
+    use ActionKind as A;
+    match k {
+        A::Default => Row {
+            trap: By("trap"),
+            live: By("live"),
+            reveal: By("reveal"),
+            rehover: By("rehover"),
+            filter: Na(NO_TEXT),
+            marked: Na("no widget takes a default action itself (none matches `Action::Default` in `on_event`); it runs an application handler, which writes application state and changes no node's state here: the 33 defaults the pointer test made changed none, so a judged cell compared frames in which nothing happened"),
+            own: Na(NOT_KEY),
+            layout: Na(OWN_BOX_INPUT),
+            paint: Na(OWN_BOX_INPUT),
+            reach: By("reach"),
+        },
+        A::Focus => Row {
+            trap: By("trap"),
+            live: By("live"),
+            reveal: By("reveal"),
+            rehover: By("rehover"),
+            filter: Na(NO_TEXT),
+            marked: By("reveal"),
+            own: Na(NOT_KEY),
+            layout: Na(OWN_BOX_INPUT),
+            paint: Na(OWN_BOX_INPUT),
+            reach: Na("focus is the keyboard path's first step, judged in the Key cell"),
+        },
+        A::Increment | A::Decrement | A::SetValue | A::Expand | A::Collapse => Row {
+            trap: By("trap"),
+            live: By("live"),
+            reveal: By("reveal"),
+            rehover: Na(ACT_REHOVER),
+            filter: Na(NO_TEXT),
+            // A disclosure changes nodes' boxes; a value only the widget's
+            // own field, which no `NodeState` carries: with `mark_handled`
+            // emptied the value rows stayed green, so they cannot differ.
+            marked: if matches!(k, A::Expand | A::Collapse) { By("reveal") } else { Na(VALUE_UNSTATED) },
+            own: Na(NOT_KEY),
+            layout: Na(OWN_BOX_INPUT),
+            paint: Na(OWN_BOX_INPUT),
+            reach: if matches!(k, A::SetValue) { Na(REACH_NOT) } else { Na(PER_ACTION_REACH) },
+        },
+        A::ContextMenu => Row {
+            trap: By("trap"),
+            live: By("live"),
+            reveal: Na("a context request opens a menu where it was asked, placed in the window by the overlay pass; nothing asks the page to scroll to it"),
+            rehover: Na(ACT_REHOVER),
+            filter: Na(NO_TEXT),
+            marked: Na("it is the ContextRequest row's request (`dispatch_at`'s Action arm): its marking is the request's"),
+            own: Na(NOT_KEY),
+            layout: Na(OWN_BOX_INPUT),
+            paint: Na(OWN_BOX_INPUT),
+            reach: Na(REACH_NOT),
+        },
+        A::ScrollPage => Row {
+            trap: By("trap"),
+            live: By("live"),
+            reveal: Na(SCROLLS_BY_INTENT),
+            rehover: Na(ACT_REHOVER),
+            filter: Na(NO_TEXT),
+            marked: Na("a scroller takes it as it takes PageDown (`scroll.rs`), whose marking the Key cell judges"),
+            own: Na(NOT_KEY),
+            layout: Na(OWN_BOX_INPUT),
+            paint: Na(OWN_BOX_INPUT),
+            reach: Na(REACH_NOT),
+        },
+    }
+}
+
+/// **The host's rows** — every [`HostEntry`], exhaustively; T98.4's hook.
+fn host_row(h: HostEntry) -> Row {
+    use HostEntry as H;
+    match h {
+        H::Preedit | H::Commit => Row {
+            trap: By("trap"),
+            live: By("live"),
+            reveal: By("reveal"),
+            rehover: By("rehover"),
+            filter: By("filter"),
+            marked: By("reveal"),
+            own: Na(NOT_KEY),
+            layout: Na(OWN_BOX_INPUT),
+            paint: Na(OWN_BOX_INPUT),
+            reach: Na(REACH_NOT),
+        },
+        H::Paste => Row {
+            trap: By("trap"),
+            live: By("live"),
+            reveal: By("reveal"),
+            rehover: By("rehover"),
+            filter: By("filter"),
+            marked: By("reveal"),
+            own: Na(NOT_KEY),
+            layout: Na(OWN_BOX_INPUT),
+            paint: Na(OWN_BOX_INPUT),
+            reach: Na(REACH_NOT),
+        },
+        H::Caret | H::Copy => Row { live: By("live"), ..Row::na(QUERY) },
+        H::Resize => Row {
+            trap: Na(NOT_INPUT),
+            live: Na(NOT_INPUT),
+            reveal: Na("no input to a focus"),
+            rehover: By("rehover"),
+            filter: Na(NO_TEXT),
+            marked: By("rehover"),
+            own: Na(NOT_INPUT),
+            layout: By("layout"),
+            paint: By("paint"),
+            reach: Na(NOT_INPUT),
+        },
+        H::Scale | H::Insets | H::Density => Row {
+            trap: Na(NOT_INPUT),
+            live: Na(NOT_INPUT),
+            reveal: Na("no input to a focus"),
+            rehover: By("rehover"),
+            filter: Na(NO_TEXT),
+            marked: By("rehover"),
+            own: Na(NOT_INPUT),
+            layout: Na(OWN_BOX_RESIZE),
+            paint: Na(OWN_BOX_RESIZE),
+            reach: Na(NOT_INPUT),
+        },
+    }
+}
+
+fn row(v: V) -> Row {
+    match v {
+        V::Ev(k) => ev_row(k),
+        V::Act(k) => act_row(k),
+        V::Host(h) => host_row(h),
+    }
+}
+
+/// **The trap's keys** — every [`KeyKind`], exhaustively: each is pressed
+/// from the modal's button (with the modifiers it needs), or not, with
+/// the reason (M98/T98.0; the hand list missed `Menu` and `Escape`).
+fn trap_keys(k: KeyKind) -> Result<&'static [(Key, Mods)], &'static str> {
+    use KeyKind as K;
+    Ok(match k {
+        K::Enter => &[(Key::Enter, Mods::NONE)],
+        K::Space => &[(Key::Space, Mods::NONE)],
+        K::Escape => return Err("closes the topmost overlay, here the modal itself or its tip, and hands focus back to where it opened over (M44/T44.9): leaving the modal is the key's meaning"),
+        K::Tab => &[(Key::Tab, Mods::NONE), (Key::Tab, Mods::SHIFT)],
+        K::Backspace => &[(Key::Backspace, Mods::NONE)],
+        K::Delete => &[(Key::Delete, Mods::NONE)],
+        K::Left => &[(Key::Left, Mods::NONE)],
+        K::Right => &[(Key::Right, Mods::NONE)],
+        K::Up => &[(Key::Up, Mods::NONE)],
+        K::Down => &[(Key::Down, Mods::NONE)],
+        K::Home => &[(Key::Home, Mods::NONE)],
+        K::End => &[(Key::End, Mods::NONE)],
+        K::PageUp => &[(Key::PageUp, Mods::NONE)],
+        K::PageDown => &[(Key::PageDown, Mods::NONE)],
+        K::Insert => &[(Key::Insert, Mods::NONE)],
+        K::Char => &[(Key::Char('a'), Mods::NONE)],
+        // Shift+F10 asks for a context menu (M90/T90.3).
+        K::F => &[(Key::F(1), Mods::NONE), (Key::F(10), Mods::SHIFT)],
+        K::Menu => &[(Key::Menu, Mods::NONE)],
+    })
+}
+
+/// An action of each kind, aimed somewhere.
+fn action_of(k: ActionKind) -> Action {
+    use ActionKind as A;
+    match k {
+        A::Default => Action::Default,
+        A::Increment => Action::Increment,
+        A::Decrement => Action::Decrement,
+        A::SetValue => Action::SetValue(0.5),
+        A::Expand => Action::Expand,
+        A::Collapse => Action::Collapse,
+        A::Focus => Action::Focus,
+        A::ContextMenu => Action::ContextMenu,
+        A::ScrollPage => Action::ScrollPage { dx: 0, dy: 1 },
+    }
+}
 
 /// **Cells red on an open finding**: the cell, the finding, and a text
 /// every one of its failures carries (a kind and an author id), so one
@@ -548,31 +999,88 @@ const CELLS: &[(Rl, V, C)] = &[
 /// own. Each must still be red; its fix removes the line. A failure in a
 /// known cell that no line's text matches fails as any other.
 const KNOWN: &[(Rl, V, &str, &str)] = &[
+    (Rl::Trap, V::Key, "R-m-core-frame-1", "key Up ("),
+    (Rl::Trap, V::Key, "R-m-core-frame-1", "key Down ("),
+    (Rl::Trap, V::Key, "R-m-core-frame-1", "key Left ("),
+    (Rl::Trap, V::Key, "R-m-core-frame-1", "key Right ("),
+    (Rl::Trap, V::Key, "R-m-core-frame-1", "key Right then Enter"),
+    (Rl::Trap, V::Key, "R-m-critic-1", "key Menu ("),
+    (Rl::Trap, V::Key, "R-m-critic-1", "key F(10) (mods 1)"),
+    (Rl::Trap, V::Key, "R-m-core-frame-1", "key Tab ("),
+    (Rl::Trap, V::Key, "R-m-core-frame-1", "key Enter ("),
+    (Rl::Trap, V::Key, "R-m-core-frame-1", "key Space ("),
+    (Rl::Trap, V::Key, "R-m-core-frame-1", "key Backspace ("),
+    (Rl::Trap, V::Key, "R-m-core-frame-1", "key Delete ("),
+    (Rl::Trap, V::Key, "R-m-core-frame-1", "key Insert ("),
+    (Rl::Trap, V::Key, "R-m-core-frame-1", "key F(1) ("),
+    (Rl::Trap, V::Key, "R-m-core-frame-1", "key Char('a') ("),
+    (Rl::Trap, V::Text, "R-m-core-frame-1", "'a' typed at"),
+    (Rl::Trap, V::Paste, "R-m-core-frame-1", "a paste at"),
+    (Rl::Trap, V::Down, "R-m-core-frame-1", "press on the modal's"),
+    (Rl::Trap, V::Down, "R-m-core-frame-2", "a press elsewhere in the modal"),
+    (Rl::Trap, V::Up, "R-m-core-frame-1", "press and release on the modal's"),
+    (Rl::Trap, V::Up, "R-m-core-frame-2", "a press elsewhere in the modal"),
+    (Rl::Trap, V::Ev(EventKind::PointerCancel), "R-m-core-frame-1", "press and cancel on the modal's"),
+    (Rl::Trap, V::Ev(EventKind::Linger), "R-m-core-frame-1", "the pointer resting on the modal's"),
+    (Rl::Trap, V::Ev(EventKind::Touch), "R-m-core-frame-1", "a tap on the modal's"),
+    (Rl::Trap, V::Ev(EventKind::Touch), "R-m-critic-1", "a long press on the modal's"),
+    (Rl::Trap, V::Ev(EventKind::ContextRequest), "R-m-critic-1", "right press on the modal's"),
+    (Rl::Trap, V::Ev(EventKind::ContextRequest), "R-m-critic-1", "a context request posted at the modal's"),
+    (Rl::Trap, V::Act(ActionKind::Default), "R-m-core-frame-1", "(inside)"),
+    (Rl::Trap, V::Act(ActionKind::Increment), "R-m-core-frame-1", "(inside)"),
+    (Rl::Trap, V::Act(ActionKind::Decrement), "R-m-core-frame-1", "(inside)"),
+    (Rl::Trap, V::Act(ActionKind::SetValue), "R-m-core-frame-1", "(inside)"),
+    (Rl::Trap, V::Act(ActionKind::Expand), "R-m-core-frame-1", "(inside)"),
+    (Rl::Trap, V::Act(ActionKind::Collapse), "R-m-core-frame-1", "(inside)"),
+    (Rl::Trap, V::Act(ActionKind::ScrollPage), "R-m-core-frame-1", "(inside)"),
+    (Rl::Trap, V::Act(ActionKind::ContextMenu), "R-m-critic-1", "(inside)"),
+    (Rl::Trap, V::Act(ActionKind::Default), "R-m-core-frame-1", "(behind) (Over modal, Menu)"),
+    (Rl::Trap, V::Act(ActionKind::Default), "R-m-core-frame-1", "(behind) (Inner modal, Menu)"),
+    (Rl::Trap, V::Act(ActionKind::Focus), "R-m-core-frame-1", "(behind) (Over modal, Menu)"),
+    (Rl::Trap, V::Act(ActionKind::Focus), "R-m-core-frame-1", "(behind) (Inner modal, Menu)"),
+    (Rl::Trap, V::Act(ActionKind::ContextMenu), "R-m-core-frame-1", "(behind) (Over modal, Menu)"),
+    (Rl::Trap, V::Act(ActionKind::ContextMenu), "R-m-core-frame-1", "(behind) (Inner modal, Menu)"),
+    (Rl::Trap, V::Act(ActionKind::ScrollPage), "R-m-core-frame-1", "(behind) (Over modal, Menu)"),
+    (Rl::Trap, V::Act(ActionKind::ScrollPage), "R-m-core-frame-1", "(behind) (Inner modal, Menu)"),
 ];
 
 fn cell(r: Rl, v: V) -> C {
-    CELLS.iter().find(|c| c.0 == r && c.1 == v).map(|c| c.2).unwrap_or_else(|| panic!("no cell for {r:?} x {v:?}"))
+    row(v).get(r)
 }
 
 #[test]
 fn every_cell_is_decided() {
-    for r in RULES {
-        for v in VARIANTS {
-            let n = CELLS.iter().filter(|c| c.0 == r && c.1 == v).count();
-            assert_eq!(n, 1, "{r:?} x {v:?} appears {n} times in CELLS (want exactly once)");
-        }
-    }
-    assert_eq!(CELLS.len(), RULES.len() * VARIANTS.len(), "CELLS has a cell outside the axes");
+    let rows = rows();
+    // The rows are core's kinds and the host's entries, nothing else: a
+    // printed count a reader can hold against `event.rs`.
+    println!(
+        "rows {} = {} event kinds + {} action kinds + {} host entries; trap keys: {} key kinds",
+        rows.len(),
+        EventKind::ALL.len(),
+        ActionKind::ALL.len(),
+        HostEntry::ALL.len(),
+        KeyKind::ALL.len()
+    );
+    assert_eq!(rows.len(), EventKind::ALL.len() + ActionKind::ALL.len() + HostEntry::ALL.len(), "setup: a row is missing");
     for &(r, v, id, _) in KNOWN {
         assert!(matches!(cell(r, v), By(_)), "{id}: known member {r:?} x {v:?} is in a cell that is not judged");
     }
-    for &(r, v, c) in CELLS {
-        if let Na(why) = c {
-            println!("  {r:?} x {v:?}: does not apply: {why}");
+    let mut judged = 0;
+    for &v in &rows {
+        for r in RULES {
+            match cell(r, v) {
+                By(_) => judged += 1,
+                Na(why) => println!("  {r:?} x {v:?}: does not apply: {why}"),
+            }
         }
     }
-    let judged = CELLS.iter().filter(|c| matches!(c.2, By(_))).count();
-    println!("cells {} = {} rules x {} variants; judged {judged}, not applying {}", CELLS.len(), RULES.len(), VARIANTS.len(), CELLS.len() - judged);
+    for &k in KeyKind::ALL {
+        if let Err(why) = trap_keys(k) {
+            println!("  trap key {k:?}: not pressed: {why}");
+        }
+    }
+    let n = rows.len() * RULES.len();
+    println!("cells {n} = {} rules x {} rows; judged {judged}, not applying {}", RULES.len(), rows.len(), n - judged);
 }
 
 // ---- results ----------------------------------------------------------------
@@ -595,7 +1103,9 @@ impl Out {
     /// Judge every cell owned by `test`: printed, then asserted.
     fn finish(self, test: &str) {
         let mut bad = Vec::new();
-        for &(r, v, c) in CELLS {
+        for v in rows() {
+            for r in RULES {
+            let c = cell(r, v);
             if !matches!(c, By(t) if t == test) {
                 continue;
             }
@@ -626,6 +1136,7 @@ impl Out {
             let rest: Vec<&String> = fails.iter().filter(|f| !known.iter().any(|(_, t)| f.contains(t))).collect();
             if !rest.is_empty() {
                 bad.push(format!("{r:?} x {v:?}: {} failures, first: {}", rest.len(), rest[0]));
+            }
             }
         }
         // The two strategies must agree on every input of every test, not
@@ -686,11 +1197,11 @@ impl<I: Invalidation> Side<I> {
     }
 
     fn scroll(&self) -> f32 {
-        self.h.app.ui.page.scroll
+        self.h.app.ui.ctx.content.page.scroll
     }
 
     fn scroll_to(&mut self, y: f32) {
-        self.h.app.ui.page.scroll = y;
+        self.h.app.ui.ctx.content.page.scroll = y;
         self.h.invalidate_all();
         self.pump();
         self.pump();
@@ -770,7 +1281,7 @@ impl Pair {
     }
 
     /// The consumer-marked cell for `v`: the two strategies' states agree.
-    /// Recorded by every test; judged by the one [`CELLS`] names.
+    /// Recorded by every test; judged by the one [`rows`] names.
     fn marked(&self, out: &mut Out, v: V, what: &str) {
         let n = T.len().min(self.b.h.states.len()).min(self.e.h.states.len());
         let diff = (0..n).find(|&i| format!("{:?}", self.b.h.states[i]) != format!("{:?}", self.e.h.states[i]));
@@ -825,8 +1336,11 @@ fn styled_by(i: usize) -> Option<&'static str> {
 
 // ---- trap -------------------------------------------------------------------
 
-/// The two modals: over the page (covering the window), and in the page's
-/// flow (inside its scroller). Each with its button's author id.
+/// The two modals: over the page (covering the window, inside the
+/// catch-all [`Catch`]), and in the page's flow (inside its scroller).
+/// Each with its one button, its words and its menu; both inside the
+/// page's [`ContextMenu`], and each beside a singly focusable sibling the
+/// trap's sheet shows (M98/T98.0).
 ///
 /// **Not judged: a modal with nothing focusable in it.** The focus it
 /// opened over stays where it was, behind it, and keys reach that control:
@@ -841,80 +1355,170 @@ enum Which {
 }
 
 impl Which {
-    fn wid(self) -> &'static str {
+    /// The modal's own node: the root of its span.
+    fn modal(self) -> usize {
         match self {
-            Which::Over => "over",
-            Which::Inner => "inner",
+            // `#over` is the catch-all; the modal is its one child.
+            Which::Over => idx("over") + 1,
+            Which::Inner => idx("inner"),
         }
     }
 
-    fn ok(self) -> usize {
+    fn pick(self, over: &str, inner: &str) -> usize {
         idx(match self {
-            Which::Over => "ok",
-            Which::Inner => "ok2",
+            Which::Over => over,
+            Which::Inner => inner,
         })
+    }
+
+    fn ok(self) -> usize {
+        self.pick("ok", "ok2")
+    }
+
+    fn note(self) -> usize {
+        self.pick("note", "note2")
+    }
+
+    fn menu(self) -> usize {
+        self.pick("menu", "menu2")
     }
 }
 
-/// What lies outside the open modal's span: every state, focus, and the
-/// handlers that ran.
+/// What else is open over the modal in a pass of the trap.
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum Mode {
+    /// The modal alone.
+    Plain,
+    /// Its passive tip open over it (M97/T97.11): a rule that reads the
+    /// topmost overlay rather than [`pass::top_active`]'s topmost
+    /// non-passive one sees the tip.
+    Tip,
+    /// A non-passive menu open inside it (M98/T98.0): `top_active` answers
+    /// the menu, so a rule that asks it alone, and not for the topmost
+    /// modal, is off (the plan's B3); and a press elsewhere in the modal
+    /// must close the menu (R-m-core-frame-2).
+    Menu,
+}
+
+/// What lies outside the open modal's span: every state, focus, the
+/// handlers that ran, what the catch-all took, and the page's menu.
 fn outside<I: Invalidation>(s: &Side<I>, w: Which) -> Vec<String> {
-    let span = subtree_range(T, idx(w.wid()));
+    let span = subtree_range(T, w.modal());
     let mut v: Vec<String> =
         (0..T.len()).filter(|i| !span.contains(i)).map(|i| format!("{i} {:?}", s.h.states[i])).collect();
     v.push(format!("focus outside {:?}", s.h.input.focus.filter(|f| !span.contains(&(*f as usize)))));
     v.push(format!("handlers ran {}", RAN.with(|r| r.get())));
+    v.push(format!("the catch-all took {}", CAUGHT.with(|r| r.get())));
+    v.push(format!("the page's context menu open {}", s.h.app.ui.ctx.is_open()));
     v
 }
 
+/// The first lines that differ, up to three, so a failure names each
+/// thing it moved (a focus and a handler, say).
 fn changed(before: &[String], after: &[String]) -> Option<String> {
-    before.iter().zip(after).find(|(a, b)| a != b).map(|(a, b)| format!("{a}  ->  {b}"))
+    let d: Vec<String> = before.iter().zip(after).filter(|(a, b)| a != b).take(3).map(|(a, b)| format!("{a}  ->  {b}")).collect();
+    (!d.is_empty()).then(|| d.join("; "))
 }
 
-/// Open `w` (again, if a case dismissed it) and put focus on its button;
-/// with `tipped`, its passive tip open over it too (a press outside a
-/// passive overlay dismisses it, so it is opened again each case).
-fn open_trap<I: Invalidation>(s: &mut Side<I>, w: Which, tipped: bool) {
+/// Open `w` (again, if a case dismissed it) and put focus on its button,
+/// with what `mode` opens over it (a press outside a passive or menu
+/// overlay dismisses it, so it is opened again each case); the page's
+/// context menu closed.
+fn open_trap<I: Invalidation>(s: &mut Side<I>, w: Which, mode: Mode) {
+    s.h.app.ui.ctx.close();
     match w {
         Which::Over => {
-            let v = &mut s.h.app.ui.over;
+            let v = &mut s.h.app.ui.ctx.content.over.0;
             v.take_dismissed();
             v.open();
-            v.panel.tip.open = tipped;
+            v.panel.tip.open = mode == Mode::Tip;
+            v.panel.menu.open = mode == Mode::Menu;
         }
         Which::Inner => {
-            let v = &mut s.h.app.ui.page.content.inner;
+            let v = &mut s.h.app.ui.ctx.content.page.content.inner;
             v.take_dismissed();
             v.open();
-            v.panel.tip2.open = tipped;
+            v.panel.tip2.open = mode == Mode::Tip;
+            v.panel.menu2.open = mode == Mode::Menu;
         }
     }
     s.h.invalidate_all();
     s.pump();
     s.pump();
     s.focus(w.ok());
+    // `focus` sets the field; an input publishes it into the states, so
+    // the snapshot a case starts from is not a stale ring a case before
+    // it left.
+    s.ev(Event::Modifiers(Mods::NONE));
 }
 
-fn trap_with(out: &mut Out, w: Which, tipped: bool) {
-    let mut p = Pair::new(vec![]);
+/// Whether the modal's menu is open on this side.
+fn menu_open<I: Invalidation>(s: &Side<I>, w: Which) -> bool {
+    match w {
+        Which::Over => s.h.app.ui.ctx.content.over.0.panel.menu.open,
+        Which::Inner => s.h.app.ui.ctx.content.page.content.inner.panel.menu2.open,
+    }
+}
+
+/// A key with `mods` held around it.
+fn key_with<I: Invalidation>(s: &mut Side<I>, k: Key, mods: Mods) -> bool {
+    if mods != Mods::NONE {
+        s.h.post(Event::Modifiers(mods));
+    }
+    let t = s.key(k);
+    if mods != Mods::NONE {
+        s.h.post(Event::Modifiers(Mods::NONE));
+        s.pump();
+    }
+    t
+}
+
+/// The primary touch at `(x, y)`, lifted at once (a tap) or held past the
+/// long press (`LongPress`'s 500 ms) on the host's clock first.
+fn touch<I: Invalidation>(s: &mut Side<I>, x: f32, y: f32, hold: bool) {
+    use fulgurite::event::TouchPhase;
+    s.h.post(Event::Touch { id: 1, x, y, phase: TouchPhase::Begin });
+    s.pump();
+    if hold {
+        s.h.tick(250.0);
+        s.pump();
+        s.h.tick(251.0);
+        s.pump();
+    }
+    s.h.post(Event::Touch { id: 1, x, y, phase: TouchPhase::End });
+    s.pump();
+    s.pump();
+}
+
+fn trap_with(out: &mut Out, w: Which, mode: Mode) {
+    let mut p = Pair::new(trap_rules());
     let cands = candidates(&p.b);
-    each!(p, s => open_trap(s, w, tipped));
+    each!(p, s => open_trap(s, w, mode));
     let ok = w.ok() as u32;
     let (fb, fe) = (p.b.h.input.focus, p.e.h.input.focus);
-    let modal = p.b.h.states[idx(w.wid())];
+    let modal = p.b.h.states[w.modal()];
+    let lone = p.b.h.states[idx(if w == Which::Over { "lone" } else { "lone2" })];
     println!(
-        "trap ({w:?}, tip {}): {} catalogue candidates; open overlays {}; modal box {:?} {:?}; focus {fb:?}/{fe:?} (its button {ok})",
-        if tipped { "open" } else { "closed" },
+        "trap ({w:?}, {mode:?}): {} catalogue candidates; open overlays {}; modal box {:?} {:?}; lone sibling {:?} {:?}; focus {fb:?}/{fe:?} (its button {ok})",
         cands.len(),
         p.b.h.open_overlays(),
         modal.pos,
-        modal.size
+        modal.size,
+        lone.pos,
+        lone.size
     );
     assert!(cands.len() >= 30, "setup: only {} focusable catalogue nodes", cands.len());
     assert!(p.b.h.open_overlays() > 0 && p.e.h.open_overlays() > 0, "setup: the modal is not open");
-    let want = 1 + tipped as usize;
-    assert_eq!((p.b.h.open_overlays(), p.e.h.open_overlays()), (want, want), "setup: tip {tipped}: the overlays open are not the modal{}", if tipped { " and its tip" } else { "" });
+    let want = 1 + (mode != Mode::Plain) as usize;
+    assert_eq!((p.b.h.open_overlays(), p.e.h.open_overlays()), (want, want), "setup: {mode:?}: the overlays open are not the modal and what the mode opens");
     assert_eq!((fb, fe), (Some(ok), Some(ok)), "setup: focus did not settle on the modal's button");
+    assert!(lone.size.w > 0.0 && lone.size.h > 0.0, "setup: the modal's lone sibling is not laid out");
+    if mode == Mode::Menu {
+        assert!(menu_open(&p.b, w) && menu_open(&p.e, w), "setup: the modal's menu is not open");
+        // The popup holds no room in the flow; its content is what shows.
+        let m = p.b.h.states[w.menu() + 1];
+        assert!(m.size.w > 0.0 && m.size.h > 0.0, "setup: the modal's menu is open and not laid out: {m:?}");
+    }
     {
         let (a, b) = (outside(&p.b, w), outside(&p.b, w));
         assert_eq!(changed(&a, &b), None, "setup: two snapshots of an idle host differ");
@@ -922,7 +1526,7 @@ fn trap_with(out: &mut Out, w: Which, tipped: bool) {
 
     // One input, judged on both sides and for marking.
     let judge = |p: &mut Pair, out: &mut Out, v: V, what: &str, act: &mut dyn FnMut(&mut Pair)| {
-        let what = format!("{what} ({w:?} modal{})", if tipped { ", tip open" } else { "" });
+        let what = format!("{what} ({w:?} modal, {mode:?})");
         let (bb, be) = (outside(&p.b, w), outside(&p.e, w));
         act(p);
         for (side, before, after) in [("boundaries", bb, outside(&p.b, w)), ("everything", be, outside(&p.e, w))] {
@@ -930,23 +1534,37 @@ fn trap_with(out: &mut Out, w: Which, tipped: bool) {
         }
         p.marked(out, v, &what);
         // Put the trap back as it was: open, focus on its button.
-        each!(p, s => open_trap(s, w, tipped));
+        each!(p, s => open_trap(s, w, mode));
     };
 
     // Pointer at every candidate's centre that the modal's box covers:
     // a press outside its box is not the modal's (veil.rs, "a press
     // outside the veil"), and a modal's box is the window by default.
     let covers = |p: &Pair, x: f32, y: f32| {
-        let m = p.b.h.states[idx(w.wid())];
+        let m = p.b.h.states[w.modal()];
         x >= m.pos.x && x < m.pos.x + m.size.w && y >= m.pos.y && y < m.pos.y + m.size.h && y < H as f32 && x < W as f32
     };
+    let centre = |p: &Pair, i: usize| {
+        let st = p.b.h.states[i];
+        (st.pos.x + st.size.w / 2.0, st.pos.y + st.size.h / 2.0)
+    };
+    // The points: every covered candidate (on the scrim), and the modal's
+    // button and words (on its panel), each named by where it is.
+    let mut points: Vec<(String, (f32, f32), bool)> = Vec::new();
     for &c in &cands {
-        let st = p.b.h.states[c];
-        let (x, y) = (st.pos.x + st.size.w / 2.0, st.pos.y + st.size.h / 2.0);
-        if !covers(&p, x, y) {
-            continue;
+        let (x, y) = centre(&p, c);
+        if covers(&p, x, y) {
+            points.push((format!("{} (behind)", name(&p.b, c)), (x, y), false));
         }
-        let who = name(&p.b, c);
+    }
+    let behind = points.len();
+    for (what, i) in [("the modal's button", w.ok()), ("the modal's words", w.note())] {
+        let (x, y) = centre(&p, i);
+        assert!(covers(&p, x, y), "setup: {what} is outside the modal's box");
+        points.push((format!("{what} (inside)"), (x, y), true));
+    }
+    println!("trap ({w:?}, {mode:?}): {behind} candidate centres behind the modal, 2 points on its panel");
+    for (k, (who, (x, y), inside)) in points.clone().into_iter().enumerate() {
         judge(&mut p, out, V::Move, &format!("move over {who}"), &mut |p| {
             each!(p, s => s.ev(Event::PointerMove { x, y }));
         });
@@ -962,38 +1580,91 @@ fn trap_with(out: &mut Out, w: Which, tipped: bool) {
         judge(&mut p, out, V::Wheel, &format!("wheel over {who}"), &mut |p| {
             each!(p, s => s.ev(Event::Scroll { x, y, dx: Default::default(), dy: -120.0 }));
         });
+        // The kinds a host sends less often, at the panel's points and the
+        // first three behind (each is one rule, not one per node).
+        if !(inside || k < 3) {
+            continue;
+        }
+        judge(&mut p, out, V::Ev(EventKind::PointerCancel), &format!("press and cancel on {who}"), &mut |p| {
+            each!(p, s => {
+                s.ev(Event::down(x, y));
+                s.ev(Event::PointerCancel { x, y })
+            });
+        });
+        judge(&mut p, out, V::Ev(EventKind::ContextRequest), &format!("right press on {who}"), &mut |p| {
+            each!(p, s => {
+                s.ev(Event::PointerDown { x, y, button: fulgurite::event::PointerButton::Right, clicks: 1 });
+                s.ev(Event::PointerUp { x, y, button: fulgurite::event::PointerButton::Right })
+            });
+        });
+        judge(&mut p, out, V::Ev(EventKind::ContextRequest), &format!("a context request posted at {who}"), &mut |p| {
+            each!(p, s => s.ev(Event::ContextRequest { x, y }));
+        });
+        judge(&mut p, out, V::Ev(EventKind::Touch), &format!("a tap on {who}"), &mut |p| {
+            each!(p, s => touch(s, x, y, false));
+        });
+        judge(&mut p, out, V::Ev(EventKind::Touch), &format!("a long press on {who}"), &mut |p| {
+            each!(p, s => touch(s, x, y, true));
+        });
+        judge(&mut p, out, V::Ev(EventKind::Linger), &format!("the pointer resting on {who}"), &mut |p| {
+            each!(p, s => {
+                s.ev(Event::PointerMove { x, y });
+                s.h.tick(fulgurite::event::LINGER_MS + 1.0);
+                s.pump();
+                s.pump()
+            });
+        });
+    }
+
+    // **A press elsewhere in the modal closes its menu** (M98/T98.0,
+    // R-m-core-frame-2): the press on the modal's button is consumed by the
+    // dismissal, as it is outside a modal, and the button does not run.
+    if mode == Mode::Menu {
+        let (x, y) = centre(&p, w.ok());
+        let ran = OK_RAN.with(|r| r.get());
+        each!(p, s => {
+            s.ev(Event::down(x, y));
+            s.ev(Event::up(x, y))
+        });
+        let ran = OK_RAN.with(|r| r.get()) - ran;
+        for (side, open) in [("boundaries", menu_open(&p.b, w)), ("everything", menu_open(&p.e, w))] {
+            let what = format!("{side}: a press elsewhere in the modal ({w:?} modal, {mode:?})");
+            out.case(Rl::Trap, V::Down, open.then(|| format!("{what}: left its menu open")));
+        }
+        out.case(Rl::Trap, V::Up, (ran > 0).then(|| format!("a press elsewhere in the modal ({w:?} modal, {mode:?}): went through to the button under it ({ran} runs on two sides)")));
+        each!(p, s => open_trap(s, w, mode));
     }
 
     // Keys and text from the modal's focused button, at the page's top and
     // scrolled, so a key bubbling to the page has somewhere to go both ways.
+    // Every key kind (core's `KeyKind::ALL`), or its reason not to be.
     for start in [0.0, 100.0] {
         each!(p, s => {
             s.scroll_to(start);
             s.focus(w.ok());
         });
-        for k in [
-            Key::Home,
-            Key::End,
-            Key::PageUp,
-            Key::PageDown,
-            Key::Up,
-            Key::Down,
-            Key::Left,
-            Key::Right,
-            Key::Tab,
-            Key::Space,
-            Key::Enter,
-            Key::Backspace,
-            Key::Delete,
-            Key::Char('a'),
-        ] {
-            judge(&mut p, out, V::Key, &format!("{k:?} from the modal's button, page at {start}"), &mut |p| {
-                each!(p, s => s.key(k));
-            });
-            each!(p, s => if s.scroll() != start {
-                s.scroll_to(start);
-            });
+        for &kind in KeyKind::ALL {
+            let Ok(keys) = trap_keys(kind) else { continue };
+            for &(k, mods) in keys {
+                judge(&mut p, out, V::Key, &format!("key {k:?} (mods {:?}) from the modal's button, page at {start}", mods.0), &mut |p| {
+                    each!(p, s => key_with(s, k, mods));
+                });
+                each!(p, s => if s.scroll() != start {
+                    s.scroll_to(start);
+                });
+            }
         }
+        // An arrow and Enter in one pump: what the arrow did is what the
+        // Enter acts on, before any settle (R-m-core-frame-1).
+        judge(&mut p, out, V::Key, &format!("key Right then Enter in one pump from the modal's button, page at {start}"), &mut |p| {
+            each!(p, s => {
+                for (k, down) in [(Key::Right, true), (Key::Right, false), (Key::Enter, true), (Key::Enter, false)] {
+                    s.h.post(Event::Key { key: k, down });
+                }
+                s.pump();
+                s.pump()
+            });
+        });
         judge(&mut p, out, V::Text, &format!("'a' typed at the modal's button, page at {start}"), &mut |p| {
             each!(p, s => s.ev(Event::Text { ch: 'a' }));
         });
@@ -1015,13 +1686,32 @@ fn trap_with(out: &mut Out, w: Which, tipped: bool) {
     }
     each!(p, s => s.scroll_to(0.0));
 
-    // Actions aimed at every candidate behind the modal.
-    for &c in &cands {
-        let who = name(&p.b, c);
-        for (v, a) in [(V::ActDefault, Action::Default), (V::ActFocus, Action::Focus)] {
-            judge(&mut p, out, v, &format!("{a:?} action on {who}"), &mut |p| {
+    // Every action kind (core's `ActionKind::ALL`): aimed at candidates
+    // behind the modal (every one for `Default` and `Focus`, the first six
+    // for the rest: the trap is one span check, not one per node), and at
+    // every node of the modal's span that is on screen, from which a
+    // declined action bubbles.
+    let span = subtree_range(T, w.modal());
+    let inside: Vec<usize> = span.clone().filter(|&i| p.b.h.states[i].size.w > 0.0 && p.b.h.states[i].size.h > 0.0).collect();
+    println!("trap ({w:?}, {mode:?}): actions at {} candidates behind, at {} nodes of the modal's span: {inside:?}", cands.len(), inside.len());
+    for &kind in ActionKind::ALL {
+        let a = action_of(kind);
+        let all = matches!(kind, ActionKind::Default | ActionKind::Focus);
+        for &c in cands.iter().take(if all { cands.len() } else { 6 }) {
+            let who = name(&p.b, c);
+            judge(&mut p, out, V::Act(kind), &format!("{a:?} action on {who} (behind)"), &mut |p| {
                 each!(p, s => {
                     s.h.action(c as u32, a);
+                    s.pump();
+                    s.pump()
+                });
+            });
+        }
+        for &n in &inside {
+            let who = format!("{} node {n}", p.b.h.app.ui.node(n).kind_name());
+            judge(&mut p, out, V::Act(kind), &format!("{a:?} action on {who} (inside)"), &mut |p| {
+                each!(p, s => {
+                    s.h.action(n as u32, a);
                     s.pump();
                     s.pump()
                 });
@@ -1033,13 +1723,9 @@ fn trap_with(out: &mut Out, w: Which, tipped: bool) {
 #[test]
 fn trap() {
     let mut out = Out::default();
-    // M97/T97.11 (R-k-gates-5): every case again with a passive tip open
-    // over the modal, the shape of R-j-frame-2 and -3: a rule that reads
-    // the topmost overlay instead of the topmost non-passive one
-    // (`pass::top_active`) sees the tip, not the modal.
-    for tipped in [false, true] {
-        trap_with(&mut out, Which::Over, tipped);
-        trap_with(&mut out, Which::Inner, tipped);
+    for mode in [Mode::Plain, Mode::Tip, Mode::Menu] {
+        trap_with(&mut out, Which::Over, mode);
+        trap_with(&mut out, Which::Inner, mode);
     }
     out.finish("trap");
 }
@@ -1135,6 +1821,17 @@ fn live() {
             for (side, r) in [("boundaries", a.0), ("everything", a.1)] {
                 out.case(Rl::Live, V::ActDefault, r.then(|| format!("{side}: {who}: a default action was handled")));
             }
+            // Every other action kind (core's `ActionKind::ALL`, M98/T98.0).
+            for &kind in ActionKind::ALL {
+                if matches!(kind, ActionKind::Default | ActionKind::Focus) {
+                    continue;
+                }
+                let a = action_of(kind);
+                let r = each!(p, s => { s.h.input.focus = Some(c as u32); s.h.action(c as u32, a); s.pump() });
+                for (side, r) in [("boundaries", r.0), ("everything", r.1)] {
+                    out.case(Rl::Live, V::Act(kind), r.then(|| format!("{side}: {who}: a {a:?} action was handled")));
+                }
+            }
             let f = each!(p, s => { s.h.input.focus = None; s.h.action(c as u32, Action::Focus); s.pump(); s.h.input.focus });
             for (side, r) in [("boundaries", f.0), ("everything", f.1)] {
                 out.case(Rl::Live, V::ActFocus, (r == Some(c as u32)).then(|| format!("{side}: {who}: a focus action focused it")));
@@ -1165,6 +1862,15 @@ fn away(p: &mut Pair, c: usize) -> bool {
     });
     placed == (true, true)
 }
+
+/// **Parts whose disclosure is their owner's** (M98/T98.0). A
+/// combobox's trigger is the focus, and its `Expand` and `Collapse` are
+/// taken by the `Chooser` above it (`choose.rs`, the node that publishes
+/// them), so the node that took them is not the focus and rule 2 of
+/// `docs/reveal-decision.md` owes no reveal: the case is judged by the
+/// pass's own rule, not this column's "handled". Each entry is asserted
+/// to still name a candidate.
+const TAKEN_BY_ITS_OWNER: &[(&str, &str)] = &[("#chooser-trigger", "a `Chooser` takes the disclosure actions at its own node, its trigger's parent")];
 
 #[test]
 fn reveal() {
@@ -1214,6 +1920,7 @@ fn reveal() {
         any
     }
     let mut taken: BTreeMap<V, usize> = BTreeMap::new();
+    let mut owner_used = 0usize;
     for &c in &cands {
         let who = name(&p.b, c);
         macro_rules! case {
@@ -1238,10 +1945,27 @@ fn reveal() {
         case!(V::Paste, "a paste", s => s.h.paste_taken_with("v", &mut s.m).is_some_and(|n| n > 0));
         case!(V::ActDefault, "a default action", s => { s.h.action(c as u32, Action::Default); s.pump() });
         case!(V::ActFocus, "a focus action", s => { s.h.input.focus = None; s.h.action(c as u32, Action::Focus); s.pump() });
+        // The value and disclosure actions (M98/T98.0): taken in pass 1, as
+        // a key is.
+        for kind in [ActionKind::Increment, ActionKind::Decrement, ActionKind::SetValue, ActionKind::Expand, ActionKind::Collapse] {
+            if matches!(kind, ActionKind::Expand | ActionKind::Collapse) && TAKEN_BY_ITS_OWNER.iter().any(|(id, _)| who.contains(id)) {
+                owner_used += 1;
+                continue;
+            }
+            let a = action_of(kind);
+            // Every disclosure the catalogue holds starts open, so an
+            // `Expand` is judged on one closed first (and scrolled away
+            // after, by `away`).
+            if kind == ActionKind::Expand {
+                each!(p, s => { s.focus(c); s.h.action(c as u32, Action::Collapse); s.pump() });
+            }
+            case!(V::Act(kind), format!("a {a:?} action"), s => { s.h.action(c as u32, a); s.pump() });
+        }
     }
     unplaced.sort();
     unplaced.dedup();
-    println!("reveal: {} candidates; cases taken by the focus {taken:?}; never out of view {unplaced:?}", cands.len());
+    println!("reveal: {} candidates; cases taken by the focus {taken:?}; never out of view {unplaced:?}; disclosure cases left to an owner {owner_used}", cands.len());
+    assert!(owner_used > 0, "`TAKEN_BY_ITS_OWNER` names no candidate any more: remove the stale entry");
     out.finish("reveal");
 }
 
@@ -1634,9 +2358,9 @@ fn keys() {
     // open state's new focusable nodes are walked.
     let by_code: [(&str, Opener); 2] = [
         ("Menu", |a| {
-            a.ui.page.content.cat.menu.open();
+            a.ui.ctx.content.page.content.cat.menu.open();
         }),
-        ("Select", |a| a.ui.page.content.cat.select.open()),
+        ("Select", |a| a.ui.ctx.content.page.content.cat.select.open()),
     ];
     for (what, how) in by_code {
         let open = move |p: &mut Pair| {
@@ -1855,7 +2579,7 @@ fn laid_inside<I: Invalidation>(s: &Side<I>, f: usize) -> Vec<(String, Rect)> {
     // `arena_node` answers only for an arena whose rows can defer an
     // overlay (`List::DEFERS`), so core's list and repeater are read
     // through their own accessors.
-    let core = &ui.page.content.core;
+    let core = &ui.ctx.content.page.content.core;
     let rows: Vec<(String, fulgurite::NodeState)> = if f == idx("core-list") {
         (0..core.list.len()).map(|k| (format!("list #core-list item {k}"), core.list.item_state(k, 0))).collect()
     } else if f == idx("core-repeat") {

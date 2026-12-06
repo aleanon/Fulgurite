@@ -692,6 +692,187 @@ impl Event {
 /// their payload from here (and from their widget's own fields) — never
 /// from a capture, which is what keeps them `fn` pointers across a hot
 /// reload (`docs/events-decision.md`).
+/// **Writes a kind enum and its `ALL` from one token list** — M98/T98.0
+/// (`docs/plan-review-fixes-f0cbf519.md`, Q6). Neither exists without
+/// the other, so a variant appended to the list is in `ALL` by
+/// construction: a const assertion over indices would catch an insertion
+/// but not an append, and `variant_count` is unstable.
+macro_rules! kind_enum {
+    ($(#[$m:meta])* $name:ident { $($(#[$vm:meta])* $v:ident),+ $(,)? }) => {
+        $(#[$m])*
+        #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+        pub enum $name {
+            $($(#[$vm])* $v),+
+        }
+
+        impl $name {
+            /// Every kind, in declaration order, from the same list the
+            /// enum is written from.
+            pub const ALL: &'static [$name] = &[$($name::$v),+];
+        }
+    };
+}
+
+kind_enum! {
+    /// **Which [`Event`] variant, without its fields** — M98/T98.0
+    /// (`docs/plan-review-fixes-f0cbf519.md`, R-m-critic-2, Q6).
+    ///
+    /// **Why it exists.** [`Event`] is `#[non_exhaustive]` (M92/T92.23), so
+    /// a `match` on one outside this crate must have a wildcard arm, and
+    /// that arm is exactly what lets a variant added later through
+    /// unjudged: the event matrix (`crates/fulgurite-widgets/tests/
+    /// event_matrix.rs`) walked a hand-written list of its own, and a new
+    /// `Event` variant left it green. This enum is **not**
+    /// `#[non_exhaustive]`: [`Event::kind`] is an exhaustive match inside
+    /// core, so a new variant fails to compile there until it has a kind,
+    /// and the kind fails to compile every exhaustive `match` on it
+    /// outside core (the matrix's) until it is decided there. Rows iterate
+    /// [`EventKind::ALL`], so a decided kind is also run. No firmware
+    /// calls it: the linker drops it (`just firmware-delta`, +0).
+    EventKind {
+        PointerDown,
+        PointerUp,
+        PointerMove,
+        PointerCancel,
+        PointerLeft,
+        Hover,
+        Scroll,
+        Key,
+        Text,
+        Focus,
+        Leave,
+        ScrollEnd,
+        Linger,
+        Reveal,
+        Touch,
+        Modifiers,
+        Action,
+        Visibility,
+        ContextRequest,
+        Menu,
+        Theme,
+    }
+}
+
+kind_enum! {
+    /// **Which [`Action`] variant, without its value** — M98/T98.0, for the
+    /// reason [`EventKind`] exists: `Action` is `#[non_exhaustive]`, and
+    /// [`Action::kind`] is the exhaustive match a new action fails in.
+    ActionKind {
+        Default,
+        Increment,
+        Decrement,
+        SetValue,
+        Expand,
+        Collapse,
+        Focus,
+        ContextMenu,
+        ScrollPage,
+    }
+}
+
+kind_enum! {
+    /// **Which [`Key`], without its character or number** — M98/T98.0, for
+    /// the reason [`EventKind`] exists: `Key` is `#[non_exhaustive]`, and
+    /// the matrix's hand-written list of trap keys is how `Key::Menu` and
+    /// `Escape` went unjudged (R-m-critic-2). [`Key::kind`] is the
+    /// exhaustive match a new key fails in.
+    KeyKind {
+        Enter,
+        Space,
+        Escape,
+        Tab,
+        Backspace,
+        Delete,
+        Left,
+        Right,
+        Up,
+        Down,
+        Home,
+        End,
+        PageUp,
+        PageDown,
+        Insert,
+        Char,
+        F,
+        Menu,
+    }
+}
+
+impl Event {
+    /// Which variant this is — M98/T98.0. Exhaustive, with no wildcard
+    /// arm, so a variant added to [`Event`] does not compile until it has
+    /// an [`EventKind`].
+    pub const fn kind(&self) -> EventKind {
+        match self {
+            Event::PointerDown { .. } => EventKind::PointerDown,
+            Event::PointerUp { .. } => EventKind::PointerUp,
+            Event::PointerMove { .. } => EventKind::PointerMove,
+            Event::PointerCancel { .. } => EventKind::PointerCancel,
+            Event::PointerLeft => EventKind::PointerLeft,
+            Event::Hover { .. } => EventKind::Hover,
+            Event::Scroll { .. } => EventKind::Scroll,
+            Event::Key { .. } => EventKind::Key,
+            Event::Text { .. } => EventKind::Text,
+            Event::Focus { .. } => EventKind::Focus,
+            Event::Leave => EventKind::Leave,
+            Event::ScrollEnd => EventKind::ScrollEnd,
+            Event::Linger => EventKind::Linger,
+            Event::Reveal { .. } => EventKind::Reveal,
+            Event::Touch { .. } => EventKind::Touch,
+            Event::Modifiers(_) => EventKind::Modifiers,
+            Event::Action { .. } => EventKind::Action,
+            Event::Visibility { .. } => EventKind::Visibility,
+            Event::ContextRequest { .. } => EventKind::ContextRequest,
+            Event::Menu { .. } => EventKind::Menu,
+            Event::Theme { .. } => EventKind::Theme,
+        }
+    }
+}
+
+impl Action {
+    /// Which variant this is — M98/T98.0, [`Event::kind`]'s twin.
+    pub const fn kind(&self) -> ActionKind {
+        match self {
+            Action::Default => ActionKind::Default,
+            Action::Increment => ActionKind::Increment,
+            Action::Decrement => ActionKind::Decrement,
+            Action::SetValue(_) => ActionKind::SetValue,
+            Action::Expand => ActionKind::Expand,
+            Action::Collapse => ActionKind::Collapse,
+            Action::Focus => ActionKind::Focus,
+            Action::ContextMenu => ActionKind::ContextMenu,
+            Action::ScrollPage { .. } => ActionKind::ScrollPage,
+        }
+    }
+}
+
+impl Key {
+    /// Which variant this is — M98/T98.0, [`Event::kind`]'s twin.
+    pub const fn kind(&self) -> KeyKind {
+        match self {
+            Key::Enter => KeyKind::Enter,
+            Key::Space => KeyKind::Space,
+            Key::Escape => KeyKind::Escape,
+            Key::Tab => KeyKind::Tab,
+            Key::Backspace => KeyKind::Backspace,
+            Key::Delete => KeyKind::Delete,
+            Key::Left => KeyKind::Left,
+            Key::Right => KeyKind::Right,
+            Key::Up => KeyKind::Up,
+            Key::Down => KeyKind::Down,
+            Key::Home => KeyKind::Home,
+            Key::End => KeyKind::End,
+            Key::PageUp => KeyKind::PageUp,
+            Key::PageDown => KeyKind::PageDown,
+            Key::Insert => KeyKind::Insert,
+            Key::Char(_) => KeyKind::Char,
+            Key::F(_) => KeyKind::F,
+            Key::Menu => KeyKind::Menu,
+        }
+    }
+}
+
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct EventCtx {
     /// What happened (C2).
