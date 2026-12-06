@@ -1981,7 +1981,7 @@ decision.
 | R-m-shell-3 | S4 | T98.33 | open | a NaN clip edge admits a guessed region (Q11) |
 | R-m-platform-1 | S3 | T98.5 | fixed | `49e54ea2`: the reset is a struct update from the default; presses after R 1 to 2 (Enter, Space), surviving fields 5 to 0. `fe6af2e6`: a focus loss forgets held keys (Wayland), a unit showing, presses 1 to 2 |
 | R-m-platform-3 | S4 | T98.34 | open | read only: three window-crate diagnostics bypass the hook |
-| R-m-platform-4 | S3 | T98.15 | open | `mem::swap`, `Option::take` and `drain(0..)` pass the frame-take scan |
+| R-m-platform-4 | S3 | T98.15 | fixed | `fd7ce1a2`: the index finds takes by declared type (16 in the frame crates, all put back or reasoned); R7's three red by name; `acd2e34d` an alloc arm per event kind and host entry |
 | R-m-platform-5 | S4 | T98.5 | fixed | `f77d6540`: shown red by a unit test over `suspend_slots`; the slot's `Shown` replaced whole, kept mirrors 2 to 0 |
 | R-m-gpu-1 | S3 | T98.16 | open | the cache-bounds scan misses VecDeque, aliases and other maps |
 | R-m-gpu-2 | S3 | T98.26 | open | the glyph and path atlases never shrink |
@@ -1995,7 +1995,7 @@ decision.
 | R-m-gates-2 | S3 | T98.8 | fixed | `63b946b3`: the parsed index holds every `impl Node` to a catalogue row; the line scan's three missed spellings red by name |
 | R-m-gates-3 | S3 | T98.13 | fixed | `7791bddd`: the index finds a release receiver by what it is handed and a release by its name; the script's 22 sites, R7's tuple, `Option` and `matches!` red |
 | R-m-gates-4 | S3 | T98.14 | fixed | `23cf76e2`: the index judges a sink method by its declared receiver (29 reads in 10 functions, each known); R7's three red, an untyped local red in the trap pass |
-| R-m-gates-5 | S3 | T98.15 | open | the frame-take scan accepts a fresh `Vec` put back |
+| R-m-gates-5 | S3 | T98.15 | fixed | `f738fbaf`: a put-back must assign the binding the take produced (the fresh-`Vec` plant, green under `fd7ce1a2`, red); `acd2e34d` the arms |
 | R-m-gates-6 | S3 | T98.28 | open | a `NumberInput` step allocates every time |
 | R-m-gates-7 | S3 | T98.9 | fixed | `4ef041e5`: containers found from the program (catalogue) and the index (core, slots); `check_wrappers.sh` retired; Toast and `Option` gained their cases |
 | R-m-gates-8 | S3 | T98.16 | open | the cache-bounds scan reads one of `RunStore`'s four stores |
