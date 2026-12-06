@@ -8,8 +8,9 @@
 > ci-verify`. **Revised 2026-12-08 after two adversarial reviews of this
 > plan (red showings and gates; mechanisms against the code and
 > completeness): 63 findings, 10 blocking, 40 should-fix, 13 nits, every
-> one applied in place, none rejected (§6).** **No owner question is
-> decided** (§4). Nothing is built.
+> one applied in place, none rejected (§6).** **Q1–Q13 were DECIDED
+> 2026-12-08 by the owner, all as recommended** (§4). Nothing is built;
+> M99 starts after M98's last close (Q11).
 
 ## 0. Where it stands
 
@@ -1050,7 +1051,11 @@ each close's `just ci-verify`, CI's display is fresh (rule 12).
 - **T99.0 and T99.7 close no finding alone.** They are the family gates
   for R8 §3 A and E, and the red showing for their members.
 
-## 4. Questions for the owner — none decided
+## 4. Questions for the owner — Q1–Q13 DECIDED
+
+**All thirteen were DECIDED 2026-12-08 by the owner, each as
+recommended**; the alternatives below are kept as the record of what
+was declined.
 
 Asked 2026-12-08, each with a recommended answer and what changes
 otherwise. Q6, Q8 and Q9 were revised by the plan's review (§6); Q13 was
