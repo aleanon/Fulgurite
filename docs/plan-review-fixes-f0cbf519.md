@@ -1613,7 +1613,7 @@ decision.
 | R-m-widgets-text-4 | S3 | T98.12 | open | the caret-span caller scan misses an alias |
 | R-m-widgets-text-5 | S4 | T98.31 | open | the stand-in's end caret at the byte width |
 | R-m-widgets-other-1 | S3 | T98.3 | open | a toast closes on a drag-off release |
-| R-m-widgets-other-2 | S3 | T98.2 | open | `Collapsible` acts on actions bubbled from its body |
+| R-m-widgets-other-2 | S3 | T98.2 | fixed | `fc81ca0d`: `Collapse` takes `cx.target == cx.node`; matrix bubble x Collapse 2 to 0, the column red on a guardless `SplitPane` |
 | R-m-widgets-other-3 | S3 | T98.36 | open | the combobox filter folds ASCII only |
 | R-m-widgets-other-4 | S3 | T98.19 | open | read only: six widgets with name-required roles cannot be named (Q8) |
 | R-m-widgets-other-5 | S4 | T98.21 | open | `Hit::local` in another node's frame; no gate holds hit containment |
