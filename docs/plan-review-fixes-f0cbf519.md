@@ -1810,7 +1810,7 @@ decision.
 |---|---|---|---|---|
 | R-m-core-frame-1 | S2 | T98.1 | fixed | `677c94d3`: every walk from inside an open modal ends at its root; T98.0 trap Key 174, Focus 132, the pointer, text and value rows to 0 |
 | R-m-core-frame-2 | S2 | T98.1 | fixed | `9a5da940`: `dismiss_outside` closes only what is above the topmost hit; trap PointerDown 4, PointerUp 2 to 0 |
-| R-m-core-frame-3 | S3 | T98.10 | open | three discards of a dispatch answer pass the scan, clippy and rustc |
+| R-m-core-frame-3 | S3 | T98.10 | fixed | `eb1a8aca`: the index holds every dispatch call to listed shapes of use; `check_dispatch_marks.sh` retired |
 | R-m-core-style-lss-1 | S3 | T98.8 | fixed | `428d7b65`: the parsed index holds every `arena_mut` owner to the empty-and-filled sweep, which is the rule now; `check_arena_mut.sh` retired |
 | R-m-core-style-lss-2 | S3 | T98.11 | open | a setter outside the first `impl Patch` block is unseen |
 | R-m-core-style-lss-3 | S3 | T98.18 | open | read only: four state arms and the light scheme compared by nothing |
