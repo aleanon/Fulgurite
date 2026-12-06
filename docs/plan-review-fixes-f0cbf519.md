@@ -1590,5 +1590,5 @@ decision.
 | R-m-embedded-docs-goals-1 | S2 | T98.24 | open | the stack model under-predicts a sibling-bearing level (Q1) |
 | R-m-embedded-docs-goals-2 | S3 | T98.24 | open | the stack slope gate fits only the shape the constant came from |
 | R-m-critic-1 | S2 | T98.1 | open | unverified: a context request inside a modal opens the page's menu (Q3) |
-| R-m-critic-2 | S3 | T98.0 | open | unverified: the matrix enumerates its own enum, not `Event` (Q6) |
+| R-m-critic-2 | S3 | T98.0 | fixed | shown red (a planted `Event` variant left the matrix green), fixed in `248dfedc`: rows are core's kinds (Q6) |
 <!-- ledger:end -->
