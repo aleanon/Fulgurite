@@ -1699,7 +1699,7 @@ decision.
 | R-m-shell-1 | S2 | T98.4 | fixed | `e55dd0f0`: `cursor` guarded, `resize`/`set_scale` guarded for their widget half; the sweep's escaped entries 3 to 0 of 47; panic-app site 13 live, both strategies |
 | R-m-shell-2 | S4 | T98.32 | open | the panic screen drops its message silently on a short window (Q12) |
 | R-m-shell-3 | S4 | T98.33 | open | a NaN clip edge admits a guessed region (Q11) |
-| R-m-platform-1 | S3 | T98.5 | fixed | `49e54ea2`: the reset is a struct update from the default; presses after R 1 to 2 (Enter, Space), surviving fields 5 to 0 |
+| R-m-platform-1 | S3 | T98.5 | fixed | `49e54ea2`: the reset is a struct update from the default; presses after R 1 to 2 (Enter, Space), surviving fields 5 to 0. `fe6af2e6`: a focus loss forgets held keys (Wayland), a unit showing, presses 1 to 2 |
 | R-m-platform-3 | S4 | T98.34 | open | read only: three window-crate diagnostics bypass the hook |
 | R-m-platform-4 | S3 | T98.15 | open | `mem::swap`, `Option::take` and `drain(0..)` pass the frame-take scan |
 | R-m-platform-5 | S4 | T98.5 | fixed | `f77d6540`: shown red by a unit test over `suspend_slots`; the slot's `Shown` replaced whole, kept mirrors 2 to 0 |
