@@ -63,6 +63,26 @@ pub const PRIMARY: u32 = 1;
 /// offscreen screen. Never a window's key.
 pub const WINDOWLESS: u32 = 0;
 
+/// **What a platform window is showing, as the slot last set it** —
+/// M98/T98.5 (`docs/plan-review-fixes-f0cbf519.md`). Each is a cache: an
+/// unchanged frame does not ask the platform again. A field here describes
+/// one platform window, not the slot, so it belongs to the window's
+/// lifetime.
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct Shown {
+    /// The cursor the window is showing.
+    pub(crate) cursor: fulgurite::style::Cursor,
+    /// The title the window is showing.
+    pub(crate) title: String,
+}
+
+impl Default for Shown {
+    /// A new platform window's: the default arrow and no title set.
+    fn default() -> Self {
+        Shown { cursor: fulgurite::style::Cursor::Default, title: String::new() }
+    }
+}
+
 /// One window and everything that is its own (module doc).
 ///
 /// Fields are the crate's; outside it a slot is named only for its
@@ -116,12 +136,10 @@ pub struct WindowSlot {
     /// posted on retry (M95/T95.1, R-i-platform-1,
     /// [`crate::panic_screen::WhileFailed::Hold`]); `true` is dark.
     pub(crate) theme_held: Option<bool>,
-    /// The cursor the window is showing, so an unchanged frame does not
-    /// ask the platform again.
-    pub(crate) cursor_shown: fulgurite::style::Cursor,
-    /// The title the window is showing, so an unchanged one is not set
-    /// again.
-    pub(crate) title_shown: String,
+    /// **What the platform window is showing, as this slot last told it**
+    /// (M98/T98.5): one value, so the mirrors of one platform window
+    /// travel together ([`Shown`]).
+    pub(crate) shown: Shown,
     /// When this window's last frame was drawn, for its animation tick;
     /// cleared while a panic is shown (M47/T47.1).
     pub(crate) last_frame: Option<Instant>,
@@ -237,8 +255,7 @@ impl WindowSlot {
             input: translate::WindowInput::default(),
             clicks: Default::default(),
             theme_held: None,
-            cursor_shown: fulgurite::style::Cursor::Default,
-            title_shown: String::new(),
+            shown: Shown::default(),
             last_frame: None,
             wait: None,
             poll_at: None,

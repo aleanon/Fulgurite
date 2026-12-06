@@ -1492,7 +1492,7 @@ impl Win {
             // sat on when the panic hit: an I-beam or a resize arrow over
             // a screen with no controls. Not asked of the session: the
             // screen is the window's, and its cursor is too.
-            cursor::apply(&window, fulgurite::style::Cursor::Default, &mut slot.cursor_shown);
+            cursor::apply(&window, fulgurite::style::Cursor::Default, &mut slot.shown.cursor);
             // **The screen reader is told the panic screen** (M91/T91.86,
             // R-close-8): `Session::a11y_tree` answers the screen's own
             // tree while it is up, and this is the frame that put it on
@@ -1533,7 +1533,7 @@ impl Win {
         if self.title_changed(i) {
             let title = self.title_now(i);
             window.set_title(&title);
-            self.slots[i].title_shown = title;
+            self.slots[i].shown.title = title;
         }
         let slot = &mut self.slots[i];
         // After the frame: the hover bit is set by dispatch and the
@@ -2205,10 +2205,10 @@ impl WindowSlot {
             self.ask_redraw();
             // The screen's own arrow (M91/R-l-17), as the failed branch of
             // the redraw shows it.
-            cursor::apply(window, fulgurite::style::Cursor::Default, &mut self.cursor_shown);
+            cursor::apply(window, fulgurite::style::Cursor::Default, &mut self.shown.cursor);
             return;
         }
-        cursor::apply(window, want, &mut self.cursor_shown);
+        cursor::apply(window, want, &mut self.shown.cursor);
     }
 }
 
@@ -3143,7 +3143,7 @@ impl Win {
     fn title_changed(&self, i: usize) -> bool {
         let t = self.slots[i].session.title();
         let t: &str = if t.is_empty() { self.config.title } else { &t };
-        let shown = &self.slots[i].title_shown;
+        let shown = &self.slots[i].shown.title;
         shown.strip_prefix(self.title_prefix()) != Some(t)
     }
 

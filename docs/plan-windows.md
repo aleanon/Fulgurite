@@ -120,7 +120,7 @@ factory backend treats the shared device.*
   - A slot holds the key, the program index, the opener's
     `(key, tag)`, and `Arc<Window>`, `Box<dyn Backend>`,
     `Box<dyn Session>`, the images, the cursor, `ClickCounter`, `Mods`,
-    `cursor_shown`, `title_shown`, `last_frame`, `wait`, `own_redraw`,
+    the cursor and title shown (one `Shown` value since M98/T98.5), `last_frame`, `wait`, `own_redraw`,
     `must_present`, `present_drops`, `presents`, `input_at`, the a11y
     adapter, the hot bar flag, the keyed `ProxyWaker`, M80's
     `ime_area: Option<[f32; 4]>` (20 B, `docs/plan-text-fit.md` T80.5)
