@@ -3159,6 +3159,11 @@ impl Win {
                 suspend_backend(&mut slot.images, backend);
             }
             slot.window = None;
+            // **And what it showed** (M98/T98.5, R-m-platform-5): the
+            // window `open_window` makes next shows the default arrow and
+            // no title, so a kept mirror would never tell it the I-beam
+            // over the field the pointer rests on. Replaced whole.
+            slot.shown = windows::Shown::default();
             #[cfg(feature = "a11y")]
             {
                 slot.a11y = None;
@@ -4120,6 +4125,47 @@ mod tests {
         assert_eq!(suspended, [1, 0, 0], "a suspend did not reach the program's hook");
         assert_eq!(resumed, [1, 1, 0], "the resume after a suspend was not told once");
         assert_eq!(low, [1, 1, 1], "a memory warning did not reach the program's hook");
+    }
+
+    /// **A suspend forgets what the dropped window showed** — M98/T98.5
+    /// (R-m-platform-5). `suspend_slots` drops each slot's platform window
+    /// and `open_window` makes a new one, which shows the default arrow
+    /// and no title; a slot that kept its mirrors would never tell the new
+    /// window an I-beam it already "showed". Every field of [`Shown`] is
+    /// set first and asserted set, by its `Debug` text, so a field added
+    /// to it fails here until this test gives it a value.
+    #[test]
+    fn a_suspend_forgets_what_the_dropped_window_showed() {
+        use fulgurite::prelude::*;
+        use fulgurite_shell::program::application;
+
+        #[derive(StaticTree, Default)]
+        #[widget(column)]
+        struct Ui {
+            first: fulgurite_widgets::Label,
+        }
+        #[derive(DeriveApp, Default)]
+        struct App {
+            #[tree]
+            ui: Ui,
+        }
+        let mut win = Win::new(Box::new(Local::from_program(application(App::default), Policy)), Config::default());
+        win.after_resume();
+        let fresh = format!("{:?}", windows::Shown::default());
+        let slot = &mut win.slots[0];
+        slot.shown = windows::Shown { cursor: fulgurite::style::Cursor::Text, title: "shown".into() };
+        let set = format!("{:?}", slot.shown);
+        let fields = |t: &str| -> Vec<String> {
+            let body = t.trim_start_matches("Shown { ").trim_end_matches(" }");
+            body.split(", ").map(str::to_owned).collect()
+        };
+        let unset: Vec<_> = fields(&set).into_iter().zip(fields(&fresh)).filter(|(a, b)| a == b).map(|(a, _)| a).collect();
+        assert!(unset.is_empty(), "setup: these mirrors hold a new window's value before the suspend: {unset:?}");
+        win.suspend_slots();
+        let after = format!("{:?}", win.slots[0].shown);
+        println!("shown before the suspend {set}; after it {after} (want {fresh})");
+        let kept: Vec<_> = fields(&after).into_iter().zip(fields(&fresh)).filter(|(a, b)| a != b).map(|(a, _)| a).collect();
+        assert!(kept.is_empty(), "the slot kept what its dropped window showed: {kept:?}");
     }
 
     /// M92/T92.50 (R-g-close-56): the Android switch is one property per
