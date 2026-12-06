@@ -1938,7 +1938,7 @@ decision.
 | R-m-gates-1 | S3 | T98.17 | open | the cancel sweep never presses again after the release |
 | R-m-gates-2 | S3 | T98.8 | fixed | `63b946b3`: the parsed index holds every `impl Node` to a catalogue row; the line scan's three missed spellings red by name |
 | R-m-gates-3 | S3 | T98.13 | fixed | `7791bddd`: the index finds a release receiver by what it is handed and a release by its name; the script's 22 sites, R7's tuple, `Option` and `matches!` red |
-| R-m-gates-4 | S3 | T98.14 | open | the overlay-top scan misses `sink`, `- 1usize` and `.map(..).last()` |
+| R-m-gates-4 | S3 | T98.14 | fixed | `23cf76e2`: the index judges a sink method by its declared receiver (29 reads in 10 functions, each known); R7's three red, an untyped local red in the trap pass |
 | R-m-gates-5 | S3 | T98.15 | open | the frame-take scan accepts a fresh `Vec` put back |
 | R-m-gates-6 | S3 | T98.28 | open | a `NumberInput` step allocates every time |
 | R-m-gates-7 | S3 | T98.9 | fixed | `4ef041e5`: containers found from the program (catalogue) and the index (core, slots); `check_wrappers.sh` retired; Toast and `Option` gained their cases |
