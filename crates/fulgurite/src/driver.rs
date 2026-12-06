@@ -66,8 +66,10 @@
 //! stage ends.
 // M97/T97.9 (R-k-gates-2): `let _ = f()` and `let _: T = f()` over a
 // `#[must_use]` dispatch answer are refused here, a bare call by rustc's
-// `unused_must_use`; `_ = f()` and `let _x = f()`, which no lint reads, and
-// every other module, by `scripts/check_dispatch_marks.sh`.
+// `unused_must_use`; every other shape that does not consume the answer
+// (`_ = f()`, `let _x = f()`, `let _ = !f()`, `if f() {}`), in every module,
+// by `tools/source-index/tests/dispatch_answers.rs` (M98/T98.10, `just
+// scans`), which lists the shapes of use and refuses the rest.
 #![deny(clippy::let_underscore_must_use)]
 
 use crate::cx::{LayoutCx, TextMeasure};

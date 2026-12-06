@@ -1778,6 +1778,31 @@ decision.
   "Pin (#Pin: 1 child rows, 0 arenas)"; the scan's three plants rewritten
   for the index.
 
+- **T98.10, R-m-core-frame-3: `check_dispatch_marks.sh` retired; the
+  index lists the shapes of use and refuses the rest.**
+  `tools/source-index/tests/dispatch_answers.rs` (in `just scans`) finds
+  every call of the four entries, by method, path, `use` rename or inside a
+  macro's arguments, and accepts it only as an `if`/`while` condition with
+  a live branch (through `!`, parentheses, `&&`/`||`/`|`/`&`), a `match` or
+  `if let` scrutinee, a binding (or assignment) to a name read later, a
+  field store, an `assert!`, or the return of a `#[must_use]` function,
+  which then joins the set transitively. Everything else is refused unless
+  its allow table names the function (`paste_as_typing`, `tell_focus`, the
+  reasons the script carried) and the discard is spelled
+  `#[allow(clippy::let_underscore_must_use)] let _ =`. **A return without
+  `#[must_use]` is refused too**, which the script never asked: it found
+  `pass::dispatch_overlaid`, which returns `dispatch_overlaid_into`'s
+  answer unmarked; it hands that call a fresh `Consumed` and drops it, so
+  no caller can mark from it, and the scan's return table lists it with that reason
+  rather than adding `#[must_use]` (its callers are tests and the firmware
+  fixture). The `.nodes().len()` rule moved with it, as a parsed method
+  chain. Red: R7's three spellings (`let _ = !f()`, `f().then_some(())`,
+  `if f() {}`) beside a plain `let _ = f()` in a planted file: the script
+  "dispatch calls 15 (answer used 12, allowed 2)", naming only the plain
+  one; the index refuses all four by name. Plants: the script's six
+  static plants as build plants on real call sites, R7's three, and a
+  non-`#[must_use]` relay, each red by name.
+
 ## Appendix — every finding, its task and its status
 
 <!-- ledger:start -->

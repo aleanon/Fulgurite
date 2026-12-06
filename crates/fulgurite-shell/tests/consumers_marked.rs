@@ -15,8 +15,9 @@
 //!   watched node that flipped in the same frame was never marked
 //!   (R-j-frame-4).
 //!
-//! `scripts/check_dispatch_marks.sh` (in `just static`) holds the family
-//! mechanically: no call that dispatches discards its answer, and nothing
+//! The parsed source index (`tools/source-index/tests/dispatch_answers.rs`,
+//! in `just scans`, M98/T98.10) holds the family mechanically: every call
+//! that dispatches consumes its answer in a listed shape, and nothing
 //! outside the pass reads the set's length as a mark. This file shows
 //! each path's consequence, the look by its colour under both strategies
 //! and, with `--features shadow-oracle` (`just dev-shape`), through the

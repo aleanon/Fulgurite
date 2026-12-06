@@ -58,7 +58,6 @@ static:
     ./scripts/check_extender_surface.sh # M92/T92.94: a widget written outside the framework (fixtures/widget-ext) names no `#[doc(hidden)]` item of the core
     ./scripts/check_on_event_tests.sh   # M57/D2: a direct on_event test goes through the pass or says why not
     ./scripts/check_overlay_top.sh      # M96/T96.0: overlay rules about focus ask pass::top_active (the topmost non-passive overlay), Escape alone reads the last entry, and each caller has a case with a passive overlay open
-    ./scripts/check_dispatch_marks.sh   # M96/T96.1: every call that dispatches uses its answer (its consumer is marked), and no Consumed length is read as a mark
     ./scripts/check_pointer_cancel.sh   # M96/T96.4: every function that handles a pointer release handles its cancel or says why not, and every gesture receiver that does has a `// cancel: <Type>` behaviour case
     ./scripts/check_frame_take.sh   # M96/T96.12: a buffer the frame path keeps is drained in place or put back, never taken and freed
     ./scripts/check_cache_bounds.sh # M96/T96.11: every map a renderer keeps across frames says what bounds its bytes
@@ -99,6 +98,7 @@ scans:
     cargo test -q -p fulgurite-source-index --test catalogue_rows # M98/T98.8: every `impl Node` in fulgurite-widgets has a row in the catalogue's table (a11y_roles.rs ROWS), however it is spelled
     cargo test -q -p fulgurite-source-index --test arena_owners # M98/T98.8: every `arena_mut` owner, however its impl is spelled, has a row in the empty-and-filled sweep (fulgurite-widgets/tests/arena_owners.rs)
     cargo test -q -p fulgurite-source-index --test containers # M98/T98.9: core's hand-written containers have an own-size case, and every type with a widget slot a forwards case (the catalogue's containers are found by the program, a11y_roles.rs)
+    cargo test -q -p fulgurite-source-index --test dispatch_answers # M98/T98.10: every dispatch call consumes its answer in a listed shape (a branch, a scrutinee, a binding read later, a #[must_use] return), and nothing outside the pass reads a Consumed set's length as a mark
 
 # Default features == the shipped shape. This is the ONLY build that compiles
 # what docs/verification-notes.md scopes its argument to; `--workspace` cannot
