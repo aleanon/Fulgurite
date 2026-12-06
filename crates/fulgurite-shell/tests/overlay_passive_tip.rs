@@ -8,11 +8,13 @@
 //! tipped control was suppressed, and a tip inside a modal turned the
 //! modal's Tab trap off. They ask `pass::top_active` now.
 //!
-//! **One case per caller.** `scripts/check_overlay_top.sh` (in `just
-//! static`) finds every function that calls `top_active` and every read
-//! of an overlay sink's last entry, and refuses one with no `site:`
-//! marker below. Escape is the one rule that addresses the topmost entry
-//! of any kind, deliberately (WCAG 1.4.13); its case pins that too.
+//! **One case per caller.** `tools/source-index/tests/overlay_readers.rs`
+//! (in `just scans`, M98/T98.14) finds every function that calls
+//! `top_active` and every function that reads an overlay sink whose type
+//! is declared, and refuses one with no `site:` marker below unless it is
+//! `top_active`, the trap routine or the listed overlay machinery. Escape
+//! is the one rule that addresses the topmost entry of any kind,
+//! deliberately (WCAG 1.4.13); its case pins that too.
 //!
 //! Every case runs through a `Host` under both strategies and asserts
 //! its setup: the tip or toast is open, and the overlay it sits over is

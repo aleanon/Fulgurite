@@ -1872,6 +1872,33 @@ decision.
   case and new-release plants, all moved to `build`; the script's five
   `static` plants went with it.
 
+- **T98.14, R-m-gates-4: `check_overlay_top.sh` retired; the index lists
+  readers whose sink type is declared.**
+  `tools/source-index/tests/overlay_readers.rs` (in `just scans`) judges
+  a call of a sink method (`len`, `entry`, `at`, `is_empty`, `defer`,
+  `clear`, `refused`) by its receiver: a parameter or typed `let` whose
+  type holds `dyn`/`impl OverlaySink`, an implementing type or a
+  sink-bounded generic (the function's or its `impl`'s), a field of
+  `self` or of a parameter whose struct declares it so, or a UFCS
+  `OverlaySink::` path. Of 1,374 calls of those names in `crates/*/src`,
+  29 are on a declared sink, in 10 functions: `top_active`, `modal_span`,
+  `overlaid` (its `site:` case), and seven of the overlay machinery that
+  walk every entry (`paint_overlaid`, `hit_test_overlaid`,
+  `dismiss_outside`, `settle_overlays`, `overlays_unsettled`,
+  `Deferring::defer`, `Host::open_overlays`). **The plan's "listed with
+  its case in `overlay_passive_tip.rs`" was not followed for those
+  seven**: none decides by which entry is on top, so each is allowed in
+  the scan with its reason and the test that exercises it, which the
+  scan checks exists. The script's second half stays: each of the four
+  askers of `top_active` has a `site:` case. Red: R7's three
+  (`sink.entry(sink.len() - 1)`, `- 1usize`, `.map(..).last()`) in
+  `drag.rs` left the script at "last-entry reads 1 (Escape 1)", rc 0; the
+  index names all three. Plants: those three and M97's six, each through
+  a declared sink, `build`; and a read through an untyped local in the
+  Tab rule, which the scan cannot see (and `overlaid` is cased anyway),
+  red in the matrix's trap pass: "Trap x Ev(Key): 16 failures, first:
+  .. key Tab .. (Over modal, Tip)".
+
 ## Appendix — every finding, its task and its status
 
 <!-- ledger:start -->

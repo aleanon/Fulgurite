@@ -2171,9 +2171,11 @@ pub fn overlay_takes_focus(node: &dyn crate::widget::Node) -> bool {
 /// **Escape is the one rule that addresses the topmost entry of any
 /// kind**: it dismisses a tooltip before the dialog under it, which is
 /// what WCAG 1.4.13 asks of content shown on focus.
-/// `scripts/check_overlay_top.sh` holds every other read of an overlay
-/// sink's last entry to this function, and names each caller's case in
-/// `tests/overlay_passive_tip.rs`.
+/// `tools/source-index/tests/overlay_readers.rs` (M98/T98.14) holds every
+/// read of an overlay sink whose type is declared to this function, the
+/// trap routine, the overlay machinery that walks every entry, or a rule
+/// with its case in `tests/overlay_passive_tip.rs`, and names each
+/// caller's case there.
 pub fn top_active<W: crate::widget::Node + ?Sized, O: crate::overlay::OverlaySink>(
     tree: &W,
     st: &[NodeState],
