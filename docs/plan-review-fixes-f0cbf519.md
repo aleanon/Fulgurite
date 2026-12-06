@@ -1584,8 +1584,8 @@ decision.
 <!-- ledger:start -->
 | finding | severity | task | status | note |
 |---|---|---|---|---|
-| R-m-core-frame-1 | S2 | T98.1 | open | arrows walk focus out of a modal with one control |
-| R-m-core-frame-2 | S2 | T98.1 | open | a menu inside a modal is never dismissed by a press elsewhere in it |
+| R-m-core-frame-1 | S2 | T98.1 | fixed | `677c94d3`: every walk from inside an open modal ends at its root; T98.0 trap Key 174, Focus 132, the pointer, text and value rows to 0 |
+| R-m-core-frame-2 | S2 | T98.1 | fixed | `9a5da940`: `dismiss_outside` closes only what is above the topmost hit; trap PointerDown 4, PointerUp 2 to 0 |
 | R-m-core-frame-3 | S3 | T98.10 | open | three discards of a dispatch answer pass the scan, clippy and rustc |
 | R-m-core-style-lss-1 | S3 | T98.8 | open | a qualified `Node for` owner with `.first_mut()` passes both arena gates |
 | R-m-core-style-lss-2 | S3 | T98.11 | open | a setter outside the first `impl Patch` block is unseen |
@@ -1625,7 +1625,7 @@ decision.
 | R-m-gates-8 | S3 | T98.16 | open | the cache-bounds scan reads one of `RunStore`'s four stores |
 | R-m-embedded-docs-goals-1 | S2 | T98.24 | open | the stack model under-predicts a sibling-bearing level (Q1) |
 | R-m-embedded-docs-goals-2 | S3 | T98.24 | open | the stack slope gate fits only the shape the constant came from |
-| R-m-critic-1 | S2 | T98.1 | open | unverified: a context request inside a modal opens the page's menu (Q3) |
+| R-m-critic-1 | S2 | T98.1 | fixed | shown red by T98.0's matrix, fixed in `663f6103`: a context request ends at the modal's root; ContextRequest 24, Touch 24, Key 54, ContextMenu 44 to 0 |
 | R-m-critic-2 | S3 | T98.0 | fixed | shown red (a planted `Event` variant left the matrix green), fixed in `248dfedc`: rows are core's kinds (Q6) |
-| R-m-close-1 | S3 | T98.1 | open | `reveal`'s walk leaves an open modal (Enter, Space, Default in a dialog) |
+| R-m-close-1 | S3 | T98.1 | fixed | `2f2c7b5a`: `reveal` stops at the modal's root; trap Key 36, Default 6 to 0 |
 <!-- ledger:end -->
