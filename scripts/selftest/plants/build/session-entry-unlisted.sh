@@ -6,12 +6,13 @@
 CHECK='cargo test -q -p fulgurite-shell --features session --test session_guard --no-run'
 EXPECT='error\[E0046\]: not all trait items implemented, missing: `planted`'
 plant() {
+    # Each edit must take: `&&`, so a stale anchor fails the plant.
     replace crates/fulgurite-shell/src/session.rs \
-        '    fn start_carried(&mut self);
+        '    fn forget_held_keys(&mut self);
 }' \
-        '    fn start_carried(&mut self);
+        '    fn forget_held_keys(&mut self);
     fn planted(&self) -> bool;
-}'
+}' &&
     replace crates/fulgurite-shell/src/session.rs \
         '    fn menu_state(&mut self) -> Option<fulgurite::menu::MenuMask> {
         // No tray: no guarded entry at all' \
