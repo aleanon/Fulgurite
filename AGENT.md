@@ -1490,10 +1490,14 @@ found" section rather than silently replacing itself.
     one `syn` source index feeding the scans, behavioural columns given
     the cases their fixtures lacked, and the stack model by container
     shape), beside M98a; M98c costs, each with a kill rule
-    (T98.25–T98.30); M98d the S4 tail (T98.31–T98.36), with M98c.
+    (T98.25–T98.30, and T98.37 if Q4 is ruled otherwise); M98d the S4
+    tail (T98.31–T98.36), with M98c and after T98.7.
   - **Base: `f0cbf519`**, the review's commit (K2's milestone base).
-  - **Questions Q1–Q12 OPEN**, awaiting the owner (§4): R7's Q1–Q5 and the
-    plan's Q6–Q12, Q9 the cap on new `R-m-close` members.
+  - **Revised 2026-12-06 after three adversarial reviews of the plan** (§6:
+    71 findings, 11 blocking, applied in place; one nit rejected in part).
+  - **Questions Q1–Q13 OPEN**, awaiting the owner (§4): R7's Q1–Q5 and the
+    plan's Q6–Q13, Q9 the cap on new `R-m-close` members, Q13 the reversal
+    of the combobox filter's recorded ASCII-only fold.
     `python3 scripts/check_review_ledger.py m98` holds its ledger.
 
 Unsequenced: ~~`docs/plan-harness.md`.~~ — **M12 DONE 2026-09-20.**

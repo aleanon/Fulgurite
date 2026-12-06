@@ -3,8 +3,13 @@
 > **Written 2026-12-06.** The review is `docs/results-review-f0cbf519.md`
 > ("R7"): 43 findings, no S0 or S1, 6 S2, 28 S3, 9 S4. This plan fixes all
 > of them in four groups, each closing on its own `just ci-verify`. **R7's
-> Q1–Q5 and this plan's Q6–Q12 are OPEN, awaiting the owner (§4).** Nothing
-> is built. The adversarial review of this plan is pending (§6).
+> Q1–Q5 and this plan's Q6–Q13 are OPEN, awaiting the owner (§4).** Nothing
+> is built.
+> **Revised 2026-12-06 after three adversarial reviews of this plan (red
+> showings and gates; mechanisms against the code; completeness and
+> process): 71 findings, 11 blocking (9 distinct), 44 should-fix, 16 nits
+> (§6).** Every blocking finding is corrected in its task; one nit is
+> rejected in part, with the evidence.
 
 ## 0. Where it stands
 
@@ -35,15 +40,18 @@
   these six is shown red before it is fixed, or recorded `not-reproduced`.
   Their tasks say so.
 - **Checked against the code at `27f831e1`** (the review's commit plus its
-  own doc commit): every file and line a task cites below was read at that
-  commit. Where R7's citation or claim does not match the code, the task
-  says so (T98.0, T98.4, T98.33).
+  own doc commit), and again by the plan's reviewers at `1e33453d`: every
+  file and line a task cites below was read. Where R7's citation or claim
+  does not match the code, the task says so (T98.0, T98.4, T98.33).
 - **Groups (§3):** M98a routing, guards, resets and line breaks; M98b gates
   that cannot be spelled around, and the stack model, beside M98a; M98c
-  costs, each with a kill rule; M98d the S4 tail, with M98c.
+  costs, each with a kill rule; M98d the S4 tail, with M98c and after
+  T98.7.
 - **Base: `f0cbf519`**, the review's commit. AGENT.md's M98 entry names it
   as `**Base: `f0cbf519`**`, which is what `scripts/check_default_crates.sh`
-  (K2) reads when `main` contains the commit under test.
+  (M84's K2, a crate count) reads when `main` contains the commit under
+  test. M61's K2 (the warm-build time of `include_lss!`) is a different
+  gate; T98.7 names which it means.
 
 ## 1. The protocol every task follows
 
@@ -52,7 +60,8 @@ one session, no wall-clock or idle-machine dependence, docs current in the
 same commit, two placement controls for any instruction-count kill rule, a
 sibling sweep that is an assertion and not a list, a family gate that is
 behavioural where it can be, and each cell of a matrix shown red on its
-own. R7 adds five rules, and M97's building adds five lessons.
+own. R7 adds five rules, M97's building adds five lessons, and this plan's
+review adds three process rules.
 
 **R7's rules.**
 
@@ -61,16 +70,16 @@ own. R7 adds five rules, and M97's building adds five lessons.
    from the compiler (an exhaustive `match` or a full trait `impl` written
    where `#[non_exhaustive]` does not apply, so a new member does not
    compile until it is decided), or from a parser over the source (T98.7's
-   index, Q2). Never from a hand list and never from a text regex. Data
-   that must stay by hand (an exemption, a reason) is checked by behaviour:
-   a reason that claims a behaviour is a test of that behaviour (the
-   `selectable` exemption claimed a keyboard path that does not exist,
-   R-m-widgets-text-3).
+   index, Q2), whose blind spots are stated and asserted. Never from a
+   hand list and never from a text regex. Data that must stay by hand (an
+   exemption, a reason) is checked by behaviour: a reason that claims a
+   behaviour is a test of that behaviour (the `selectable` exemption
+   claimed a keyboard path that does not exist, R-m-widgets-text-3).
 2. **Allow the shapes that are right; refuse everything else.** A scan
    that lists the shapes of misuse (`let _ =`, `_ =`, `- 1`, `drain(..)`)
    is beaten by the next shape. A scan that lists the shapes of correct
    use (the answer is a branch condition, a binding that is read, a return
-   value) refuses a new shape by default.
+   value of a `#[must_use]` function) refuses a new shape by default.
 3. **Each remaining scan's plants are R7's planted-mutation set for it**,
    in addition to M97's: the spellings in R7 §3 A's table, each planted
    into a real file in the selftest copy, red by name. A scan that cannot
@@ -80,11 +89,14 @@ own. R7 adds five rules, and M97's building adds five lessons.
    spelling.**
 4. **A gate's input spans the domain its claim quantifies over.** "The
    largest slope, whatever the shape" is swept over several shapes; "every
-   receiver ignores a cancel" presses again after it. The gate prints the
-   domain it covered (the shapes, the variants, the kinds) beside its
-   count, and the task asks what the fixture contains, not only whether
-   its assertion can fail (M29/T29.0's lesson, again at M97/T97.0's
-   `Marked x ActDefault`).
+   receiver ignores a cancel" presses again after it, inside the same
+   receiver. The gate prints the domain it covered (the shapes, the
+   variants, the kinds, the members) beside its count, asserts the setup
+   happened (the press was handled by the node it meant, the drag began),
+   and the task asks what the fixture contains, not only whether its
+   assertion can fail (M29/T29.0's lesson, again at M97/T97.0's
+   `Marked x ActDefault`). A membership taken from the behaviour under
+   test is taken instead from an independent answer, with a floor.
 5. **A kill rule on instruction counts or the CPU clock is judged against
    the larger of the base's spread and a placement control's spread**
    (Q4, if decided so; M95 set the controls, M97/T97.26 showed why). A
@@ -94,9 +106,9 @@ own. R7 adds five rules, and M97's building adds five lessons.
 **M97's lessons, binding here.**
 
 6. **A plant that rebuilds old code covers its hand-written variants**
-   (R-k-close-13). Where one member writes by hand what others get from a
-   derive or a macro, the plant gates the hand-written one too, or it fails
-   for a reason other than the one it names.
+   (R-k-close-13), and fails at the site it names: its EXPECT line matches
+   the error the gate should give, not the first error the build happens
+   to meet.
 7. **A child process's failure keeps its reason** (R-k-close-16). A live
    leg or test that waits on a child ends the wait when the child exits and
    prints its exit status and stderr tail; a silent timeout is not a
@@ -112,11 +124,31 @@ own. R7 adds five rules, and M97's building adds five lessons.
    R-k-close-20). nextest and `cargo test -p` with the crate's features
    cannot see the miss; only `just ci`'s `test-crates` step can, so a task
    that adds such a binary runs `scripts/test_crates.sh` for its crate
-   before it calls itself done.
+   before it calls itself done. **Each task below that adds one names it,
+   its features and its allowance line** (T98.6, T98.12, T98.25, T98.34).
 10. **An arm's earlier rows are setup for its later rows** (M97/T97.27):
     the allocator's state is not reset between them, so a kill-rule row
     runs first on its own host, or says what ran before it. A warm-up is
     longer than any store's cap (M97/T97.12).
+
+**This plan's review adds.**
+
+11. **Every plant names its selftest tier.** A plant that needs a compile
+    is `build`; one that needs qemu or a GPU is `slow`; only a check in
+    `just static` has a `static` plant. A check that leaves `just static`
+    (T98.7's scans) takes its plants with it, and the retired script's
+    plants are removed in the same commit. `check_static_plants.sh` also
+    reads the recipe the index's scans run from (T98.7), so a scan there
+    with no plant is refused as a static check is.
+12. **CI's display is fresh for each close.** Before each group's `just
+    ci-verify`, `:73` is restarted, or its render-device handle count is
+    read and printed and the Xephyr restarted above a few thousand (M97c's
+    first run failed on 42,652 leaked handles); nothing else drives that
+    display during the run (M96's lesson).
+13. **A finding whose fix needs the index lands its index half with
+    T98.7.** A task in M98a whose sibling sweep reads the index (T98.4's
+    hook list, T98.6's users) ships its behaviour first, and the index
+    assertion lands in M98b's close, named in §3.
 
 A member a gate finds that is not already a finding is filed as
 `R-m-close-<n>` in R7's §7, with a ledger row here, under Q9's cap.
@@ -129,57 +161,81 @@ the `size` profile) and `just stack`, and prints both in its commit body.
 
 ### M98a — routing, guards, resets and line breaks (first)
 
-**T98.0 — the matrix enumerates `Event` and `Action`: R-m-critic-2
-(Q6).** Unverified and read only: **shown red first, or
-`not-reproduced`.**
+**T98.0 — the matrix enumerates `Event`, `Action`, `Key` and the host's
+entries: R-m-critic-2 (Q6).** Unverified and read only: **shown red first,
+or `not-reproduced`.**
 
 - **Red.** In a scratch copy, add a variant to `fulgurite::event::Event`
-  and one to `Action`: `every_cell_is_decided`
+  and one to `Action`, with arms in the two matches in core that are
+  already exhaustive (`Event::is_focus_input` at `event.rs:626` and
+  `Event::position` at `:664`), or core does not compile and the matrix
+  never runs. Then `every_cell_is_decided`
   (`crates/fulgurite-widgets/tests/event_matrix.rs:558`) stays green,
   because it walks the test's own `enum V` (`:297`) and `VARIANTS` (`:317`,
   17 hand-listed). Printed beside it: the variants of `Event` (21, at
-  `crates/fulgurite/src/event.rs:265`) and `Action` (9, `:551`) that have
-  no row: `Touch`, `ContextRequest`, `PointerCancel`, `PointerLeft`,
-  `Hover`, `Focus`, `Leave`, `ScrollEnd`, `Linger`, `Reveal`, `Modifiers`,
-  `Visibility`, `Menu`, `Theme`; `Increment`, `Decrement`, `SetValue`,
-  `Expand`, `Collapse`, `ContextMenu`, `ScrollPage`.
+  `event.rs:265`) and `Action` (9, `:551`) with no row: 14 of `Event`
+  (`Touch`, `ContextRequest`, `PointerCancel`, `PointerLeft`, `Hover`,
+  `Focus`, `Leave`, `ScrollEnd`, `Linger`, `Reveal`, `Modifiers`,
+  `Visibility`, `Menu`, `Theme`) and 7 of `Action` (`Increment`,
+  `Decrement`, `SetValue`, `Expand`, `Collapse`, `ContextMenu`,
+  `ScrollPage`). R7 counted 8 of `Event`; it listed the ones a person
+  sends, and the code has 14.
 - **R7's fix shape cannot be built where it says.** "An exhaustive `match`
   from `Event` and `Action` onto `V`, with no wildcard arm" does not
   compile in `fulgurite-widgets`: both enums are `#[non_exhaustive]`
   (`event.rs:264`, `:550`, since M92/T92.23), and outside the defining
   crate a match on one must have a wildcard arm, which is exactly what lets
   a new variant through. Rust 1.94 has no stable lint for omitted patterns.
-- **Fix (Q6).** Core gains a kind enum for each (call them EventKind and
-  ActionKind), exhaustive and not `#[non_exhaustive]`, with
-  `Event::kind()` and `Action::kind()` written as exhaustive matches inside
-  core, where `#[non_exhaustive]` does not apply, and an `ALL` array held
-  to the enum by a const assertion over each kind's index. A variant added
-  to `Event` then fails core's `kind()`, its kind fails the matrix's
-  `match` (no wildcard), and the cell table is decided before anything
-  builds. The matrix maps every kind to a judged row or `Na` with a reason.
-  The trap keys (`event_matrix.rs:974–989`) gain `Key::Menu` and
-  `Escape`. The trap fixtures gain the three shapes R7's members need: a
+- **Fix (Q6).** Core gains a kind enum for each of `Event`, `Action` and
+  `Key` (call them EventKind, ActionKind and KeyKind), exhaustive and not
+  `#[non_exhaustive]`. **Each kind enum and its `ALL` array are written
+  from one `macro_rules!` token list**, so neither exists without the
+  other (a const assertion over indices catches an insertion but not a
+  variant appended at the end, and `variant_count` is unstable).
+  `Event::kind()`, `Action::kind()` and `Key::kind()` are exhaustive
+  matches inside core. A variant added to `Event` then fails core's
+  `kind()`; its kind fails the matrix's `match` on the kind (no wildcard);
+  and the row is run because rows iterate `ALL`.
+  **The host's entries are rows too.** Nine of `V`'s 17 (Preedit, Commit,
+  Paste, Caret, Copy, Resize, Scale, Insets, Density) are `Session` and
+  `Host` entries, not events. They are taken from T98.4's compiler-held
+  `Session` wrapper, which a macro writes beside a list of its methods'
+  names: every required method of the trait must appear, so the list is
+  complete, and the matrix requires every name to be a judged row or `Na`
+  with a reason.
+  The trap keys (`event_matrix.rs:974–989`) become KeyKind's `ALL`, each
+  judged or `Na` with a reason, so `Key::Menu` and `Escape` are no longer
+  added by hand. The trap fixtures gain the shapes R7's members need: a
   modal whose panel holds one control beside a page with a singly
   focusable sibling (R-m-core-frame-1), a non-passive popup open inside the
-  modal (R-m-core-frame-2), and an outer `ContextMenu` around the page
-  (R-m-critic-1). Their failures are `KNOWN` entries until T98.1, which is
-  T98.1's red showing.
-- **Gate.** The matrix itself; in the selftest copy a plant adds a variant
-  to `Event` and must fail to compile core by name (`kind()`'s match), and
-  a plant adds a kind without its matrix row and must fail to compile the
-  matrix by name. Both directions in one session: the plants red, the tree
-  green.
+  modal (R-m-core-frame-2), an outer `ContextMenu` around the page
+  (R-m-critic-1), and the `Veil` under an ancestor that has a handler and
+  consumes a press (a clickable `Card`), so a walk that leaves the span has
+  somewhere to land (T98.1). Their failures are `KNOWN` entries until
+  T98.1, which is T98.1's red showing.
+- **Size.** About 21 new event and action kinds, the Key kinds and nine
+  host entries, by ten rules: some 300 cells, most `Na` with a reason. The
+  applicable ones are estimated at 30–50, each shown red alone under M97's
+  rule; a cell whose known member's defect is its plant needs no second.
+  The commit body lists every cell with its injection and count.
+- **Gate.** The matrix itself. Two `build`-tier plants: one adds a variant
+  to `Event` (with the two existing arms) and must fail to compile core at
+  `kind()`, its EXPECT line matching `kind` in the error; one appends a kind
+  to the macro list without a matrix row and must fail to compile the
+  matrix with E0004 at the matrix's match. Both directions in one session:
+  the plants red, the tree green.
 - **Docs.** The matrix's module doc ("a variant added to the enums below")
-  says where the enumeration comes from; `event.rs`'s rustdoc for the kinds
-  says why they exist (a test outside core cannot match a
+  says where each enumeration comes from; `event.rs`'s rustdoc for the
+  kinds says why they exist (a test outside core cannot match a
   non-exhaustive enum exhaustively).
 - **Checks.** `just firmware-delta` (the kinds are unused by every
   firmware, expected +0) and `just stack`.
-- **Stop (Q9).** Each new row may file members. Past Q9's cap, M98a closes
-  on what it found and the rest is re-planned as M98a′.
+- **Stop (Q9).** R7's tasks always complete. New members past Q9's cap
+  are not fixed in M98a; they are re-planned as M98a′.
 
 **T98.1 — one trap for every routing path: R-m-core-frame-1,
-R-m-core-frame-2, R-m-critic-1 (Q3).**
+R-m-core-frame-2, R-m-critic-1 (Q3).** R-m-critic-1 is unverified:
+**shown red first, or `not-reproduced`.**
 
 - **Red.** Each is T98.0's `KNOWN` entry, reproduced from R7's probes as
   committed cases. R-m-core-frame-1: after Right from the modal's only
@@ -191,32 +247,56 @@ R-m-core-frame-2, R-m-critic-1 (Q3).**
   control passing). R-m-critic-1: a right press on the modal's button and
   `Key::Menu` with focus on it each open the page's context menu
   (`target/review-probes/r7-critic/probe/tests/ctx.rs`).
-- **Fix.** One routine in `pass.rs` answers "is node `n` outside the span
-  of the topmost non-passive modal" ([`top_active`] plus `is_modal`, what
-  the Action arm at `pass.rs:654–662` computes inline), and every routing
-  path asks it:
-  - the arrow group walk's wrapper climb (`pass.rs:1431–1444`) stops at
-    the modal's span root instead of climbing past the `Veil`;
-  - `request_context` (`pass.rs:845`) stops its bubble at the span root.
-    It is handed no overlay list today; its four callers (`secondary` at
-    `:773`, `request_context_at` at `:894`, the Action arm at `:1255`, the
-    Menu key at `:1693`) pass what it needs. Context menus inside the
-    dialog still open (Q3);
-  - `dismiss_outside` (`pass.rs:694`) dismisses the overlays stacked above
-    the topmost one the press hit, instead of returning as soon as any
-    overlay is hit (a `Veil` hits its whole box, `veil.rs:370–383`);
-  - the Action arm calls the routine instead of computing it.
+- **The span is the topmost modal's, not the topmost overlay's.** The
+  first draft's routine was "[`top_active`] plus `is_modal`", what the
+  Action arm at `pass.rs:654–662` computes. That switches the trap off
+  whenever a menu is open above the modal: `top_active` (`:2080`) answers
+  the topmost non-passive overlay, a menu `Popup` is non-passive
+  (`overlay_takes_focus`), and `is_modal` on the menu is false. So the
+  routine is **the topmost entry whose node `is_modal()`, scanning the sink
+  in reverse past any non-modal entry above it**, and the Action arm is
+  corrected to it (it has the same hole today).
+- **Fix.** `overlaid` (`pass.rs:435`) computes that span once and passes
+  it into `dispatch_at` (`:1147`, which has no overlay list) as an
+  `Option` of a node range; `dispatch` (the firmware path) and every
+  caller with no overlays pass `None`. Every ancestor walk that starts
+  inside the span stops at the span's root:
+  - the arrow group walk's wrapper climb (`:1431–1444`);
+  - focus-on-press (`:1648`), pass 1 (`:1800`), the activation redirect
+    (`:1870`) and pass 2's handler walk (`:1918`): a `Veil` declines what
+    bubbles from its panel (`veil.rs:413–418`), so a press or Enter on
+    modal content nothing in the panel takes reaches a page ancestor's
+    handler today;
+  - `deliver` (`:1080`, its walk at `:1097`);
+  - `request_context` (`:845`), which also refuses a start node outside
+    the span, so `request_context_at`'s touch route and `secondary`'s
+    re-hit cannot begin behind the modal. Context menus inside the dialog
+    still open (Q3).
+  `dismiss_outside` (`:694`) dismisses the overlays stacked above the
+  topmost one the press hit, instead of returning as soon as any overlay is
+  hit (a `Veil` hits its whole box, `veil.rs:370–383`). Then `secondary`'s
+  re-hit after a dismissal (`:772`, `state.tree().hit(..)`, which ignores
+  the overlays still open) is `hit_test_overlaid` over the entries that
+  remain.
 - **Siblings.** The paths are enumerated by behaviour: T98.0's trap column
-  judges every event kind, `ContextRequest`, `Touch` (a long press reaches
-  `request_context_at` from `driver.rs:742`) and the `Menu` key included.
-  A path that routes without the routine is red there, not found by
-  reading.
-- **Gate.** The trap column, its three new fixtures, and a plant that
-  removes the routine's call from one path at a time (four plants), each
-  red by name in the cell that path serves.
-- **Docs.** `pass.rs`'s rustdoc on the routine and on each caller;
+  judges every event, action, key and host kind, with the modal open and
+  again with a menu open inside it. **The Touch cell holds a primary touch
+  and advances the host's clock past the long-press threshold**, so it
+  reaches `request_context_at` from `driver.rs:742` (a tap never does), and
+  asserts that the request fired; its control does the same long press
+  outside the modal and opens the page's menu.
+- **Gate.** The trap column and its fixtures, and one plant per path,
+  `build` tier, each red by name in the cell that path serves: the span
+  check removed from the arrow climb, from pass 1, from pass 2, from
+  `deliver` and from `request_context`; the span computed as the first
+  draft's `top_active` (red only in the menu-over-modal pass); and
+  `dismiss_outside` reverted to returning on any overlay hit (red in
+  R-m-core-frame-2's cell, since that fix asks no span).
+- **Docs.** `pass.rs`'s rustdoc on the routine and on each walk;
   `docs/00-handoff-static-tree.md`'s modal-trap section if it names the
   paths.
+- **Checks.** `dispatch_at` is in every firmware: `just firmware-delta`
+  and `just stack`.
 
 **T98.2 — an action a receiver did not aim at: R-m-widgets-other-2.**
 
@@ -231,6 +311,11 @@ R-m-core-frame-2, R-m-critic-1 (Q3).**
 - **Siblings.** A matrix column, "bubble": every action kind (T98.0's
   enumeration) posted to every catalogue node; when the target declines
   it, no ancestor's `NodeState` or the application's messages change.
+  Two kinds bubble by design and are `Na` with their reasons, each reason
+  held by a case: `Default` (pass 2 runs an ancestor's handler) and
+  `ContextMenu` (M90/T90.3: `request_context` walks parents, `pass.rs:1255`).
+  `ScrollPage` is judged, and the task records whether it bubbles to an
+  enclosing scroller by design.
 - **Gate.** That column, red on `Collapsible` today and on a plant that
   drops `SplitPane`'s target guard.
 
@@ -240,17 +325,19 @@ R-m-core-frame-2, R-m-critic-1 (Q3).**
   toast hides; the same with a cancel does not (`toast-close ...
   release != cancel`,
   `target/review-probes/r7-widgets-other/probe/tests/mat.rs`).
-- **Fix.** The captured `PointerUp` arm (`surface.rs:1051–1053`) tests the
-  release against the ×'s box as `place` put it (x and y, both bounds), not
-  `x >= close_x` alone.
+- **Fix.** `place` stores the ×'s box (only `close_x` is stored today), and
+  the captured `PointerUp` arm (`surface.rs:1051–1053`) tests the release
+  against it, x and y, both bounds.
 - **Siblings.** A matrix column, "drag off": every catalogue node pressed
-  at its middle and 6 px from its right edge, moved outside both the
-  pressed node and the node under the release point, then released or
-  cancelled; a release that differs from a cancel fails, except the kinds
+  at its middle and 6 px from its right edge, then moved off **vertically
+  only** and, separately, **horizontally only**, to a point outside both
+  the pressed node and the node under the release point; then released or
+  cancelled. A release that differs from a cancel fails, except the kinds
   that act on release by design, each with its reason (the pickers' pad,
   R7's two others).
-- **Gate.** That column; a plant that drops the y bound alone is red on
-  the toast.
+- **Gate.** That column. Plants: the y bound dropped alone (red on the
+  vertical drag) and the x upper bound dropped alone (red on the
+  horizontal one); the column prints, per plant, which drag turned it red.
 
 **T98.4 — M36's guard covers every `Session` entry: R-m-shell-1.**
 
@@ -264,25 +351,50 @@ R-m-core-frame-2, R-m-critic-1 (Q3).**
   applies the default arrow and returns before `:1542`. The defect is the
   one shown: a cursor hook's panic in a running window escapes the session
   and kills the process instead of raising the screen.
-- **Fix.** `Local::cursor` (`session.rs:1230`) goes through `caught`
-  (`session.rs:915`) with the default arrow as its fallback. `set_scale`
-  and `resize` (`:1133`, `:1156`) go through `guarded`: both reach
-  `Host::remedia` (`lib.rs:1561`), which runs widget state queries, the
-  cascade and the sheet lint.
+- **`caught` is not the fix.** The first draft routed `cursor` through
+  `caught` (`session.rs:915`), which answers its fallback and records
+  nothing, so no screen would ever go up and this task's own gate stays red
+  (`deadline()`'s rustdoc at `:946–958` says so). **`Session::cursor`
+  takes `&mut self` and goes through `guarded`** (`:905`), with the
+  default arrow as its fallback, as `caret_rect` did in M80/T80.5
+  (`:242–247`). The ABI stamp moves, which D4 allows; the window, the hot
+  module and `fixtures/miri-reload` follow. The cursor is asked after the
+  frame, so **when `failed()` flips there the window requests a redraw**,
+  or an idle window shows no screen.
+- **`resize` and `set_scale` are not guarded whole.** `Host::guard`
+  (`lib.rs:977–980`) does not run `f` at all while a failure is kept, so a
+  guarded resize during the screen would be dropped: the screen drawn at a
+  stale scale and, after R, the application laid out at its old size
+  (R-close-1's shape). The size, scale and insets are applied unguarded;
+  only the widget-code half is guarded: `view_moved` (`lib.rs:1581`, called
+  from the resize at `:1689` and the scale change at `:1892`) runs
+  `remedia` (`:1561`) under the guard, or is marked owed and run inside the
+  next frame's guarded entry. `set_insets` (`:1905`) is listed with them.
 - **Siblings, enumerated by the compiler.** A test-side wrapper implements
-  `Session` for a session holding a hostile widget (every `Node` hook the
-  host can reach outside a guarded frame panics when armed). Every
-  `Session` method is required (checked: the trait at `session.rs:215` has
-  no provided method), so the wrapper does not compile until a new method
-  is decided; each forwards under `catch_unwind` and asserts nothing
-  escaped and `failed()` is set where the method reached widget code. The
-  hostile widget's hooks are checked against `Node`'s methods by T98.7's
-  index once it lands.
-- **Gate.** That test; a live site in `fixtures/panic-app` (SITE 13, a
+  `Session` (and its supertrait `FrameSource`) for a session holding a
+  hostile widget (every `Node` hook the host can reach outside a guarded
+  frame panics when armed). Every `Session` method is required (the trait
+  at `session.rs:215` has no provided method), so the wrapper does not
+  compile until a new method is decided. `FrameSource`'s provided methods
+  (`frame_rgba`, `fetch_rgba`, `session.rs:50–53`) are not forced, and are
+  listed by T98.7's index. A macro writes the wrapper and the list of its
+  method names, which T98.0's matrix reads. Each method is declared
+  **guarded (raises the screen)** or **caught (a silent fallback, with its
+  reason)**, and asserted as such: a guarded one sets `failed()`; a caught
+  one answers its fallback and its reason is held by a case (`title`'s
+  fallback text is on screen). `copy` is caught today (`:1094`) and is the
+  same shape as `cursor`: shown red (a panic in a selection read raises
+  nothing), it is filed `R-m-close-<n>` and moves to `guarded` too.
+- **Gate.** That test; a case that resizes and changes the scale while the
+  screen is up, retries, and reads the host's size and scale equal to the
+  last ones given; and a live site in `fixtures/panic-app` (SITE 13, a
   widget whose `cursor_at` panics when armed) driven by
-  `scripts/panic_drive.py`, red today as a dead window. The leg checks the
-  pid it drove and keeps the child's stderr (rule 7).
-- **Docs.** `session.rs`'s rustdoc for each entry that is now guarded;
+  `scripts/panic_drive.py`, whose site range (`range(1, 13)` at `:83`)
+  grows to 13. Red today as a dead window. The leg checks the pid it drove
+  and keeps the child's stderr (rule 7). The hostile widget's hook list is
+  checked against `Node`'s methods by T98.7's index, in M98b's close (rule
+  13).
+- **Docs.** `session.rs`'s rustdoc for each entry whose guard changed;
   `docs/plan-panic-recovery.md`'s "one guarded entry" claim if it lists
   entries.
 
@@ -293,31 +405,50 @@ first, or `not-reproduced`.**
 - **Red.** R-m-platform-1: `target/review-probes/r7-platform/heldkey`
   committed in `tests/panic_queue.rs`: an Enter-activated handler panics,
   retry, a fresh whole press counts 1, want 2 (Space the same).
-  R-m-platform-5: a unit test in the window crate that suspends a slot
-  whose `cursor_shown` is `Text` and reopens it reads `Text`, want
-  `Default` (`lib.rs:3132–3145` and `open_window` at `:3243` leave
-  `windows.rs:121` alone).
+  R-m-platform-5: the window's per-window platform mirrors become one plain
+  value (below), and a unit test of its reset over a suspend reads
+  `cursor_shown` still `Text`, want `Default` (`lib.rs:3132–3145` and
+  `open_window` at `:3243` leave `windows.rs:121` alone). The value is
+  moved first, in its own commit with no behaviour change, so the test
+  needs no live `Window`.
 - **Fix.** `Host::recover_from_panic` (`lib.rs:1072–1094`) resets
-  `InputState` by struct update from `Default`, naming only what it keeps
-  (focus, the modifiers, focus visibility), so `held` (`pass.rs:1270–1275`)
-  and any field added later are reset by default. The window keeps the
-  per-window values that mirror the platform window (`cursor_shown`,
-  `title_shown` at `windows.rs:124`, and whatever else
+  `InputState` by struct update from `Default`, naming only what it keeps:
+  `focus` **with `focus_published`** (they are coupled: `publish_focus` at
+  `pass.rs:2474` clears the old node's `focused` bit only through
+  `focus_published`, and the reset loop clears `pressed` and `hovered`,
+  not `focused`, so dropping it alone would leave two focus rings after the
+  next move), the modifiers and focus visibility. `held`
+  (`pass.rs:1270–1275`) and any field added later are reset by default.
+  The window keeps the values that mirror the platform window
+  (`cursor_shown`, `title_shown` at `windows.rs:124`, and whatever else
   `open_window` sets once) in one value, replaced whole when a window is
-  dropped. On `Focused(false)` the window tells the host to forget held
-  keys: winit's Wayland back end sends no release on focus loss.
-- **Siblings, enumerated by behaviour.** A test drives a host into a state
-  where every `InputState` field differs from its default (a held key, a
-  hover, a capture, a press latch), panics, recovers, and compares the
-  `Debug` text of the result with the default plus the kept fields:
-  `Debug` names every field, so a new field nobody reset is red without a
-  list. The window value is held the same way.
-- **Gate.** Those tests. The Wayland trigger is shown by a unit test of the
-  window's focus-loss path; driving it on a compositor needs injected keys
-  under weston, which no script has, so that half closes as a unit showing
-  and says so in the ledger.
+  dropped. **On `Focused(false)` the window calls a new `Session` method
+  that forgets held keys** (D4 makes the addition free); posting synthetic
+  key-ups was rejected because they would reach the program's key hook,
+  and X11 already synthesises its own, so a double release would need
+  showing harmless. winit's Wayland back end sends no release on focus
+  loss.
+- **Siblings, enumerated by behaviour, with the setup asserted.** A test
+  drives a host into a state where every `InputState` field differs from
+  its default, and **asserts that before the panic**: both `Debug` texts
+  are split into `name: value` pairs, and every field outside the kept set
+  must differ from `InputState::default()`'s, failing by field name. (The
+  first draft compared only after recovery, which a field nobody set before
+  the panic passes whether it was reset or not; `WriteCount` compares equal
+  always, `event.rs:936–938`, so the comparison is by text.) A new field
+  then fails the setup until it gets a stimulus or a kept-reason. After the
+  panic and recovery, the `Debug` text equals the default plus the kept
+  fields, and a focus move after the retry leaves exactly one `focused`
+  bit. The window's value is held the same way.
+- **Gate.** Those tests. Plant (`build`): the reset written as a hand list
+  of fields without `..Default::default()`, minus `held`, red by name at
+  `held`. The Wayland trigger is shown by a unit test of the window's
+  focus-loss path; driving it on a compositor needs injected keys under
+  weston, which no script has, so that half closes as a unit showing and
+  the ledger says so.
 - **Docs.** `recover_from_panic`'s rustdoc (it lists what it releases);
   `docs/plan-panic-recovery.md` §2.2 if it lists fields.
+- **Checks.** `InputState` is core: `just firmware-delta`.
 
 **T98.6 — every line break a measurer makes is one the filters know:
 R-m-widgets-text-1.**
@@ -327,64 +458,114 @@ R-m-widgets-text-1.**
   `"hello\u{2028}world\u{2029}X"` (one-line box, caret at line 3's x on
   line 0); an `Ellipsis` `Label` holding U+2028, U+2029 or a lone `\r`
   lays out on two lines, uncut.
-- **Fix.** One predicate, in core, for "this character ends a line", equal
-  to the Shaper's `line_separator` (`crates/fulgurite-text/src/lib.rs:276`:
-  LF, CR, VT, FF, NEL, U+2028, U+2029), which the Shaper then calls. Its
-  users: `edit::printable` (`edit.rs:117`) drops them from single-line text
-  and normalises them to `'\n'` in multi-line text (CRLF stays one break);
-  `TextInput`'s `Event::Text` arm (`input.rs:1168`); `fit::cut`
-  (`fit.rs:53`) ends the visible line at the first of them, not only at
-  `'\n'`; and `TextArea`'s logical-line helpers.
+- **Fix.** One predicate, in core (reachable from `fulgurite-text`, which
+  depends on core), for "this character ends a line", equal to the
+  Shaper's `line_separator` (`crates/fulgurite-text/src/lib.rs:276`: LF,
+  CR, VT, FF, NEL, U+2028, U+2029), which the Shaper then calls. **There
+  are four measurers, not two**: Basic and Complex, and in core
+  `BakedFace` (`font.rs:70`, whose rustdoc says only `'\n'` breaks) and
+  `BlockMetrics` (`cx.rs:413`). The two core measurers break at the
+  predicate's set too, so all four agree. Its users: `edit::printable`
+  (`edit.rs:117`) drops them from single-line text and normalises them to
+  `'\n'` in multi-line text (CRLF stays one break); `TextInput`'s
+  `Event::Text` arm (`input.rs:1168`); `fit::cut` (`fit.rs:53`) ends the
+  visible line at the first of them, not only at `'\n'`; `TextArea`'s
+  logical-line helpers; and `rich.rs`, `selectable.rs` and Markdown, which
+  handle `'\n'` themselves.
 - **Siblings, enumerated by behaviour (rule 1).** The predicate is not a
-  list someone keeps: a test shapes `a{c}b` for every scalar value in the
-  Basic Multilingual Plane and the assigned line-break characters beyond
-  it, under both measurers (Basic and Complex, the pinned face), and
-  requires the set that breaks a line to equal the predicate's. The
-  matrix's filter column then judges "no character the predicate names
-  reaches a single-line value", iterating that set instead of
-  `is_control`.
+  list someone keeps. For each of the four measurers, one string holds
+  every scalar value of the Basic Multilingual Plane and the assigned
+  line-break characters beyond it, each between two letters, shaped once;
+  a cluster's line index says which characters broke a line. The set that
+  breaks must equal the predicate's, per measurer. (Not circular: Complex
+  breaks from `unicode_linebreak`'s mandatory class, `lib.rs:353`, and
+  Basic from fontdue, not from `line_separator`.) If Basic and Complex
+  disagree with each other, that is filed as an `R-m-close` member, not
+  absorbed. The matrix's filter column then judges "no character the
+  predicate names reaches a single-line value", iterating that set instead
+  of `is_control`. The predicate's users are listed by T98.7's index
+  (every literal `'\n'`, `split('\n')`, `find('\n')` and `lines()` in the
+  widgets crate), each the predicate or a reason, in M98b's close (rule
+  13).
 - **Gate.** That sweep, red on a plant that drops U+2029 from the predicate
   (and on today's code, where the filter's set is `is_control`); the
-  filter column; the `Ellipsis` cases.
-- **Checks.** `fit::cut` is in the leaf firmware (its own comment), so
-  `just firmware-delta` and `check_text.sh` judge it.
-- **Docs.** `printable`'s and `cut`'s rustdoc; `docs/results-embedded.md`
-  only if a headline moves.
+  filter column; the `Ellipsis` cases. The sweep needs a real face and the
+  Complex measurer: its binary is `fonts`- and `shaping`-gated in the shell
+  crate, with its `zero-tests-alone.allow` line (rule 9), and it prints the
+  scalars it shaped per measurer.
+- **Checks.** `fit::cut` and `BakedFace` are in the leaf firmware, so `just
+  firmware-delta` and `check_text.sh` judge them.
+- **Docs.** `printable`'s, `cut`'s and `BakedFace`'s rustdoc;
+  `docs/results-embedded.md` only if a headline moves.
 
 ### M98b — gates that cannot be spelled around (beside M98a)
 
 Each scan R7 planted is replaced by a parser-fed enumeration feeding a
 behavioural gate, or narrowed and paired (rule 3). **T98.7 lands first in
-this group**; T98.8–T98.16 read its index.
+this group**; T98.8–T98.16 read its index, and so do T98.23, T98.34,
+T98.36 and the index halves of T98.4 and T98.6.
 
 **T98.7 — one source index, parsed (Q2).** Closes nothing alone; every
 scan task in this group stands on it.
 
-- **What.** A dev-only crate in the workspace (`publish = false`, no
-  library a shipping crate links) on `syn` with `full` and `visit`, with
-  one test binary per scan and a small library producing the index: every
-  `.rs` under `crates/*/src` (recursively, independent of the module tree),
-  and `examples/` and `fixtures/` where a scan reads them; every `impl` by
-  its trait's last path segment however it is qualified or wrapped across
-  lines; `use` renames (`use crate::caret::spans as tint`); every call site
-  by function or method name, method and UFCS alike; every macro
-  invocation's tokens, so an identifier inside `matches!` is seen; every
-  struct field with its type, aliases resolved within the workspace.
+- **Where.** `tools/source-index`, a workspace member with `publish =
+  false`. It is not under `crates/`, so `check_manifests.sh` (which holds
+  published crates to licences and a description) and
+  `scripts/test_crates.sh` (`crates/*` only) do not reach it, and nothing
+  shipping depends on it. **The comparisons live in its own tests**: it
+  dev-depends on `fulgurite`, `fulgurite-widgets` and `fulgurite-shell`
+  and includes the catalogue by `#[path]`, so no shipping crate's tests
+  depend on `syn` and nothing changes `fulgurite-widgets`' or
+  `fulgurite-shell`'s own test builds.
+- **What.** A small library on `syn` with `full` and `visit` producing the
+  index: every `.rs` under `crates/*/src` (recursively, independent of the
+  module tree), and `examples/` and `fixtures/` where a scan reads them;
+  every `impl` by its trait's last path segment however it is qualified or
+  wrapped across lines; `use` renames (`use crate::caret::spans as tint`);
+  every call site by function path (resolved through `use`) or method
+  name; every macro invocation's tokens, so an identifier inside `matches!`
+  is seen; every struct field and function parameter with its declared
+  type, aliases resolved within the workspace.
+- **What it cannot see, stated and asserted.** Items a `macro_rules!`
+  emits with metavariable types (`stateless!`, `widgets/src/reload.rs:500`;
+  `no_handlers!`, `widgets/src/ops.rs:977`; `leaf_common!`,
+  `fulgurite/src/ops.rs:1597`, which emits `place` inside `Node` impls);
+  impls the derives emit through `quote!`; blanket impls on a type
+  parameter; `include!` and OUT_DIR code; **and any receiver's type**:
+  `syn` has no type information, so a method name alone cannot tell
+  `OverlaySink::len` from `Vec::len`. A scan may use a receiver's type
+  only where the index can read it declared (a parameter, a field, a
+  generic bound). These limits are in the crate's rustdoc and in each
+  scan's header, and self-test fixtures the index must report as
+  **unseen** (a `macro_rules!`-emitted `impl Node for $t`) make them
+  assertions, not discoveries.
 - **Self-test.** The index is held to R7 §3 A's whole planted-mutation set
   (each a fixture file under the crate's tests): a qualified
   `fulgurite::widget::Node for`, a rustfmt-wrapped impl header, a
   submodule, an alias, a UFCS call, a `type` alias, a `hashbrown` path, a
   pattern inside a tuple, an `Option` and a `matches!`. Each must be found.
-- **Cost.** The macros crate already depends on `syn` with `full`; a
-  workspace member asking for `visit` unifies it into every workspace build
-  of the derives. K2 (`include_lss!`'s and the derives' compile time) is
-  measured before and after; if it moves past its bound the crate leaves
-  the workspace with its own lockfile, as `benches-competitive` does.
+- **How it runs.** A recipe of its own, `just scans`, runs the crate's
+  tests; `scripts/ci.sh` gains it as a step, so `ci_verify.py`'s full step
+  set grows by one in the same commit. `check_static_plants.sh` reads
+  `scans:` beside `static:` (rule 11). Each scan that moves leaves `just
+  static` in the commit that replaces it: its script and its `static`
+  plants are removed, its new plants are `build` tier, and AGENT.md's
+  "They run before any compile" names which checks no longer do.
+- **Cost.** The macros crate already depends on `syn` with `full`; `visit`
+  is enabled nowhere today, so a workspace build that includes the index
+  crate unifies it into the derives' `syn` and rebuilds `syn` and
+  `fulgurite-macros` once. M61's K2 (the warm build of `include_lss!` and
+  the derives) is measured before and after. If it moves past its bound,
+  the crate leaves the workspace with its own lockfile, as
+  `benches-competitive` does, and `check_locks.sh` and `just scans` learn
+  its path. M84's K2 (`check_default_crates.sh`, the default window's crate
+  count) cannot move: no default build reaches the crate.
 - **If Q2 is no.** T98.8–T98.16 each withdraw their scan's claim (header,
   `just static`'s comment, every doc that cites it) and keep or add only
-  the behavioural gate named in the task.
-- **Plants.** `scripts/check_static_plants.sh` holds every new check to a
-  plant; each scan task below names its own.
+  the behavioural gate named in the task. T98.4's and T98.6's index
+  halves, T98.23's and T98.36's sibling lists and T98.34's check are hand
+  lists instead, each with a behavioural case per member and its claim
+  narrowed to the members it lists.
 
 **T98.8 — the catalogue and the arena owners, found by the index:
 R-m-gates-2, R-m-core-style-lss-1.**
@@ -397,27 +578,35 @@ R-m-gates-2, R-m-core-style-lss-1.**
   passes `arena_owners.rs` (`owners_in_source`, `:109`) and
   `check_arena_mut.sh` (7 owners counted, nothing flagged,
   `target/review-probes/r7-core-style-lss/arena`).
-- **Fix.** `every_node_impl_has_a_row` and `owners_in_source` read the
-  index. `check_arena_mut.sh` is retired (M97 Q9: kept only where it holds
-  a site behaviour cannot reach): with the owners found by the parser,
-  every owner is in `arena_owners.rs`'s empty-and-filled sweep, which is
-  the behaviour. Its plants move to the sweep, rewritten into real owners.
-- **Gate.** Four selftest plants (qualified, wrapped, submodule, and the
-  `.first_mut()` / `Option::None` owner), each red by name in the test that
-  reads the index; the tree green.
+- **Fix.** The index's test compares its `Node` impls with the catalogue's
+  rows and its `arena_mut` owners with `arena_owners.rs`'s cases (both
+  included by `#[path]`); `node_impls()` and `owners_in_source` go.
+  `check_arena_mut.sh` is retired (M97 Q9: kept only where it holds a site
+  behaviour cannot reach): with the owners found by the parser, every
+  owner is in the empty-and-filled sweep, which is the behaviour. Its
+  plants are removed with it and rewritten into real owners for the sweep.
+- **Gate.** Four `build` plants (qualified, wrapped, submodule, and the
+  `.first_mut()` / `Option::None` owner), each red by name; the tree
+  green.
 
-**T98.9 — every container, laid out however it is called: R-m-gates-7.**
+**T98.9 — every container, found from the program: R-m-gates-7.**
 
 - **Red.** `Frame2<W>` laying out its child by UFCS
   (`Node::layout(&mut self.inner, ..)`) and `Frame3<W>` by `.layout (`
-  leave `check_wrappers.sh` at "containers 31" (`:45`'s `lays`).
-- **Fix.** A container is a `Node` impl (from the index) whose body calls
-  `layout` on anything but itself or `cx`, by method or by path. Every
-  core container the index finds is in `wrapper_contract.rs` and in the
-  matrix's core page, and the matrix's hand-held `Core` list becomes the
-  index's answer.
-- **Gate.** The two plants red by name; a third plant, a core container
-  with no case, red too.
+  leave `check_wrappers.sh` at "containers 31" (`:44`'s `lays`).
+- **Fix.** "A body that calls `layout`" is still a spelling: a container
+  that lays out its child through a helper (`fulgurite::ops::lay_in_margin`,
+  `ops.rs:916`, a public one only the derive uses today) or one the derive
+  emits (`macros/src/lib.rs:1801`, `:2680`) is invisible to it. So
+  containers are **enumerated from the program**: every catalogue kind,
+  and every core container the matrix's page holds, whose instance owns
+  more than one table row (its `SUB_TABLE` and parent links). Each is in
+  `wrapper_contract.rs`. The index then names the hand-written `Node`
+  impls the catalogue lacks; a runtime test cannot build a type from a
+  parsed name, so that half is a completeness check of names against
+  cases, and says so.
+- **Gate.** A new two-row wrapper written by UFCS, by `.layout (` and
+  through `lay_in_margin`, each with no case, red by name (`build`).
 
 **T98.10 — a dispatch answer is consumed, by allow-list:
 R-m-core-frame-3.**
@@ -430,25 +619,31 @@ R-m-core-frame-3.**
   entries (by name, through `use` renames) is used only when it is: an `if`
   or `while` condition whose branch is not empty, or one with an `else`; a
   `match` scrutinee; an operand of `&&` or `||` inside one of those; a
-  `let` binding with a name not starting `_` that is read later; or a
-  function's return value. Anything else is refused unless the scan's allow table names
-  the function with its reason. The scan's header lists the allowed shapes
-  instead of the discarded ones.
-- **Gate.** R7's three plants and M97's five, red by name; the tree green.
+  `let` binding with a name not starting `_` that is read later; or the
+  return value of a function that is itself `#[must_use]`, **which then
+  joins the scanned set**, transitively (a returning function that is not
+  `#[must_use]` lets every caller discard the answer, since `_ = f()`
+  passes rustc and clippy, `check_dispatch_marks.sh:19–24`). Anything else
+  is refused unless the scan's allow table names the function with its
+  reason. The scan's header lists the allowed shapes instead of the
+  discarded ones.
+- **Gate.** R7's three plants, M97's five, and a non-`#[must_use]`
+  wrapper returning the answer, red by name (`build`); the tree green.
 
 **T98.11 — every `Patch` setter has a `.lss` spelling:
 R-m-core-style-lss-2.**
 
 - **Red.** A `pub const fn letter_spacing(mut self ..)` in a later `impl
   Patch` block and a non-const `pub fn word_gap(mut self ..)` leave
-  `check_lss_setters.sh` at "49 setters ... []" (`:33`, which reads the
+  `check_lss_setters.sh` at "49 setters ... []" (`:34`'s regex, over the
   first of the three `impl Patch {` blocks in `style.rs`, at `:3438`,
   `:4131`, `:4235`).
 - **Fix.** The setters come from the index: every method in any `impl
   Patch` block that takes `self` by value (with or without `mut`, `const`
-  or not) and returns `Self` or `Patch`.
+  or not) and returns `Self` or `Patch`. (The later blocks hold no such
+  method today, so nothing is misread.)
 - **Gate.** Three plants (later block, non-const, `self` rebound), red by
-  name.
+  name (`build`).
 
 **T98.12 — every text widget tints its last line, by behaviour:
 R-m-widgets-text-4.**
@@ -457,44 +652,68 @@ R-m-widgets-text-4.**
   new file passes `every_caller_of_caret_spans_has_a_case`
   (`crates/fulgurite-shell/tests/selection_line_ends.rs:196–231`):
   `planted.rs found: False`.
-- **Fix.** The behaviour R7 names: every catalogue node that paints text
-  and accepts a selection is painted with a mid-word wrap and select-all
-  at widths 40 and 90, and every painted line's last glyph is tinted. The
-  caller scan reads the index (callers through renames, any directory)
-  and is kept only for callers outside the catalogue.
+- **Fix.** The behaviour R7 names: every catalogue node that accepts a
+  selection is painted with a mid-word wrap and select-all at widths 40
+  and 90, and every painted line's last glyph is tinted. **Membership is
+  independent of the tint**: a node is a member when Ctrl+A leaves
+  non-empty selected text, the members are printed, and they are floored
+  at the three known (`TextInput`, `TextArea`, `Selectable`), so a widget
+  that stopped tinting altogether is still judged. It runs on the pinned
+  face, not the block stand-in (under which a `Selectable` tints nothing,
+  R-j-close-5 and -6): its binary is `fonts`-gated, with its allowance line
+  (rule 9). The caller scan reads the index (callers through renames, any
+  directory) and is kept only for callers outside the catalogue.
 - **Gate.** The sweep, red on a plant that passes `&[]` for the ends in
   `Selectable`; the caller scan red on R7's four spellings (alias, bare
-  import, subdirectory, const empty slice).
+  import, subdirectory, const empty slice), all `build`.
 
-**T98.13 — a release receiver handles its cancel, found by its tokens:
-R-m-gates-3.**
+**T98.13 — a release receiver names its cancel: R-m-gates-3.**
 
-- **Red.** A `Plant` whose `feed` matches `(Some(Event::PointerUp { x, y,
-  button: _ }), true) =>` and whose `on_event` reads `matches!(ev,
+- **Red.** A plant type whose `feed` matches `(Some(Event::PointerUp { x,
+  y, button: _ }), true) =>` and whose `on_event` reads `matches!(ev,
   Event::PointerUp { .. })` with no cancel: `check_pointer_cancel.sh`
   reads 21 sites and exits 0 (`:44`'s `release`).
-- **Fix.** A function is a release receiver when its tokens, macro bodies
-  included, name `PointerUp` (through `use` renames); it must name
-  `PointerCancel` too, or say why. Spelling-independent: it reads the
-  identifier, not the pattern around it.
-- **Gate.** R7's three plants (tuple, `Option`, `matches!`) and M97's
-  `if let` and `let .. else`, red by name.
+- **Fix.** A receiver (an `on_event`, a `feed`, or any function taking an
+  `&Event`) is a release receiver when its tokens, macro bodies included,
+  name `PointerUp` (through `use` renames); it must name `PointerCancel`
+  too, or say why. Senders (the translation layer, the driver, the agent)
+  are not receivers, so they need no allow entries. Spelling-independent:
+  it reads the identifier, not the pattern around it. **The header claims
+  "names it", not "handles it"**: `Event::PointerCancel { .. } => false`
+  passes. The behaviour is T98.17's sweep, for every receiver it reaches;
+  the scan stays for the ones it cannot (M97 Q9: `Drag`, `gesture.rs`).
+- **Gate.** R7's three plants (tuple, `Option`, `matches!`) and M97's `if
+  let` and `let .. else`, red by name (`build`).
 
-**T98.14 — every reader of an overlay sink is a known caller:
-R-m-gates-4.**
+**T98.14 — every reader of an overlay sink is a known caller, where the
+index can tell: R-m-gates-4.**
 
 - **Red.** `sink.entry(sink.len() - 1)`, `ov.entry(ov.len() - 1usize)` and
   `(0..ov.len()).map(|k| ov.entry(k)).last()` leave
   `check_overlay_top.sh` at "last-entry reads 1" (`:42`'s receiver and
   minus-one patterns).
-- **Fix (rule 2).** Enumerate callers, not shapes of misuse: every call of
-  an `OverlaySink` method (by method name, method or UFCS, any receiver)
-  is in [`top_active`], or in a function listed with its case in
-  `tests/overlay_passive_tip.rs`, or in Escape's rule. A new function that
-  reads the sink is refused until it has a case.
-- **Gate.** R7's three plants and M97's six, red by name.
+- **The first draft's rule could not be built.** "Every call of an
+  `OverlaySink` method by method name, any receiver" matches every
+  `.len()`, `.entry()` and `.at()` in the crates (813 `.len()` calls in
+  `crates/*/src`; `entry` is also `HashMap::entry`), so it refuses good
+  code wholesale; the index has no receiver types (T98.7).
+- **Fix (rule 2, narrowed).** Enumerate callers, not shapes of misuse,
+  where the receiver's type is declared: every call of a sink method
+  (`len`, `entry`, `at`, `is_empty`, `defer`, `clear`, `overlay.rs:111–136`)
+  whose receiver is a parameter typed `&dyn OverlaySink`, `&impl
+  OverlaySink` or a generic bounded by it, or a field whose declared type
+  implements it, or a UFCS `OverlaySink::` call, is in [`top_active`], in
+  the trap routine (T98.1), in Escape's rule, or in a function listed with
+  its case in `tests/overlay_passive_tip.rs`. The members are printed.
+  What is unseen (a local of a concrete sink type, a sink reached through
+  a method's return value) is stated in the header, and the behaviour that
+  holds the rule there is the matrix's trap pass with a passive tip open
+  (M97/T97.11), which this scan is paired with.
+- **Gate.** R7's three plants and M97's six, each written through a
+  parameter typed as a sink, red by name (`build`); a plant through an
+  untyped local, recorded as unseen and red in the trap pass instead.
 
-**T98.15 — the frame path frees nothing, by type and by arm:
+**T98.15 — the frame path frees nothing, by declared type and by arm:
 R-m-gates-5, R-m-platform-4.**
 
 - **Red.** `mem::swap(pending, &mut Vec::new())`, `.take()` on an
@@ -502,52 +721,77 @@ R-m-gates-5, R-m-platform-4.**
   `check_frame_take.sh` at "33 takes" (`:46`'s spellings,
   `target/review-probes/r7-platform/frametake`); a take put back as
   `self.pending = Vec::new()` counts as "put back" (`:91`).
-- **Fix.** Two halves, because a parser cannot see what `swap` or `take`
-  do to capacity (Q2's own limit). The scan reads field types from the
-  index: any expression in a frame crate that passes a buffer field
-  (`Vec`, VecDeque, `String`, or an `Option` of one) by `&mut` to any
-  function, or calls a method on one that answers an owned collection, is
-  a take; a put-back must assign the binding the take produced, not a
-  fresh value. The behaviour: `alloc_gate.rs` gains an arm per event kind
-  (T98.0's enumeration) and per `Host` entry the window calls, each at 0
-  allocations and 0 frees in steady state.
-- **Gate.** R7's four plants and M97's five, red by name in the scan; one
-  arm per new kind red on a take-and-free planted on its own path.
-- **Depends on** T98.0 for the arms.
+- **Fix.** Two halves, because a parser cannot see what a call does to
+  capacity (Q2's own limit). **The scan reads declared field types, and
+  resolves callees through the index**: a buffer field (`Vec`, VecDeque,
+  `String`, or an `Option` of one, by its declared type) passed by `&mut`
+  to `core::mem::{swap, replace, take}` (however imported), `.take()` on an
+  `Option` field of one, and `drain` with any range followed by a collect,
+  are takes. A `&mut` pass to a **workspace** function is judged by
+  scanning that callee's body, transitively, so in-place reuse (an `_into`
+  function that clears and refills, M50's scratch buffers) is not flagged:
+  the first draft's "any `&mut` pass is a take" would have refused the 72
+  such passes in the four frame crates. A put-back must assign the binding
+  the take produced, not a fresh value. A take through a method of an
+  external type the index cannot resolve is unseen, and stated.
+  **The behaviour:** `alloc_gate.rs` gains an arm per event kind (T98.0's
+  enumeration) and per host entry (the `Session` wrapper's list, T98.4),
+  each at 0 allocations and 0 frees in steady state, **with a reason
+  column**: a cell that allocates by design (a `ContextRequest` or `Menu`
+  that opens a popup, a `Theme` that re-resolves the palette) says so and
+  is bounded at what it should allocate, not exempted.
+- **Gate.** R7's four plants and M97's five, red by name in the scan
+  (`build`); one arm per new kind red on a take-and-free planted on its own
+  path.
+- **Depends on** T98.0 and T98.4 for the arms.
 
 **T98.16 — every store a renderer keeps, by type: R-m-gpu-1,
 R-m-gates-8.**
 
 - **Red.** VecDeque<Vec<u8>>, a field typed through `type Kept =
-  HashMap<..>`, `hashbrown::HashMap<..>`, a `String` field and a
-  `Vec<PlantRun>` leave `check_cache_bounds.sh` at "14 maps"
-  (`:31`'s `KIND`), and it reads only `heads` of `RunStore`'s four growing
-  stores (`glyphs.rs:258–261`).
-- **Fix.** A store is a field whose resolved type (aliases followed, any
+  HashMap<..>`, `hashbrown::HashMap<..>`, a `String` field and a `Vec` of a
+  buffer-owning struct leave `check_cache_bounds.sh` at "14 maps" (`:33`'s
+  `KIND`), and it reads only `heads` of `RunStore`'s four growing stores
+  (`glyphs.rs:258–261`).
+- **Fix.** A store is a field whose declared type (aliases followed, any
   path) is a collection, a `String`, or a `Vec` of a struct that owns
   one, transitively, from the index. `RunStore`'s `runs`, `texts` and
   `placed` get their `bound:` lines (bounded today by the byte budget,
   R7). The churn gates (`crates/fulgurite-shell/tests/churn.rs`,
   `crates/fulgurite-wgpu/tests/churn.rs`) also feed glass, gradients,
   shaders and resizes, so a store those feed is exercised.
-- **Gate.** R7's five plants, red by name; a plant store fed only by glass
-  that never evicts, red in the GPU churn gate.
+- **Gate.** R7's five plants, red by name (`build`); a plant store fed only
+  by glass that never evicts, red in the GPU churn gate (`slow`).
 
-**T98.17 — the cancel sweep presses again: R-m-gates-1.**
+**T98.17 — the cancel sweep presses again, inside the same receiver:
+R-m-gates-1.**
 
-- **Red.** With `DataGrid`'s cancel arm dropped (`grid.rs:646`'s `|
-  Event::PointerCancel { .. }` removed), `cargo test -p fulgurite-widgets
-  --test event_matrix -- --exact cancel` reads 222 cases, 0 failures
-  (`target/review-probes/r7-gates/ws`).
+- **Red.** R7's showing stands as the finding's: with `DataGrid`'s cancel
+  arm dropped (`grid.rs:646`'s `| Event::PointerCancel { .. }` removed),
+  `cargo test -p fulgurite-widgets --test event_matrix -- --exact cancel`
+  reads 222 cases, 0 failures (`target/review-probes/r7-gates/ws`).
+- **The first draft's plant could not go red.** The sweep's press points
+  (a node's middle and 6 px from its right edge) never reach a scrollbar's
+  thumb (M97 §7, T97.10), so a third leg cannot diverge on a drag that
+  never began; and a third press that lands outside the node never reaches
+  the stale drag, since moves reach a widget only under capture.
 - **Fix.** `cancel_run` (`event_matrix.rs:2123`) gains a third leg after
-  the release: a fresh press and move at another point. The two runs
-  compared are press, move, cancel, release, third leg; and press, move,
-  cancel, third leg (no release). A receiver that ignores the cancel keeps
-  its drag in the second run and diverges at the third leg. The sweep's
-  rustdoc says which receivers its press points cannot reach (a
-  scrollbar's thumb, `SearchField`'s ×, M97 §7) and keeps their
-  `// cancel:` markers.
-- **Gate.** The plant above red by name; the sweep green on the tree.
+  the release: a fresh press and move **at another point inside the same
+  node's box** (inside the 50 px `DataGrid` that `cancel_extra` sets),
+  with the setup asserted: the third press was handled by that node. The
+  two runs compared are press, move, cancel, release, third leg; and press,
+  move, cancel, third leg (no release). A receiver that ignores the cancel
+  keeps its drag in the second run and diverges at the third leg. **The
+  press points gain a thumb point**: 3 px in from the right edge at the
+  top, middle and bottom of each node, where a scrollbar thumb sits; the
+  sweep prints which nodes began a drag from it and asserts `DataGrid` and
+  `ScrollView` are among them. Their `// cancel:` markers then go, and the
+  sweep's rustdoc names any receiver it still cannot reach.
+- **Gate.** The `grid.rs:646` plant red by name, now that the thumb is
+  pressed; if the thumb point cannot reach it, the plant moves to a
+  receiver the sweep reaches (`PullToRefresh` or `Toast`'s ×, M97 §7)
+  rewritten to ignore the cancel and only clear on release, and the task
+  says which.
 
 **T98.18 — the run-time reader's states and schemes are compared:
 R-m-core-style-lss-3.** Read only: **shown red first, or
@@ -558,12 +802,14 @@ R-m-core-style-lss-3.** Read only: **shown red first, or
   `Light` to `Dark`: `lss_parity.rs` and the media tests stay green,
   because no compared sheet uses `:unchecked`, `:collapsed`, `:readonly`,
   `:disabled` or `prefers-color-scheme: light`.
-- **Fix.** The every-variant assertion enumerates `lower::STATES` and the
-  lowering's schemes, by exhaustive match in the shell over the lowering's
-  types; `lss_every_variant.lss` and `lss_media.lss` carry every state and
-  both schemes. `state()` answers an error, not `unreachable!` (`:423`):
-  a state the core knows and the shell does not is a load error a live
-  window reports, not a panic.
+- **Fix.** `lower::STATES` is a table of strings (`lower.rs:1043`), so
+  nothing can match it exhaustively: the test **iterates `STATES`** and
+  requires every entry to load through the run-time reader and compare
+  with `include_lss!`'s lowering, and `lss_every_variant.lss` carries
+  every state. The scheme stays an exhaustive match over the lowering's
+  enum, and `lss_media.lss` carries both schemes. `state()` answers an
+  error, not `unreachable!` (`:423`): a state the core knows and the shell
+  does not is a load error a live window reports, not a panic.
 - **Gate.** The two injections red by name; a plant that adds a row to
   `STATES` with no shell arm, red as a load error, not a panic.
 
@@ -571,17 +817,19 @@ R-m-core-style-lss-3.** Read only: **shown red first, or
 R-m-widgets-other-4 (Q8).** Read only: **shown red first, or
 `not-reproduced`.**
 
-- **Red.** A role-driven column in `a11y_roles.rs`: every row whose role
-  is in the name-required set (Dialog, AlertDialog, Tree, TreeGrid, Grid,
-  ListBox, TabList, Menu, MenuBar) must be built named and emit a
-  non-empty label. Red on `Modal`, `Sheet`, `Drawer`, `Tree`, `DataGrid`,
-  `Pagination`, the three `Strip` kinds and `MenuBar` (rows at
-  `a11y_roles.rs:103–132`).
+- **Red.** A role-driven column in `a11y_roles.rs`: every node whose
+  **published** role (read from the emitted tree at run time, not the
+  row's declared one) is in the name-required set must carry a non-empty
+  label. The set is a `match` on `accesskit::Role` written with **every
+  variant** and no wildcard (the type is not `#[non_exhaustive]`, about
+  170 variants), so a role added upstream is decided. Red on `Modal`,
+  `Sheet`, `Drawer`, `Tree`, `DataGrid`, `Pagination`, the three `Strip`
+  kinds and `MenuBar` (rows at `a11y_roles.rs:103–132`), **and on three
+  more the first draft missed**: `OptionList` (ListBox, `:85`), `Pad`
+  (Grid, `:97`) and `CommandList` (Menu, `:119`).
 - **Fix (Q8).** Each gains `set_label`, published as the node's name; the
   catalogue builds them named.
-- **Gate.** The column; the name-required set is a `match` on the role
-  with no wildcard over the roles the catalogue publishes, so a new role
-  is decided.
+- **Gate.** The column.
 
 **T98.20 — the `selectable` exemption is true: R-m-widgets-text-3
 (Q7).**
@@ -626,7 +874,8 @@ refused: R-m-agent-reload-macros-1.**
 - **Gate.** `scripts/check_derive_attr_cases.py` gains a fourth cell,
   `misplaced`, per attribute and per position the derive does not read,
   enumerated from the derives' `attributes(..)` lists, each a trybuild
-  case; a plant that drops one refusal is red by name.
+  case; a plant that drops one refusal is red by name (`static`, as the
+  script's other plants are).
 - **Checks.** Derive-emitted code: `just firmware-delta` and `just stack`
   (expected +0: only refusals change).
 
@@ -641,10 +890,14 @@ refused: R-m-agent-reload-macros-1.**
   pass case with a raw-identifier field (and a raw variant for
   `Reloadable`'s enum), enumerated from the `proc_macro_derive` list; and
   T98.7's index lists every `Ident::new` in the crate fed from a string,
-  each with a reason.
+  each with a reason. **Strings that keep `r#` are left alone**:
+  `Reloadable`'s save key (`:2242`) and variant names (`:2411`) are only
+  ever compared with strings made the same way, and R7's own control
+  (`g_raw_ident2`) saves `{"r#type":5}` and restores it.
 - **Gate.** The pass cases; the `StaticTree` one red today.
+- **Depends on** T98.7 for the `Ident::new` list.
 
-**T98.24 — the stack model by container shape: R-m-embedded-docs-goals-1,
+**T98.24 — the stack model per derived type: R-m-embedded-docs-goals-1,
 -2 (Q1).** Moved here from R7's M98a: see §3.
 
 - **Red.** `target/review-probes/r7-embedded-docs-goals/stackprobe` on the
@@ -653,24 +906,35 @@ refused: R-m-agent-reload-macros-1.**
   `fulgurite::assert_stack_budget!(R12, 4096)` compiles. `check_stack.sh`'s
   4c (`:42–44`) fits only `fwq`'s and `fwq_deep`'s single-child series, so
   no change to a sibling-bearing level can turn it red (-2).
-- **Fix (Q1).** First measure, then model. `fwq` and `fwq_deep` sweep
-  depths 3–16 for several shapes: single-child column and row,
-  sibling-bearing column and row with one, two and four siblings, `stack`,
-  `wrap`, `Card`, `ScrollView`. Under Q1 (yes), each container kind carries
-  its own cost (an associated const the derive sums along the deepest
-  path, beside `DEPTH`), set at or above the largest slope its own series
-  measures, and `stack_bytes` reads it. The partial path is swept on the
-  same shapes (R7 did not measure it; `PARTIAL_STACK_BYTES_PER_LEVEL` is
-  `STACK_BYTES_PER_LEVEL`, `desc.rs:350`).
-- **Stop.** If per-kind costs cannot bound every measured series, or an
+- **Fix (Q1).** First measure, then model. A level's frame varies with
+  its number of children inside one kind (R7's own figures), so a cost per
+  kind set from the swept counts is beaten by the next count: the model is
+  **per derived type, affine in its number of children** (a base and a
+  per-child term per layout shape), and a level's cost is **its own plus
+  the maximum over its children of their summed costs** (as `DEPTH` takes a
+  maximum: a shallower path of expensive levels can exceed the deepest path
+  of cheap ones). `fwq` and `fwq_deep` sweep depths 3–16 over single-child
+  and sibling-bearing columns and rows with 1, 2, 4, 8 and 16 children,
+  `stack`, `wrap`, `Card` and `ScrollView`; the per-child term is set at or
+  above the largest measured, and the sweep shows it flat or bounded past
+  16. **Leaves cost too**: the deepest frame ends in a leaf's layout. The
+  derive emits the cost beside `DEPTH`; **on a hand-written `Widget` it is
+  required, not provided** (AGENT.md: a provided method is right for a
+  leaf and wrong for a wrapper; about 57 hand-written impls carry `DEPTH`
+  today, M26 finding 9 counted 54), and a wrapper forwards its child's.
+  The partial path is swept on the same shapes (R7 did not measure it;
+  `PARTIAL_STACK_BYTES_PER_LEVEL` is `STACK_BYTES_PER_LEVEL`,
+  `desc.rs:350`).
+- **Stop.** If the affine model cannot bound every measured series, or an
   honest model fails an in-tree `assert_stack_budget!` or the 4 KB row,
   the task stops and reports. No budget is moved to make a measurement
   pass. The fallback is Q1's: the claim that a firmware "can refuse a tree
   deeper than its budget" is withdrawn from `README.md`,
   `book/src/index.md` and `desc.rs`, and the figure is an estimate.
-- **Gate.** `check_stack.sh` fits each series' slope against its kind's
-  constant and judges every line; it prints the shapes it swept (rule 4).
-  A plant that adds a 64 B local to the sibling-bearing level only is red.
+- **Gate.** `check_stack.sh` fits each series against its shape's terms and
+  judges every line; it prints the shapes and child counts it swept (rule
+  4). A plant that adds a 64 B local to the sibling-bearing level only is
+  red (`slow`: it needs qemu).
 - **Docs.** `desc.rs` (`:240`'s "the largest slope measured, whatever the
   profile"), `docs/results-embedded.md`'s Stack row and its "depth 12"
   claim, `book/src/index.md`, `README.md`.
@@ -681,17 +945,21 @@ refused: R-m-agent-reload-macros-1.**
 
 Every task writes its arm, bound and kill rule before building, in a
 results doc of its own for this group (`results-costs-m98c.md`, created by
-the first task here), a section a task. A count is used where one captures
-the claim. A time is on the thread's CPU clock, arms interleaved a run at a
-time, eight runs a side, judged per rule 5. Nothing here enters `just ci`
-as a time.
+the first task here and indexed in `docs/README.md` in that commit), a
+section a task. A count is used where one captures the claim. A time is on
+the thread's CPU clock, arms interleaved a run at a time, eight runs a
+side, judged per rule 5. Nothing here enters `just ci` as a time.
 
 **T98.25 — `place_line` is linear in a line's runs: R-m-widgets-text-2.**
 
-- *Arm:* a count of unit visits in `place_line`'s bidi arm (a per-thread
-  counter under `cfg(test)`, as T97.26's), over 3, 6, 13 and 26 KB of `abc
-  שלום ` unwrapped under Complex shaping; the CPU-clock row beside it. Base
-  per R7: 1.8, 4.9, 18.3, 70.7 ms (about 4× per doubling).
+- *Arm:* a count of unit visits in `place_line`'s bidi arm, over 3, 6, 13
+  and 26 KB of `abc שלום ` unwrapped under Complex shaping; the CPU-clock
+  row beside it. Base per R7: 1.8, 4.9, 18.3, 70.7 ms (about 4× per
+  doubling). The counter is per thread under `cfg(test)`, as T97.26's,
+  read by **a unit-test module inside `fulgurite-text/src`** that includes
+  the pinned face by `#[path]` (as `tests/shaper.rs:23` does):
+  `fulgurite-text` has no unit tests today, and its integration tests
+  cannot see a `cfg(test)` item of the library.
 - *Fix:* `place_line` (`crates/fulgurite-text/src/lib.rs:635–650`) finds
   each visual run's units by bisection on the units' byte order instead of
   `filter` and `rposition` over the whole line.
@@ -704,28 +972,36 @@ as a time.
 
 - *Arm:* `atlas_stats()` after one 3840×2160 frame with a full-window path
   and 400 px text, then 1,000 small-label frames. Base per R7: glyph 2048,
-  path 4096 (20 MiB of R8 held).
+  path 4096 (20 MiB of R8 held). A thrash arm alternates big and small
+  text at the quiet window's period and counts grow and shrink cycles.
 - *Fix:* the image atlas's quiet-draw shrink (M95/T95.27,
   `crates/fulgurite-wgpu/src/lib.rs:216`) carried to `grow_glyph_atlas`
-  and `grow_path_atlas` (`:2307`, `:2323`).
+  and `grow_path_atlas` (`:2307`, `:2323`). **Quiet is judged over what is
+  live on screen, not what one draw touched**: under partial damage a draw
+  touches few glyphs, and a shrink judged on it would regrow on the next
+  full repaint.
 - *Gate in `just gpu`:* both back to their start size after the quiet
   window.
-- *Kill rule:* a steady page re-rasterises no glyph and redraws no path
-  mask (counts); the frame arm inside rule 5's spread. If it fires, the
-  retention is priced in `docs/results-gpu.md` and the row closes
-  `measured`.
+- *Kill rule:* remaking an atlas empties it, so the steady page's glyphs
+  and paths are drawn again once after a shrink by construction: **at most
+  one refill of the page's glyphs and path masks per shrink, and none
+  after** (counts); the thrash arm at most one cycle per quiet window; the
+  frame arm inside rule 5's spread. If it fires, the retention is priced in
+  `docs/results-gpu.md` and the row closes `measured`.
 - **Docs.** `AtlasStats`'s rustdoc (`:554`, "never shrinks").
 
-**T98.27 — a glass panel's window search is a constant: R-m-gpu-3.**
+**T98.27 — a glass panel's window search runs once per blur: R-m-gpu-3.**
 
 - *Arm:* calls to `full_res_windows` per frame and their CPU time, one
   `FROSTED` panel at scale 1, 2 and 3, and σ 40. Base per R7: 50.7 µs per
   panel per call at σ 40.
 - *Fix:* the search (`crates/fulgurite-shell/src/software.rs:2690`) visits
-  `q` in `p − 2 ..= p + 2` only, which is the same answer by construction
-  (the same candidates in the same order, so the same strict-`<` winner);
+  `q` in `p − 2 ..= p + 2` only, kept odd, at least 1 and at most `max`,
+  which is the same answer by construction (pairs with `|p − q| > 2` are
+  skipped already, so the same candidates in the same order give the same
+  strict-`<` winner). The search is then linear in `max`, not quadratic;
   the GPU's `collect` (`crates/fulgurite-wgpu/src/lib.rs:2500–2501`) keeps
-  the plan per `(k, d)`.
+  the plan per `(k, d)`, so it runs once per blur value, not per frame.
 - *Gate in `just ci`:* the narrowed search equals the old one, kept in the
   test, for every σ from 0 to 200 in steps of 0.5 and every scale 1–3;
   `glass_parity.rs` unchanged.
@@ -744,7 +1020,7 @@ as a time.
 - *Siblings:* the per-widget step arms are enumerated: every catalogue
   kind that publishes a step action (T98.0's kinds `Increment`,
   `Decrement`, `SetValue`, `Expand`, `Collapse`, `ScrollPage`) or takes an
-  arrow, each at 0 and 0.
+  arrow, each at 0 and 0, or with a reason in T98.15's reason column.
 - *Kill rule:* none on time; the gate is the count. **Depends on** T98.0.
 
 **T98.29 — a selector error names the selector once:
@@ -774,7 +1050,15 @@ finding: M97/T97.27's recorded cost, queued only if Q5 says so.
   spread; `alloc_gate.rs`'s text arms at their bounds. If it fires, the
   task is dropped and the cost stays recorded.
 
-### M98d — the S4 tail (with M98c)
+**T98.37 — if Q4 is ruled otherwise, T97.26's fix is reverted.** Not an
+R7 finding; built only on that ruling. Judged against the base's binary
+alone, T97.26's descendant early exit reads +2.3% on `showcase-shaped`,
+which is a firing. The early exit from `7f7c01fa` is reverted, its
+call-count gate goes with it (its bound would fail), and M97's ledger row
+for R-k-core-style-lss-4 moves from `fixed` to `measured`, citing this
+task. M98c's own kill rules are then judged against the base alone.
+
+### M98d — the S4 tail (with M98c, after T98.7)
 
 **T98.31 — the stand-in's end caret: R-m-widgets-text-5.**
 
@@ -797,13 +1081,18 @@ finding: M97/T97.27's recorded cost, queued only if Q5 says so.
   message line fits), the hint; anything that does not fit is left out
   whole, never drawn past the edge. `recover.rs:288`'s `if room > 0` no
   longer guards the marker. The full message stays in the reader's tree.
-- **Gate.** Every text rect inside the window, and the message or its
-  marker present, at 400 × 200, 160, 140, 120 and 40.
+- **Gate.** At 400 × 200, 160, 140, 120 and 40, every text rect inside the
+  window, and **the set of lines shown equal to what the priority order
+  gives for that height**, computed by the test from `MARGIN` (24),
+  `TITLE_PX` (22, `recover.rs:205–206`) and the line heights, and printed.
+  At 40 px not even the title fits, so the expected set is empty (nothing
+  past the edge); the first draft's "the message or its marker present" at
+  40 could not hold.
 - **Docs.** `failure_frame`'s rustdoc (`recover.rs:239`): "never silent"
   and "always on screen" become the priority order.
 
-**T98.33 — non-finite geometry draws nothing, clips included:
-R-m-shell-3, R-m-gpu-4 (Q11).**
+**T98.33 — non-finite geometry draws nothing, clips included, on every
+raster: R-m-shell-3, R-m-gpu-4 (Q11).**
 
 - **Red.** R-m-shell-3: `push_clip([NaN, NaN, 50, NaN])` and a full rect
   ink 25% of a 200×150 canvas (`target/review-probes/r7-shell/raster`).
@@ -812,36 +1101,70 @@ R-m-shell-3, R-m-gpu-4 (Q11).**
   `RoundedRect { radius: -inf }` inks 6,000 px on the canvas and 0 on the
   GPU; a radial `Gradient` with a NaN geometry the reverse
   (`target/review-probes/r7-gpu/p1` bin `nonfinite`).
-- **Fix (Q11).** A command whose geometry holds a non-finite value draws
-  nothing on either backend, and a clip with a non-finite edge admits
-  nothing; `DisplayList::rounded_rect` refuses a non-finite radius as it
-  refuses an empty area. The GPU's `RoundedRect` arm
+- **There are three rasters, not two**: the canvas, the GPU, and the
+  device crate's `Band` (`crates/fulgurite-device/src/lib.rs:200`, the
+  firmware's raster), which pushes clips raw too.
+- **Fix (Q11).** At the list: `DisplayList::push_clip` (`display.rs:1818`)
+  turns a clip with a non-finite edge into an empty one, which keeps push
+  and pop balanced and covers every backend; `DisplayList::rounded_rect`
+  refuses a non-finite radius as it refuses an empty area. In each raster,
+  a guard for commands built directly or decoded from the wire: a command
+  whose geometry holds a non-finite value draws nothing, and a non-finite
+  clip admits nothing. The GPU's `RoundedRect` arm
   (`crates/fulgurite-wgpu/src/lib.rs:2427–2433`) and gradient arm follow.
 - **Siblings.** `parity.rs`'s `inked_on_either` loop runs every `Cmd`
-  variant (an exhaustive match in the test: `Cmd` is not
-  `#[non_exhaustive]`), with NaN, inf, −inf, negative and huge in each float
-  field, the two backends compared with each other, and every clip case.
+  variant through an exhaustive match whose **patterns name every field,
+  with no `..`** (`Cmd` is not `#[non_exhaustive]`), so a new command or a
+  new float field is decided; with NaN, inf, −inf, negative and huge in
+  each float field and every clip case. **Each backend is asserted to draw
+  zero ink on its own**, as well as the backends being compared with each
+  other: if both ink the same wrong region, parity alone stays green.
   `liquid refraction inf` (3,084 px apart in R7's probe) is judged there
-  too.
-- **Gate.** That loop, red on both findings today.
-- **Checks.** `DisplayList` is core: `just firmware-delta`.
+  too. A canvas-only case in the shell crate holds R-m-shell-3 without a
+  GPU (`parity.rs` skips with no adapter), and the device crate's
+  `parity.rs` holds `Band`.
+- **Gate.** Those loops, red on both findings today.
+- **Checks.** `DisplayList` is core and `Band` the firmware's: `just
+  firmware-delta`, the device crate's included.
 
-**T98.34 — the window crate's diagnostics go through the hook:
+**T98.34 — the window's diagnostics go through the hook:
 R-m-platform-3.** Read only: **shown red first, or `not-reproduced`.**
 
-- **Red.** `tests/diagnostic_hook.rs` gains a child that runs a
-  `Program::tray` program with the `tray` feature and no session bus: the
-  hook sees 0 "no tray" lines and stderr has one.
+- **The first draft's showing could not run.** `tray` is not a default
+  feature of the window crate (`Cargo.toml:138`, `:329`), no `just ci`
+  test binary is built with it, and `diagnostic_hook.rs` runs its child
+  with `DISPLAY` and `WAYLAND_DISPLAY` removed (`:77–78`), so the event
+  loop never opens and `Tray::start` (called only from `start_tray` at the
+  first `resumed`) never runs either way.
+- **Red.** The tray's start-up error reporting is moved, in its own
+  commit, into a function that takes the hook; a unit test under
+  `cfg(all(test, feature = "tray"))` hands it a failed start and reads the
+  hook: 0 lines, and one on stderr. `just ci` gains a step that tests the
+  window crate with `--features tray` and DBUS_SESSION_BUS_ADDRESS
+  cleared, and the binary has its allowance line (rule 9). The live half
+  (a real `resumed` on Xephyr with no session bus, `app.tray` reading an
+  error) is a leg of the live tier, with the setup asserted: `resumed` was
+  reached.
 - **Fix.** `Tray::start` and the two backends `pick_backend` builds take
   the program's diagnostic hook; `tray.rs:67`, `surface.rs:297` and
-  `gpu.rs:247` call it.
-- **Gate.** A check over the index: no `eprintln!`, `eprint!`,
-  `println!` or write to `std::io::stderr()` in `crates/fulgurite-winit/src`
-  outside `cfg(test)`, the macro matched by its last path segment. Plants:
-  the three sites and a `std::eprintln!`, red by name. The child test runs
-  with its stderr kept (rule 7).
+  `gpu.rs:247` call it. **The K82d line keeps its exact text**: it is
+  parsed by `scripts/gpu_parity.sh:164` (`^fulgurite: path masks`), and
+  `stderr_diagnostic` (the default hook) prints it unchanged; a case pins
+  the text.
+- **Siblings.** Window-time lines in the shell crate bypass the hook too:
+  the live `.lss` error (`program.rs:252`) and the font fallback lines
+  (`text.rs:950`, `:1034`). The gate's scope is the window crate and the
+  shell crate's window-time code; `profile.rs`, a measurement tool that
+  prints by design, is excluded by reason. A sibling shown red is filed as
+  an `R-m-close` member.
+- **Gate.** A check over the index: no `eprintln!`, `eprint!`, `println!`
+  or write to `std::io::stderr()` in that scope outside `cfg(test)`, the
+  macro matched by its last path segment. Plants (`build`): the three
+  sites and a `std::eprintln!`, red by name. Child tests keep their stderr
+  (rule 7).
 - **Docs.** `Program::on_diagnostic`'s rustdoc; the tray's rustdoc ("it
   reports on stderr").
+- **Depends on** T98.7.
 
 **T98.35 — `Gpu::draw`'s damage and page: R-m-gpu-5 (Q10).**
 
@@ -856,36 +1179,64 @@ R-m-platform-3.** Read only: **shown red first, or `not-reproduced`.**
   explicitly. Under (b), the rustdoc states what the code does.
 - **Gate.** The two pixel readings, both ways, on the GPU.
 
-**T98.36 — one case fold for every search: R-m-widgets-other-3.**
+**T98.36 — one case fold for every search: R-m-widgets-other-3 (Q13).**
 
 - **Red.** `target/review-probes/r7-widgets-other/probe/tests/fold.rs`:
   `filter("öl")` over Ölberg, Zürich, Oslo shows 0, `filter("ZÜR")` 0,
   while `find_prefix('ö')` answers Some(0).
-- **Fix.** `contains_fold` (`crates/fulgurite-widgets/src/choose.rs:359`)
-  and `find_prefix` (`:293`) share one per-character fold
-  (`char::to_lowercase`, which is in core). The rustdoc at `:171` stays
-  true.
+- **It reverses a recorded decision.** `contains_fold`'s rustdoc
+  (`choose.rs:353–358`) records ASCII-only as "a limit rather than an
+  oversight", tied to `docs/plan-embedded.md`'s tiering. The evidence for
+  reversing it (Q13): `find_prefix` (`:297`) already calls
+  `char::to_lowercase`, so the case tables are already linked wherever a
+  chooser is; and no firmware links a chooser (no `PickList`, `Combobox`,
+  `OptionList` or `Chooser` under `fixtures/embedded` or
+  `fixtures/binsize`).
+- **Fix.** `contains_fold` (`:359`) and `find_prefix` (`:293`) share one
+  fold that compares character by character, each by its `to_lowercase`
+  sequence; a character whose lowercase is several (İ) matches only the
+  same sequence, and the byte-length guard goes, since folded lengths
+  differ. The rustdoc at `:353–358` is withdrawn in the same commit and
+  the one at `:171` stays true; `docs/plan-embedded.md` is amended if it
+  names the filter.
 - **Siblings.** The index lists every call of `eq_ignore_ascii_case`,
-  `to_ascii_lowercase` and `to_lowercase` in the widgets crate; each is the
-  shared fold or says why it is ASCII by contract.
+  `to_ascii_lowercase` and `to_lowercase` in the widgets crate; each is
+  the shared fold or says why it is ASCII by contract.
 - **Gate.** The fold cases and the sibling list.
-- **Checks.** `just firmware-delta`: a chooser in a firmware pays the case
-  tables.
+- **Checks.** `just firmware-delta` (expected +0: no firmware links a
+  chooser). **Depends on** T98.7 and Q13.
 
 ## 3. Order and closes
 
 | Group | Tasks | Depends on | Closes on |
 |---|---|---|---|
 | M98a | T98.0–T98.6 | Q3, Q6, Q9; first | `just ci-verify` |
-| M98b | T98.7–T98.24 | Q1, Q2, Q7, Q8, Q9; beside M98a; T98.15 after T98.0 | `just ci-verify` |
-| M98c | T98.25–T98.30 | M98a (T98.28 reads T98.0's kinds); Q4, Q5 | `just ci-verify` |
-| M98d | T98.31–T98.36 | Q10, Q11, Q12; with M98c | `just ci-verify` |
+| M98b | T98.7–T98.24 | Q1, Q2, Q7, Q8, Q9; beside M98a; T98.7 before T98.8–T98.16 and T98.23; T98.15 after T98.0 and T98.4 | `just ci-verify`; carries the index halves of T98.4 and T98.6 |
+| M98c | T98.25–T98.30, T98.37 if Q4 is ruled otherwise | M98a (T98.28 reads T98.0's kinds); Q4, Q5 | `just ci-verify` |
+| M98d | T98.31–T98.36 | T98.7 (T98.34, T98.36); Q10, Q11, Q12, Q13; with M98c | `just ci-verify` |
+| R7's unread list | a targeted review round | M98a's close | its own results doc, before M98's last close |
 
-M98a and M98b may run side by side. In M98b, T98.7 lands before
-T98.8–T98.16, which read its index; T98.17–T98.24 do not need it. T98.4's
-hostile-widget hook check waits for T98.7. Closes may share one record when
-each group's last commit is an ancestor of the green run's commit. Each
-queue entry cites its record's SHA.
+M98a and M98b may run side by side. In M98b, T98.7 lands before the tasks
+that read its index (T98.8–T98.16, T98.23), and T98.17–T98.22 and T98.24
+do not need it. **M98a ships the behavioural halves of T98.4 and T98.6;
+their index assertions (rule 13) land after T98.7 and are carried by
+M98b's close**, whose queue entry names them. M98d's T98.34 and T98.36
+read the index, so M98d starts its index work only after T98.7 lands; its
+other tasks need nothing from M98b. Closes may share one record when each
+group's last commit is an ancestor of the green run's commit. Each queue
+entry cites its record's SHA. Before each close's `just ci-verify`, CI's
+display is fresh (rule 12).
+
+**The round over R7 §5's unread list is queued, not promised.** M97 §5
+promised one and the next review was a whole-repository pass. Its trigger
+is M98a's close; it reads what R7 §5 lists (`crates/fulgurite-reload` end
+to end with a real swap, the agent's `audit.rs`, `session.rs` and
+`trace.rs`, `crates/fulgurite-shell/src/text.rs`, the core frame
+internals, the unplanted gates) and R7's five seams, three of which
+(scale ≠ 1 against widgets, the agent audit's probe against widget
+caches, a live `.lss` under `Boundaries`) nothing in this plan covers. It
+writes its own results doc; M98 does not close its last group until the
+round has run. Its findings are a new review's, not `R-m-close` members.
 
 **Where this plan departs from R7 §6's grouping, and why.**
 
@@ -904,28 +1255,29 @@ queue entry cites its record's SHA.
   (R-m-gates-2 with R-m-core-style-lss-1), T98.15 (R-m-gates-5 with
   R-m-platform-4), T98.16 (R-m-gpu-1 with R-m-gates-8). Each finding is
   still its own commit where the fixes differ.
-- **T98.30 is added** for Q5; it closes no R7 finding and has no ledger
-  row.
+- **T98.30 and T98.37 are added**, for Q5 and Q4; they close no R7
+  finding and have no ledger row.
 
-## 4. Questions for the owner — Q1–Q12 OPEN
+## 4. Questions for the owner — Q1–Q13 OPEN
 
 Asked 2026-12-06, each with a recommended answer. **Q1–Q5 are R7 §6's;
-Q6–Q12 are this plan's.** All are open.
+Q6–Q13 are this plan's**, Q13 added by its review. All are open.
 
 | | Question | Recommended | If otherwise |
 |---|---|---|---|
-| Q1 | The stack model: one slope, or a cost per container kind summed over the tree's levels? | **Per kind**, each measured over several shapes; if per-kind costs cannot bound the measured series, the "a firmware can refuse a tree deeper than its budget" claim is withdrawn from the book and the README and the figure is an estimate (R7) | One slope: T98.24 raises it to the largest slope its wider sweep measures, which R7 shows failed on the next shape once already; the withdrawal stays the fallback |
-| Q2 | May the structural scans move to one `syn`-based dev tool? | **Yes** (R7): the regex scans fail on paths, wrapping, submodules, aliases and UFCS, which a parser removes in one step; what it cannot see semantically goes to behavioural arms | T98.7 is not built; T98.8–T98.16 withdraw their scans' claims and keep only their behavioural gates |
+| Q1 | The stack model: one slope, or a cost per derived type, affine in its number of children, summed as a maximum over children (leaves included, the const required on every hand-written `Widget`)? | **Per derived type, affine in children** (R7 asked "per kind"; a level's cost varies with its child count inside one kind, so a per-kind constant is beaten by the next count). If it cannot bound the measured series, the "a firmware can refuse a tree deeper than its budget" claim is withdrawn from the book and the README and the figure is an estimate | One slope: T98.24 raises it to the largest slope its wider sweep measures, which R7 shows failed on the next shape once already; the withdrawal stays the fallback |
+| Q2 | May the structural scans move to one `syn`-based dev tool (`tools/source-index`, its own `just scans` step in `just ci`, its plants `build` tier)? | **Yes** (R7): the regex scans fail on paths, wrapping, submodules, aliases and UFCS, which a parser removes in one step; what it cannot see (receiver types, macro-emitted items, what a call does to capacity) is stated, and goes to behavioural arms | T98.7 is not built; T98.8–T98.16 withdraw their scans' claims and keep only their behavioural gates; the index halves of T98.4, T98.6, T98.23, T98.34 and T98.36 are hand lists with a case per member and narrowed claims |
 | Q3 | A context request inside a modal: stop at the modal's span? | **Yes** (R7): menus inside the dialog still open; the page's never does | The bubble goes on to the page and the trap column records `ContextRequest` as `Na` with that reason |
-| Q4 | Judge an instruction-count or CPU-clock kill rule against the larger of the base's spread and a placement control's? | **Yes, and write it into the protocol** (R7; rule 5) | M98c's rules are judged against the base's binary alone, and T97.26's verdict reads +2.3% on `showcase-shaped` |
+| Q4 | Judge an instruction-count or CPU-clock kill rule against the larger of the base's spread and a placement control's? | **Yes, and write it into the protocol** (R7; rule 5) | T97.26's early exit fires (+2.3% on `showcase-shaped` against the base alone): T98.37 reverts it and its gate, and M97's R-k-core-style-lss-4 row becomes `measured`; M98c is judged against the base alone |
 | Q5 | Queue `TextArea`'s allocator churn (M97/T97.27)? | **Yes, as T98.30**, with a kill rule; dropped if it fires (R7) | T98.30 is not built; the cost stays recorded in `docs/results-costs-m97d.md` |
-| Q6 | Where does the event enumeration live? (a) public kind enums in core, exhaustive, with exhaustive `kind()` matches in core; (b) the matrix's completeness check moves into core's own tests, over a list core exports | **(a)**: it is the only shape where a new variant fails to compile the matrix itself; the kinds are an API addition (D4 makes that free) and unused by every firmware | Under (b) a variant added to `Event` fails core's test, not the matrix, and the matrix's rows are still checked against an exported list |
+| Q6 | Where does the enumeration of inputs live? (a) public kind enums in core for `Event`, `Action` and `Key`, each written with its `ALL` from one macro list, plus the host entries from the compiler-held `Session` wrapper; (b) the completeness check moves into core's own tests, over lists core exports | **(a)**: the only shape where a new variant, key or host entry fails to compile the matrix itself; the kinds are an API addition (D4 makes that free) and unused by every firmware | Under (b) a variant added to `Event` fails core's test, not the matrix, and the matrix's rows are checked against exported lists |
 | Q7 | `Selectable` by keyboard: (a) Shift and the arrows, Home and End extend the selection while it is focused, plain arrows still walk the group; (b) keep it pointer-only and make the exemption's reason true | **(a)**: Ctrl+A and copy already exist, so today a keyboard user can copy all or nothing; owning only shifted keys keeps the group walk | Under (b) the reach gap is recorded as decided and the exemption's reason is held by a test that it is what happens |
-| Q8 | Accessible names for `Veil`, `Tree`, `DataGrid`, `Pagination`, `Strip` and `MenuBar`: a `set_label` on each, and the catalogue built named? | **Yes**: WAI-ARIA requires a name for dialog, tree, grid and listbox; `set_label` is the API `SplitPane` and the sliders already have | Under no, the role column records each as unnamed with the reason, and a reader announces "dialog" alone |
-| Q9 | Stop rule: how many new `R-m-close` members before a group closes on what it found and the rest is re-planned? | **15 for M98a, 15 for M98b, 5 for M98c and M98d together.** M97a filed 13 against 15 with a narrower matrix; M98b's index enumerates every existing site for the first time, but a site that only lacks a `bound:` or reason line is an edit, not a member, so the same number holds | A lower cap re-plans sooner; a higher one lets a group run long on what its gates find |
+| Q8 | Accessible names: a `set_label` on `Veil`, `Tree`, `DataGrid`, `Pagination`, `Strip`, `MenuBar`, `OptionList`, `Pad` and `CommandList`, and the catalogue built named? | **Yes**: WAI-ARIA requires a name for dialog, tree, grid, listbox, tablist, menu and menubar; `set_label` is the API `SplitPane` and the sliders already have | Under no, the role column records each as unnamed with the reason, and a reader announces "dialog" alone |
+| Q9 | Stop rule: R7's tasks always complete; how many **new** `R-m-close` members before a group stops fixing new ones, closes, and re-plans the rest as a primed group? | **15 for M98a, 15 for M98b, 5 for M98c and M98d together.** M97a filed 13 members over about 58 judged cells, about one per four or five; M98a adds an estimated 30–50 applicable cells, so 7–11 are expected and 15 leaves room without letting the group run open. M98b's index enumerates every existing site for the first time, but a site that lacks only a `bound:` or reason line is an edit, not a member | A lower cap re-plans sooner; a higher one lets a group run long on what its gates find. Either way R7's 43 are fixed in their groups |
 | Q10 | `Gpu::draw`'s `None` damage: (a) the code follows the rustdoc (the whole surface; the page clears its rect inside the damage); (b) the rustdoc states what the code does | **(a)**: the documented reading is the one a caller expects, and the one caller in tree that relies on the other passes its damage explicitly | Under (b) only the rustdoc changes |
-| Q11 | Non-finite geometry: does every command with a non-finite value draw nothing on both backends, and a non-finite clip admit nothing? | **Yes**: the rule T91.68 set for strokes and lines, carried to every command and to clips | Under no, each backend's current answer is documented per command, and parity holds them to each other only |
+| Q11 | Non-finite geometry: does every command with a non-finite value draw nothing on every raster (the canvas, the GPU and the device crate's `Band`), and a non-finite clip admit nothing, with the list itself turning such a clip empty? | **Yes**: the rule T91.68 set for strokes and lines, carried to every command, every raster and clips | Under no, each raster's current answer is documented per command, and parity holds them to each other only |
 | Q12 | The panic screen on a window too short for its fixed lines: which give way? (M97's Q10 said the title, location and hint are always shown) | **Priority order: title, location, the "… N more lines" marker, hint**; what does not fit is left out whole and stays in the reader's tree | Under another order, T98.32's gate holds that order instead |
+| Q13 | The combobox filter's fold: reverse the recorded ASCII-only decision (`choose.rs:353–358`) and fold per character as type-ahead does? | **Yes**: `find_prefix` already links the case tables, so the reversal costs nothing new, and no firmware links a chooser | Under no, `filter`'s public rustdoc (`:171`) is narrowed to ASCII, type-ahead is folded to ASCII to agree with it, and R-m-widgets-other-3 closes `decided-against` |
 
 ## 5. What this plan does not do
 
@@ -934,13 +1286,8 @@ Q6–Q12 are this plan's.** All are open.
 - **No regex widened by one more spelling** (rule 3), and no scan kept as
   a family's only gate where a behavioural one can exist.
 - **No stack budget moved to make a measurement pass** (T98.24's stop).
-- **No whole-repository review next.** A targeted round over R7 §5's
-  unread list follows M98a, as R7 advises: `crates/fulgurite-reload` end
-  to end with a real swap, the agent's `audit.rs`, `session.rs` and
-  `trace.rs`, `crates/fulgurite-shell/src/text.rs`, the core frame
-  internals R7 names, the unplanted gates (the GPU tests, the selftest
-  plants, `check_static_plants.sh`, `check_retired_claims.py`), and R7's
-  five seams between areas.
+- **No whole-repository review next.** The targeted round over R7 §5's
+  unread list is queued in §3, with its trigger.
 
 ### Known open, not in scope
 
@@ -962,17 +1309,189 @@ These stay open and are listed so they are not lost.
   `just gpu-parity` cannot share its display with another run.
 - **From M64:** live reload misses `@fills` and `@media`; run-time classes
   reach leaves only; K64.6 reads 1.450× of 1.5×.
-- **From M97:** T97.26's verdict against the base binary alone (+2.3% on
-  `showcase-shaped`) is the owner's to rule on, which is Q4.
 - **K84b:** `fulgurite-video` stays deferred until the GStreamer
   development libraries are installed.
 
-## 6. What the review of this plan found
+## 6. What the review of this plan found (2026-12-06)
 
-Pending. One adversarial reviewer reads this plan, R7 and the code each
-task names, and probes where a probe settles it. Its findings and what
-each changed are recorded here; the plan keeps its first draft's errors
-listed rather than quietly replaced.
+Three adversarial reviewers read the plan, R7 and the code each task
+names, at `1e33453d`, each with one lens: (A) whether each red showing and
+gate can go red; (B) the mechanisms against the code; (C) completeness,
+process, and what building will trip over. None built anything. **71
+findings: 11 blocking (9 distinct, two pairs reported twice), 44
+should-fix, 16 nits.** Every blocking and should-fix correction is made in
+place in the tasks named, each checked against the cited code; this list
+is the record of what the first draft got wrong. One nit is rejected in
+part, with the evidence. Where two reviews proposed different corrections,
+the one chosen and why is said.
+
+**Blocking.**
+
+- **T98.4: `caught` raises no screen** (A1, B1). `caught`
+  (`session.rs:915`) answers its fallback and records nothing, so the
+  task's own gate and SITE 13 could never go green. `Session::cursor`
+  takes `&mut self` and goes through `guarded`, as `caret_rect` did; the
+  window requests a redraw when `failed()` flips there; `panic_drive.py`'s
+  site range grows. A asked for a guarded/caught declaration per method,
+  which the wrapper now makes, and `copy`, the same shape, is filed if
+  shown red.
+- **T98.4: a guarded `resize` or `set_scale` is dropped while the screen is
+  up** (B2, C1). `Host::guard` (`lib.rs:977–980`) does not run `f` while a
+  failure is kept. Size, scale and insets are applied unguarded and only
+  `view_moved`'s `remedia` is guarded; a case resizes during the screen and
+  reads the size after the retry. Both reviews proposed this; the plan
+  takes it as written.
+- **T98.1: the trap turns off with a menu open above the modal** (B3).
+  `top_active` answers the topmost non-passive overlay, which is the menu.
+  The routine is the topmost entry that `is_modal()`, and the existing
+  Action arm is corrected with it; the trap column runs with a menu open
+  inside the modal.
+- **T98.0: `ALL` could drift from the kind enum** (A4). A const assertion
+  over indices misses an appended variant. Each kind enum and its `ALL`
+  come from one macro list; the plant appends.
+- **T98.5: the `Debug` sweep was vacuous for a new field** (A3, and C's
+  nit 21). It compared only after recovery, where a field nobody set
+  passes either way. The setup is asserted before the panic, field by
+  field, by text (`WriteCount` compares equal always); and C's plant (a
+  hand list of fields without `..Default`) is added, since the struct
+  update is the real guarantee.
+- **T98.34: the showing and the gate never ran** (A2). `tray` is not a
+  default feature, no `just ci` test builds with it, and the hook test's
+  child has no display, so `Tray::start` never runs. The error reporting
+  moves into a function taking the hook, unit-tested under the feature in
+  a new `just ci` step with its allowance; a live leg holds the rest. A
+  offered either; both are kept, the unit test as the red showing and the
+  live leg as the assembly.
+- **T98.17: the named plant cannot go red** (C2). The sweep never presses
+  a scrollbar thumb (M97 §7). The press points gain a thumb point with the
+  setup asserted; if that cannot reach it, the plant moves to a receiver
+  the sweep reaches. A's should-fix 10 (the third press inside the same
+  node, asserted handled) is applied with it.
+- **T98.14 and T98.15: receiver types `syn` cannot give** (C3, with A14
+  and A15). Matching sink methods by name refuses every `.len()`; the
+  first draft's take rule would have refused 72 in-place reuses. T98.14 is
+  narrowed to receivers whose sink type is declared and paired with the
+  trap pass; T98.15 reads declared field types and resolves callees through
+  the index, scanning workspace callees transitively (A's correction,
+  chosen over C's "withdraw" because the declared-type half is decidable).
+- **T98.7: the scans left `just static` with no home and no plant holder**
+  (C4, A12). The crate's path (`tools/source-index`, outside `crates/`),
+  its `just scans` step in `ci.sh`, the `build` tier of the moved plants,
+  the removal of the retired scripts' static plants, `check_static_plants.sh`
+  reading `scans:`, and AGENT.md's "before any compile" are now named. The
+  index's blind spots are stated and asserted as "unseen" fixtures.
+
+**Should-fix.**
+
+- **T98.0** (A5, B16, C6, C10, and nit C19): the red showing needs arms in
+  `is_focus_input` and `position`, which are already exhaustive; the plant's
+  EXPECT line matches `kind`. Nine of `V`'s rows are host entries, now taken
+  from T98.4's wrapper; the trap keys come from a Key kind enum (`Key` is
+  `#[non_exhaustive]` too, and its hand list is how `Key::Menu` was missed).
+  The size is estimated (about 300 cells, 30–50 applicable). R7's count of
+  eight rowless `Event` variants against the code's 14 is noted.
+- **T98.1** (A7, A8, B4, B5, B6, C7, and nit C20): `dispatch_at` has no
+  overlay list, so the span is computed in `overlaid` and passed in, the
+  firmware path passing `None`, with `firmware-delta` and `stack` added;
+  five more walks cross the `Veil` (pass 1, the activation redirect, pass
+  2, focus-on-press, `deliver`) and are bounded too, with a fixture whose
+  `Veil` sits under a clickable ancestor; `secondary`'s re-hit uses the
+  overlays that remain, and `request_context` refuses a start outside the
+  span; the Touch cell ticks past the long-press threshold; the
+  `dismiss_outside` plant reverts its own fix rather than a span check;
+  R-m-critic-1 says "shown red first, or `not-reproduced`".
+- **T98.2** (B14, C8): `Default` and `ContextMenu` bubble by design and are
+  `Na` with reasons held by cases; `ScrollPage` is judged and recorded.
+- **T98.3** (A9): vertical-only and horizontal-only drags, and the column
+  prints which drag reddened each plant; `place` stores the × box (B's
+  note).
+- **T98.5** (A6, B16, C9): `focus_published` is kept with `focus`, or a
+  retry would leave two focus rings; the window's Wayland mechanism is a
+  new `Session` method, not synthetic key-ups (which would reach the key
+  hook); the cursor test needs no live `Window` once the mirrors are one
+  value, moved first.
+- **T98.6** (B9, C9, and nit A25): four measurers, not two; the two in
+  core adopt the predicate; the users are listed by the index (rule 13);
+  the sweep is one shaped string per measurer, `fonts`- and
+  `shaping`-gated with its allowance; a Basic/Complex disagreement is filed,
+  not absorbed. A confirmed the sweep is not circular.
+- **T98.9** (A11): containers are enumerated from the program (instances
+  owning more than one table row), since a helper (`lay_in_margin`) or a
+  derive hides a layout call from any parser; the index half is a
+  completeness check of names, said so.
+- **T98.10** (A13): a returning function is allowed only if it is
+  `#[must_use]`, and joins the scanned set.
+- **T98.12** (A16, C9): membership comes from Ctrl+A leaving selected
+  text, floored at three; the sweep runs on a real face with its allowance.
+- **T98.15** (A15, B21, nit C23): the alloc arms carry a reason column for
+  cells that allocate by design; host entries come from the wrapper's list,
+  not a hand list.
+- **T98.18** (B8, C11, nit A22): `STATES` is a string table, so it is
+  iterated, not matched; the scheme keeps its exhaustive match.
+- **T98.19** (B7, nit A23): three more rows (`OptionList`, `Pad`,
+  `CommandList`) have name-required roles, added to Q8; the match covers
+  every `accesskit::Role` variant; the published role is read at run time.
+- **T98.24** (A17, B13, C13): the model is per derived type and affine in
+  child count, a maximum over children, with leaf costs, a required const
+  on hand-written impls, and a sweep to 16 children. Q1 is re-worded.
+- **T98.25** (A18): the counter is read by a unit-test module inside
+  `fulgurite-text/src`, which has none today.
+- **T98.26** (A19, nit B20): the kill rule allows one refill per shrink;
+  a thrash arm counts cycles; quiet is judged over the live set.
+- **T98.32** (A20): the expected lines per height are computed from the
+  priority order; at 40 px nothing fits.
+- **T98.33** (A21, B10, nit C22): zero ink per backend as well as parity;
+  `Cmd` patterns without `..`; the device crate's `Band` is the third
+  raster, so the list turns a non-finite clip empty; a canvas-only case
+  in the shell. Q11 covers all three.
+- **T98.34** (B12, C9): the K82d line's text is pinned
+  (`gpu_parity.sh:164` parses it); the shell's window-time lines are in
+  scope; the tray binary's step and allowance are named.
+- **T98.36** (B11, C12): it reverses a recorded decision, so it is Q13 with
+  the evidence (the tables are already linked; no firmware links a
+  chooser); the fold is per character, since `to_lowercase` can expand.
+- **§3** (B15, C5): T98.23, T98.34 and T98.36 read the index; M98d waits
+  for T98.7; Q2's fallback covers every index user; M98b's close carries
+  T98.4's and T98.6's index halves.
+- **§1** (C9, C10, C16): rule 9 is applied per task; every plant names its
+  tier (rule 11); CI's display is fresh before each close (rule 12).
+- **Q4** (C14): its consequence is T98.37. **Q9** (C15): R7's tasks always
+  complete, and the cap is re-reasoned from the matrix's size.
+- **§5** (C17): the round over R7 §5's unread list is a queued item with a
+  trigger, not a promise.
+- **T98.7** (B19, C18): M61's K2 (warm build) and M84's K2 (crate count)
+  are told apart; the index's comparisons live in its own tests, so no
+  shipping crate's tests depend on `syn`.
+- **T98.4** (nit C25): the wrapper also covers `FrameSource`, whose
+  provided methods the index lists.
+
+**Nits.**
+
+- T98.13 (A24, C24): the scan is scoped to receivers and claims "names
+  it", not "handles it"; T98.17's sweep is the behaviour.
+- T98.27 (B18, and A's check): the title said "a constant"; the search is
+  linear in `max` once narrowed, and the narrowed `q` stays odd, at least 1
+  and at most `max`.
+- C25: `results-costs-m98c.md` is indexed in the commit that creates it;
+  three copied script lines were off by one or two (`check_lss_setters.sh`
+  `:34`, `check_wrappers.sh` `:44`, `check_cache_bounds.sh` `:33`), now
+  corrected.
+- **Rejected in part: T98.23's `unraw` for strings** (B17). B asked that
+  the `Reloadable` save key (`macros/src/lib.rs:2242`) and variant names
+  (`:2411`) drop the `r#` with `unraw`. They are only compared with strings
+  made the same way, and R7's own control (`g_raw_ident2`) saves
+  `{"r#type":5}` and restores it, so nothing is wrong; changing the key
+  would change every saved state's format for no defect. The task now says
+  why they are left alone.
+
+**Checked and held** by the reviewers: every file and line the first draft
+cited (A, B, C); T98.2's guard gap, T98.6's non-circular sweep, T98.8,
+T98.11 (no later `impl Patch` method is misread), T98.16, T98.20, T98.21,
+T98.22, T98.23's panic, T98.27's "same answer by construction", T98.28's
+one `format!` per step, T98.29, T98.30, T98.31, T98.35 and T98.36's
+`to_lowercase` in core; the ledger (43 ids, 43 rows, every severity equal
+to R7's); and that none of Q4–Q7, Q9 and Q10 contradicts a recorded
+decision.
 
 ## 7. What building found
 
