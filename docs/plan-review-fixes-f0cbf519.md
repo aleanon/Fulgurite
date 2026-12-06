@@ -1972,6 +1972,15 @@ decision.
   bound)", rc 0, each; the index names each with its kind. Plants
   (build): those five and M96/M97's five, moved from `static`.
 
+- **T98.16, R-m-gates-8: a `Vec` is a store whatever its element.** The
+  plan's rule (a `Vec` only of buffer owners) would still have read two
+  of `RunStore`'s four growing stores, since `runs` and `placed` are
+  `Vec`s of plain values that grow with its index. Every `Vec` field is a
+  store now: 95 in the renderers' sources, all bounded (the bound lines
+  landed with R-m-gpu-1's commit). Red: `RunStore.placed` with its
+  `bound:` line dropped stayed green under R-m-gpu-1's rule and is named
+  now.
+
 ## Appendix — every finding, its task and its status
 
 <!-- ledger:start -->

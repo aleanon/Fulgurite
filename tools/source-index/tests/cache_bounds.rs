@@ -15,13 +15,15 @@
 //! (`crates/fulgurite-wgpu/src`, `crates/fulgurite-shell/src`) whose
 //! declared type, through `type` aliases and any wrapper (`Mutex`,
 //! `RwLock`, `RefCell`, `Cell`, `Option`, `Arc`, `Rc`, `Box`), by any path,
-//! is a **collection** (a map, a set, a `VecDeque`), a `String`, a `Vec`
-//! whose element owns a buffer, or a struct declared outside these sources
-//! that holds one, transitively. Each
+//! is a **collection** (a map, a set, a `Vec` or a `VecDeque` of anything),
+//! a `String`, or a struct declared outside these sources that holds one,
+//! transitively. Each
 //! must carry `bound:` in the comment block above it, naming what bounds
 //! its bytes: a byte budget, an atlas's texels, a key set the application
-//! owns, a per-frame clear, or a size fixed at construction. A plain `Vec`
-//! of values is not read: it is a frame's scratch.
+//! owns, a per-frame clear, or a size fixed at construction. **A `Vec` is a
+//! store whatever its element** (R-m-gates-8): `RunStore`'s `runs` and
+//! `placed` are `Vec`s of plain values and grow as its index does, and a
+//! rule that read only a `Vec` of buffer owners read one of its four.
 //!
 //! **What it cannot see**: `static`s (held where they are fed:
 //! `tests/font_sharing.rs`, `tests/lss_live.rs`), a field a macro writes,
@@ -55,34 +57,6 @@ impl Types<'_> {
         }
     }
 
-    /// Whether `t` owns a heap buffer: any collection, `String` or `Box`,
-    /// through tuples, arrays, aliases and wrappers, or a workspace struct
-    /// (declared anywhere) with a field that does.
-    fn owns(&self, t: &syn::Type, depth: usize) -> bool {
-        if depth > 6 {
-            return false;
-        }
-        match Self::strip(t) {
-            syn::Type::Tuple(tu) => return tu.elems.iter().any(|e| self.owns(e, depth + 1)),
-            syn::Type::Array(a) => return self.owns(&a.elem, depth + 1),
-            _ => {}
-        }
-        let t = Self::strip(t);
-        let Some(name) = fulgurite_source_index::type_last(t) else { return false };
-        if let Some(a) = self.aliases.get(&name) {
-            if fulgurite_source_index::type_last(a).as_deref() != Some(name.as_str()) {
-                return self.owns(a, depth + 1);
-            }
-        }
-        if COLLECTIONS.contains(&name.as_str()) || name == "String" || name == "Box" {
-            return true;
-        }
-        if WRAPPERS.contains(&name.as_str()) {
-            return type_args(t).iter().any(|a| self.owns(a, depth + 1));
-        }
-        self.structs.get(&name).is_some_and(|defs| defs.iter().any(|d| d.fields.iter().any(|(_, ft)| self.owns(ft, depth + 1))))
-    }
-
     /// What `t` is a store of, or `None`: the kind's name, through
     /// wrappers and aliases.
     fn store(&self, t: &syn::Type, depth: usize) -> Option<String> {
@@ -101,12 +75,6 @@ impl Types<'_> {
             if fulgurite_source_index::type_last(a).as_deref() != Some(name.as_str()) {
                 return self.store(a, depth + 1).map(|k| format!("{name} = {k}"));
             }
-        }
-        // A `Vec` of values is a frame's scratch, cleared and reused; a
-        // `Vec` whose element owns a buffer grows as a map does.
-        if name == "Vec" {
-            let owns = type_args(t).first().is_some_and(|e| self.owns(e, depth + 1));
-            return owns.then_some(name);
         }
         if COLLECTIONS.contains(&name.as_str()) || name == "String" {
             return Some(name);
@@ -204,6 +172,6 @@ fn every_store_a_renderer_keeps_says_its_bound() {
         }
     }
     println!("cache-bounds: {n} stores ({said} say their bound); by kind {kinds:?}");
-    assert!(n >= 20 && kinds.contains_key("HashMap"), "setup: {n} stores ({kinds:?}) -- the scan is blind");
+    assert!(n >= 20 && kinds.contains_key("Vec") && kinds.contains_key("HashMap"), "setup: {n} stores ({kinds:?}) -- the scan is blind");
     assert!(bad.is_empty(), "{}", bad.join("\n"));
 }
