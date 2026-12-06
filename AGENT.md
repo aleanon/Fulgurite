@@ -1512,6 +1512,25 @@ found" section rather than silently replacing itself.
     `Session::cursor` and `copy` take `&mut self`; `deliver`, `tell_focus`
     and `reveal` take the modal span. Filed R-m-close-1..3.
 
+- **`docs/results-review-a78486f0.md`** ("R8", 2026-12-08): the targeted
+  round M98's plan §3 triggers at M98a's close, over R7 §5's unread list
+  and seams 1, 2 and 4 (six reviewers, a skeptic per group). **27
+  findings, none refuted: no S0 or S1, 6 S2, 14 S3, 7 S4**, and
+  R-i-platform-3 reopened (it was not reproduced only because X11 reports
+  no theme). The core frame held: a `Boundaries`-against-`Everything`
+  differential over the whole catalogue at four scales differs in 0 of
+  712 steps. The largest theme is the agent journal reporting less than
+  the window shows.
+  - **M99 — `docs/plan-review-fixes-a78486f0.md`** (T99.0–T99.28), the
+    plan for it. Groups: M99a what the agent and the platform report,
+    checked against pixels and dispatch; M99b shaping beyond one script;
+    M99c what a swap keeps; M99d gates, limits and the tail. Revised after
+    two adversarial reviews (63 findings, 10 blocking, all applied, §6).
+  - **Questions Q1–Q13 DECIDED 2026-12-08, all as recommended** (§4).
+    `python3 scripts/check_review_ledger.py m99` holds its ledger.
+  - **M99 starts after M98's last close (Q11), whose commit is its K2
+    base**; the base marker is added here then.
+
 Unsequenced: ~~`docs/plan-harness.md`.~~ — **M12 DONE 2026-09-20.**
 T12.3 and T12.4 landed 2026-09-04; T12.1 (a locator and expectation API,
 `fulgurite_agent::harness::TestApp`) and T12.2 (golden images with a
