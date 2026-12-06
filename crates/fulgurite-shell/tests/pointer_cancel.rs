@@ -7,10 +7,10 @@
 //! press machinery and `ScrollView`'s bar; R5 found `PullToRefresh` held
 //! 100 px down and armed through a cancel, so the next plain tap fired a
 //! refresh the user had cancelled. The family is enumerated by
-//! `scripts/check_pointer_cancel.sh` (every function that handles a
-//! release handles a cancel or says why not); each widget that handles one
-//! has its case here, marked `// cancel: <Type>`, so the check can hold
-//! the case to the code.
+//! `tools/source-index/tests/pointer_cancel.rs` (M98/T98.13, in `just
+//! scans`: every function handed an event that names a release names a
+//! cancel or says why not); each widget that names one has its case here,
+//! marked `// cancel: <Type>`, so the scan can hold the case to the code.
 //!
 //! Each case presses, drags where the gesture has a drag, cancels, and
 //! asserts what the gesture held is gone — and then, because a stale

@@ -1,8 +1,8 @@
-# M97/T97.10 (R-k-gates-3): the review's plant. A receiver whose release is
-# an `if let` naming every field, with no cancel arm, was not listed
-# (release sites 20 -> 21, not 22). It must be named.
-CHECK='./scripts/check_pointer_cancel.sh'
-EXPECT='planted\.rs:[0-9]+ `Planted::on_event` handles a release and not a cancel'
+# M97/T97.10 (R-k-gates-3), moved to the index by M98/T98.13 (tier:
+# build). A receiver whose release is an `if let` naming every field, with
+# no cancel arm.
+CHECK='cargo test -q -p fulgurite-source-index --test pointer_cancel'
+EXPECT='planted\.rs:[0-9]+ `Planted::on_event` receives a release and names no cancel'
 plant() {
     write crates/fulgurite-widgets/src/planted.rs 'impl Node for Planted {
     fn on_event(&mut self, ev: &Event, cx: &EventCtx) -> bool {

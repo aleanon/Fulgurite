@@ -1852,6 +1852,26 @@ decision.
   with `[].as_slice()`, a `const` empty slice in `Selectable`), and the
   sweep's `&[]` in `Selectable`, all `build`.
 
+- **T98.13, R-m-gates-3: `check_pointer_cancel.sh` retired; a receiver
+  is found by what it is handed, a release by its name.**
+  `tools/source-index/tests/pointer_cancel.rs` (in `just scans`): a
+  receiver is an `on_event`, a `feed`, a function with a parameter whose
+  type holds an `Event` anywhere (`Option<&Event>` included, renames
+  followed), or a method of `Event` taking `self`; it receives a release
+  when its tokens, macro bodies included, name `PointerUp` or a rename of
+  it. It finds the script's 22 sites exactly (13 name a cancel, 9 say why
+  not, 7 typed receivers with 7 cases). Red: R7's `Plant` in `drag.rs` (a
+  `feed` matching `(Some(Event::PointerUp { x, y, button: _ }), true)`, an
+  `on_event` reading `matches!(ev, Event::PointerUp { x: _, y: _, button:
+  _ })`) left the script at "22 release sites", rc 0; the index names
+  both. **Its first build missed an `Option<&Event>` parameter**: the
+  plant `settle(ev: Option<&Event>)` stayed green, because a parameter was
+  read by its type's last segment (`Option`); a type now counts when any
+  identifier in it is `Event`. Plants: R7's three (tuple, `Option`,
+  `matches!`), M97's `if let` and `let .. else`, and the script's arm,
+  case and new-release plants, all moved to `build`; the script's five
+  `static` plants went with it.
+
 ## Appendix — every finding, its task and its status
 
 <!-- ledger:start -->

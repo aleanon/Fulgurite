@@ -57,7 +57,6 @@ static:
     ./scripts/check_extender_surface.sh # M92/T92.94: a widget written outside the framework (fixtures/widget-ext) names no `#[doc(hidden)]` item of the core
     ./scripts/check_on_event_tests.sh   # M57/D2: a direct on_event test goes through the pass or says why not
     ./scripts/check_overlay_top.sh      # M96/T96.0: overlay rules about focus ask pass::top_active (the topmost non-passive overlay), Escape alone reads the last entry, and each caller has a case with a passive overlay open
-    ./scripts/check_pointer_cancel.sh   # M96/T96.4: every function that handles a pointer release handles its cancel or says why not, and every gesture receiver that does has a `// cancel: <Type>` behaviour case
     ./scripts/check_frame_take.sh   # M96/T96.12: a buffer the frame path keeps is drained in place or put back, never taken and freed
     ./scripts/check_cache_bounds.sh # M96/T96.11: every map a renderer keeps across frames says what bounds its bytes
     ./scripts/check_fill_paint.sh       # M82/T82.3: every border site paints the node's fill first, and declares the bit
@@ -100,6 +99,7 @@ scans:
     cargo test -q -p fulgurite-source-index --test containers # M98/T98.9: core's hand-written containers have an own-size case, and every type with a widget slot a forwards case (the catalogue's containers are found by the program, a11y_roles.rs)
     cargo test -q -p fulgurite-source-index --test dispatch_answers # M98/T98.10: every dispatch call consumes its answer in a listed shape (a branch, a scrutinee, a binding read later, a #[must_use] return), and nothing outside the pass reads a Consumed set's length as a mark
     cargo test -q -p fulgurite-source-index --test caret_spans # M98/T98.12: every `caret::spans` caller, through renames and in any directory, passes line ends in a shape of correct use, and one outside the catalogue has a case (the behaviour: fulgurite-shell/tests/selection_tint_sweep.rs)
+    cargo test -q -p fulgurite-source-index --test pointer_cancel # M96/T96.4, M98/T98.13: every function handed an event whose tokens name `PointerUp` (through renames, macro bodies included) names `PointerCancel` or says why not, and each typed receiver that does has a `// cancel: <Type>` case
     cargo test -q -p fulgurite-source-index --test lss_setters # M61/T61.2, M98/T98.11: every Patch setter, in any `impl Patch` block, has a .lss declaration and every declaration a setter; every mirror! enum matches the core's
 
 # Default features == the shipped shape. This is the ONLY build that compiles

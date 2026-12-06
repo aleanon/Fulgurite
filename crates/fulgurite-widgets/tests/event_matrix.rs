@@ -3127,8 +3127,9 @@ fn cancel_run<I: Invalidation>(s: &mut Side<I>, i: usize, right: bool, drag: Dra
 /// release cannot be told from it, and the kind must be in
 /// [`RELEASE_ACTS`] with its reason.
 ///
-/// This replaces `scripts/check_pointer_cancel.sh`'s `// cancel: <Type>`
-/// marker for every catalogue receiver; the scan stays for receivers no
+/// This replaces the pointer-cancel scan's `// cancel: <Type>` marker
+/// (`tools/source-index/tests/pointer_cancel.rs`, M98/T98.13) for every
+/// catalogue receiver; the scan stays for receivers no
 /// catalogue widget holds (`fulgurite::drag::Drag`, `gesture.rs`), M97
 /// Q9. Prints the nodes judged, the ones the control set aside, and the
 /// failures (bound 0).

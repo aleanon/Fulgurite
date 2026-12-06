@@ -1815,7 +1815,8 @@ and never pumps must say why (`// on_event only:`, since M57/D2 — that
 shape hid A4, A7, A13 and the first `Hover` test). They run before
 any compile. **The structural scans do not** (since M98/T98.7): a scan
 that holds a family of sites (every `impl Node`, every `arena_mut`, every
-dispatch call, every `Patch` setter) reads one parsed index of the source,
+dispatch call, every `Patch` setter, every `caret::spans` caller, every
+function handed a pointer release) reads one parsed index of the source,
 `tools/source-index`, from that crate's tests, which `just scans` runs and
 `just check` and `just ci` include; their plants are the `build` tier's,
 `check_static_plants.sh` holds `scans:` (and both recipes' dependencies)
