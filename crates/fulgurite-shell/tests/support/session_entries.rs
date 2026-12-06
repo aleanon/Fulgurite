@@ -29,7 +29,7 @@ macro_rules! session_entries {
             }
             session {
                 post [mut] (ev: fulgurite::Event) -> ();
-                copy [ref] () -> Option<String>;
+                copy [mut] () -> Option<String>;
                 has_focus [ref] () -> bool;
                 focus [ref] () -> Option<u32>;
                 paste [mut] (text: &str) -> Option<usize>;

@@ -523,3 +523,9 @@ Defects found while building or closing the fixes are filed here as
 - **Showing.** `crates/fulgurite-widgets/tests/event_matrix.rs`, `drag_off`: the × (node 117) pressed 6 px in from its right edge and dragged 8 px past its box, horizontally: the release lands in the padding, which `hit` still answers with the ×.
 - **Evidence.** At T98.3's fix, under both strategies: "toast-close # (node 117, pressed at node 117, Horizontal drag to (89.0, 300.0) over toast-close): a release off the pressed node did what a cancel there does not"; `probe` at (89, 300) answers the × (node 117) whose box ends at 81.
 
+**R-m-close-3: A panic in the focused widget's `selection` during a copy raises no screen: `Session::copy` caught it and answered nothing, and the application ran on.** S3, confirmed, shown by T98.4's guard sweep. `crates/fulgurite-shell/src/session.rs` (`Local::copy`), `crates/fulgurite-winit/src/keys.rs` (`clipboard_shortcut`). Filed by T98.4.
+
+- **Claim.** `Local::copy` ran the selection read through `caught`, which answers a fallback and records nothing. Every other entry that runs widget code on input raises M36's screen; a Ctrl+C over a widget whose `selection` panicked answered "nothing to copy", routed the key on, and left the application running past the panic with no report in `app.failure`. R-m-shell-1's shape (`cursor`), one entry over; the plan named it.
+- **Showing.** `crates/fulgurite-shell/tests/session_guard.rs`, with `copy` declared guarded; `crates/fulgurite-winit/tests/clipboard_shortcut.rs`, `selection_panic`: a focused leaf whose `selection` panics, Ctrl+C through `keys::clipboard_shortcut` on a recovering session.
+- **Evidence.** At T98.4's close: "copy: Guarded reached 1 (first `selection`), escaped false, failed false, answer "None" <- reached `selection` and raised no screen"; and "Ctrl+C over a panicking selection: failed false, the key spent false (want true, true)".
+

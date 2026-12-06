@@ -143,6 +143,12 @@ pub fn clipboard_shortcut(session: &mut dyn Session, key: Option<Key>, mods: Mod
         Some(Key::Char('c' | 'x')) => session.copy(),
         _ => None,
     };
+    // **A selection read that panicked raised M36's screen** (M98/T98.4,
+    // R-m-close-3): the keystroke is spent on it, and the caller's redraw
+    // is what draws the screen.
+    if session.failed() {
+        return true;
+    }
     let pasted = match key {
         Some(Key::Char('v')) => clip.read().filter(|t| !t.is_empty()),
         _ => None,

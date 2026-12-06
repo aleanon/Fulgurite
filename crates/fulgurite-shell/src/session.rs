@@ -216,8 +216,12 @@ pub trait Session: FrameSource {
     /// Queue an input event. **Refused while a panic is shown**
     /// (M91/T91.37): it would replay into the application on retry.
     fn post(&mut self, ev: Event);
-    /// The focused field's selected text.
-    fn copy(&self) -> Option<String>;
+    /// The focused field's selected text. **Guarded, and so `&mut`**
+    /// (M98/T98.4, R-m-close-3): the read runs the focused widget's
+    /// `selection`, and a panic there raises M36's screen (`None`) rather
+    /// than answering nothing and leaving the application running past
+    /// it. A caller that sees `failed()` after it draws the screen.
+    fn copy(&mut self) -> Option<String>;
     /// Whether any node has focus — the clipboard shortcuts route a key
     /// on when nothing does (M45/T45.9).
     fn has_focus(&self) -> bool;
@@ -928,7 +932,7 @@ impl<A: App + 'static, P: RecoverPolicy, I: Invalidation, R: Retention> Local<A,
         run_guarded::<A, P, I, R, T>(&mut self.host, |h| f(h, metrics))
     }
 
-    /// A `&self` call into application code — the title, the selection —
+    /// A `&self` call into application code — the title, the save —
     /// caught when recovery is on, answering `fallback` if it panicked.
     fn caught<T>(&self, fallback: T, f: impl FnOnce(&Host<A, R, I>) -> T) -> T {
         #[cfg(panic = "unwind")]
@@ -1109,8 +1113,8 @@ impl<A: App + 'static, P: RecoverPolicy, I: Invalidation, R: Retention> Session 
         self.host.post(ev);
     }
 
-    fn copy(&self) -> Option<String> {
-        self.caught(None, |h| h.copy().map(str::to_owned))
+    fn copy(&mut self) -> Option<String> {
+        self.guarded(|h, _| h.copy().map(str::to_owned)).flatten()
     }
 
     fn has_focus(&self) -> bool {

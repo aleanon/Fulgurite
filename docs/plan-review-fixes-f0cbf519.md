@@ -1644,6 +1644,20 @@ decision.
   their behaviour). `fixtures/panic-app`'s job trigger is 14, its window
   600 px wide.
 
+- **T98.4: `copy` is guarded too, filed as R-m-close-3.** Declared
+  guarded, the sweep reported "copy (Guarded): reached `selection` and
+  raised no screen". `Session::copy` takes `&mut self` (API break, D4) and
+  runs in `guarded`; `keys::clipboard_shortcut` answers `true` when the
+  read failed the session, so the window's caller asks for the frame that
+  draws the screen. Three entries stay caught, each with its reason held:
+  `images`, `title`, `save` (and `agent`, `a11y_tree` with their features).
+- **The plan's `FrameSource` claim was wrong.** It said `frame_rgba` and
+  `fetch_rgba` (`session.rs:50–53`) were provided methods the wrapper
+  would not force; those are `Backend`'s, in the window crate.
+  `FrameSource` has four methods and no provided one, so the compiler
+  holds its list as it does `Session`'s, and T98.7's index has nothing to
+  add there.
+
 ## Appendix — every finding, its task and its status
 
 <!-- ledger:start -->
@@ -1694,4 +1708,5 @@ decision.
 | R-m-critic-2 | S3 | T98.0 | fixed | shown red (a planted `Event` variant left the matrix green), fixed in `248dfedc`: rows are core's kinds (Q6) |
 | R-m-close-1 | S3 | T98.1 | fixed | `2f2c7b5a`: `reveal` stops at the modal's root; trap Key 36, Default 6 to 0 |
 | R-m-close-2 | S4 | T98.3 | fixed | `d53261b1`: the ×'s box is the band `hit` answers; drag off 2 to 0 |
+| R-m-close-3 | S3 | T98.4 | open | a panic in `selection` during a copy raises no screen |
 <!-- ledger:end -->

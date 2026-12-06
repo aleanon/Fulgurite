@@ -434,3 +434,99 @@ mod paste_precedence {
         assert!(consumed && reads == 1, "Ctrl+V into a focused field did not read the clipboard once");
     }
 }
+
+// ---- M98/T98.4 (R-m-close-3): a Ctrl+C whose selection read panicked ---
+//
+// `Session::copy` runs the focused widget's `selection`, and was `caught`:
+// a panic there answered nothing and raised no screen, so the application
+// ran on past a widget that had panicked. It is guarded now, and
+// `clipboard_shortcut` answers `true` when the read failed the session --
+// the keystroke is spent on the screen, and the window's caller asks for
+// the frame that draws it (an idle window draws nothing otherwise).
+
+mod selection_panic {
+    use fulgurite::cx::LayoutCx;
+    use fulgurite::desc::{NodeDesc, NO_PARENT};
+    use fulgurite::event::{EventCtx, Handlers, Key, Mods, NodeSel};
+    use fulgurite::style::{Seed, Style};
+    use fulgurite::{App as DeriveApp, Constraints, Event, NodeState, Painter, Size, StaticTree, Widget};
+    use fulgurite::widget::Node;
+    use fulgurite_shell::program::application;
+    use fulgurite_shell::session::{Local, Recovering, Session};
+    use fulgurite_winit::keys::{clipboard_shortcut, ClipText, Os};
+
+    /// A focusable leaf whose `selection` panics.
+    #[derive(Default)]
+    struct Boom;
+
+    impl Widget for Boom {
+        const ARENA_NAMES: fulgurite::widget::ArenaNames = fulgurite::widget::ArenaNames::NONE;
+        const NODE_COUNT: usize = 1;
+        const DEPTH: usize = 1;
+        const IS_RIGID: bool = false;
+        const SUB_TABLE: &'static [NodeDesc] = &[NodeDesc::new(0, NO_PARENT, 0, 0, NodeDesc::FOCUSABLE)];
+        const KIND: &'static str = "boom";
+        fn type_defaults() -> Style {
+            Style::default()
+        }
+        const SEEDS: &'static [Seed] = &[Seed::new(
+            Self::KIND,
+            Self::type_defaults,
+            fulgurite::style::Fields::of(&[fulgurite::style::Fields::VISIBLE, fulgurite::style::Fields::BACKGROUND]),
+        )];
+    }
+
+    impl Node for Boom {
+        fn layout(&mut self, _cx: &mut LayoutCx, limits: Constraints, style: &[Style], st: &mut [NodeState], i: usize) -> Size {
+            fulgurite::ops::record_painted(st, i, limits, Size { w: 200.0, h: 40.0 }, &style[i])
+        }
+        fn paint(&self, st: &[NodeState], i: usize, out: &mut dyn Painter) {
+            out.rect(fulgurite::ops::rect_of(&st[i]), st[i].bg);
+        }
+        fn selection(&self) -> Option<&str> {
+            panic!("a widget's selection read");
+        }
+        fulgurite::leaf_common!(Boom, 0);
+    }
+
+    impl<S> Handlers<S> for Boom {
+        fn handler(&self, _sel: NodeSel) -> Option<fn(&mut S, &EventCtx)> {
+            None
+        }
+    }
+
+    #[derive(StaticTree, Default)]
+    #[widget(column, spacing = 0.0)]
+    struct Ui {
+        #[widget_id("boom")]
+        boom: Boom,
+    }
+
+    #[derive(DeriveApp, Default)]
+    struct Page {
+        #[tree]
+        ui: Ui,
+    }
+
+    struct NoClip;
+    impl ClipText for NoClip {
+        fn read(&mut self) -> Option<String> {
+            None
+        }
+        fn write(&mut self, _text: &str) {}
+    }
+
+    #[test]
+    fn a_copy_whose_selection_panicked_raises_the_screen_and_spends_the_key() {
+        let mut s: Local<Page, Recovering> = Local::from_program(application(Page::default).size(300, 100), Recovering);
+        s.frame(0.0, 300, 100);
+        s.post(Event::down(20.0, 20.0));
+        s.post(Event::up(20.0, 20.0));
+        s.frame(0.0, 300, 100);
+        assert!(s.has_focus() && !s.failed(), "setup: a click on the leaf did not focus it");
+        let spent = clipboard_shortcut(&mut s, Some(Key::Char('c')), Mods::CTRL, Os::Other, &mut NoClip);
+        println!("Ctrl+C over a panicking selection: failed {}, the key spent {spent} (want true, true)", s.failed());
+        assert!(s.failed(), "the selection read's panic raised no screen");
+        assert!(spent, "the key that raised the screen was routed on, so the window asked for no frame to draw it");
+    }
+}

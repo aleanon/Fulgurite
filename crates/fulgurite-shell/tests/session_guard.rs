@@ -319,7 +319,7 @@ fn class(e: SessionEntry) -> Class {
         E::list | E::take_damage_for_age | E::timings => Unreached,
         E::images => Caught(IMAGES),
         E::post => Unreached,
-        E::copy => Caught("the selection read for a copy"),
+        E::copy => Guarded,
         E::has_focus | E::focus => Unreached,
         E::paste | E::compose | E::caret_rect => Guarded,
         E::set_scale | E::resize => Guarded,

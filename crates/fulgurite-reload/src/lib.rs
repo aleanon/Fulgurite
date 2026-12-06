@@ -1275,8 +1275,8 @@ pub mod hot {
         fn post(&mut self, ev: fulgurite::Event) {
             self.m().post(ev)
         }
-        fn copy(&self) -> Option<String> {
-            self.s().copy()
+        fn copy(&mut self) -> Option<String> {
+            self.m().copy()
         }
         fn has_focus(&self) -> bool {
             self.s().has_focus()
