@@ -1738,6 +1738,19 @@ struct VarApp {
 type VarHost<I> = Host<VarApp, Incremental, I>;
 
 fn var_host<I: fulgurite::invalidate::Invalidation + Default>() -> VarHost<I> {
+    let app = var_app();
+    let mut h: VarHost<I> = Host::new(app, 320, 400);
+    // A viewport, so the wheel has somewhere to scroll.
+    h.set_stylesheet(VAR_SHEET);
+    h.pump();
+    h.pump();
+    h
+}
+
+const VAR_SHEET: &[fulgurite::Rule] =
+    &[fulgurite::Rule::new(fulgurite::Selector::Id("rows"), fulgurite::Patch::new().height(fulgurite::Length::Fixed(120.0)))];
+
+fn var_app() -> VarApp {
     let mut app = VarApp::default();
     // The field's value has its room already: typing grows the string, the
     // application's data, which steady state is not about (the plan's
@@ -1753,15 +1766,7 @@ fn var_host<I: fulgurite::invalidate::Invalidation + Default>() -> VarHost<I> {
     app.ui.rows = Repeat::new(1_000, 20.0, |r: &mut Row, i: usize, _: &()| {
         r.name.set_str(["zero", "one", "two", "three", "four"][i % 5]);
     });
-    let mut h: VarHost<I> = Host::new(app, 320, 400);
-    // A viewport, so the wheel has somewhere to scroll.
-    h.set_stylesheet(&[fulgurite::Rule::new(
-        fulgurite::Selector::Id("rows"),
-        fulgurite::Patch::new().height(fulgurite::Length::Fixed(120.0)),
-    )]);
-    h.pump();
-    h.pump();
-    h
+    app
 }
 
 fn centre_of<I: fulgurite::invalidate::Invalidation>(h: &VarHost<I>, wid: &str) -> (f32, f32) {
@@ -1776,8 +1781,27 @@ fn centre_of<I: fulgurite::invalidate::Invalidation>(h: &VarHost<I>, wid: &str) 
 /// targets, so every counted event changes something.
 struct VarArm<I: fulgurite::invalidate::Invalidation> {
     name: &'static str,
+    /// The `Event` kind it delivers (M98/T98.15); `None` for a host entry
+    /// that is not an event (a composition, a paste).
+    kind: Option<fulgurite::event::EventKind>,
     measured: fn(&mut VarHost<I>, usize) -> bool,
     around: fn(&mut VarHost<I>, usize),
+    /// **The reason column** (M98/T98.15): how the kind is delivered and
+    /// whether it must change a frame.
+    why: Why,
+}
+
+/// How an arm delivers its kind.
+#[derive(Clone, Copy)]
+enum Why {
+    /// Posted as itself; at least half its counted events change a frame.
+    Direct,
+    /// Never enqueued by a host: `dispatch` or the driver synthesizes it
+    /// from the input the arm counts, which must change a frame as Direct.
+    Via(&'static str),
+    /// Changes no pixel of this tree by design, and why: its zero is
+    /// measured all the same, and it must change no frame at all.
+    Quiet(&'static str),
 }
 
 fn key_tap<I: fulgurite::invalidate::Invalidation>(h: &mut VarHost<I>, k: Key) {
@@ -1803,6 +1827,8 @@ fn var_arms<I: fulgurite::invalidate::Invalidation>() -> Vec<VarArm<I>> {
     vec![
         VarArm {
             name: "PointerMove",
+            kind: Some(fulgurite::event::EventKind::PointerMove),
+            why: Why::Direct,
             measured: |h, k| {
                 let (x, y) = at(h, k);
                 h.post(Event::PointerMove { x, y });
@@ -1812,6 +1838,8 @@ fn var_arms<I: fulgurite::invalidate::Invalidation>() -> Vec<VarArm<I>> {
         },
         VarArm {
             name: "PointerDown",
+            kind: Some(fulgurite::event::EventKind::PointerDown),
+            why: Why::Direct,
             measured: |h, k| {
                 let (x, y) = at(h, k);
                 h.post(Event::PointerDown { x, y, button: PointerButton::Left, clicks: 1 });
@@ -1825,6 +1853,8 @@ fn var_arms<I: fulgurite::invalidate::Invalidation>() -> Vec<VarArm<I>> {
         },
         VarArm {
             name: "PointerUp",
+            kind: Some(fulgurite::event::EventKind::PointerUp),
+            why: Why::Direct,
             measured: |h, k| {
                 let (x, y) = at(h, k);
                 h.post(Event::PointerUp { x, y, button: PointerButton::Left });
@@ -1838,6 +1868,8 @@ fn var_arms<I: fulgurite::invalidate::Invalidation>() -> Vec<VarArm<I>> {
         },
         VarArm {
             name: "Scroll",
+            kind: Some(fulgurite::event::EventKind::Scroll),
+            why: Why::Direct,
             measured: |h, k| {
                 // Just inside its top: a repeater as tall as its content
                 // has its centre far below the window.
@@ -1850,6 +1882,8 @@ fn var_arms<I: fulgurite::invalidate::Invalidation>() -> Vec<VarArm<I>> {
         },
         VarArm {
             name: "Key",
+            kind: Some(fulgurite::event::EventKind::Key),
+            why: Why::Direct,
             measured: |h, k| {
                 h.post(Event::Key { key: if k.is_multiple_of(2) { Key::Left } else { Key::Right }, down: true });
                 h.pump()
@@ -1862,6 +1896,8 @@ fn var_arms<I: fulgurite::invalidate::Invalidation>() -> Vec<VarArm<I>> {
         },
         VarArm {
             name: "Text",
+            kind: Some(fulgurite::event::EventKind::Text),
+            why: Why::Direct,
             measured: |h, _| {
                 h.post(Event::Text { ch: 'x' });
                 h.pump()
@@ -1873,6 +1909,8 @@ fn var_arms<I: fulgurite::invalidate::Invalidation>() -> Vec<VarArm<I>> {
         },
         VarArm {
             name: "Preedit",
+            kind: None,
+            why: Why::Direct,
             measured: |h, k| {
                 h.compose(Composition::Preedit(if k.is_multiple_of(2) { "p" } else { "" }));
                 h.pump()
@@ -1881,6 +1919,8 @@ fn var_arms<I: fulgurite::invalidate::Invalidation>() -> Vec<VarArm<I>> {
         },
         VarArm {
             name: "Commit",
+            kind: None,
+            why: Why::Direct,
             measured: |h, _| {
                 h.compose(Composition::Commit("c"));
                 h.pump()
@@ -1892,6 +1932,8 @@ fn var_arms<I: fulgurite::invalidate::Invalidation>() -> Vec<VarArm<I>> {
         },
         VarArm {
             name: "Paste",
+            kind: None,
+            why: Why::Direct,
             measured: |h, _| {
                 h.paste("v");
                 h.pump()
@@ -1903,6 +1945,8 @@ fn var_arms<I: fulgurite::invalidate::Invalidation>() -> Vec<VarArm<I>> {
         },
         VarArm {
             name: "Action::Default",
+            kind: Some(fulgurite::event::EventKind::Action),
+            why: Why::Direct,
             measured: |h, k| {
                 let wid = if k.is_multiple_of(2) { "one" } else { "two" };
                 let i = fulgurite::style::index_of_wid(<VarUi as Widget>::SUB_TABLE, wid).unwrap() as u32;
@@ -1913,10 +1957,189 @@ fn var_arms<I: fulgurite::invalidate::Invalidation>() -> Vec<VarArm<I>> {
         },
         VarArm {
             name: "Action::Focus",
+            kind: Some(fulgurite::event::EventKind::Action),
+            why: Why::Direct,
             measured: |h, k| {
                 let wid = if k.is_multiple_of(2) { "one" } else { "two" };
                 let i = fulgurite::style::index_of_wid(<VarUi as Widget>::SUB_TABLE, wid).unwrap() as u32;
                 h.action(i, fulgurite::Action::Focus);
+                h.pump()
+            },
+            around: |_, _| {},
+        },
+        // ---- M98/T98.15: the kinds T97.13's arms did not deliver ----
+        VarArm {
+            name: "PointerCancel",
+            kind: Some(fulgurite::event::EventKind::PointerCancel),
+            why: Why::Direct,
+            measured: |h, k| {
+                let (x, y) = at(h, k);
+                h.post(Event::PointerCancel { x, y });
+                h.pump()
+            },
+            around: |h, k| {
+                let (x, y) = at(h, k + 1);
+                h.post(Event::PointerDown { x, y, button: PointerButton::Left, clicks: 1 });
+                h.pump();
+            },
+        },
+        VarArm {
+            name: "PointerLeft",
+            kind: Some(fulgurite::event::EventKind::PointerLeft),
+            why: Why::Direct,
+            measured: |h, _| {
+                h.post(Event::PointerLeft);
+                h.pump()
+            },
+            around: |h, k| {
+                let (x, y) = at(h, k + 1);
+                h.post(Event::PointerMove { x, y });
+                h.pump();
+            },
+        },
+        VarArm {
+            name: "Hover",
+            kind: Some(fulgurite::event::EventKind::Hover),
+            why: Why::Via("`dispatch` offers it with every move over a node while nothing is captured; the arm moves between the two buttons"),
+            measured: |h, k| {
+                let (x, y) = at(h, k);
+                h.post(Event::PointerMove { x, y });
+                h.pump()
+            },
+            around: |_, _| {},
+        },
+        VarArm {
+            name: "Focus",
+            kind: Some(fulgurite::event::EventKind::Focus),
+            why: Why::Via("`dispatch` sends it to the node focus left and the one it reached; the arm moves focus between the two buttons by press"),
+            measured: |h, k| {
+                let (x, y) = at(h, k);
+                h.post(Event::PointerDown { x, y, button: PointerButton::Left, clicks: 1 });
+                h.pump()
+            },
+            around: |h, k| {
+                let (x, y) = at(h, k);
+                h.post(Event::PointerUp { x, y, button: PointerButton::Left });
+                h.pump();
+            },
+        },
+        VarArm {
+            name: "Leave",
+            kind: Some(fulgurite::event::EventKind::Leave),
+            why: Why::Via("`dispatch` sends it to the node a move left; the arm moves off a button to the window's empty foot and back"),
+            measured: |h, k| {
+                let (x, y) = if k.is_multiple_of(2) { (300.0, 395.0) } else { at(h, 0) };
+                h.post(Event::PointerMove { x, y });
+                h.pump()
+            },
+            around: |_, _| {},
+        },
+        VarArm {
+            name: "ScrollEnd",
+            kind: Some(fulgurite::event::EventKind::ScrollEnd),
+            why: Why::Quiet("sent by the driver's tick once no wheel came for SCROLL_END_MS; this tree's repeater keeps no momentum and nothing here springs back on it"),
+            measured: |h, _| {
+                h.tick(fulgurite::event::SCROLL_END_MS + 1.0);
+                h.pump()
+            },
+            around: |h, k| {
+                let i = fulgurite::style::index_of_wid(<VarUi as Widget>::SUB_TABLE, "rows").unwrap();
+                let (x, y) = (h.states[i].pos.x + 10.0, h.states[i].pos.y + 10.0);
+                h.post(Event::Scroll { x, y, dx: Default::default(), dy: if k.is_multiple_of(2) { -60.0 } else { 60.0 } });
+                h.pump();
+                h.take_damage_for_age(1);
+            },
+        },
+        VarArm {
+            name: "Linger",
+            kind: Some(fulgurite::event::EventKind::Linger),
+            why: Why::Quiet("sent by the driver's tick once the pointer rested for LINGER_MS; nothing in this tree opens a tooltip on it"),
+            measured: |h, _| {
+                h.tick(fulgurite::event::LINGER_MS + 1.0);
+                h.pump()
+            },
+            around: |h, k| {
+                let (x, y) = at(h, k + 1);
+                h.post(Event::PointerMove { x, y });
+                h.pump();
+                h.take_damage_for_age(1);
+            },
+        },
+        VarArm {
+            name: "Reveal",
+            kind: Some(fulgurite::event::EventKind::Reveal),
+            why: Why::Via("the driver sends it up the focus's ancestors after input aimed at the focus; the arm types into the focused field (Key's caret steps)"),
+            measured: |h, k| {
+                h.post(Event::Key { key: if k.is_multiple_of(2) { Key::Left } else { Key::Right }, down: true });
+                h.pump()
+            },
+            around: |h, k| {
+                focus_field(h);
+                h.post(Event::Key { key: if k.is_multiple_of(2) { Key::Left } else { Key::Right }, down: false });
+                h.pump();
+            },
+        },
+        VarArm {
+            name: "Touch",
+            kind: Some(fulgurite::event::EventKind::Touch),
+            why: Why::Direct,
+            measured: |h, k| {
+                let (x, y) = at(h, 0);
+                let phase = if k.is_multiple_of(2) { fulgurite::event::TouchPhase::Begin } else { fulgurite::event::TouchPhase::End };
+                h.post(Event::Touch { id: 1, x, y, phase });
+                h.pump()
+            },
+            around: |_, _| {},
+        },
+        VarArm {
+            name: "Modifiers",
+            kind: Some(fulgurite::event::EventKind::Modifiers),
+            why: Why::Quiet("a modifier alone changes no state this tree paints"),
+            measured: |h, k| {
+                h.post(Event::Modifiers(if k.is_multiple_of(2) { fulgurite::event::Mods::SHIFT } else { fulgurite::event::Mods::NONE }));
+                h.pump()
+            },
+            around: |_, _| {},
+        },
+        VarArm {
+            name: "Visibility",
+            kind: Some(fulgurite::event::EventKind::Visibility),
+            why: Why::Via("sent when a watched node crosses the fold, which a scroll does; this tree watches none, so the arm prices the scroll, and `a_frame_carrying_a_visibility_change_allocates_nothing` prices the delivery itself"),
+            measured: |h, k| {
+                let i = fulgurite::style::index_of_wid(<VarUi as Widget>::SUB_TABLE, "rows").unwrap();
+                let (x, y) = (h.states[i].pos.x + 10.0, h.states[i].pos.y + 10.0);
+                h.post(Event::Scroll { x, y, dx: Default::default(), dy: if k.is_multiple_of(2) { -60.0 } else { 60.0 } });
+                h.pump()
+            },
+            around: |_, _| {},
+        },
+        VarArm {
+            name: "ContextRequest",
+            kind: Some(fulgurite::event::EventKind::ContextRequest),
+            why: Why::Quiet("no widget here opens a context menu, so the request is declined"),
+            measured: |h, k| {
+                let (x, y) = at(h, k);
+                h.post(Event::ContextRequest { x, y });
+                h.pump()
+            },
+            around: |_, _| {},
+        },
+        VarArm {
+            name: "Menu",
+            kind: Some(fulgurite::event::EventKind::Menu),
+            why: Why::Quiet("a menu command: this application binds none"),
+            measured: |h, k| {
+                h.post(Event::Menu { id: 1 + (k % 2) as u32 });
+                h.pump()
+            },
+            around: |_, _| {},
+        },
+        VarArm {
+            name: "Theme",
+            kind: Some(fulgurite::event::EventKind::Theme),
+            why: Why::Quiet("the platform's light or dark switch: this host follows no system theme (a `Program` with `.on_theme` answers it; a bare `Host` keeps its palette)"),
+            measured: |h, k| {
+                h.post(Event::Theme { dark: k.is_multiple_of(2) });
                 h.pump()
             },
             around: |_, _| {},
@@ -1926,7 +2149,9 @@ fn var_arms<I: fulgurite::invalidate::Invalidation>() -> Vec<VarArm<I>> {
 
 /// Every arm on a fresh host of strategy `I`: `(name, allocs, frees,
 /// frames that changed)` over 40 counted events, after 20 warm cycles.
-fn run_var_arms<I: fulgurite::invalidate::Invalidation + Default>() -> Vec<(&'static str, usize, usize, usize)> {
+type ArmRow = (&'static str, Why, usize, usize, usize);
+
+fn run_var_arms<I: fulgurite::invalidate::Invalidation + Default>() -> Vec<ArmRow> {
     let mut out = Vec::new();
     for arm in var_arms::<I>() {
         let mut h = var_host::<I>();
@@ -1949,7 +2174,7 @@ fn run_var_arms<I: fulgurite::invalidate::Invalidation + Default>() -> Vec<(&'st
             (arm.around)(&mut h, k);
         }
         assert_eq!(h.app.ui.field.as_str().len(), len, "setup: {} did not leave the field as it found it", arm.name);
-        out.push((arm.name, a, f, changed));
+        out.push((arm.name, arm.why, a, f, changed));
     }
     out
 }
@@ -1969,16 +2194,40 @@ fn run_var_arms<I: fulgurite::invalidate::Invalidation + Default>() -> Vec<(&'st
 /// grows the application's data, which steady state is not about. Every
 /// arm must also have damaged the frame on at least half its events, or it
 /// priced a no-op. Both strategies.
+///
+/// **Since M98/T98.15 the rows are core's `EventKind::ALL`** (R-m-gates-5,
+/// `docs/plan-review-fixes-f0cbf519.md`): a kind with no arm fails by name,
+/// and a new `Event` variant joins `ALL` by construction. Each arm carries
+/// a reason column ([`Why`]): a kind no host enqueues is priced through
+/// the input that synthesizes it, and a kind that changes no pixel of this
+/// tree says why and must change no frame. The host's own entries are the
+/// `session` module's arms below.
 #[test]
 fn every_event_variant_allocates_nothing_in_steady_state() {
+    // M98/T98.15: an arm per kind of core's `EventKind::ALL`, which a new
+    // `Event` variant joins by construction (M98/T98.0).
+    let arms = var_arms::<Everything>();
+    let missing: Vec<_> = fulgurite::event::EventKind::ALL.iter().filter(|k| !arms.iter().any(|a| a.kind == Some(**k))).collect();
+    println!("event kinds: {} in EventKind::ALL, {} arms", fulgurite::event::EventKind::ALL.len(), arms.len());
+    assert!(missing.is_empty(), "event kinds with no alloc arm: {missing:?}");
     let mut bad = Vec::new();
     for (strategy, rows) in [
         ("boundaries", run_var_arms::<fulgurite::invalidate::Boundaries<256>>()),
         ("everything", run_var_arms::<Everything>()),
     ] {
-        for (name, a, f, changed) in rows {
-            println!("{strategy}: {name}: 40 events, allocs {a} frees {f} (bound 0 each), {changed} changed a frame");
-            assert!(changed >= 20, "setup: {strategy} {name} changed a frame on {changed} of 40 events");
+        for (name, why, a, f, changed) in rows {
+            let note = match why {
+                Why::Direct => String::new(),
+                Why::Via(w) => format!(" (synthesized: {w})"),
+                Why::Quiet(w) => format!(" (quiet by design: {w})"),
+            };
+            println!("{strategy}: {name}: 40 events, allocs {a} frees {f} (bound 0 each), {changed} changed a frame{note}");
+            match why {
+                Why::Direct | Why::Via(_) => assert!(changed >= 20, "setup: {strategy} {name} changed a frame on {changed} of 40 events"),
+                // A quiet kind that changes frames is not quiet: its reason
+                // is stale.
+                Why::Quiet(q) => assert!(changed == 0, "{strategy} {name} is listed quiet ({q}) and changed a frame on {changed} of 40 events"),
+            }
             if (a, f) != (0, 0) {
                 bad.push(format!("{strategy}: {name}: allocs {a} frees {f}"));
             }
@@ -2287,7 +2536,7 @@ mod truetype_lock {
 mod session_after_frame {
     use super::counters;
     use fulgurite::prelude::*;
-    use fulgurite_shell::program::{application, OpenProgram};
+    use fulgurite_shell::program::{application, Lifecycle, OpenProgram};
     use fulgurite_widgets::prelude::*;
 
     #[derive(StaticTree, Default)]
@@ -2354,4 +2603,189 @@ mod session_after_frame {
         assert_eq!(same, 100, "setup: the title changed under a constant program");
         assert_eq!((allocs, frees), (0, 0), "what the window asks after a still frame touched the allocator");
     }
+
+    // ---- M98/T98.15: one arm per host entry ---------------------------------
+
+    include!("support/session_entries.rs");
+    session_entries!(session_entry_enum);
+
+    use fulgurite_shell::session::{Offscreen, Session};
+
+    /// What an entry may allocate and free per call in steady state, and
+    /// why: `(allocs, frees, reason)`. `(0, 0, "")` for every entry that
+    /// keeps nothing for its caller. **A cell that allocates by design says
+    /// so and is bounded at that**, not exempted (the plan's reason column).
+    fn bound(e: SessionEntry) -> (usize, usize, &'static str) {
+        use SessionEntry as E;
+        match e {
+            E::list | E::take_damage_for_age | E::timings | E::images => (0, 0, ""),
+            E::post | E::has_focus | E::focus | E::compose | E::caret_rect => (0, 0, ""),
+            E::copy => (1, 1, "the selected text, handed to the caller as its own `String` (the clipboard's), and dropped here"),
+            E::paste => (0, 0, ""),
+            E::set_scale | E::scale | E::to_logical | E::resize | E::set_insets => (0, 0, ""),
+            E::lifecycle | E::frame | E::failed | E::retry | E::title | E::cursor => (0, 0, ""),
+            E::next_deadline_ms | E::poll_ms | E::poll | E::more_deferred | E::set_waker | E::page => (0, 0, ""),
+            E::agent if cfg!(feature = "agent") => (
+                764,
+                764,
+                "`ui.getTree`'s reply: the tree as JSON, built per request for a development endpoint (`docs/results-agent-cost.md`); measured on this tree",
+            ),
+            E::agent => (1, 1, "the reply, a `String` the window sends: without `agent` it is the refusal"),
+            E::agent_frame_done => (0, 0, ""),
+            E::save | E::take_restore_log | E::reissued | E::repaint_all | E::damage => (0, 0, ""),
+            E::a11y_tree if cfg!(feature = "a11y") => (
+                50,
+                50,
+                "the accessibility tree, built when the platform asks for one (never per frame); measured on this tree",
+            ),
+            E::a11y_tree | E::a11y_action | E::shape | E::wants_quit | E::font_source | E::set_fonts | E::shaders => (0, 0, ""),
+            E::take_requests | E::answer | E::tray_model | E::menu_state | E::start_carried | E::forget_held_keys => (0, 0, ""),
+        }
+    }
+
+    struct Wake;
+    impl fulgurite::inbox::Waker for Wake {
+        fn wake(&self) {}
+    }
+
+    /// Call `e` once, the `k`th time: arguments alternate so each call has
+    /// something to do.
+    fn call(e: SessionEntry, s: &mut dyn Session, screen: &mut Offscreen, waker: &std::sync::Arc<dyn fulgurite::inbox::Waker>, k: usize) {
+        use core::hint::black_box as bb;
+        use SessionEntry as E;
+        let odd = !k.is_multiple_of(2);
+        match e {
+            E::list => drop(bb(s.list().len())),
+            E::take_damage_for_age => drop(bb(s.take_damage_for_age(1))),
+            E::timings => drop(bb(s.timings())),
+            E::images => drop(bb(s.images().is_some())),
+            E::post => s.post(fulgurite::Event::Key { key: if odd { fulgurite::Key::Left } else { fulgurite::Key::Right }, down: true }),
+            E::copy => drop(bb(s.copy())),
+            E::has_focus => drop(bb(s.has_focus())),
+            E::focus => drop(bb(s.focus())),
+            E::paste => drop(bb(s.paste("v"))),
+            E::compose => drop(bb(s.compose(fulgurite::event::Composition::Preedit(if odd { "p" } else { "" })))),
+            E::caret_rect => drop(bb(s.caret_rect())),
+            E::set_scale => s.set_scale(if odd { 2.0 } else { 1.0 }),
+            E::scale => drop(bb(s.scale())),
+            E::to_logical => drop(bb(s.to_logical(10.0, 10.0))),
+            E::resize => s.resize(if odd { 300 } else { 320 }, 400),
+            E::set_insets => s.set_insets([0, if odd { 10 } else { 0 }, 0, 0]),
+            E::lifecycle => drop(bb(s.lifecycle(if odd { Lifecycle::Suspended } else { Lifecycle::Resumed }))),
+            E::frame => drop(bb(s.frame(16.0, 320, 400))),
+            E::failed => drop(bb(s.failed())),
+            E::retry => drop(bb(s.retry())),
+            E::title => drop(bb(s.title().len())),
+            E::cursor => drop(bb(s.cursor())),
+            E::next_deadline_ms => drop(bb(s.next_deadline_ms())),
+            E::poll_ms => drop(bb(s.poll_ms())),
+            E::poll => drop(bb(s.poll())),
+            E::more_deferred => drop(bb(s.more_deferred())),
+            E::set_waker => s.set_waker(waker.clone()),
+            E::page => drop(bb(s.page())),
+            E::agent => drop(bb(s.agent(r#"{"jsonrpc":"2.0","id":1,"method":"ui.getTree","params":{}}"#, screen))),
+            E::agent_frame_done => s.agent_frame_done(fulgurite_shell::session::FrameTimes::default()),
+            E::save => drop(bb(s.save())),
+            E::take_restore_log => drop(bb(s.take_restore_log())),
+            E::reissued => drop(bb(s.reissued())),
+            E::repaint_all => s.repaint_all(),
+            E::damage => drop(bb(s.damage())),
+            E::a11y_tree => drop(bb(s.a11y_tree().is_some())),
+            E::a11y_action => drop(bb(s.a11y_action(1, fulgurite::Action::Default))),
+            E::shape => drop(bb(s.shape())),
+            E::wants_quit => drop(bb(s.wants_quit())),
+            E::font_source => drop(bb(s.font_source())),
+            E::set_fonts => s.set_fonts(None),
+            E::shaders => drop(bb(s.shaders())),
+            E::take_requests => drop(bb(s.take_requests().len())),
+            E::answer => s.answer(7, fulgurite::request::Answer::Refused(fulgurite::request::Refusal::Unsupported)),
+            E::tray_model => drop(bb(s.tray_model().is_some())),
+            E::menu_state => drop(bb(s.menu_state())),
+            E::start_carried => s.start_carried(),
+            E::forget_held_keys => s.forget_held_keys(),
+        }
+    }
+
+    /// What returns the session to where it was after a call, uncounted:
+    /// a paste's character taken back out, so the field's string (whose
+    /// room is reserved) is the same length every call.
+    fn after(e: SessionEntry, s: &mut dyn Session) {
+        if e == SessionEntry::paste {
+            s.post(fulgurite::Event::Key { key: fulgurite::Key::Backspace, down: true });
+            s.post(fulgurite::Event::Key { key: fulgurite::Key::Backspace, down: false });
+        }
+    }
+
+    /// **One arm per host entry, each at its bound** — M98/T98.15
+    /// (`docs/plan-review-fixes-f0cbf519.md`, R-m-gates-5).
+    ///
+    /// The entries are `Session`'s and `FrameSource`'s methods, from the
+    /// list the compiler holds to both traits (`support/session_entries.rs`,
+    /// M98/T98.4), and [`bound`] decides each exhaustively. Each runs on a
+    /// fresh session of the per-kind arms' program (a focused field, two
+    /// buttons, a scrolled repeater): 20 calls to warm, then 40 counted, a
+    /// frame after each (uncounted, so the call's own cost is what is read).
+    #[test]
+    fn every_host_entry_allocates_at_its_bound_in_steady_state() {
+        use super::{var_app, VAR_SHEET};
+        let mut bad = Vec::new();
+        let waker: std::sync::Arc<dyn fulgurite::inbox::Waker> = std::sync::Arc::new(Wake);
+        for &e in SessionEntry::ALL {
+            let p = application(var_app).style(VAR_SHEET).size(320, 400);
+            let mut s = (Box::new(p) as Box<dyn OpenProgram>).session(false, None);
+            let mut screen = Offscreen::new(320, 400, None);
+            for _ in 0..3 {
+                s.frame(16.0, 320, 400);
+            }
+            let f = <super::VarUi as fulgurite::Widget>::SUB_TABLE.iter().position(|d| d.wid == "field").unwrap() as u32;
+            s.post(fulgurite::Event::Action { node: f, action: fulgurite::Action::Focus });
+            s.frame(16.0, 320, 400);
+            assert_eq!(s.focus(), Some(f), "setup: the field is not focused");
+            // Its text selected, so `copy` has something to hand over.
+            s.post(fulgurite::Event::Modifiers(fulgurite::event::Mods::CTRL));
+            s.post(fulgurite::Event::Key { key: fulgurite::Key::Char('a'), down: true });
+            s.post(fulgurite::Event::Key { key: fulgurite::Key::Char('a'), down: false });
+            s.post(fulgurite::Event::Modifiers(fulgurite::event::Mods::NONE));
+            s.frame(16.0, 320, 400);
+            if e == SessionEntry::copy {
+                assert_eq!(s.copy().as_deref(), Some("abc"), "setup: the field's text is not selected");
+            }
+            if e == SessionEntry::paste {
+                // Collapse the selection, so a paste inserts and a
+                // Backspace takes it back out.
+                s.post(fulgurite::Event::Key { key: fulgurite::Key::End, down: true });
+                s.post(fulgurite::Event::Key { key: fulgurite::Key::End, down: false });
+                s.frame(16.0, 320, 400);
+                assert_eq!(s.paste("v"), Some(1), "setup: a paste into the field inserted nothing");
+                after(e, &mut *s);
+                s.frame(16.0, 320, 400);
+            }
+            for k in 0..20 {
+                call(e, &mut *s, &mut screen, &waker, k);
+                after(e, &mut *s);
+                s.frame(16.0, 320, 400);
+            }
+            let (mut a, mut fr) = (0, 0);
+            for k in 0..40 {
+                let c0 = counters();
+                call(e, &mut *s, &mut screen, &waker, k);
+                let c1 = counters();
+                (a, fr) = (a + c1.0 - c0.0, fr + c1.1 - c0.1);
+                after(e, &mut *s);
+                s.frame(16.0, 320, 400);
+            }
+            let (ba, bf, why) = bound(e);
+            println!(
+                "entry {e:?}: 40 calls, allocs {a} frees {fr} (bound {} and {}){}",
+                ba * 40,
+                bf * 40,
+                if why.is_empty() { String::new() } else { format!(" -- by design: {why}") }
+            );
+            if a > ba * 40 || fr > bf * 40 {
+                bad.push(format!("{e:?}: allocs {a} frees {fr}, bound {} and {}", ba * 40, bf * 40));
+            }
+        }
+        assert!(bad.is_empty(), "a host entry touched the allocator past its bound in steady state: {bad:#?}");
+    }
+
 }

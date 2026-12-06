@@ -1929,6 +1929,32 @@ decision.
   same 16 takes pass. The fresh-put-back plant, green under the first
   commit's rule, is red.
 
+- **T98.15, the behaviour half: an alloc arm per event kind and per host
+  entry.** `alloc_gate.rs`'s variant arms now cover every kind of core's
+  `EventKind::ALL` (21; the test fails by name on a kind with none) with a
+  reason column: posted directly (10), synthesized through the input the
+  arm counts (Hover, Focus, Leave, Reveal, Visibility: none of these is
+  enqueued by a host, so the arm counts the move, press, key or scroll
+  that produces it), or quiet with its reason and held at zero frames
+  changed (ScrollEnd, Linger, Modifiers, ContextRequest, Menu, Theme: a
+  bare `Host` follows no theme). Every arm reads 0 and 0 under both
+  strategies. The **host entries** are `Session`'s and `FrameSource`'s 46
+  methods from T98.4's list, each on a fresh session, 40 calls counted:
+  43 read 0 and 0; three allocate by design and are bounded at what they
+  allocate, not exempted: `copy` (1 and 1 a call, the text it hands
+  over), `agent` (1 and 1 without `agent`, the refusal; 764 and 764 with
+  it, `ui.getTree`'s JSON), `a11y_tree` with `a11y` (50 and 50, the tree
+  the platform asked for). **The plan's examples of cells that allocate
+  by design (a `ContextRequest` or `Menu` opening a popup, a `Theme`
+  re-resolving the palette) did not arise on this tree**: nothing here
+  opens on them, so they are quiet rows, and a tree that opens a popup on
+  a context request is the event matrix's case, not this gate's. Plants
+  (build): a take-and-free on `PointerCancel`'s path in `pass.rs` (red
+  "boundaries: PointerCancel: allocs 40 frees 40"), one in
+  `Session::next_deadline_ms` (red at "allocs 40 frees 40, bound 0 and
+  0"), and an arm that stops delivering `Touch` ("event kinds with no
+  alloc arm: [Touch]").
+
 ## Appendix — every finding, its task and its status
 
 <!-- ledger:start -->
