@@ -1665,7 +1665,7 @@ decision.
 | R-m-widgets-other-3 | S3 | T98.36 | open | the combobox filter folds ASCII only |
 | R-m-widgets-other-4 | S3 | T98.19 | open | read only: six widgets with name-required roles cannot be named (Q8) |
 | R-m-widgets-other-5 | S4 | T98.21 | open | `Hit::local` in another node's frame; no gate holds hit containment |
-| R-m-shell-1 | S2 | T98.4 | open | `Session::cursor` runs widget code outside M36's guard |
+| R-m-shell-1 | S2 | T98.4 | fixed | `e55dd0f0`: `cursor` guarded, `resize`/`set_scale` guarded for their widget half; the sweep's escaped entries 3 to 0 of 47; panic-app site 13 live, both strategies |
 | R-m-shell-2 | S4 | T98.32 | open | the panic screen drops its message silently on a short window (Q12) |
 | R-m-shell-3 | S4 | T98.33 | open | a NaN clip edge admits a guessed region (Q11) |
 | R-m-platform-1 | S3 | T98.5 | open | the held-key latch survives a panic retry |
