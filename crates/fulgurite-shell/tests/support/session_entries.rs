@@ -71,6 +71,7 @@ macro_rules! session_entries {
                 tray_model [ref] () -> Option<fulgurite_shell::tray::TrayModel>;
                 menu_state [mut] () -> Option<fulgurite::menu::MenuMask>;
                 start_carried [mut] () -> ();
+                forget_held_keys [mut] () -> ();
             }
         }
     };

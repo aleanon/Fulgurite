@@ -560,6 +560,10 @@ pub trait Session: FrameSource {
     /// covers it either way. **Required**: `Hot` forwards it or does not
     /// compile.
     fn start_carried(&mut self);
+    /// **The window lost keyboard focus: forget the activation keys held
+    /// down** — M98/T98.5 (R-m-platform-1, [`Host::forget_held_keys`]).
+    /// Runs no application code. Appended last, as `start_carried` was.
+    fn forget_held_keys(&mut self);
 }
 
 /// An accessibility tree crossing the session seam — M54/T54.2. Holds
@@ -1510,6 +1514,10 @@ impl<A: App + 'static, P: RecoverPolicy, I: Invalidation, R: Retention> Session 
 
     fn tray_model(&self) -> Option<crate::tray::TrayModel> {
         self.caught(None, |h| h.tray_model())
+    }
+
+    fn forget_held_keys(&mut self) {
+        self.host.forget_held_keys();
     }
 
     fn start_carried(&mut self) {

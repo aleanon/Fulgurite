@@ -3591,6 +3591,9 @@ impl Win {
                         w.request_redraw();
                     }
                 }
+                if let WindowEvent::Focused(focused) = event {
+                    keys::window_focus(&mut *slot.session, *focused);
+                }
                 let session = &slot.session;
                 let t = translate::window_input(event, &mut slot.input, &mut slot.clicks, |x, y| session.to_logical(x, y));
                 let any = t.events[0].is_some();

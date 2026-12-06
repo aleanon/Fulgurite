@@ -1665,6 +1665,16 @@ decision.
   resets all five, and `state_writes` (a diagnostic count) restarting at
   zero after a retry is the cost.
 
+- **T98.5: R-m-platform-1's Wayland trigger, as a unit showing.** On
+  `WindowEvent::Focused(false)` the window calls `keys::window_focus`,
+  which calls the new `Session::forget_held_keys` (API addition, D4; it
+  runs no application code, so the guard sweep has it unreached and the
+  event matrix gives it a reason). Shown by `tests/key_text.rs`
+  `focus_loss`: Enter down, focus lost and back with no release, then a
+  whole Enter: presses 1 with the call removed, 2 with it. Not driven on
+  a compositor: no script injects keys under weston, so the window arm's
+  call to `window_focus` is held by reading, as `deliver_key`'s is.
+
 ## Appendix — every finding, its task and its status
 
 <!-- ledger:start -->

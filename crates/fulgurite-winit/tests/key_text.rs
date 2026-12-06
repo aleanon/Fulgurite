@@ -91,3 +91,70 @@ fn a_single_character_is_still_an_event_text() {
     println!("\"a\": field holds {v:?}, width {w0} -> {w1}");
     assert_eq!(v, "a");
 }
+
+// ---- M98/T98.5 (R-m-platform-1): a focus loss forgets held keys ------
+//
+// winit's Wayland back end sends no key release when keyboard focus
+// leaves the window (its `Leave` sends only an empty `ModifiersChanged`),
+// so an Enter held as focus left stayed held in M57/A10's latch, and the
+// first whole Enter after focus came back read as an auto-repeat and
+// activated nothing. `keys::window_focus` is what the window's handler
+// calls for every `WindowEvent::Focused`; driven here as it is there,
+// with the Enter's release never delivered, as on Wayland.
+
+mod focus_loss {
+    use super::UNIDENTIFIED;
+    use fulgurite::event::EventCtx;
+    use fulgurite::prelude::*;
+    use fulgurite::{Color, Mods};
+    use fulgurite_shell::session::{Crashing, Local, Session};
+    use fulgurite_shell::Host;
+    use fulgurite_widgets::prelude::*;
+    use fulgurite_winit::keys::{deliver_key, window_focus};
+    use winit::keyboard::{Key as WKey, NamedKey};
+
+    #[derive(StaticTree, Default)]
+    #[widget(row, spacing = 4.0)]
+    struct Ui {
+        #[widget_id("go")]
+        go: Button<App>,
+    }
+
+    #[derive(DeriveApp, Default)]
+    struct App {
+        #[tree]
+        ui: Ui,
+        presses: u32,
+    }
+
+    fn key(s: &mut Local<App, Crashing>, k: NamedKey, down: bool) {
+        deliver_key(s, &WKey::Named(k), UNIDENTIFIED, None, down, Mods::NONE);
+        s.frame(0.0, 300, 60);
+    }
+
+    #[test]
+    fn an_enter_held_as_focus_left_is_not_held_when_it_returns() {
+        let mut app = App::default();
+        app.ui.go.label = "Go";
+        app.ui.go.on_click = Some(|a: &mut App, _: &EventCtx| a.presses += 1);
+        let mut s = Local::from_host(Host::new(app, 300, 60), "", Color(255, 255, 255, 255), Crashing);
+        fulgurite_shell::fonts::lend(&mut s);
+        s.frame(0.0, 300, 60);
+        key(&mut s, NamedKey::Tab, true);
+        key(&mut s, NamedKey::Tab, false);
+        assert!(s.host.input.focus.is_some(), "setup: Tab focused nothing");
+        key(&mut s, NamedKey::Enter, true);
+        let first = s.host.app.presses;
+        assert_eq!(first, 1, "setup: an Enter down did not activate the focused button");
+        // Focus leaves with Enter down, and its release never comes.
+        window_focus(&mut s, false);
+        window_focus(&mut s, true);
+        key(&mut s, NamedKey::Enter, true);
+        key(&mut s, NamedKey::Enter, false);
+        println!(
+            "Enter down, focus lost and back with no release, then a whole Enter: presses {} (want 2), held {:#04b}",
+            s.host.app.presses, s.host.input.held
+        );
+        assert_eq!(s.host.app.presses, 2, "the whole Enter after focus came back read as an auto-repeat");
+    }
+}

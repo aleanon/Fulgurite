@@ -567,6 +567,7 @@ session_entries!(session_entry_enum);
 
 const ENTRY_FRAME: &str = "a renderer's read of the frame, not input";
 const ENTRY_QUERY: &str = "a query of the session's state: it changes no node";
+const ENTRY_FOCUS_LOST: &str = "the window's focus loss: it forgets the activation keys the host holds, and no input reaches a node";
 const ENTRY_PLUMBING: &str = "the window's plumbing (a waker, a face, the journal, a reload's save, log and jobs, a full repaint): no input reaches a node";
 
 /// **What each `Session` entry drives**: the host rows it is, or why it
@@ -618,6 +619,7 @@ fn entry_rows(e: SessionEntry) -> Result<&'static [HostEntry], &'static str> {
         | E::take_restore_log
         | E::repaint_all
         | E::start_carried => return Err(ENTRY_PLUMBING),
+        E::forget_held_keys => return Err(ENTRY_FOCUS_LOST),
     })
 }
 

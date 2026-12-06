@@ -1411,6 +1411,9 @@ pub mod hot {
         fn start_carried(&mut self) {
             self.m().start_carried()
         }
+        fn forget_held_keys(&mut self) {
+            self.m().forget_held_keys()
+        }
     }
 
     /// **`Hot` forwards what a window tells its session** — M92/T92.53,

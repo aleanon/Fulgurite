@@ -1057,6 +1057,18 @@ impl<A: App, R: Retention, I: Invalidation> Host<A, R, I> {
         self.held_mods = Some(m);
     }
 
+    /// **Forget the activation keys held down** — M98/T98.5
+    /// (R-m-platform-1). The window calls it (through
+    /// [`Session::forget_held_keys`](crate::session::Session::forget_held_keys))
+    /// when it loses keyboard focus: winit's Wayland back end sends no key
+    /// release then, so an Enter held as focus left stayed held (M57/A10's
+    /// latch), and the first whole press after focus returned read as an
+    /// auto-repeat and activated nothing. No key-up is posted: one would
+    /// reach the program's key hook, and X11 sends its own.
+    pub fn forget_held_keys(&mut self) {
+        self.input.held = 0;
+    }
+
     /// Restore what a mid-frame panic can leave inconsistent — M36 §2.2.
     ///
     /// The display list, the overlays and the retained journal were

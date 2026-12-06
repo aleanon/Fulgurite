@@ -188,6 +188,19 @@ pub fn clipboard_shortcut(session: &mut dyn Session, key: Option<Key>, mods: Mod
     }
 }
 
+/// **The window's keyboard focus changed** — M98/T98.5 (R-m-platform-1).
+/// On a loss the session forgets the activation keys it holds
+/// ([`Session::forget_held_keys`]): winit's Wayland back end sends no key
+/// release when focus leaves, so an Enter held then stayed held and the
+/// first whole press after focus returned did nothing. The window's
+/// handler calls this for every `WindowEvent::Focused`, so a test drives
+/// the same path.
+pub fn window_focus(session: &mut dyn Session, focused: bool) {
+    if !focused {
+        session.forget_held_keys();
+    }
+}
+
 /// Deliver one keyboard event to `session`, as the window does.
 ///
 /// **Key text arrives whole** (M45/T45.8, R10-F8). A single character is

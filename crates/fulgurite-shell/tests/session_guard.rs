@@ -356,6 +356,7 @@ fn class(e: SessionEntry) -> Class {
         }
         E::a11y_action | E::shape | E::wants_quit | E::font_source | E::set_fonts | E::shaders => Unreached,
         E::take_requests | E::answer | E::menu_state | E::start_carried => Guarded,
+        E::forget_held_keys => Unreached,
         E::tray_model => Unreached,
     }
 }
@@ -445,6 +446,10 @@ fn call(e: SessionEntry, s: &mut dyn Session, screen: &mut Offscreen) -> String 
         E::menu_state => format!("{:?}", s.menu_state()),
         E::start_carried => {
             s.start_carried();
+            String::new()
+        }
+        E::forget_held_keys => {
+            s.forget_held_keys();
             String::new()
         }
     }
