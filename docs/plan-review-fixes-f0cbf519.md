@@ -1829,7 +1829,7 @@ decision.
 | R-m-core-frame-2 | S2 | T98.1 | fixed | `9a5da940`: `dismiss_outside` closes only what is above the topmost hit; trap PointerDown 4, PointerUp 2 to 0 |
 | R-m-core-frame-3 | S3 | T98.10 | fixed | `eb1a8aca`: the index holds every dispatch call to listed shapes of use; `check_dispatch_marks.sh` retired |
 | R-m-core-style-lss-1 | S3 | T98.8 | fixed | `428d7b65`: the parsed index holds every `arena_mut` owner to the empty-and-filled sweep, which is the rule now; `check_arena_mut.sh` retired |
-| R-m-core-style-lss-2 | S3 | T98.11 | open | a setter outside the first `impl Patch` block is unseen |
+| R-m-core-style-lss-2 | S3 | T98.11 | fixed | `52f5570a`: setters from every `impl Patch` by signature, declarations from `lower.rs`'s consts; `check_lss_setters.sh` retired |
 | R-m-core-style-lss-3 | S3 | T98.18 | open | read only: four state arms and the light scheme compared by nothing |
 | R-m-widgets-text-1 | S2 | T98.6 | fixed | `771e2308`: one predicate, `ends_line`; measurers off it 2 to 0 of 4 (63,488 scalars each), filter column 40 to 0, ellipsis 6 to 0 |
 | R-m-widgets-text-2 | S3 | T98.25 | open | `place_line` quadratic in a line's runs |
