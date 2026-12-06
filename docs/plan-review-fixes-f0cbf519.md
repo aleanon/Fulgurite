@@ -1729,6 +1729,20 @@ decision.
   `[workspace.dependencies]`, which `check_manifests.sh` asks of a version
   two manifests write.
 
+- **T98.8, R-m-gates-2: the catalogue's rows, read as data.** The plan
+  had the index include `a11y_roles.rs` by `#[path]`; that file is
+  `a11y`-gated, `mod catalogue;` resolves beside it, and its tests would
+  have run twice. So the index reads `ROWS`'s initializer instead,
+  evaluating each row's constructor against the `Row { .. }` its body
+  builds (`row(wid, impl_name, ..)` takes `impl_name` from its argument,
+  `toggle(..)` from its literal), and the index crate needs no
+  dev-dependency on the framework. A row behind `#[cfg(feature =
+  "shader")]` is read in every build, so `FEATURE_GATED` and its excusal
+  went with `node_impls`. 58 impls, 58 rows' names. Red: three undeclared
+  files (qualified, wrapped, in `src/sub/`) left the old
+  `every_node_impl_has_a_row` green at "Node impls: 58 (57 covered)"; the
+  index names all three.
+
 ## Appendix — every finding, its task and its status
 
 <!-- ledger:start -->

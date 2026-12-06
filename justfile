@@ -98,6 +98,7 @@ static:
 # macro-emitted items, what a call does at run time).
 scans:
     cargo test -q -p fulgurite-source-index --test index # M98/T98.7: R7's planted-mutation set is found, and the index's blind spots are reported unseen
+    cargo test -q -p fulgurite-source-index --test catalogue_rows # M98/T98.8: every `impl Node` in fulgurite-widgets has a row in the catalogue's table (a11y_roles.rs ROWS), however it is spelled
 
 # Default features == the shipped shape. This is the ONLY build that compiles
 # what docs/verification-notes.md scopes its argument to; `--workspace` cannot

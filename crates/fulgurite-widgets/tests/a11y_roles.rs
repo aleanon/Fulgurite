@@ -10,12 +10,14 @@
 //! Each row states what a screen reader should be told: the role, whether
 //! the control carries a name when it is built with one, and — for the
 //! toggles, built in both states — the `toggled` value. The table prints
-//! one line per row, then `rows checked: n / Node impls: m`, where `m` is
-//! counted from this crate's source, so a new widget without a row fails
-//! [`every_node_impl_has_a_row`] by name.
+//! one line per row, then `rows checked: n`. **That every `impl Node` in
+//! this crate has a row is held by the parsed source index**
+//! (`tools/source-index/tests/catalogue_rows.rs`, `just scans`, M98/T98.8):
+//! the line scan that held it here missed a qualified trait
+//! path, a wrapped header and a submodule (R-m-gates-2).
 #![cfg(feature = "a11y")]
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeMap;
 
 use fulgurite::observe::accesskit::{Role, Toggled};
 use fulgurite::observe::{emit_root, AkNode, NodeId};
@@ -29,6 +31,8 @@ use catalogue::{build, Ui};
 /// covers, so the coverage check compares names, not counts.
 struct Row {
     wid: &'static str,
+    // Read by the parsed source index's coverage check, not here.
+    #[allow(dead_code)]
     impl_name: &'static str,
     role: Role,
     /// Built with a name, so the node must carry a non-empty one.
@@ -148,30 +152,12 @@ const ROWS: &[Row] = &[
     row("Avatar", "Avatar", Role::Image, false),
     row("Icon", "Icon", Role::Image, false),
     // M83/T83.6: a picture a shader draws, named by its author. Only in a
-    // build with the widgets' `shader`; see FEATURE_GATED.
+    // build with the widgets' `shader`; the index reads this row in
+    // every build, so the gated impl is held in every build too.
     #[cfg(feature = "shader")]
     row("ShaderView", "ShaderView", Role::Image, true),
 ];
 // ANCHOR_END: rows
-
-/// **`impl Node for` names that exist only under a feature** — M83/T83.6
-/// (`docs/plan-gpu-extension.md`, second review M4). [`node_impls`] reads
-/// source text and cannot see a `cfg`, so a gated widget's impl is counted
-/// in every build while its row exists only in the build that has it. A
-/// name here is excused from `missing` while its feature is off, and must
-/// have a row when it is on: `just test` runs this file with `a11y` alone
-/// and with `a11y,shader`, so each direction is checked.
-const FEATURE_GATED: &[(&str, &str)] = &[("ShaderView", "shader")];
-
-/// Whether this build has `feature` — every name [`FEATURE_GATED`] uses,
-/// and nothing else, so a misspelt feature is a failure rather than an
-/// excuse that never expires.
-fn feature_on(feature: &str) -> bool {
-    match feature {
-        "shader" => cfg!(feature = "shader"),
-        other => panic!("FEATURE_GATED names a feature this test does not know: {other:?}"),
-    }
-}
 
 /// The kinds that report `GenericContainer` on purpose: a box with a
 /// fixed size, a gap, a picker's cell pad (its trigger carries the
@@ -225,46 +211,6 @@ fn describe(r: &Row, n: &AkNode) -> String {
     )
 }
 
-/// The `impl Node for X` names in this crate's source.
-fn node_impls() -> BTreeSet<String> {
-    let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
-    let mut names = BTreeSet::new();
-    for e in std::fs::read_dir(&dir).unwrap() {
-        let p = e.unwrap().path();
-        if p.extension().and_then(|x| x.to_str()) != Some("rs") {
-            continue;
-        }
-        for line in std::fs::read_to_string(&p).unwrap().lines() {
-            let t = line.trim_start();
-            if !t.starts_with("impl") {
-                continue;
-            }
-            if let Some(k) = t.find(" Node for ") {
-                let rest = &t[k + " Node for ".len()..];
-                let name: String = rest.chars().take_while(|c| c.is_alphanumeric() || *c == '_').collect();
-                names.insert(name);
-            }
-        }
-    }
-    names
-}
-
-#[test]
-fn every_node_impl_has_a_row() {
-    let impls = node_impls();
-    let covered: BTreeSet<String> = ROWS.iter().map(|r| r.impl_name.to_string()).collect();
-    println!("rows checked: {} / Node impls: {} ({} covered)", ROWS.len(), impls.len(), covered.len());
-    // A gated impl whose feature is off has no row in this build (M83/T83.6).
-    let excused: Vec<&str> =
-        FEATURE_GATED.iter().filter(|(_, f)| !feature_on(f)).map(|(n, _)| *n).collect();
-    println!("feature-gated impls excused in this build: {excused:?} (of {:?})", FEATURE_GATED);
-    let missing: Vec<_> = impls.difference(&covered).filter(|n| !excused.contains(&n.as_str())).collect();
-    let stale: Vec<_> = covered.difference(&impls).collect();
-    assert!(impls.len() > 30, "setup: only {} `impl Node for` found in src/ -- the scan is broken", impls.len());
-    assert!(missing.is_empty(), "Node impls with no row in the table: {missing:?}");
-    assert!(stale.is_empty(), "rows naming no Node impl in src/: {stale:?}");
-}
-
 /// **The feature seam, read back** — M54/T54.1 (§2.1). `just test` runs
 /// this file with `--features a11y` alone as well as under the
 /// workspace's `observe`: a toggle must report `CheckBox` either way. A
@@ -308,7 +254,7 @@ fn every_widget_publishes_its_role_name_and_state() {
         }
     }
     println!("GenericContainer kinds: {} (bound {}) {generic:?}", generic.len(), GENERIC_BOUND.len());
-    println!("rows checked: {} / Node impls: {}", ROWS.len(), node_impls().len());
+    println!("rows checked: {}", ROWS.len());
     for g in &generic {
         if !GENERIC_BOUND.contains(g) {
             bad.push(format!("{g}: GenericContainer, and not in the explicit list"));
