@@ -814,6 +814,7 @@ pub struct Local<A: App, P: RecoverPolicy, I: Invalidation = DefaultInval, R: Re
     /// The policy, as a type only: every guarded arm reads `P::ON`.
     recover: core::marker::PhantomData<P>,
     saver: Option<Saver<A, I, R>>,
+    // bound: written once per reload and taken by the window
     restore_log: String,
     reissued: crate::Reissued,
     /// What the last [`Session::frame`] said: whether anything is still
@@ -830,8 +831,10 @@ pub struct Local<A: App, P: RecoverPolicy, I: Invalidation = DefaultInval, R: Re
     menu_shown: Option<fulgurite::menu::MenuMask>,
     /// The previous build's work in flight, restored with the state and
     /// not yet started — [`Session::start_carried`] (M91/T91.40).
+    // bound: the jobs carried over one swap, taken once by `start_carried`
     carried: Vec<fulgurite::deferred::Descriptor>,
     #[cfg(feature = "agent")]
+    // bound: bounded where its stores are declared (`fulgurite-agent`'s `perf` is a ring of `PERF_RING`)
     agent: fulgurite_agent::Agent,
 }
 

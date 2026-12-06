@@ -337,6 +337,7 @@ mod decode {
     /// What a decoder answers: full-size RGBA8 frames, straight alpha,
     /// and how long each is shown.
     #[derive(Clone, Debug, PartialEq, Eq)]
+    // bound: a decoded image's value: one delay per frame of its file, fixed when it is decoded
     pub struct DecodedImage {
         pub w: u32,
         pub h: u32,

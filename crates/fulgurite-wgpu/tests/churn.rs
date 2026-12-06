@@ -1,10 +1,11 @@
 //! **What the GPU renderer retains, counted** — M97/T97.12
 //! (`docs/plan-review-fixes-a24949d4.md`, R-k-shell-2).
 //!
-//! `scripts/check_cache_bounds.sh` holds every store a renderer keeps to a
-//! `bound:` line, by spelling; the review planted a `HashSet`, a
-//! `Vec<(u64, Vec<u8>)>` and a `Mutex<HashMap<..>>` it could not read. This
-//! is the behaviour: a counting allocator reads the **live heap** after a
+//! `tools/source-index/tests/cache_bounds.rs` (M98/T98.16) holds every
+//! store a renderer keeps to a `bound:` line, by declared type; M97's
+//! review planted a `HashSet`, a `Vec<(u64, Vec<u8>)>` and a
+//! `Mutex<HashMap<..>>` the spelling-bound script before it could not
+//! read, and R7 five more. This is the behaviour: a counting allocator reads the **live heap** after a
 //! warm-up and again after 10,000 frames (each above what was live before
 //! the renderer was made, so the face and the images are not in it) of changing text, images and
 //! paths, each frame's content new (a counter's digits, an image id and

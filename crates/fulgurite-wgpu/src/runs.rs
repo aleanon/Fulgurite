@@ -47,6 +47,7 @@ struct Entry {
     line_height: u8,
     look: TextLook,
     max_w: u32,
+    // bound: one run's placements; the map of entries is bounded by [`BUDGET`] bytes
     placements: Vec<Placement>,
     /// The frame that last used it.
     used: u64,

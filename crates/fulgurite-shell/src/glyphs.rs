@@ -74,6 +74,7 @@ pub(crate) struct GlyphCache {
     // bound: fixed-size entries, emptied with the arena when either is
     // full (above).
     index: std::collections::HashMap<GlyphKey, (u32, u16, u16), GlyphHash>,
+    // bound: its byte cap: emptied with `index` when either is full (the doc above)
     arena: Vec<u8>,
     stats: CacheStats,
     /// Glyphs the index holds before it resets, and coverage bytes the
@@ -256,8 +257,11 @@ pub(crate) struct RunStore {
     // bound: the store's bytes (`begin`, M95/T95.25), which count this
     // index's entries.
     heads: std::collections::HashMap<u64, u32, GlyphHash>,
+    // bound: the store's bytes (`begin`, M95/T95.25), which count every kept run's text, key and placements
     runs: Vec<KeptRun>,
+    // bound: the store's bytes (`begin`, M95/T95.25), which count every kept run's text, key and placements
     texts: String,
+    // bound: the store's bytes (`begin`, M95/T95.25), which count every kept run's text, key and placements
     pub(crate) placed: Vec<Placement>,
     /// Bytes of kept runs read by the raster in progress
     /// ([`RunStore::kept_bytes`]); the most one raster read in this epoch

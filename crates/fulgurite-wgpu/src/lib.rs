@@ -345,6 +345,7 @@ pub struct Gpu {
     ctx: Rc<GpuContext>,
     device: wgpu::Device,
     queue: wgpu::Queue,
+    // bound: one adapter name, set when the device is made
     adapter_name: String,
 
     /// The window's swapchain, when there is a window. Headless
@@ -509,6 +510,7 @@ pub struct Gpu {
 
 /// [`Gpu`]'s per-frame buffers — M51/T51.4.
 #[derive(Default)]
+// bound: every field is cleared at the start of each frame, so its capacity is the largest frame's
 struct FrameScratch {
     quads: Vec<Quad>,
     grads: Vec<Grad>,
@@ -986,6 +988,7 @@ impl Overflow {
 /// renderer: the window crate's is the software canvas, for every window
 /// on the context.
 #[derive(Clone, Debug, PartialEq, Eq)]
+// bound: one reason, set once when the device is lost
 pub struct DeviceLost {
     /// What wgpu reported, with which of the two hooks heard it.
     pub reason: String,
@@ -1003,6 +1006,7 @@ impl std::error::Error for DeviceLost {}
 /// `Sync`, because wgpu may call either hook on another thread; the
 /// context that reads it is not.
 #[derive(Default)]
+// bound: one reason, set once when the device is lost
 struct LostFlag {
     lost: AtomicBool,
     /// The first report, for [`DeviceLost::reason`].
@@ -1046,10 +1050,12 @@ pub struct GpuContext {
     device_type: wgpu::DeviceType,
     device: wgpu::Device,
     queue: wgpu::Queue,
+    // bound: one adapter name, set when the device is made
     adapter_name: String,
     pipeline: wgpu::RenderPipeline,
     blit_shader: wgpu::ShaderModule,
     /// The blit pipelines made so far, by the surface format each targets.
+    // bound: one pipeline per surface format a window asks for
     blits: RefCell<Vec<(wgpu::TextureFormat, wgpu::RenderPipeline)>>,
     bind_layout: wgpu::BindGroupLayout,
     blit_layout: wgpu::BindGroupLayout,

@@ -1955,6 +1955,23 @@ decision.
   0"), and an arm that stops delivering `Touch` ("event kinds with no
   alloc arm: [Touch]").
 
+- **T98.16, R-m-gpu-1: `check_cache_bounds.sh` retired; stores are found
+  by declared type.** `tools/source-index/tests/cache_bounds.rs` (in `just
+  scans`) reads every struct field in the renderers' sources whose type,
+  through `type` aliases and wrappers (`Mutex`, `RefCell`, `Option`,
+  `Arc`, ..) by any path, is a map, a set, a `VecDeque`, a `String`, a
+  `Vec` whose element owns a buffer (through tuples and any workspace
+  struct), or a struct declared outside these sources that holds one
+  (core's `DisplayList`, the agent). **A borrowed field (`&'a mut Vec`)
+  is its owner's** and is not read; **a struct-level `bound:` line covers
+  every field of a value or a scratch struct cleared whole**, which the
+  plan did not say and 19 structs use. Clean: 44 stores, all bounded;
+  the bound lines were written for every store the wider rule of the next
+  commit reads (95), so both commits pass on the clean tree. Red: R7's
+  five planted in `GlyphCache` left the script at "14 maps (14 say their
+  bound)", rc 0, each; the index names each with its kind. Plants
+  (build): those five and M96/M97's five, moved from `static`.
+
 ## Appendix — every finding, its task and its status
 
 <!-- ledger:start -->

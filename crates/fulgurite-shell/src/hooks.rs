@@ -90,6 +90,7 @@ pub(crate) struct HostHooks<'a, A: App> {
 pub(crate) struct Composed {
     /// The sheet as last given, unsorted: what a change of `on` is
     /// composed from.
+    // bound: the sheet as the application last set it, replaced whole
     pub base: Vec<Rule>,
     /// The program's media blocks, at most [`MAX_MEDIA`].
     pub blocks: &'static [fulgurite::style::Media],

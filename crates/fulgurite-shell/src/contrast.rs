@@ -72,6 +72,7 @@ pub fn over(fg: Color, bg: Color) -> Color {
 
 /// One text run, measured.
 #[derive(Clone, Debug)]
+// bound: a report's value, built per contrast check and dropped with it; no frame adds to it
 pub struct Run {
     /// Index of the `Cmd::Text` in the list.
     pub index: usize,
@@ -104,6 +105,7 @@ pub struct Shape {
 
 /// Everything [`text_contrast`] found in one list.
 #[derive(Clone, Debug, Default)]
+// bound: a report's value, built per contrast check and dropped with it; no frame adds to it
 pub struct Report {
     pub measured: Vec<Run>,
     /// `(index, text, why)` for a run whose ground could not be named.

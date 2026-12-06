@@ -40,6 +40,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 
 /// What a caught panic said, and where.
 #[derive(Clone, Debug, PartialEq, Eq)]
+// bound: a value, made once per panic and dropped when the screen clears
 pub struct PanicReport {
     pub message: String,
     /// `file:line:column` as the panic reported it, or `None` when the
@@ -53,6 +54,7 @@ pub struct PanicReport {
     pub note: Option<&'static str>,
 }
 
+// bound: a value, made once per panic and dropped when the screen clears
 struct Captured {
     message: String,
     location: Option<(String, u32, u32)>,

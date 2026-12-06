@@ -44,6 +44,7 @@ use crate::image::ImageStore;
 /// One picture of a stream, as a feed produces it and a subscription
 /// sends it to the application.
 #[derive(Clone, Debug, PartialEq, Eq)]
+// bound: one decoded frame, handed to the application and dropped by it
 pub struct VideoFrame {
     /// The subscription key the feed was opened with — so an application
     /// can tell which stream a frame came from. [`video_job`] sets it.
@@ -215,6 +216,7 @@ mod gif_feed {
     /// time, so any one stands alone); the copy is made on the worker.
     pub struct GifFeed<L> {
         img: &'static DecodedImage,
+        // bound: one delay per frame of the GIF, fixed when it is decoded
         delays: Vec<u32>,
         duration_ms: u32,
         /// The frame `next_frame` answers next.

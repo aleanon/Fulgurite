@@ -315,6 +315,7 @@ struct Bold {
     /// is not its face 0.
     index: u32,
     /// What [`faces_parsed`] counts this face's parse under.
+    // bound: one face name, set when the face is loaded
     name: String,
     /// Under `vector-text` (M82/T82.7) the bytes are kept here instead, for
     /// as long as the stack lives: the face's outlines are read from them
@@ -753,6 +754,7 @@ enum Faces<'a> {
 }
 
 /// A multi-face run's faces and segments — [`Faces::Many`].
+// bound: one multi-face run's faces and segments, made per `prepare`
 struct Segments<'a> {
     faces: Vec<(&'a Font, u8)>,
     segs: Vec<(usize, core::ops::Range<usize>)>,
@@ -2266,10 +2268,12 @@ fn ends_in_break(layout: &Layout) -> bool {
 /// put a lock on every glyph of every worker).
 pub struct ShapeScratch {
     layout: Layout,
+    // bound: cleared at each shaping, so its capacity is the longest run's
     placed: Vec<Placement>,
     /// Each inked line of the last decorated run: where its placements
     /// start in `placed`, and its baseline — M64/T64.12, filled only for a
     /// run with a decoration, and kept, so a steady frame allocates nothing.
+    // bound: cleared at each shaping, so its capacity is the longest run's
     lines: Vec<(u32, f32)>,
     caps: CapShifts,
     /// The shaper and the run it refills, under `Shaping::Complex`
@@ -2283,6 +2287,7 @@ pub struct ShapeScratch {
 /// A [`ShapeScratch`]'s shaper and its output — M81/T81.3.
 #[cfg(feature = "shaping")]
 #[derive(Default)]
+// bound: the shaper's output for one run, overwritten at each shaping
 struct Shaped {
     shaper: fulgurite_text::Shaper,
     run: fulgurite_text::ShapedRun,

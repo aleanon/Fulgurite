@@ -714,6 +714,7 @@ pub struct Program<A: App, I: Invalidation = DefaultInval, R: Retention = Defaul
     pub density: f32,
     /// Where to serve the agent endpoint, when the window crate was
     /// built with its `agent` feature. Inert otherwise.
+    // bound: one address, set once by the builder
     pub agent: Option<String>,
     /// [`Program::workers`]' caps — M92/T92.36. `None`: sized for the
     /// machine ([`crate::Workers::for_machine`]).
@@ -1945,6 +1946,7 @@ impl<A: App, I: Invalidation, R: Retention> Program<A, I, R> {
 /// it ignored it: **one agent port**, the primary program's (M15, T89.3
 /// gate 5).
 #[cfg(feature = "session")]
+// bound: a value, made once per window opened
 pub struct WindowSpec {
     pub width: u32,
     pub height: u32,

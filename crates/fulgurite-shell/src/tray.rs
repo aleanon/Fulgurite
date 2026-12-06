@@ -72,6 +72,7 @@ impl<A: App> TraySpec<A> {
 
 /// One tray entry, owned: its label and the id `Program::on_menu` hears.
 #[derive(Clone, Debug, PartialEq, Eq)]
+// bound: a value the tray spec is read into, made per `tray_model` call
 pub struct TrayEntry {
     pub label: String,
     pub id: u32,
@@ -84,6 +85,7 @@ pub struct TrayEntry {
 /// `hash` is the content hash of everything else here: the window keeps
 /// the hash it built from and rebuilds only when a new model's differs.
 #[derive(Clone, Debug, PartialEq, Eq)]
+// bound: a value the tray spec is read into, made per `tray_model` call
 pub struct TrayModel {
     /// `(width, height, rgba)`, as [`TraySpec::icon`].
     pub icon: (u32, u32, Vec<u8>),

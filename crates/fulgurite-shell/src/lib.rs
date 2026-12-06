@@ -242,6 +242,7 @@ pub fn state_divergence(a: &fulgurite::NodeState, b: &fulgurite::NodeState) -> O
 /// The oracle's buffers, kept across frames — M41/T41.2.
 #[cfg(feature = "shadow-oracle")]
 #[derive(Default)]
+// bound: every field is cleared and refilled at each shadow check, so its capacity is one tree's
 struct ShadowScratch {
     list: DisplayList,
     live: Vec<bool>,
@@ -426,17 +427,20 @@ pub struct Host<A: App, R: Retention = Incremental, I: Invalidation = fulgurite:
     /// M85/T85.3, scanned from `SUB_TABLE` once, in [`Host::new`]. Empty
     /// for a tree with no such node, which then pays one empty-slice
     /// check per frame and nothing per node.
+    // bound: the tree's watched nodes, scanned once from `SUB_TABLE`
     view_watch: Vec<u32>,
     /// Whether each of `view_watch`'s nodes was in view at the
     /// last `place`, by position in that list. Starts `false`, so a node
     /// in view on the first frame hears `true` and one never shown hears
     /// nothing.
+    // bound: one per watched node, beside `view_watch`
     view_seen: Vec<bool>,
     /// Visibility changes the last `place` found and the next pump
     /// delivers, as `(node, visible)` — data, no `fn` pointer, so nothing
     /// here outlives a swap. While it is non-empty
     /// [`Host::next_deadline_ms`] answers `Some(0.0)`, which is what asks
     /// a waiting window for that pump.
+    // bound: drained every frame, at most one entry per watched node between drains
     view_pending: Vec<(u32, bool)>,
     /// Where deferred work runs — M28/T28.3.
     ///
@@ -451,6 +455,7 @@ pub struct Host<A: App, R: Retention = Incremental, I: Invalidation = fulgurite:
     timer_coalesced: u64,
     /// Every job spawned and not yet landed — M47/T47.3. Its length is
     /// the in-flight count ([`Host::in_flight`]).
+    // bound: one entry per job in flight, removed as it lands
     ledger: fulgurite::spawn::Ledger<A::Msg>,
     /// Spawns refused for want of a spawner. Counted for the same reason
     /// the inbox counts refusals: a silent drop is the failure a gate
@@ -468,6 +473,7 @@ pub struct Host<A: App, R: Retention = Incremental, I: Invalidation = fulgurite:
     unknown_kind: usize,
     /// What the host has already started — M28/T28.10. Diffed each frame
     /// against what the application declares.
+    // bound: the subscriptions the application declares, diffed each frame
     running: Vec<(u64, u64)>,
     /// The part of `running` whose job never started (M94/T94.24,
     /// R-h-close-41): `job_for` had none, or no spawner was installed.
@@ -475,6 +481,7 @@ pub struct Host<A: App, R: Retention = Incremental, I: Invalidation = fulgurite:
     /// (a refusal is reported once), and kept here so it is neither
     /// counted running nor counted stopped. [`Host::set_spawner`] takes
     /// back the ones that have a job, so they start on the next frame.
+    // bound: declared subscriptions that have no job, at most one each
     unstarted: Vec<(u64, u64)>,
     /// Subscriptions started and stopped, since the host was made. A
     /// test reads the pair; a start that repeats every frame is the
@@ -482,8 +489,11 @@ pub struct Host<A: App, R: Retention = Incremental, I: Invalidation = fulgurite:
     /// becomes visible.
     sub_started: usize,
     sub_stopped: usize,
+    // bound: one per node of the tree, sized at construction
     pub styles: Vec<Style>,
+    // bound: one per node of the tree, sized at construction
     pub states: Vec<NodeState>,
+    // bound: rebuilt every frame (cleared, then refilled), so its capacity is the largest frame's
     pub list: DisplayList,
     /// Focus, pointer capture and modifier state.
     ///
@@ -521,6 +531,7 @@ pub struct Host<A: App, R: Retention = Incremental, I: Invalidation = fulgurite:
     /// since M34/T34.2 — the type the window runs by default
     /// (`session::DefaultInval`, chosen per program since M55/T55.4) — so
     /// a headless `Host<A>` and a window draw with one strategy.
+    // bound: its widget states are one per node of the tree, and its input queue is a fixed ring
     pub driver: HostDriver<R, I>,
     /// Surface size in **physical** pixels — what a window reports.
     size: (u32, u32),
@@ -554,11 +565,13 @@ pub struct Host<A: App, R: Retention = Incremental, I: Invalidation = fulgurite:
     /// A `SheetBuf` since M62/T62.7a: sorted when it is taken, with what
     /// it names beside it, so the driver is handed it on a pointer move
     /// without a walk.
+    // bound: the sheet as last set, replaced whole
     sheet: fulgurite::style::SheetBuf,
     /// What [`fulgurite::style::lint_sheet_deep`] found in `sheet`:
     /// rules whose selector matches nothing, or that set only fields no
     /// matched node reads. The agent reports them as `W1010`.
     #[cfg(feature = "lint")]
+    // bound: the last sheet's findings, replaced on each `set_stylesheet`
     sheet_findings: Vec<fulgurite::style::SheetFinding>,
     /// The palette every look is resolved against — M25/T25.3.
     ///
@@ -570,6 +583,7 @@ pub struct Host<A: App, R: Retention = Incremental, I: Invalidation = fulgurite:
     /// [`Host::set_palette`] can re-resolve its role-named stops. What
     /// paint reads is the resolved copy in the frame list
     /// (`DisplayList::fills`), which [`Host::fills`] answers.
+    // bound: the sheet's fill table, replaced with it
     fill_table: Vec<fulgurite::style::Fill>,
     /// The program's shader table — M83/T83.4 ([`Host::set_shaders`]).
     /// Never read by the frame: a backend gets it through
@@ -661,6 +675,7 @@ pub struct Host<A: App, R: Retention = Incremental, I: Invalidation = fulgurite:
     source_root: Option<&'static str>,
     /// Jobs a boot function returned before any spawner existed. Started
     /// by [`Host::set_spawner`]; see [`Host::hold_until_spawner`].
+    // bound: jobs a boot returned before a spawner existed, drained once by `set_spawner`
     held: Vec<fulgurite::spawn::Job<A::Msg>>,
 }
 

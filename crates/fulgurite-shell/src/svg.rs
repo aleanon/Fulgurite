@@ -41,6 +41,7 @@ use fulgurite::display::{Cmd, Color, GradAxis, GradKind, ImageId, PathEl, Rect, 
 use fulgurite::retain::Damage;
 
 /// Renders a frame to SVG.
+// bound: one document, made per render and taken by the caller
 pub struct Svg {
     /// The document so far.
     out: String,

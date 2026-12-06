@@ -88,6 +88,7 @@ impl raster::Math for Std {
 pub struct Canvas {
     pub width: u32,
     pub height: u32,
+    // bound: width x height x 4 bytes, resized with the surface
     pub pixels: Vec<u8>,
     /// The blur's working buffers, kept across frames — M26/T26.13.
     /// Private: it is scratch, and a caller that resized it would be
@@ -104,6 +105,7 @@ pub struct Canvas {
     /// on the workers (`tests/alloc_gate_threads.rs`). Grows to the
     /// worker count on the first banded frame and never shrinks.
     #[cfg(feature = "threads")]
+    // bound: one scratch pair per band worker
     bands: Vec<(GlassScratch, PathScratch)>,
     /// What text is drawn through, when there is a face: a painter over
     /// some font stack, by the core's [`TextPaint`] — M92/T92.16
@@ -173,6 +175,7 @@ pub struct Canvas {
 /// grow: a window is resized rarely and a panel's source rect is
 /// bounded by it, so the steady state after the first frame is zero.
 #[derive(Default)]
+// bound: cleared at each glass draw, so its capacity is the largest panel's
 pub(crate) struct GlassScratch {
     a: Vec<u16>,
     b: Vec<u16>,
@@ -203,6 +206,7 @@ pub(crate) struct TextState {
     generation: u32,
     /// The raster's visible runs, in command order: (command index, range
     /// into `kept`'s placements).
+    // bound: the raster's visible runs, cleared at each raster
     runs: Vec<(u32, u32, u32)>,
     /// Every run's placements, kept across rasters (M92/T92.15).
     kept: crate::glyphs::RunStore,
@@ -3388,6 +3392,7 @@ const JOIN_SIDES: usize = 16;
 /// allocates nothing (the `alloc_gate.rs` rule): the accumulation rows,
 /// the flattened points, the subpaths, and the coverage it answers.
 #[derive(Default)]
+// bound: cleared at each path fill, so its capacity is the largest path's
 pub struct PathScratch {
     acc: Vec<f32>,
     pts: Vec<Point>,

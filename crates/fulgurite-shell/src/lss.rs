@@ -165,6 +165,7 @@ pub fn load_fills_str(file: &str, src: &str) -> Result<Vec<fulgurite::style::Fil
 /// top-level rules from the file, and not its media blocks
 /// (`docs/plan-lss-parity.md` T64.7).
 #[derive(Clone, Debug, PartialEq)]
+// bound: a parsed sheet's value, replaced when the sheet is
 pub struct MediaBlock {
     pub any: Vec<style::MediaQuery>,
     pub rules: Vec<Rule>,

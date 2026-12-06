@@ -93,8 +93,10 @@ pub struct ShaderStats {
 /// until the first table that compiles anything.
 #[derive(Default)]
 pub(crate) struct Shaders {
+    // bound: one per shader the program registers, replaced by `set_shaders`
     pipes: Vec<Pipe>,
     /// `ShaderId` → index into `pipes`; `None` for a refused entry.
+    // bound: one per shader the program registers, replaced by `set_shaders`
     ids: Vec<Option<usize>>,
     /// Frame and uniform slots for every bracket of a frame, written once
     /// per frame.
