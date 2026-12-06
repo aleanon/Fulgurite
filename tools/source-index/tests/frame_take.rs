@@ -30,8 +30,10 @@
 //!   parameter, judged by scanning that callee's body, transitively: an
 //!   `_into` function that clears and refills is in-place reuse, not a take.
 //!
-//! A take bound by a `let` passes when something is put back into the same
-//! place in that function (`place = ..`, or swapped or replaced back). A
+//! A take passes when the binding it produced (`let v = mem::take(..)`, or
+//! the local it was swapped with) is put back into the same place in that
+//! function (`place = v`, or swapped or replaced back); **a fresh value put
+//! back (`self.pending = Vec::new()`) is not the binding, and fails**. A
 //! drain-collect and a `split_off` pass only with a reason. Any take may
 //! carry `// take: <reason>` on its line or the two above, saying why it
 //! keeps no buffer a frame reuses.
@@ -422,7 +424,7 @@ fn read(ix: &Index, ty: &Types, f: &FnDef, lines: &[String]) -> Read {
             let binding = b.bound.get(&(t.line, t.col));
             // Put back somewhere other than the take itself (a swap with a
             // local records both at the one call).
-            let back = |_: &String| b.put.iter().any(|(p, _, l, c)| *p == t.place && (*l, *c) != (t.line, t.col));
+            let back = |v: &String| b.put.iter().any(|(p, w, l, c)| *p == t.place && w == v && (*l, *c) != (t.line, t.col));
             !(t.restorable && binding.is_some_and(back))
         })
         .cloned()

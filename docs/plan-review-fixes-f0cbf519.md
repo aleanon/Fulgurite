@@ -1919,6 +1919,16 @@ decision.
   window) carry reasons. Red: R7's three in `after_dispatch` left the
   script at "33 takes", rc 0; the index names each.
 
+- **T98.15, R-m-gates-5: a put-back is the binding the take produced.**
+  The script, and the index scan's first commit, counted any assignment
+  to the taken place as a put-back, so `let t = mem::take(p); *p =
+  Vec::new();` passed and freed the buffer all the same. A take now
+  passes only when the binding its `let` gave it (or the local it was
+  swapped with) is assigned, swapped or replaced back into the same place
+  elsewhere in the function (`place = v`, `place = Some(v)`). Clean: the
+  same 16 takes pass. The fresh-put-back plant, green under the first
+  commit's rule, is red.
+
 ## Appendix — every finding, its task and its status
 
 <!-- ledger:start -->
