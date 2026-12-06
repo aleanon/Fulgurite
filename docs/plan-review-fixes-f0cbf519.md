@@ -1981,6 +1981,21 @@ decision.
   `bound:` line dropped stayed green under R-m-gpu-1's rule and is named
   now.
 
+- **T98.16 builds M99's T99.21 (R-n-gates-1, Q11): the churn gates bound
+  the growth a frame.** As planned (16 B a frame by least squares, a window
+  at least as long as everything before it, the ratio printed), with two
+  departures the clean tree forced. **A sample is the least live heap of
+  its block of frames**, not the heap at the block's end: the GPU's heap is
+  a sawtooth (its placed-run store fills about 750 B a frame and empties
+  every ~4,000 frames), and a fit through instantaneous samples read 6.9 B
+  a frame or -9.4 depending on where they fell; a store that never evicts
+  raises every trough. **The GPU's window is 40,000 frames** (was 20,000),
+  so each of its eight blocks holds a whole tooth. Clean: canvas 0.150 B a
+  frame, GPU 0.944 (quiet) and 0.150 / 0.641 under 64 busy loops. Plants:
+  one 64 B box a frame reads 75.9 B a frame on the canvas (`build`) and
+  78.1 on the GPU (`slow`); twice the warm heap passed both (1.200x,
+  1.319x). The atlases keep the 2x ratio bound.
+
 ## Appendix — every finding, its task and its status
 
 <!-- ledger:start -->

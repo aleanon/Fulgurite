@@ -10,10 +10,14 @@
 //! the renderer was made, so the face and the images are not in it) of changing text, images and
 //! paths, each frame's content new (a counter's digits, an image id and
 //! size from a rotating set of 64, a path whose control point moves), and
-//! the second figure must stay under the first times [`FACTOR`], which was
-//! written before the first run. A store that never evicts grows with the
-//! frames and fails it; a store bounded by bytes or by a per-frame clear
-//! does not.
+//! **the growth a frame must stay at or under [`SLOPE`] (16 B)**: the
+//! least-squares slope through [`SAMPLES`] troughs of the live heap across
+//! a window at least as long as everything before it (M99/T99.21,
+//! R-n-gates-1). A store that never evicts raises every trough and fails
+//! it; a store bounded by bytes or by a per-frame clear does not. The
+//! ratio of the two figures, M97/T97.12's bound against [`FACTOR`], is
+//! printed as information: one 64 B allocation kept a frame read 1.2x and
+//! passed it, and reads about 76 B a frame here.
 //!
 //! **Since M98/T98.16 every frame also draws glass (frosted and liquid in
 //! turn), a gradient and, with `shader`, a shader bracket, and the surface
@@ -71,9 +75,36 @@ fn live() -> isize {
     LIVE.load(Ordering::Relaxed)
 }
 
-/// The bound: the live heap after the churn, over the live heap after the
-/// warm-up. Written before the first run, not fitted to it.
+/// The live heap after the churn over the live heap after the warm-up:
+/// M97/T97.12's bound, printed as information since M99/T99.21.
 const FACTOR: f64 = 2.0;
+/// **The bound: growth a frame**, the least-squares slope of the live heap
+/// over the churn window, in bytes a frame — M99/T99.21
+/// (`docs/plan-review-fixes-a78486f0.md`, R-n-gates-1, Q7). Written before
+/// the run: a quarter of the 64 B plant, and a store growing 16 B a frame
+/// for a day at 60 fps holds 83 MB. The ratio bound before it (twice the
+/// warm heap, M97/T97.12) passed a store growing 280 B a frame, because the
+/// warm heap is dominated by stores already at their caps.
+const SLOPE: f64 = 16.0;
+/// Samples across the window (k >= 8), **each the least live heap of its
+/// block of frames**: the trough a block's evictions leave. The GPU's heap
+/// is a sawtooth (its placed-run store fills about 750 B a frame and
+/// empties every ~4,000 frames, 2.6 MB of swing), and a fit through
+/// instantaneous samples read 6.9 B a frame or -9.4 depending on where the
+/// samples fell in the teeth; a store that never evicts raises every
+/// trough by what it keeps, and a bounded one returns to it. A block is
+/// longer than a tooth on both renderers (`FRAMES / SAMPLES`).
+const SAMPLES: usize = 8;
+
+/// The least-squares slope through `pts`, each a (frame, bytes) pair.
+fn slope(pts: &[(f64, f64)]) -> f64 {
+    let n = pts.len() as f64;
+    let (mx, my) = (pts.iter().map(|p| p.0).sum::<f64>() / n, pts.iter().map(|p| p.1).sum::<f64>() / n);
+    let sxy: f64 = pts.iter().map(|p| (p.0 - mx) * (p.1 - my)).sum();
+    let sxx: f64 = pts.iter().map(|p| (p.0 - mx) * (p.0 - mx)).sum();
+    sxy / sxx
+}
+
 const WARM: usize = 500;
 const FRAMES: usize = 10_000;
 const W: u32 = 320;
@@ -172,17 +203,28 @@ fn the_canvas_keeps_a_bounded_heap_under_churn() {
         draw(&mut c, &mut l, k);
     }
     let warm = live() - base;
-    for k in WARM..WARM + FRAMES {
-        draw(&mut c, &mut l, k);
+    // The window: at least as long as everything before it, so a store
+    // that doubles once in it is inside it; SAMPLES troughs across it.
+    const { assert!(FRAMES >= WARM && SAMPLES >= 8, "setup: the window must be at least as long as the warm-up, with 8 samples or more") };
+    let mut pts = Vec::new();
+    for s in 0..SAMPLES {
+        let (a, b) = (WARM + s * FRAMES / SAMPLES, WARM + (s + 1) * FRAMES / SAMPLES);
+        let mut least = isize::MAX;
+        for k in a..b {
+            draw(&mut c, &mut l, k);
+            least = least.min(live() - base);
+        }
+        pts.push((b as f64, least as f64));
     }
     let after = live() - base;
-    let bound = (warm as f64 * FACTOR) as isize;
+    let per_frame = slope(&pts);
+    let samples: Vec<i64> = pts.iter().map(|p| p.1 as i64).collect();
     println!(
-        "churn, canvas: the renderer holds {warm} B of live heap (above {base} B of face, images and buffers) after {WARM} warm frames, {after} B after {FRAMES} more of new text, \
-         images and paths ({:+} B, {:.3}x; bound {FACTOR}x, {bound} B)",
+        "churn, canvas: the renderer holds {warm} B of live heap (above {base} B of face, images and buffers) after {WARM} warm frames, {after} B after {FRAMES} more \
+         ({:+} B, {:.3}x, bound {FACTOR}x printed only); samples {samples:?}; growth {per_frame:.3} B a frame by least squares (bound {SLOPE} B a frame)",
         after - warm,
         after as f64 / warm as f64
     );
     assert!(warm > 0, "setup: the counter saw no heap");
-    assert!(after <= bound, "the canvas's live heap grew from {warm} B to {after} B over {FRAMES} frames, over {FACTOR}x");
+    assert!(per_frame <= SLOPE, "the canvas's live heap grew {per_frame:.3} B a frame over {FRAMES} frames, over {SLOPE} B a frame: {samples:?}");
 }
