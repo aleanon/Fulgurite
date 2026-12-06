@@ -821,7 +821,7 @@ impl<S: TextBuffer> TextArea<S> {
             let start = cl[k].byte as usize;
             let next = k + cl[k..].partition_point(|c| c.line == line);
             let end = cl.get(next).map_or(text.len(), |c| c.byte as usize);
-            let run = text.get(start..end.max(start)).unwrap_or("").trim_end_matches(['\n', '\r']);
+            let run = text.get(start..end.max(start)).unwrap_or("").trim_end_matches(fulgurite::text::ends_line);
             if !run.is_empty() {
                 let top = inner[1] + line as f32 * lh - self.scroll;
                 // The byte goes with each line (M80/T80.2): a one-line run
@@ -893,7 +893,7 @@ impl<S: TextBuffer> TextArea<S> {
             let next = k + cl[k..].partition_point(|c| c.line == line);
             let end = cl.get(next).map_or(text.len(), |c| c.byte as usize);
             let whole = text.get(start..end.max(start)).unwrap_or("");
-            let run = whole.trim_end_matches(['\n', '\r']);
+            let run = whole.trim_end_matches(fulgurite::text::ends_line);
             // A line paint lays out by the document's own rule keeps the
             // document's clusters: the decision is the same, and shaping
             // it again would double the shaper's cost on a mixed document
@@ -1019,7 +1019,7 @@ impl<S: TextBuffer> TextArea<S> {
         let end_of = |cx: &mut LayoutCx, k: usize| {
             let c = cl[k];
             let to = cl.get(k + 1).map_or(text.len(), |n| n.byte as usize);
-            let ch = text.get(c.byte as usize..to).unwrap_or("").trim_end_matches(['\n', '\r']);
+            let ch = text.get(c.byte as usize..to).unwrap_or("").trim_end_matches(fulgurite::text::ends_line);
             let w = if ch.is_empty() { 0.0 } else { cx.text.measure_weighted(ch, px, weight, f32::INFINITY).w };
             if c.rtl { c.x - w } else { c.x + w }
         };
@@ -1427,6 +1427,15 @@ impl<S: TextBuffer> Node for TextArea<S> {
             // it arrives whole through `Node::paste` (M45/T45.7) — never as
             // an `Event::Text`, which refuses control characters here.
             Event::Key { key: Key::Enter, down: true } => {
+                self.insert("\n");
+                true
+            }
+            // **A separator typed is a newline** (M98/T98.6,
+            // R-m-widgets-text-1): U+2028 and U+2029 are characters, not
+            // control, and every measurer breaks at them, while this
+            // field's line helpers read only `'\n'`. Kept raw, the caret's
+            // line and the painted lines disagreed.
+            Event::Text { ch } if fulgurite::text::ends_line(*ch) && !ch.is_control() => {
                 self.insert("\n");
                 true
             }

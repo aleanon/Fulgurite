@@ -63,8 +63,10 @@
 //! - **rehover** — after content moved under a still pointer, the
 //!   hovered node is what is under the pointer. A case that moved nothing
 //!   is not judged; a cell with no moving case fails.
-//! - **filter** — no control character reaches a single-line field's
-//!   value, nor any but the line break a multi-line one's: what its paste
+//! - **filter** — no control character and no line ending
+//!   (`fulgurite::text::ends_line`'s set, iterated, M98/T98.6) reaches a
+//!   single-line field's value, nor any but `'\n'` a multi-line one's:
+//!   what its paste
 //!   keeps (read back by Ctrl+A and `Host::copy`). Every focused node with
 //!   a caret is a field.
 //! - **marked** — the two strategies agree after every input.
@@ -2332,6 +2334,11 @@ const MULTI: [&str; 1] = ["textarea"];
 
 #[test]
 fn filter() {
+    use fulgurite::text::ends_line;
+    // Every character the predicate names, read from it rather than
+    // listed here.
+    let ends: Vec<char> = (0..=0xFFFFu32).filter_map(char::from_u32).filter(|&c| ends_line(c)).collect();
+    println!("filter: the predicate's line endings {ends:?}");
     let mut out = Out::default();
     let probe = Pair::new(vec![]);
     let cands = candidates(&probe.b);
@@ -2346,21 +2353,30 @@ fn filter() {
             continue;
         }
         let lines = MULTI.contains(&kind);
-        let bad = move |ch: char| ch.is_control() && !(lines && ch == '\n');
+        // **The predicate's set, not `is_control`** (M98/T98.6,
+        // R-m-widgets-text-1): U+2028 and U+2029 are not control
+        // characters, and every measurer breaks a line at them.
+        let bad = move |ch: char| (ch.is_control() || ends_line(ch)) && !(lines && ch == '\n');
         let who = name(&p.b, c);
         fields.push(format!("{who}{}", if lines { " (keeps line breaks)" } else { "" }));
+        let commit = format!("a{ENDS}b\tc", ENDS = ends.iter().collect::<String>());
+        let preedit = format!("\t{}", ends.iter().collect::<String>());
+        let paste = format!("x{}y\tz", ends.iter().collect::<String>());
+        let typed: Vec<char> = core::iter::once('\t').chain(ends.iter().copied()).collect();
         let cases: [Case; 4] = [
-            (V::Commit, "a commit of \"a\\nb\\tc\"", &|p: &mut Pair| {
-                each!(p, s => { s.h.compose(Composition::Commit("a\nb\tc")); s.pump() });
+            (V::Commit, "a commit of every line ending and a tab", &|p: &mut Pair| {
+                each!(p, s => { s.h.compose(Composition::Commit(&commit)); s.pump() });
             }),
-            (V::Preedit, "a preedit of \"\\t\"", &|p: &mut Pair| {
-                each!(p, s => { s.h.compose(Composition::Preedit("\t")); s.pump() });
+            (V::Preedit, "a preedit of a tab and every line ending", &|p: &mut Pair| {
+                each!(p, s => { s.h.compose(Composition::Preedit(&preedit)); s.pump() });
             }),
-            (V::Paste, "a paste of \"x\\ny\\tz\"", &|p: &mut Pair| {
-                each!(p, s => s.h.paste_taken_with("x\ny\tz", &mut s.m));
+            (V::Paste, "a paste of every line ending and a tab", &|p: &mut Pair| {
+                each!(p, s => s.h.paste_taken_with(&paste, &mut s.m));
             }),
-            (V::Text, "a typed '\\t'", &|p: &mut Pair| {
-                each!(p, s => s.ev(Event::Text { ch: '\t' }));
+            (V::Text, "a tab and every line ending, typed", &|p: &mut Pair| {
+                for &ch in &typed {
+                    each!(p, s => s.ev(Event::Text { ch }));
+                }
             }),
         ];
         for (v, what, act) in cases {

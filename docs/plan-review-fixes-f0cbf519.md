@@ -1675,6 +1675,30 @@ decision.
   a compositor: no script injects keys under weston, so the window arm's
   call to `window_focus` is held by reading, as `deliver_key`'s is.
 
+- **T98.6: the two desktop measurers already agreed with the predicate;
+  the two core ones did not.** The sweep (`crates/fulgurite-shell/tests/line_ends.rs`)
+  shaped all 63,488 BMP scalars, each as `"a{c}a"` rather than in one
+  string (a run of 63,488 characters through bidi and the shaper would
+  make one character's break depend on its neighbours): Basic and Complex
+  broke at exactly the seven, `"a\r\na"` once; `BakedFace` at `'\n'`
+  only, and `BlockMetrics` at none. No `R-m-close` member: Basic and
+  Complex do not disagree. The core predicate is
+  `fulgurite::text::ends_line` (API addition, D4), which the Shaper's
+  `line_separator` now calls; `BlockMetrics` now lays out a line per hard
+  break (a behaviour change every stand-in measurement of a text with a
+  newline sees; the workspace's 2,551 tests did not move). A `TextArea`
+  takes a typed U+2028 or U+2029 as `'\n'`, and a typed control
+  character stays refused (a newline is typed as Enter). The firmware
+  cost is +68 B of `size` (+88 on `firmware_interactive`), under K4's
+  550; four rows of `docs/results-embedded.md` were re-recorded.
+- **T98.6's index half is M98b's** (rule 13): every literal `'\n'`,
+  `split('\n')`, `find('\n')` and `lines()` in the widgets crate listed
+  by T98.7's index, each the predicate or a reason. Known today and left
+  for it: `rich.rs`'s two `split('\n')` (Markdown source and rich text),
+  `TextArea`'s logical-line helpers (correct while its value holds only
+  `'\n'`, which the filters now guarantee), `edit.rs`'s line bounds, and
+  `PickList`'s type-ahead `Event::Text` arm.
+
 ## Appendix — every finding, its task and its status
 
 <!-- ledger:start -->

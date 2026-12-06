@@ -35,8 +35,11 @@ pub const ELLIPSIS: &str = "…";
 ///
 /// `mark` reserves room for [`ELLIPSIS`] (`TextOverflow::Ellipsis`);
 /// without it (`Clip`) the prefix may take the whole room. **A hard line
-/// break ends the visible line and counts as overflow**, so a text with a
-/// `'\n'` is always cut, at or before it. A trailing space is dropped
+/// break ends the visible line and counts as overflow**, so a text with
+/// one is always cut, at or before it. A hard break is every character
+/// [`fulgurite::text::ends_line`] names, the set every measurer breaks at
+/// (M98/T98.6, R-m-widgets-text-1: only `'\n'` was, so a label holding
+/// U+2028 or a lone `'\r'` laid out on two lines, uncut). A trailing space is dropped
 /// before the mark ("Inbox …" is a gap), and `end` is always a grapheme
 /// boundary (a `char` boundary in the leaf tier), so the slice is valid
 /// and keeps whole characters.
@@ -50,8 +53,8 @@ pub fn cut(m: &mut dyn TextMeasure, text: &str, px: f32, weight: f32, room: f32,
     // (its `Debug` escaping and the Unicode printable tables) into the leaf
     // firmware for a panic that cannot happen — 3 KB of `.rodata`
     // measured on the first build (`docs/results-embedded.md` M80/T80.3).
-    let line = match text.find('\n') {
-        Some(n) => text.get(..n).unwrap_or(text),
+    let line = match text.char_indices().find(|&(_, c)| fulgurite::text::ends_line(c)) {
+        Some((n, _)) => text.get(..n).unwrap_or(text),
         None => text,
     };
     let mut w = |s: &str| if s.is_empty() { 0.0 } else { m.measure_weighted(s, px, weight, f32::INFINITY).w };

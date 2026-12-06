@@ -393,6 +393,12 @@ required-features = ["agent", "fonts"]
 name = "paint_shaped"
 required-features = ["shaping", "fonts"]
 
+# M98/T98.6: every measurer, Basic and Complex among them, breaks a line
+# at `fulgurite::text::ends_line`'s set and only there.
+[[test]]
+name = "line_ends"
+required-features = ["shaping", "fonts"]
+
 # M81/T81.5: caret, selection and hit test over bidi runs, on a stack in
 # Complex mode.
 [[test]]

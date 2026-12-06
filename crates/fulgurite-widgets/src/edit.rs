@@ -111,11 +111,20 @@ pub(crate) fn next_boundary(s: &str, at: usize) -> Option<usize> {
 /// (`\r\n` and a lone `\r` normalised). A single-line field passes
 /// `false` and keeps no line break at all.
 ///
+/// **A line ending is every character [`fulgurite::text::ends_line`]
+/// names** (M98/T98.6, R-m-widgets-text-1), the set every measurer
+/// breaks at: until then the filter asked `is_control`, and the line and
+/// paragraph separators U+2028 and U+2029 are not control characters, so
+/// a single-line field kept them and laid its value out on three lines.
+/// A multi-line field keeps each as `'\n'`, the one break its line
+/// helpers read.
+///
 /// Borrowed when nothing is dropped, which is the common paste; an owned
 /// copy otherwise. The leaf profile has no allocator to copy into, so
 /// there it keeps the text up to the first character it would drop.
 pub(crate) fn printable(text: &str, lines: bool) -> Str<'_> {
-    let clean = |c: char| !c.is_control() || (lines && c == '\n');
+    let ends = fulgurite::text::ends_line;
+    let clean = |c: char| !(c.is_control() || ends(c)) || (lines && c == '\n');
     if !text.contains('\r') && text.chars().all(clean) {
         return Str::Borrowed(text);
     }
@@ -131,6 +140,7 @@ pub(crate) fn printable(text: &str, lines: bool) -> Str<'_> {
                     }
                     out.push('\n');
                 }
+                c if lines && ends(c) => out.push('\n'),
                 c if clean(c) => out.push(c),
                 _ => {}
             }

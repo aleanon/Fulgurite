@@ -439,7 +439,7 @@ impl<S: TextBuffer, K: InputKind> TextInput<S, K> {
         #[cfg(feature = "editing")]
         let text: &str = &kept;
         #[cfg(not(feature = "editing"))]
-        if text.chars().any(char::is_control) {
+        if text.chars().any(|c| c.is_control() || fulgurite::text::ends_line(c)) {
             return had.is_some();
         }
         if text.is_empty() {
@@ -1165,7 +1165,10 @@ impl<S: TextBuffer, K: InputKind> Node for TextInput<S, K> {
                 false
             }
             Event::Text { .. } | Event::Key { key: Key::Backspace | Key::Delete, down: true } if self.read_only => false,
-            Event::Text { ch } if !ch.is_control() => {
+            // A single line keeps no line ending (M98/T98.6,
+            // R-m-widgets-text-1): U+2028 and U+2029 are not control
+            // characters, and every measurer breaks at them.
+            Event::Text { ch } if !ch.is_control() && !fulgurite::text::ends_line(*ch) => {
                 let mut buf = [0u8; 4];
                 self.insert(ch.encode_utf8(&mut buf));
                 true

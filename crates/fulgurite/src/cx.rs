@@ -405,24 +405,48 @@ pub trait TextMeasure {
 }
 
 /// The stand-in used until a shaping stack is composed in: a fixed
-/// advance per byte and a single line. Deliberately crude, and the only
-/// thing that has to change for real text to work.
+/// advance per byte, a line per hard break. Deliberately crude, and the
+/// only thing that has to change for real text to work.
+///
+/// **A line ends at every character [`crate::text::ends_line`] names**
+/// (M98/T98.6, R-m-widgets-text-1), `"\r\n"` once, as every other
+/// measurer has it: until then the stand-in laid any text on one line, so
+/// a box measured with it disagreed with the same box under a face. The
+/// break's own bytes take no width.
 #[derive(Default, Debug)]
 pub struct BlockMetrics;
 
 impl TextMeasure for BlockMetrics {
     fn measure(&mut self, text: &str, size: f32, max_w: f32) -> Size {
         let advance = size * 0.5;
-        let natural = advance * text.len() as f32;
-        if max_w <= 0.0 || natural <= max_w {
-            return Size { w: natural, h: size };
+        let (mut w, mut lines, mut run) = (0.0f32, 0.0f32, 0usize);
+        let mut chars = text.chars().peekable();
+        loop {
+            let c = chars.next();
+            let ends = c.is_some_and(|c| crate::text::ends_line(c) && !(c == '\r' && chars.peek() == Some(&'\n')));
+            if c.is_some() && !ends {
+                // The `'\r'` of a `"\r\n"` takes no width either.
+                run += if c == Some('\r') { 0 } else { c.map_or(0, char::len_utf8) };
+                continue;
+            }
+            // One line, or this line's wrap by character count — enough
+            // to make wrapping *happen*, so the layout model is
+            // exercised; a real shaper breaks on grapheme and word
+            // boundaries.
+            let natural = advance * run as f32;
+            if max_w <= 0.0 || natural <= max_w {
+                w = w.max(natural);
+                lines += 1.0;
+            } else {
+                let per_line = crate::num::floor(max_w / advance).max(1.0);
+                w = max_w;
+                lines += crate::num::ceil(run as f32 / per_line);
+            }
+            run = 0;
+            if c.is_none() {
+                return Size { w, h: size * lines };
+            }
         }
-        // Wrap by character count — enough to make wrapping *happen*, so
-        // the layout model is exercised; a real shaper breaks on grapheme
-        // and word boundaries.
-        let per_line = crate::num::floor(max_w / advance).max(1.0);
-        let lines = crate::num::ceil(text.len() as f32 / per_line);
-        Size { w: max_w, h: size * lines }
     }
 }
 

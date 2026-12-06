@@ -272,9 +272,12 @@ fn rtl_class(c: char) -> bool {
 }
 
 /// A character that ends a line by itself: it draws nothing and takes
-/// no width.
+/// no width. **Core's [`fulgurite::text::ends_line`]** since M98/T98.6,
+/// so the set the widgets filter by is this one; the break itself comes
+/// from `unicode_linebreak`'s mandatory class, and
+/// `crates/fulgurite-shell/tests/line_ends.rs` holds the two equal.
 fn line_separator(c: char) -> bool {
-    matches!(c, '\n' | '\r' | '\u{b}' | '\u{c}' | '\u{85}' | '\u{2028}' | '\u{2029}')
+    fulgurite::text::ends_line(c)
 }
 
 impl Shaper {

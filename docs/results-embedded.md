@@ -57,7 +57,7 @@ that produces real sections.
 
 | | Threshold | Measured (`size`, gated) | `release` (recorded, not gated) | |
 |---|---:|---:|---:|---|
-| `.text` | ≤ 46 KB | **17,230 B** (16.8 KB) | 34,414 B | **pass**, at 36.6% of budget; re-measured 2026-12-04 with the binaries table below (M96/T96.18; +56 B over M95 and M96, inside the tolerance, not attributed per commit). It read 17,174 B at M94c's close (`a16b624a`), when `check_text.sh` read 1.15% against its 1% tolerance. The firmware was built at each of M94's 59 commits that touch firmware-reachable code: it read 17,126 B at M64's close (`282f4ac4`), and one M94 commit moved it, `994cfc8e` (+48 B, R-h-widgets-4: a `Button`'s label is measured in the room it is painted in). The +148 B from 16,978 to 17,126 came in M62–M64, each step inside the tolerance, and is not attributed per commit here. The `release` figure is the names build's, held since M96/T96.18 (32,110 B until then). Before that it was 16,978 B, re-measured 2026-11-21 at M92 group 8 (T92.69 to T92.72; "M92 group 8's firmware cost" below has what moved it). It was 17,358 B (`release` 33,482) at M92/T92.96's close, 2026-11-20. It was 17,092 B (`release` 31,770) at the D15 switch, 2026-11-18. The growth is T92.96's: +668 B when a measurer's answers were first held finite (`fbc650a5`), +348 B with those checks out of line (`2ee97456`, K4 below), and 0 B for `TextInput`'s kind once it became a type (`701e84f7`). The `release` figure is T92.44's, taken before the checks moved out of line, and was not re-measured |
+| `.text` | ≤ 46 KB | **17,230 B** (16.8 KB) | 34,826 B | **pass**, at 36.6% of budget; the `release` figure re-measured 2026-12-06 (M98/T98.6, 34,414 B until then; the binaries table below has why); re-measured 2026-12-04 with the binaries table below (M96/T96.18; +56 B over M95 and M96, inside the tolerance, not attributed per commit). It read 17,174 B at M94c's close (`a16b624a`), when `check_text.sh` read 1.15% against its 1% tolerance. The firmware was built at each of M94's 59 commits that touch firmware-reachable code: it read 17,126 B at M64's close (`282f4ac4`), and one M94 commit moved it, `994cfc8e` (+48 B, R-h-widgets-4: a `Button`'s label is measured in the room it is painted in). The +148 B from 16,978 to 17,126 came in M62–M64, each step inside the tolerance, and is not attributed per commit here. The `release` figure is the names build's, held since M96/T96.18 (32,110 B until then). Before that it was 16,978 B, re-measured 2026-11-21 at M92 group 8 (T92.69 to T92.72; "M92 group 8's firmware cost" below has what moved it). It was 17,358 B (`release` 33,482) at M92/T92.96's close, 2026-11-20. It was 17,092 B (`release` 31,770) at the D15 switch, 2026-11-18. The growth is T92.96's: +668 B when a measurer's answers were first held finite (`fbc650a5`), +348 B with those checks out of line (`2ee97456`, K4 below), and 0 B for `TextInput`'s kind once it became a type (`701e84f7`). The `release` figure is T92.44's, taken before the checks moved out of line, and was not re-measured |
 | `.bss` + `.data` | zero framework symbols | **1 symbol, 4 B, exempted** | the same | **pass** — the fixture's own `SINK` (`scripts/bss.allow`) |
 | `.data` | 0 B | **0 B** in all six binaries | 0 B | **pass**; asserted by `scripts/check_bss.sh` since M52/T52.3 — the interactive and bind-only builds had 4 B, one binding's cache (F-NEW-1) |
 | `.rodata` | — | 11,480 B | 13,336 B | of which the baked face is most: 9,010 B of coverage (T13.7) and 95 records of 16 B. The `size` figure is M92/T92.42's ("The baked face draws" below: the record was 24 B and the section 12,236 B); the `release` one is the D15 switch's and was not re-measured |
@@ -133,13 +133,28 @@ span, and the comparisons stay) +204. The other +194 moved between the
 last record and `124ac58e` and is not attributed per commit. The
 `release` column, 61,610 B measured, is inside the 1% and is left.
 
+**Three `release` columns and `firmware_timer`'s `size` re-recorded
+2026-12-06 (M98/T98.6, R-m-widgets-text-1), each past the 1%.** `just
+firmware-delta e75b9c10`: the line-ending predicate
+(`fulgurite::text::ends_line`) in `BakedFace::shape` and `BlockMetrics`,
+which break at its seven characters where they broke at `'\n'` and at
+none, +68 B of `size` on `firmware`, `firmware_bind`, `firmware_cascade`
+and `firmware_timer`, +88 on `firmware_interactive`, +60 on
+`firmware_partial`; `.rodata` +0 on all seven. `firmware_timer`'s `size`
+read 21,190 B (+1.13% over 20,954, the rest of it from before this task
+and not attributed per commit). The `release` figures, measured by
+`check_text.sh`'s names build: `firmware` 34,414 to 34,826 B (+1.20%),
+`firmware_bind` 39,814 to 40,230 B (+1.04%), `firmware_timer` 40,370 to
+40,790 B (+1.04%); not measured per commit, so T98.6's share of each is
+not separated from the drift since M96/T96.18.
+
 | binary | `size` (gated) | of 46 KB | left under 47,104 B | `release` (recorded) |
 |---|---:|---:|---:|---:|
-| `firmware` | **17,230** | 36.6% | 29,874 | 34,414 |
+| `firmware` | **17,230** | 36.6% | 29,874 | 34,826 |
 | `firmware_interactive` | **36,544** | 77.6% | 10,560 | 61,498 |
-| `firmware_bind` | **21,882** | 46.5% | 25,222 | 39,814 |
+| `firmware_bind` | **21,882** | 46.5% | 25,222 | 40,230 |
 | `firmware_cascade` | **19,330** | 41.0% | 27,774 | 38,274 |
-| `firmware_timer` | **20,954** | 44.5% | 26,150 | 40,370 |
+| `firmware_timer` | **21,190** | 45.0% | 25,914 | 40,790 |
 | `firmware_partial` | **38,718** | 82.2% | 8,386 | 70,264 |
 
 ### `node_count` in every build — M92/T92.23 (2026-11-19)

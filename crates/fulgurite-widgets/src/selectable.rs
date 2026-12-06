@@ -350,7 +350,7 @@ impl<S: TextStorage> Node for Selectable<S> {
                     continue;
                 }
                 let to = self.clusters.get(k + 1).map_or(shown.len(), |n| n.byte as usize);
-                let ch = shown.get(c.byte as usize..to).unwrap_or("").trim_end_matches(['\n', '\r']);
+                let ch = shown.get(c.byte as usize..to).unwrap_or("").trim_end_matches(fulgurite::text::ends_line);
                 let w = if ch.is_empty() { 0.0 } else { cx.text.measure_weighted(ch, px, wt, f32::INFINITY).w };
                 while self.line_ends.len() < c.line as usize {
                     self.line_ends.push(c.x);

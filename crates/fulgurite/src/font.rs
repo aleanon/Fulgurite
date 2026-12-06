@@ -359,11 +359,14 @@ impl TextMeasure for BakedFace {
     /// Measure and report clusters, wrapping at `max_w`.
     ///
     /// Wraps at the last space that fits, hard-breaks a word with no
-    /// break in it, and starts a new line at every `'\n'` (M91, R-l-30:
-    /// until then a newline was a glyph the face lacks, so two lines
-    /// measured as one and ran together) — the minimum a text box needs
-    /// to be usable. Only `'\n'` breaks; a `'\r'` is a character the face
-    /// lacks, with no advance. **True
+    /// break in it, and starts a new line after every character
+    /// [`crate::text::ends_line`] names (M91, R-l-30: until then a newline
+    /// was a glyph the face lacks, so two lines measured as one and ran
+    /// together) — the minimum a text box needs to be usable. **The
+    /// predicate's whole set** since M98/T98.6 (R-m-widgets-text-1): until
+    /// then only `'\n'` broke, so a U+2028 or a lone `'\r'` laid out on
+    /// one line here and on two under the desktop's measurers. `"\r\n"` is
+    /// one break, at its `'\n'`, as the desktop's measurers have it. **True
     /// since M45/T45.12** (R10-F10): until then an overflow rewound only
     /// the widest-line counter, so the word's glyphs already placed
     /// stayed on the old line and the break landed mid-word, with the
@@ -400,7 +403,9 @@ impl TextMeasure for BakedFace {
 
         let mut chars = text.char_indices();
         while let Some((byte, ch)) = chars.next() {
-            if ch == '\n' {
+            // `"\r\n"` breaks once, at the `'\n'`: its `'\r'` is a
+            // character with no advance on the line it ends.
+            if crate::text::ends_line(ch) && !(ch == '\r' && chars.clone().next().is_some_and(|(_, c)| c == '\n')) {
                 // A hard break (M91, R-l-30). Its own cluster ends the
                 // line it breaks, and whatever follows -- the next
                 // character or the end of the text -- starts the next
@@ -431,7 +436,7 @@ impl TextMeasure for BakedFace {
                     // neither, and cost 4.5 KB of `.text` when tried.
                     let mut ww = adv;
                     for (_, c) in chars.clone() {
-                        if c == ' ' || c == '\n' {
+                        if c == ' ' || crate::text::ends_line(c) {
                             break;
                         }
                         ww += self.advance(c, size);

@@ -26,6 +26,26 @@ use alloc::vec::Vec;
 use crate::desc::Size;
 use crate::style::Style;
 
+/// **Whether `c` ends a line by itself** — M98/T98.6
+/// (`docs/plan-review-fixes-f0cbf519.md`, R-m-widgets-text-1).
+///
+/// Unicode's mandatory breaks (UAX #14's BK, CR, LF and NL classes): line
+/// feed, carriage return, vertical tab, form feed, next line, the line
+/// separator U+2028 and the paragraph separator U+2029. **Every measurer
+/// breaks a line at these and only these** — the two in this crate
+/// ([`crate::font::BakedFace`], [`crate::cx::BlockMetrics`]), the shell's
+/// fontdue stack and `fulgurite-text`'s shaper — and `\r\n` is one
+/// break, at the `\n`. The text widgets' filters and cuts ask it too: a
+/// single-line value keeps none of them, a multi-line one keeps each as
+/// `'\n'`, and an ellipsis ends the visible line at the first.
+/// `crates/fulgurite-shell/tests/line_ends.rs` shapes every scalar value
+/// of the Basic Multilingual Plane through all four and holds each to
+/// this set.
+#[inline]
+pub const fn ends_line(c: char) -> bool {
+    matches!(c, '\n' | '\r' | '\u{b}' | '\u{c}' | '\u{85}' | '\u{2028}' | '\u{2029}')
+}
+
 /// A value plus a dirty bit. Reads are transparent; every mutable access
 /// marks the node for re-measurement — §3's original `Dirty<String>`.
 #[derive(Debug, Default, Clone)]
