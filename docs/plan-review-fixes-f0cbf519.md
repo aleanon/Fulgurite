@@ -1629,7 +1629,7 @@ decision.
 | R-m-widgets-text-3 | S3 | T98.20 | open | the `selectable` exemption's reason is false (Q7) |
 | R-m-widgets-text-4 | S3 | T98.12 | open | the caret-span caller scan misses an alias |
 | R-m-widgets-text-5 | S4 | T98.31 | open | the stand-in's end caret at the byte width |
-| R-m-widgets-other-1 | S3 | T98.3 | open | a toast closes on a drag-off release |
+| R-m-widgets-other-1 | S3 | T98.3 | fixed | `f3ac38fb`: the captured release is judged against the ×'s band, both axes and bounds; matrix drag off x PointerUp 6 to 0 (the video track's 4 by design) |
 | R-m-widgets-other-2 | S3 | T98.2 | fixed | `fc81ca0d`: `Collapse` takes `cx.target == cx.node`; matrix bubble x Collapse 2 to 0, the column red on a guardless `SplitPane` |
 | R-m-widgets-other-3 | S3 | T98.36 | open | the combobox filter folds ASCII only |
 | R-m-widgets-other-4 | S3 | T98.19 | open | read only: six widgets with name-required roles cannot be named (Q8) |
@@ -1662,5 +1662,5 @@ decision.
 | R-m-critic-1 | S2 | T98.1 | fixed | shown red by T98.0's matrix, fixed in `663f6103`: a context request ends at the modal's root; ContextRequest 24, Touch 24, Key 54, ContextMenu 44 to 0 |
 | R-m-critic-2 | S3 | T98.0 | fixed | shown red (a planted `Event` variant left the matrix green), fixed in `248dfedc`: rows are core's kinds (Q6) |
 | R-m-close-1 | S3 | T98.1 | fixed | `2f2c7b5a`: `reveal` stops at the modal's root; trap Key 36, Default 6 to 0 |
-| R-m-close-2 | S4 | T98.3 | open | a `Toast`'s × takes presses across the right padding, outside its 20 px box |
+| R-m-close-2 | S4 | T98.3 | fixed | `d53261b1`: the ×'s box is the band `hit` answers; drag off 2 to 0 |
 <!-- ledger:end -->
