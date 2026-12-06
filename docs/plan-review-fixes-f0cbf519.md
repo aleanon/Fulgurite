@@ -1595,6 +1595,18 @@ decision.
   to a `Collapsible`: it is taken only when the section is shut, and what
   a shut section holds is hidden, which the pass refuses as a target. No
   case could show it, so the arm is unchanged.
+- **T98.3: the release is judged against the band `hit` answers, and
+  the column found the band and the ×'s box disagreeing.** The toast
+  keeps `close_box` (the ×'s column to its right edge, its height) and the
+  captured release must land inside it, both axes, both bounds. The
+  drag-off column then still had one red case: the × pressed at its own
+  right edge and dragged 8 px past its 20 px box lands in the right
+  padding, which `hit` answers with the × too. Filed as R-m-close-2.
+  The column's by-design members are R7's two others: the pickers (set
+  aside: a release over a picker's trigger with no press toggles its pad,
+  as in the cancel sweep) and the video's seek track
+  (`RELEASE_OFF_ACTS`: a drag's release seeks where it reached, as a
+  slider's does).
 
 ## Appendix — every finding, its task and its status
 
@@ -1645,4 +1657,5 @@ decision.
 | R-m-critic-1 | S2 | T98.1 | fixed | shown red by T98.0's matrix, fixed in `663f6103`: a context request ends at the modal's root; ContextRequest 24, Touch 24, Key 54, ContextMenu 44 to 0 |
 | R-m-critic-2 | S3 | T98.0 | fixed | shown red (a planted `Event` variant left the matrix green), fixed in `248dfedc`: rows are core's kinds (Q6) |
 | R-m-close-1 | S3 | T98.1 | fixed | `2f2c7b5a`: `reveal` stops at the modal's root; trap Key 36, Default 6 to 0 |
+| R-m-close-2 | S4 | T98.3 | open | a `Toast`'s × takes presses across the right padding, outside its 20 px box |
 <!-- ledger:end -->

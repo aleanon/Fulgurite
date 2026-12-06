@@ -711,8 +711,11 @@ pub struct Toast<S: TextStorage = &'static str> {
     measured: fulgurite::text::FoldedText,
     /// The ×'s node (M97/T97.7).
     close: ToastClose,
-    /// Where the ×'s column starts, in window coordinates, from `place`.
-    close_x: f32,
+    /// The band a press on the × lands in, in window coordinates, from
+    /// `place`: the ×'s column to the toast's right edge, the toast's
+    /// height — what `hit` answers with the ×'s node. A captured release
+    /// is judged against it, both axes, both bounds (M98/T98.3).
+    close_box: fulgurite::display::Rect,
 }
 
 impl<S: TextStorage + Default> Default for Toast<S> {
@@ -726,7 +729,7 @@ impl<S: TextStorage> Toast<S> {
     pub const CLOSE_W: f32 = 20.0;
 
     pub fn new(text: S) -> Self {
-        Toast { text, closable: false, hidden: false, remaining: None, on_close: false, width: 0.0, pad_right: 0.0, measured: fulgurite::text::FoldedText::new(), close: ToastClose, close_x: f32::INFINITY }
+        Toast { text, closable: false, hidden: false, remaining: None, on_close: false, width: 0.0, pad_right: 0.0, measured: fulgurite::text::FoldedText::new(), close: ToastClose, close_box: [f32::INFINITY; 4] }
     }
 
     /// Show it — for `ms` milliseconds, or until hidden when `None` (or
@@ -971,7 +974,7 @@ impl<S: TextStorage> Node for Toast<S> {
     fn place(&mut self, at: Point, _style: &[Style], st: &mut [NodeState], i: usize) {
         st[i].pos = at;
         let x0 = at.x + self.width - self.pad_right - self.extra();
-        self.close_x = x0;
+        self.close_box = [x0, at.y, at.x + self.width, at.y + st[i].size.h];
         st[i + Self::CLOSE].pos = Point { x: x0, y: at.y };
     }
 
@@ -1047,9 +1050,14 @@ impl<S: TextStorage> Node for Toast<S> {
             }
             // The release comes to whichever node the press captured, with
             // that node's `target`, so it is judged by where it is: inside
-            // the ×'s column, as `place` put it.
-            fulgurite::Event::PointerUp { x, .. } => {
-                let hit = core::mem::take(&mut self.on_close) && self.closable && *x >= self.close_x;
+            // the ×'s band, as `place` put it, on both axes and against
+            // both bounds (M98/T98.3, R-m-widgets-other-1). It tested
+            // `x >= close_x` alone, so a press on the ×, a drag down off
+            // the toast or right past it, and a release there closed it.
+            fulgurite::Event::PointerUp { x, y, .. } => {
+                let b = self.close_box;
+                let inside = *x >= b[0] && *x < b[2] && *y >= b[1] && *y < b[3];
+                let hit = core::mem::take(&mut self.on_close) && self.closable && inside;
                 hit && self.hide()
             }
             fulgurite::Event::Key { key: fulgurite::event::Key::Enter | fulgurite::event::Key::Space, down: true } => {

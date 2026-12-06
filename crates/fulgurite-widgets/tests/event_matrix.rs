@@ -105,6 +105,15 @@
 //!   scroller's (`SCROLLS_A_PAGE`) and a part's disclosure its owner's
 //!   (`TAKEN_BY_ITS_OWNER`); `Default` and `ContextMenu` bubble by design
 //!   and are `Na`, each reason held by a printed count of cases that did.
+//! - **drag off** — a release is judged where it lands (M98/T98.3,
+//!   R-m-widgets-other-1): every catalogue node pressed at its middle and
+//!   6 px in from its right edge, dragged **vertically only** and,
+//!   separately, **horizontally only** to 8 px past both its box and the
+//!   pressed node's, then released, against the same run cancelled there.
+//!   A receiver that captured the pointer and tests one axis or one bound
+//!   is red on the drag along the other. Kinds whose release acts off the
+//!   node by design are `RELEASE_OFF_ACTS`, with the reason; a point where
+//!   a release with no press acts is set aside, as the cancel sweep does.
 //!
 //! Beside the table, one sweep over a variant the table does not cross:
 //! **cancel** (M97/T97.10, [`cancel`]) — a press, a drag and a
@@ -521,9 +530,10 @@ enum Rl {
     Paint,
     Reach,
     Bubble,
+    DragOff,
 }
 
-const RULES: [Rl; 11] = [Rl::Trap, Rl::Live, Rl::Reveal, Rl::Rehover, Rl::Filter, Rl::Marked, Rl::Own, Rl::Layout, Rl::Paint, Rl::Reach, Rl::Bubble];
+const RULES: [Rl; 12] = [Rl::Trap, Rl::Live, Rl::Reveal, Rl::Rehover, Rl::Filter, Rl::Marked, Rl::Own, Rl::Layout, Rl::Paint, Rl::Reach, Rl::Bubble, Rl::DragOff];
 
 /// **The host's entries that are not events** (M98/T98.0): composition,
 /// paste, the caret and copy queries, and the resets a window makes. Each
@@ -636,13 +646,14 @@ struct Row {
     paint: C,
     reach: C,
     bubble: C,
+    drag_off: C,
 }
 
 impl Row {
     /// A row no rule applies to, for one reason that holds for every rule
     /// (the input reaches no node, or no host sends it).
     const fn na(why: &'static str) -> Row {
-        Row { trap: Na(why), live: Na(why), reveal: Na(why), rehover: Na(why), filter: Na(why), marked: Na(why), own: Na(why), layout: Na(why), paint: Na(why), reach: Na(why), bubble: Na(why) }
+        Row { trap: Na(why), live: Na(why), reveal: Na(why), rehover: Na(why), filter: Na(why), marked: Na(why), own: Na(why), layout: Na(why), paint: Na(why), reach: Na(why), bubble: Na(why), drag_off: Na(why) }
     }
 
     fn get(&self, r: Rl) -> C {
@@ -658,6 +669,7 @@ impl Row {
             Rl::Paint => self.paint,
             Rl::Reach => self.reach,
             Rl::Bubble => self.bubble,
+            Rl::DragOff => self.drag_off,
         }
     }
 }
@@ -683,6 +695,8 @@ const PER_ACTION_REACH: &str = "one of `REACH_ACTIONS`, judged together in the A
 const ACT_REHOVER: &str = "a re-hover follows any focus input that moved content by one path (the pump's re-hover after `reveal_owed`), whichever action it was: the ActDefault and ActFocus cells judge it";
 const SCROLLS_BY_INTENT: &str = "scrolls by intent; revealing would undo it";
 const NOT_ACTION: &str = "not an action: the bubble column judges an action its target declined; a press, key or character that bubbles is each container's to refuse (`ctx.target`, M57/A4), and its walk out of a modal is the trap's";
+const NOT_RELEASE: &str = "not a release: the drag-off column judges where a pointer's release lands";
+const DRAG_SETUP: &str = "the drag-off column's press and drag, its setup; the release is what it judges (the PointerUp cell)";
 const BUBBLES_DEFAULT: &str = "bubbles by design: pass 2 runs the nearest ancestor's activation handler for a default action its target declined, as a click on a button's label activates the button (held by `bubble`'s count of such cases)";
 const BUBBLES_CONTEXT: &str = "bubbles by design: a context request walks to the nearest ancestor that offers a menu (M90/T90.3, `request_context`; held by `bubble`'s count of such cases)";
 
@@ -704,6 +718,7 @@ fn ev_row(k: EventKind) -> Row {
             paint: Na(OWN_BOX_INPUT),
             reach: Na(REACH_FROM),
             bubble: Na(NOT_ACTION),
+            drag_off: Na(DRAG_SETUP),
         },
         E::PointerUp => Row {
             trap: By("trap"),
@@ -717,6 +732,7 @@ fn ev_row(k: EventKind) -> Row {
             paint: Na(OWN_BOX_INPUT),
             reach: Na(REACH_FROM),
             bubble: Na(NOT_ACTION),
+            drag_off: By("drag_off"),
         },
         E::PointerMove => Row {
             trap: By("trap"),
@@ -730,6 +746,7 @@ fn ev_row(k: EventKind) -> Row {
             paint: Na(OWN_BOX_INPUT),
             reach: Na(REACH_NOT),
             bubble: Na(NOT_ACTION),
+            drag_off: Na(DRAG_SETUP),
         },
         E::Scroll => Row {
             trap: By("trap"),
@@ -743,6 +760,7 @@ fn ev_row(k: EventKind) -> Row {
             paint: Na(OWN_BOX_INPUT),
             reach: Na(REACH_NOT),
             bubble: Na(NOT_ACTION),
+            drag_off: Na(NOT_RELEASE),
         },
         E::Key => Row {
             trap: By("trap"),
@@ -756,6 +774,7 @@ fn ev_row(k: EventKind) -> Row {
             paint: Na(OWN_BOX_INPUT),
             reach: By("reach"),
             bubble: Na(NOT_ACTION),
+            drag_off: Na(NOT_RELEASE),
         },
         E::Text => Row {
             trap: By("trap"),
@@ -769,6 +788,7 @@ fn ev_row(k: EventKind) -> Row {
             paint: Na(OWN_BOX_INPUT),
             reach: Na(REACH_NOT),
             bubble: Na(NOT_ACTION),
+            drag_off: Na(NOT_RELEASE),
         },
         // A cancel goes to the capture and activates nothing (T44.4);
         // pressed inside the modal and cancelled there, it must change
@@ -785,6 +805,7 @@ fn ev_row(k: EventKind) -> Row {
             paint: Na(OWN_BOX_INPUT),
             reach: Na(REACH_NOT),
             bubble: Na(NOT_ACTION),
+            drag_off: Na("the drag-off column's control: a release off the pressed node must do what a cancel there does"),
         },
         E::PointerLeft => Row {
             // M98/T98.0: no walk to bound. It goes to `track_hover`'s leave,
@@ -802,6 +823,7 @@ fn ev_row(k: EventKind) -> Row {
             paint: Na(OWN_BOX_INPUT),
             reach: Na(REACH_NOT),
             bubble: Na(NOT_ACTION),
+            drag_off: Na(NOT_RELEASE),
         },
         E::Hover | E::Leave => Row::na(SYNTH_ONE),
         // Delivered by `tell_focus` through `pass::deliver`, which walks
@@ -829,6 +851,7 @@ fn ev_row(k: EventKind) -> Row {
             paint: Na(OWN_BOX_INPUT),
             reach: Na("promoted to a press and a release: the PointerDown and PointerUp rows'"),
             bubble: Na(NOT_ACTION),
+            drag_off: Na("promoted to the pointer's press, move and release: the PointerUp cell's"),
         },
         E::Modifiers => Row::na("modifier state: `dispatch_at` keeps it in `input.mods` and returns before any node is asked"),
         E::Action => Row::na(AS_ACTIONS),
@@ -856,6 +879,7 @@ fn act_row(k: ActionKind) -> Row {
             paint: Na(OWN_BOX_INPUT),
             reach: By("reach"),
             bubble: Na(BUBBLES_DEFAULT),
+            drag_off: Na(NOT_RELEASE),
         },
         A::Focus => Row {
             trap: By("trap"),
@@ -869,6 +893,7 @@ fn act_row(k: ActionKind) -> Row {
             paint: Na(OWN_BOX_INPUT),
             reach: Na("focus is the keyboard path's first step, judged in the Key cell"),
             bubble: Na("dispatch's own: the Action arm focuses its target, if focusable, and returns before any node is asked, so nothing walks; what it pushes is the reveal's scroller, which the reveal column judges"),
+            drag_off: Na(NOT_RELEASE),
         },
         A::Increment | A::Decrement | A::SetValue | A::Expand | A::Collapse => Row {
             trap: By("trap"),
@@ -885,6 +910,7 @@ fn act_row(k: ActionKind) -> Row {
             paint: Na(OWN_BOX_INPUT),
             reach: if matches!(k, A::SetValue) { Na(REACH_NOT) } else { Na(PER_ACTION_REACH) },
             bubble: By("bubble"),
+            drag_off: Na(NOT_RELEASE),
         },
         A::ContextMenu => Row {
             trap: By("trap"),
@@ -898,6 +924,7 @@ fn act_row(k: ActionKind) -> Row {
             paint: Na(OWN_BOX_INPUT),
             reach: Na(REACH_NOT),
             bubble: Na(BUBBLES_CONTEXT),
+            drag_off: Na(NOT_RELEASE),
         },
         A::ScrollPage => Row {
             trap: By("trap"),
@@ -911,6 +938,7 @@ fn act_row(k: ActionKind) -> Row {
             paint: Na(OWN_BOX_INPUT),
             reach: Na(REACH_NOT),
             bubble: By("bubble"),
+            drag_off: Na(NOT_RELEASE),
         },
     }
 }
@@ -931,6 +959,7 @@ fn host_row(h: HostEntry) -> Row {
             paint: Na(OWN_BOX_INPUT),
             reach: Na(REACH_NOT),
             bubble: Na(NOT_ACTION),
+            drag_off: Na(NOT_RELEASE),
         },
         H::Paste => Row {
             trap: By("trap"),
@@ -944,6 +973,7 @@ fn host_row(h: HostEntry) -> Row {
             paint: Na(OWN_BOX_INPUT),
             reach: Na(REACH_NOT),
             bubble: Na(NOT_ACTION),
+            drag_off: Na(NOT_RELEASE),
         },
         H::Caret | H::Copy => Row { live: By("live"), ..Row::na(QUERY) },
         H::Resize => Row {
@@ -958,6 +988,7 @@ fn host_row(h: HostEntry) -> Row {
             paint: By("paint"),
             reach: Na(NOT_INPUT),
             bubble: Na(NOT_ACTION),
+            drag_off: Na(NOT_RELEASE),
         },
         H::Scale | H::Insets | H::Density => Row {
             trap: Na(NOT_INPUT),
@@ -971,6 +1002,7 @@ fn host_row(h: HostEntry) -> Row {
             paint: Na(OWN_BOX_RESIZE),
             reach: Na(NOT_INPUT),
             bubble: Na(NOT_ACTION),
+            drag_off: Na(NOT_RELEASE),
         },
     }
 }
@@ -1033,6 +1065,7 @@ fn action_of(k: ActionKind) -> Action {
 /// own. Each must still be red; its fix removes the line. A failure in a
 /// known cell that no line's text matches fails as any other.
 const KNOWN: &[(Rl, V, &str, &str)] = &[
+    (Rl::DragOff, V::Up, "R-m-close-2", "toast-close # (node 117, pressed at node 117, Horizontal drag"),
 ];
 
 fn cell(r: Rl, v: V) -> C {
@@ -3070,4 +3103,173 @@ fn cancel() {
     }
     assert!(judged >= 60, "setup: only {judged} cases judged");
     assert!(bad.is_empty(), "cancel: {bad:#?}");
+}
+
+// ---- a release is judged where it lands -------------------------------------
+
+/// **The two drags off a press point**, one axis each (M98/T98.3): a
+/// receiver that judges its release on one axis only is red on the drag
+/// along the other.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+enum Off {
+    /// Straight down (or up, with no room below), x unchanged.
+    Vertical,
+    /// Straight right (or left, with no room to the right), y unchanged.
+    Horizontal,
+}
+
+/// **Kinds whose release acts off the pressed node by design**, with the
+/// reason, keyed by the pressed node's kind. An entry no drag finds acting
+/// is a failure, so the list cannot go stale.
+const RELEASE_OFF_ACTS: &[(&str, &str)] = &[(
+    "videotrack",
+    "a seek bar is a drag: its release seeks to where the drag reached, clamped to the track, wherever the pointer is, as a slider's does; a cancel drops the preview and seeks nothing (M96/T96.4)",
+)];
+
+/// A point in the window.
+type Pt = (f32, f32);
+
+/// The press point (`right`: 6 px in from the right edge, where a ×, a
+/// clear or a scrollbar sits), the node it hits, and the point `off`
+/// reaches: 8 px past the farther edge of both `i`'s box and the hit
+/// node's, along one axis only.
+fn off_points<I: Invalidation>(s: &mut Side<I>, i: usize, right: bool, off: Off) -> Option<(Pt, Pt, usize)> {
+    let (x, y) = bring(s, i, right)?;
+    let hit = s.h.probe(x, y)?.node as usize;
+    let rect = |n: usize| {
+        let st = s.h.states[n];
+        [st.pos.x, st.pos.y, st.pos.x + st.size.w, st.pos.y + st.size.h]
+    };
+    let (a, b) = (rect(i), rect(hit));
+    let to = match off {
+        Off::Vertical => {
+            let (below, above) = (a[3].max(b[3]) + 8.0, a[1].min(b[1]) - 8.0);
+            if below < H as f32 {
+                (x, below)
+            } else if above >= 0.0 {
+                (x, above)
+            } else {
+                return None;
+            }
+        }
+        Off::Horizontal => {
+            let (rt, lt) = (a[2].max(b[2]) + 8.0, a[0].min(b[0]) - 8.0);
+            if rt < W as f32 {
+                (rt, y)
+            } else if lt >= 0.0 {
+                (lt, y)
+            } else {
+                return None;
+            }
+        }
+    };
+    Some(((x, y), to, hit))
+}
+
+/// One run: press at `i`'s point, drag off along `off`, then release
+/// there (`end` `Some(true)`), cancel there (`Some(false)`), or, with no
+/// press, only move there and release (`None`, the control). What the
+/// frame then shows, unfocused, and how many catalogue handlers ran.
+fn off_run<I: Invalidation>(s: &mut Side<I>, i: usize, right: bool, off: Off, end: Option<bool>) -> Option<(String, u32)> {
+    let ((x, y), to, _) = off_points(s, i, right, off)?;
+    let ran = RAN.with(|r| r.get());
+    match end {
+        Some(release) => {
+            s.ev(Event::down(x, y));
+            s.ev(Event::PointerMove { x: (x + to.0) / 2.0, y: (y + to.1) / 2.0 });
+            s.ev(Event::PointerMove { x: to.0, y: to.1 });
+            if release {
+                s.ev(Event::up(to.0, to.1));
+            } else {
+                s.ev(Event::PointerCancel { x: to.0, y: to.1 });
+            }
+        }
+        None => {
+            s.ev(Event::PointerMove { x: to.0, y: to.1 });
+            s.ev(Event::up(to.0, to.1));
+        }
+    }
+    let ran = RAN.with(|r| r.get()) - ran;
+    Some((look_unfocused(s), ran))
+}
+
+/// **A release is judged where it lands** — M98/T98.3
+/// (`docs/plan-review-fixes-f0cbf519.md`, R-m-widgets-other-1).
+///
+/// A press, a drag off the pressed node, and a release there must do
+/// what a cancel there does: nothing a click would. The pass's press
+/// latch holds that for an ordinary control (the release goes to what is
+/// under it); a receiver that captured the pointer gets its release
+/// wherever it lands, and must judge it itself. So, for every catalogue
+/// node with a box, under both strategies: press its middle and 6 px in
+/// from its right edge, drag **vertically only** and, separately,
+/// **horizontally only** to 8 px past both its box and the pressed node's
+/// ([`off_points`]), then release, against the same run cancelled. A
+/// receiver that tests only one coordinate, or one bound, is red on the
+/// drag along the other. Where a release with no press acts over the
+/// point it lands on (the control), the case is set aside and counted,
+/// as the cancel sweep does. The sheet is the cancel sweep's, which gives
+/// each gesture a box.
+#[test]
+fn drag_off() {
+    let mut out = Out::default();
+    let base: Side<Boundaries<256>> = Side::new(cancel_sheet());
+    let span: Vec<usize> = catalogue_span().filter(|&i| base.h.states[i].size.w > 0.0 && base.h.states[i].size.h > 0.0).collect();
+    drop(base);
+    let (mut judged, mut aside, mut by_design) = (0usize, BTreeMap::<String, usize>::new(), BTreeMap::<&str, usize>::new());
+    let mut seen = std::collections::BTreeSet::new();
+    for &i in &span {
+        for right in [false, true] {
+            for off in [Off::Vertical, Off::Horizontal] {
+                let mut d: Side<Boundaries<256>> = Side::new(cancel_sheet());
+                let Some(((_, _), to, hit)) = off_points(&mut d, i, right, off) else { continue };
+                let under = d.h.probe(to.0, to.1).map(|h| h.node as usize);
+                if !seen.insert((hit, under, off)) {
+                    continue;
+                }
+                let kind = d.h.app.ui.node(hit).kind_name();
+                let under_kind = under.map_or("nothing", |u| d.h.app.ui.node(u).kind_name());
+                drop(d);
+                let who = format!("{kind} #{} (node {i}, pressed at node {hit}, {off:?} drag to {to:?} over {under_kind})", T[i].wid);
+                let mut p = Pair::new(cancel_extra());
+                let control = each!(p, s => off_run(s, i, right, off, None));
+                let mut p = Pair::new(cancel_extra());
+                let none = each!(p, s => off_points(s, i, right, off).map(|_| (look_unfocused(s), 0)));
+                if control != none {
+                    *aside.entry(under_kind.to_string()).or_default() += 1;
+                    continue;
+                }
+                let mut p = Pair::new(cancel_extra());
+                let released = each!(p, s => off_run(s, i, right, off, Some(true)));
+                let mut p = Pair::new(cancel_extra());
+                let cancelled = each!(p, s => off_run(s, i, right, off, Some(false)));
+                judged += 1;
+                for (side, r, c) in [("boundaries", &released.0, &cancelled.0), ("everything", &released.1, &cancelled.1)] {
+                    let differs = r != c;
+                    if differs && RELEASE_OFF_ACTS.iter().any(|(k, _)| *k == kind) {
+                        *by_design.entry(kind).or_default() += 1;
+                        continue;
+                    }
+                    out.case(
+                        Rl::DragOff,
+                        V::Up,
+                        differs.then(|| {
+                            let ran = (r.as_ref().map(|r| r.1), c.as_ref().map(|c| c.1));
+                            format!("{side}: {who}: a release off the pressed node did what a cancel there does not (handlers ran {:?} released, {:?} cancelled)", ran.0, ran.1)
+                        }),
+                    );
+                }
+            }
+        }
+    }
+    let mut stale = Vec::new();
+    for (k, why) in RELEASE_OFF_ACTS {
+        if !by_design.contains_key(k) {
+            stale.push(format!("RELEASE_OFF_ACTS lists {k:?} ({why}), and no release off it acts: remove it"));
+        }
+    }
+    println!("drag_off: {judged} cases judged (a node pressed at its middle or right edge, dragged off along one axis, released against cancelled); set aside where a release with no press acts: {aside:?}; acting by design: {by_design:?}");
+    assert!(stale.is_empty(), "{stale:#?}");
+    assert!(judged >= 60, "setup: only {judged} cases judged");
+    out.finish("drag_off");
 }
