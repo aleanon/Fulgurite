@@ -1727,11 +1727,16 @@ struct VarUi {
     rows: Repeat<Row, ()>,
 }
 
-#[derive(DeriveApp, Default)]
+/// `Reloadable` because the host-entry arms open it as a window program,
+/// which a `reload` build requires (`program::WindowApp`); so not `Default`
+/// (M31/T31.2's refusal): [`var_app`] builds it.
+#[derive(DeriveApp, fulgurite::Reloadable)]
 struct VarApp {
     #[tree]
+    #[reload(fresh)]
     ui: VarUi,
     #[bind(ui.count, "clicks: {}")]
+    #[reload(fresh)]
     clicks: i64,
 }
 
@@ -1751,7 +1756,7 @@ const VAR_SHEET: &[fulgurite::Rule] =
     &[fulgurite::Rule::new(fulgurite::Selector::Id("rows"), fulgurite::Patch::new().height(fulgurite::Length::Fixed(120.0)))];
 
 fn var_app() -> VarApp {
-    let mut app = VarApp::default();
+    let mut app = VarApp { ui: VarUi::default(), clicks: 0 };
     // The field's value has its room already: typing grows the string, the
     // application's data, which steady state is not about (the plan's
     // per-arm definition). A cycle leaves its length as it found it.
