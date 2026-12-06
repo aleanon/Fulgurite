@@ -1542,6 +1542,26 @@ decision.
   pass's own taker, which would make the column agree with the code by
   construction. Every disclosure in the catalogue starts open, so an
   `Expand` case first collapses.
+- **T98.1: the span is passed to every walk, and one walk was missing
+  from the plan's list.** `overlaid` computes `modal_span` once (the
+  topmost entry that `is_modal`, past any entry above it that is not) and
+  hands it to `dispatch_at`, `tell_focus` and the reveal; `dispatch` and
+  every caller without an overlay list pass `None`. Each walk ends at the
+  modal's root only when it starts inside the span (`walk_root`): a modal
+  with nothing focusable leaves focus behind it by M44/T44.9's decision,
+  and a walk from there is unchanged. With the plan's walks bounded, the
+  matrix still had 42 red cases on the outer modal, every one
+  `Event::Reveal` from `reveal_owed` reaching the catch-all: filed as
+  R-m-close-1 and fixed in its own commit.
+- **T98.1: with a menu open in a dialog, Tab took the menu's branch, not
+  the modal's.** `top_active` answers the menu, so the Tab rule dismissed
+  it and stepped through the whole table. The step now walks inside the
+  modal's span when one is open; Shift+Tab out of a dialog with its menu
+  open is green (B3).
+- **T98.1's API breaks (D4).** `pass::deliver` and `pass::tell_focus`
+  take the open modal's span (`Option<Range<usize>>`, `None` with no
+  overlay list); `pass::modal_span` is new and public, for a host that
+  delivers outside the pass (the driver's clocks and focus funnel).
 
 ## Appendix — every finding, its task and its status
 
@@ -1591,4 +1611,5 @@ decision.
 | R-m-embedded-docs-goals-2 | S3 | T98.24 | open | the stack slope gate fits only the shape the constant came from |
 | R-m-critic-1 | S2 | T98.1 | open | unverified: a context request inside a modal opens the page's menu (Q3) |
 | R-m-critic-2 | S3 | T98.0 | fixed | shown red (a planted `Event` variant left the matrix green), fixed in `248dfedc`: rows are core's kinds (Q6) |
+| R-m-close-1 | S3 | T98.1 | open | `reveal`'s walk leaves an open modal (Enter, Space, Default in a dialog) |
 <!-- ledger:end -->

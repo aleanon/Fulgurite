@@ -634,7 +634,10 @@ impl<A: App, I: Invalidation> Hooks<A, I> for HostHooks<'_, A> {
                 // flipped on the same frame appended nothing and was never
                 // laid out again under `Boundaries`.
                 let mark = consumed.mark();
-                let took = pass::deliver(cx.app, node, Event::Visibility { visible }, cx.input.mods, consumed);
+                // Unbounded by a modal (M98/T98.1's `trap`, `None`): the
+                // host's report about a node it placed, not a person's
+                // input, and `Cx` carries no overlay list.
+                let took = pass::deliver(cx.app, node, Event::Visibility { visible }, cx.input.mods, None, consumed);
                 if pass::tell_visibility(cx.app, node, visible, cx.input.mods) {
                     handled = true;
                 } else if let Some(k) = consumed.taker_since(mark).filter(|_| took) {

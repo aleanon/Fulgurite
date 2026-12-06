@@ -110,7 +110,7 @@ impl F {
         if let Some(n) = self.input.hovered {
             let mut c = pass::Consumed::default();
             // Unmarked on purpose: `frame` lays every node out again.
-            let _ = pass::deliver(&mut self.app, n, Event::Linger, fulgurite::event::Mods::NONE, &mut c);
+            let _ = pass::deliver(&mut self.app, n, Event::Linger, fulgurite::event::Mods::NONE, None, &mut c);
         }
         self.frame();
     }

@@ -427,7 +427,7 @@ pub fn dispatch_overlaid_into<S: crate::event::App, O: crate::overlay::OverlaySi
     let handled = overlaid(state, style, st, input, ov, ev, consumed);
     reveal_owed(state, st, input, before, ev, mark, consumed);
     publish_focus(st, input);
-    tell_focus(state, input, before, consumed);
+    tell_focus(state, input, before, modal_span(state, st, ov), consumed);
     handled
 }
 
@@ -471,10 +471,14 @@ fn overlaid<S: crate::event::App, O: crate::overlay::OverlaySink>(
         _ => {}
     }
 
+    // **The open modal's span, once** — M98/T98.1 ([`modal_span`]):
+    // every walk below that starts inside it ends at its root.
+    let trap = modal_span(state, st, ov);
+
     // A cancel is not a press or a release anywhere: it goes to the
     // capture, never to what an overlay has under the point (T44.4).
     if matches!(ev, Event::PointerCancel { .. } | Event::PointerLeft) {
-        return dispatch_at(state, style, st, input, ev, None, consumed);
+        return dispatch_at(state, style, st, input, ev, None, trap, consumed);
     }
 
     // Record the focus each newly painted overlay opened over, and
@@ -599,12 +603,16 @@ fn overlaid<S: crate::event::App, O: crate::overlay::OverlaySink>(
             input.focus = take_return(state, style, st, input, top as u32);
             // The closed menu is still laid out until the next frame, so
             // the walk steps over its nodes rather than into them.
-            let step = |f: Option<u32>| {
-                if back {
-                    prev_focusable(table, st, style, f)
-                } else {
-                    next_focusable(table, st, style, f)
-                }
+            //
+            // **Inside the modal the menu opened in** — M98/T98.1 (the
+            // plan's B3): a menu open in a dialog is the topmost
+            // non-passive overlay, so this branch, not the modal's, took
+            // Tab, and the step walked the whole table out of the dialog.
+            let step = |f: Option<u32>| match &trap {
+                Some(r) if back => prev_focusable_in(table, st, style, f, r.clone()),
+                Some(r) => next_focusable_in(table, st, style, f, r.clone()),
+                None if back => prev_focusable(table, st, style, f),
+                None => next_focusable(table, st, style, f),
             };
             let mut to = step(input.focus);
             for _ in 0..table.len() {
@@ -649,16 +657,15 @@ fn overlaid<S: crate::event::App, O: crate::overlay::OverlaySink>(
     // names its node, so it reaches past the modal's span without a hit
     // test or a focus walk: a Delete button behind an open dialog ran its
     // handler, and focus moved behind the dialog. A target outside the
-    // topmost non-passive overlay's span is refused when that overlay is
-    // modal ([`top_active`], the rule Tab asks); a menu is not a trap.
+    // topmost modal's span is refused ([`modal_span`]).
+    //
+    // **The topmost modal, not the topmost non-passive overlay** —
+    // M98/T98.1 (the plan's B3). This asked [`top_active`], which answers
+    // a menu open inside the dialog; the menu is not modal, so for as long
+    // as it showed every action behind the dialog was delivered.
     if let Event::Action { node, .. } = *ev {
-        if let Some(at) = top_active(state.tree(), st, ov) {
-            let table = <S::Tree as crate::widget::Widget>::SUB_TABLE;
-            let span = crate::style::subtree_range(table, at.node as usize);
-            let modal = overlay_node(state.tree(), st, at).is_some_and(|(n, _, _)| n.is_modal());
-            if modal && !span.contains(&(node as usize)) {
-                return false;
-            }
+        if trap.as_ref().is_some_and(|r| !r.contains(&(node as usize))) {
+            return false;
         }
     }
 
@@ -668,7 +675,7 @@ fn overlaid<S: crate::event::App, O: crate::overlay::OverlaySink>(
         on_overlay = (0..ov.len()).rev().find_map(|k| overlay_hit(state.tree(), st, ov.entry(k), p.x, p.y));
     }
 
-    dispatch_at(state, style, st, input, ev, on_overlay, consumed)
+    dispatch_at(state, style, st, input, ev, on_overlay, trap, consumed)
 }
 
 /// **A press outside every open overlay dismisses them**, topmost first
@@ -941,10 +948,10 @@ pub fn dispatch<S: crate::event::App>(
 ) -> bool {
     let before = input.focus;
     let mut consumed = Consumed::default();
-    let handled = dispatch_at(state, style, st, input, ev, None, &mut consumed);
+    let handled = dispatch_at(state, style, st, input, ev, None, None, &mut consumed);
     reveal_owed(state, st, input, before, ev, 0, &mut consumed);
     publish_focus(st, input);
-    tell_focus(state, input, before, &mut consumed);
+    tell_focus(state, input, before, None, &mut consumed);
     handled
 }
 
@@ -955,11 +962,13 @@ pub fn dispatch<S: crate::event::App>(
 /// consumes it. Nothing is sent when the event did not move focus, so a
 /// widget that opens "on focus" opens once, on the transition — not on
 /// every frame its part happens to be focused. A consumer is recorded in
-/// `consumed`, so the host marks it and it is laid out this frame.
+/// `consumed`, so the host marks it and it is laid out this frame. Each
+/// walk is [`deliver`]'s, bounded by `trap` ([`modal_span`], M98/T98.1).
 pub fn tell_focus<S: crate::event::App>(
     state: &mut S,
     input: &crate::event::InputState,
     before: Option<u32>,
+    trap: Option<core::ops::Range<usize>>,
     consumed: &mut Consumed,
 ) {
     use crate::event::Event;
@@ -973,7 +982,7 @@ pub fn tell_focus<S: crate::event::App>(
             // ALLOW): `Event::Focus` bubbles from the old or new holder, and
             // both are marked by whoever moved focus.
             #[allow(clippy::let_underscore_must_use)]
-            let _ = deliver(state, n, Event::Focus { gained }, input.mods, consumed);
+            let _ = deliver(state, n, Event::Focus { gained }, input.mods, trap.clone(), consumed);
         }
     }
 }
@@ -1076,17 +1085,24 @@ pub fn reveal<S: crate::event::App>(
 /// `Event::ScrollEnd` (B40). `ctx.target` names `node` throughout; the
 /// consumer is recorded so the host marks it. Answers whether anything
 /// took it.
+///
+/// **Not out of an open modal** — M98/T98.1: a walk from inside `trap`
+/// ([`modal_span`]) ends at the modal's root, so a `Linger` on a modal's
+/// words is not a page ancestor's. A caller with no overlay list passes
+/// `None`.
 #[must_use = "what consumed the event is in `consumed`; a caller that drops the answer never marks it (M97/T97.9)"]
 pub fn deliver<S: crate::event::App>(
     state: &mut S,
     node: u32,
     ev: crate::event::Event,
     mods: crate::event::Mods,
+    trap: Option<core::ops::Range<usize>>,
     consumed: &mut Consumed,
 ) -> bool {
     let table = <S::Tree as crate::widget::Widget>::SUB_TABLE;
     let Some(start) = Some(node as usize).filter(|&n| n < table.len()) else { return false };
     let mut ctx = crate::event::EventCtx::for_event_with(node, ev, mods);
+    let root = walk_root(&trap, start);
     let mut i = start;
     loop {
         ctx.node = i as u32;
@@ -1094,7 +1110,9 @@ pub fn deliver<S: crate::event::App>(
             consumed.push(i);
             return true;
         }
-        if table[i].parent == crate::desc::NO_PARENT {
+        // Not out of an open modal (M98/T98.1): a rest on a modal's words
+        // reached a page ancestor's `Linger`.
+        if i == root || table[i].parent == crate::desc::NO_PARENT {
             return false;
         }
         i = table[i].parent as usize;
@@ -1144,6 +1162,17 @@ fn run_taken<S: crate::event::App>(state: &mut S, i: usize, ctx: &crate::event::
 /// `None` means "hit-test as usual", and is computed at the same point
 /// in the sequence it always was, so a captured pointer still costs no
 /// hit test.
+///
+/// **`trap` is the open modal's span** ([`modal_span`]) — M98/T98.1
+/// (R-m-core-frame-1). Every ancestor walk here that starts inside it
+/// ends at its root ([`walk_root`]): the arrow group's wrapper climb,
+/// focus-on-press, pass 1, the activation redirect and pass 2, and a
+/// context request's. A `Veil` declines what bubbles from its panel, so
+/// before this an arrow on a modal's only button moved focus behind it,
+/// and Enter, a press or a character nothing in the panel took reached a
+/// page ancestor's handler. `None` from [`dispatch`] (the firmware's
+/// path), which has no overlays.
+#[allow(clippy::too_many_arguments)]
 fn dispatch_at<S: crate::event::App>(
     state: &mut S,
     style: &[Style],
@@ -1151,6 +1180,7 @@ fn dispatch_at<S: crate::event::App>(
     input: &mut crate::event::InputState,
     ev: &crate::event::Event,
     preset: Option<crate::hit::Hit>,
+    trap: Option<core::ops::Range<usize>>,
     consumed: &mut Consumed,
 ) -> bool {
     use crate::event::{Event, EventCtx, Handlers, Key, NodeSel};
@@ -1428,8 +1458,17 @@ fn dispatch_at<S: crate::event::App>(
                     // next pick list instead: `chooser_closes.rs` caught
                     // it. One that takes the key ends the walk; one that
                     // declines (`Labelled`) is climbed through.
+                    //
+                    // **Not out of an open modal** — M98/T98.1
+                    // (R-m-core-frame-1): the climb ends at the modal's
+                    // root, whose group is the modal's own. A dialog with
+                    // one button climbed to the page, whose group held
+                    // the control beside the modal, and Right moved focus
+                    // behind it.
+                    let root = walk_root(&trap, i);
                     let mut p = table[i].parent as usize;
-                    while table[p].parent != crate::desc::NO_PARENT
+                    while p != root
+                        && table[p].parent != crate::desc::NO_PARENT
                         && sole_focusable(table, st, style, p) == Some(i)
                     {
                         let mut cx = crate::event::EventCtx::for_event_with(f, *ev, mods);
@@ -1636,6 +1675,9 @@ fn dispatch_at<S: crate::event::App>(
                 // focused.
                 let mut f = None;
                 let mut i = h.node as usize;
+                // Not to a focusable ancestor behind an open modal
+                // (M98/T98.1).
+                let root = walk_root(&trap, i);
                 loop {
                     if table[i].is_focusable() {
                         f = Some(i as u32);
@@ -1645,7 +1687,7 @@ fn dispatch_at<S: crate::event::App>(
                         f = *focus;
                         break;
                     }
-                    if table[i].parent == crate::desc::NO_PARENT {
+                    if i == root || table[i].parent == crate::desc::NO_PARENT {
                         break;
                     }
                     i = table[i].parent as usize;
@@ -1774,6 +1816,9 @@ fn dispatch_at<S: crate::event::App>(
         y: ctx.pos.y - st[i].pos.y,
     };
     {
+        // Not out of an open modal (M98/T98.1): what the panel declined is
+        // not a page ancestor's.
+        let root = walk_root(&trap, start);
         let mut i = start;
         loop {
             ctx.node = i as u32;
@@ -1797,7 +1842,7 @@ fn dispatch_at<S: crate::event::App>(
                 run_taken(state, i, &ctx, consumed);
                 return true;
             }
-            if table[i].parent == crate::desc::NO_PARENT {
+            if i == root || table[i].parent == crate::desc::NO_PARENT {
                 break;
             }
             i = table[i].parent as usize;
@@ -1858,6 +1903,8 @@ fn dispatch_at<S: crate::event::App>(
     let (start, inner) = {
         let (mut start, mut inner) = (start, inner);
         if matches!(ev, Event::Key { .. }) {
+            // Not to a redirect behind an open modal (M98/T98.1).
+            let root = walk_root(&trap, start);
             let mut k = start;
             loop {
                 if let Some((node, row, tnode)) = state.tree().node(k).activation_redirect(k) {
@@ -1867,7 +1914,7 @@ fn dispatch_at<S: crate::event::App>(
                     ctx.inner = tnode;
                     break;
                 }
-                if table[k].parent == crate::desc::NO_PARENT {
+                if k == root || table[k].parent == crate::desc::NO_PARENT {
                     break;
                 }
                 k = table[k].parent as usize;
@@ -1878,6 +1925,9 @@ fn dispatch_at<S: crate::event::App>(
 
     // What the release is over, for comparing with the press.
     let now = released.map(|press| (press, state.tree().node(start).row_generation()));
+    // Not to a handler behind an open modal (M98/T98.1): Enter on a
+    // dialog's words ran a page ancestor's.
+    let root = walk_root(&trap, start);
     let mut i = start;
     loop {
         ctx.node = i as u32;
@@ -1915,7 +1965,7 @@ fn dispatch_at<S: crate::event::App>(
             consumed.note_ran();
             return true;
         }
-        if table[i].parent == crate::desc::NO_PARENT {
+        if i == root || table[i].parent == crate::desc::NO_PARENT {
             return false;
         }
         i = table[i].parent as usize;
@@ -2086,6 +2136,47 @@ pub fn top_active<W: crate::widget::Node + ?Sized, O: crate::overlay::OverlaySin
         .rev()
         .map(|k| ov.entry(k))
         .find(|&at| overlay_node(tree, st, at).is_some_and(|(n, _, _)| overlay_takes_focus(n)))
+}
+
+/// **The span of the topmost open modal** — M98/T98.1
+/// (`docs/plan-review-fixes-f0cbf519.md`, R-m-core-frame-1, Q3): the
+/// table range every walk that starts inside it may not climb out of.
+///
+/// The topmost entry whose node [`Node::is_modal`], scanning the sink
+/// from the top **past any entry that is not modal**. Not
+/// [`top_active`]: a menu open inside a modal is the topmost
+/// non-passive overlay, it is not modal, and asking it switched the trap
+/// off for as long as the menu showed (the plan's B3): Shift+Tab walked
+/// out and an assistive technology's action reached the page.
+///
+/// An arena entry's span is its owner's subtree, the range the table
+/// can name. `None` when no modal is open, and from every caller with
+/// no overlay list ([`dispatch`], the firmware's path).
+pub fn modal_span<S: crate::event::App, O: crate::overlay::OverlaySink>(
+    state: &S,
+    st: &[NodeState],
+    ov: &O,
+) -> Option<core::ops::Range<usize>> {
+    let table = <S::Tree as crate::widget::Widget>::SUB_TABLE;
+    (0..ov.len())
+        .rev()
+        .map(|k| ov.entry(k))
+        .find(|&at| overlay_node(state.tree(), st, at).is_some_and(|(n, _, _)| n.is_modal()))
+        .map(|at| crate::style::subtree_range(table, at.node as usize))
+}
+
+/// **The node a walk from `start` ends at** — M98/T98.1: the modal's
+/// root when `start` is inside `trap` ([`modal_span`]), else no node
+/// (`usize::MAX`), so the walk goes to the root of the tree as before. A
+/// walk that starts behind a modal is not bounded by it: a modal with
+/// nothing focusable leaves focus behind it, and keys go there by design
+/// (M44/T44.9).
+#[inline]
+fn walk_root(trap: &Option<core::ops::Range<usize>>, start: usize) -> usize {
+    match trap {
+        Some(r) if r.contains(&start) => r.start,
+        _ => usize::MAX,
+    }
 }
 
 /// Whether [`settle_overlays`] has anything to do for `ov`: an overlay

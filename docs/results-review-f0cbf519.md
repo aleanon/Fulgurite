@@ -510,3 +510,9 @@ The review advises against: widening a regex scan one spelling at a time; raisin
 
 Defects found while building or closing the fixes are filed here as
 `R-m-close-<n>`, each with a ledger row in the plan's appendix.
+
+**R-m-close-1: Revealing a focused control inside an open modal walks out of the modal: `Event::Reveal` reaches the page's ancestors on every Enter, Space or Default in a dialog.** S3, confirmed, shown by T98.0's matrix once T98.1 bounded the other walks. `crates/fulgurite/src/pass.rs` (`reveal`). Filed by T98.1.
+
+- **Claim.** `reveal_owed` asks every ancestor of the focus to show its rect after the focus takes input, up to the root or a node that floats its children (M97/T97.4). A modal's panel is placed by the overlay pass in window coordinates, so no scroller behind it holds its rect, yet the walk goes on past the modal's root into the page. A scroller there whose box does not cover the window scrolls by a rect that is not its content's; any page ancestor that takes `Event::Reveal` is asked. R-m-core-frame-1's sibling: one more ancestor walk out of the modal's span, which the plan's list of walks did not name.
+- **Showing.** `crates/fulgurite-widgets/tests/event_matrix.rs`, `trap`: the outer modal under `Catch`, an ancestor that takes everything; Enter, Space, Right then Enter, and a Default action on the modal's button.
+- **Evidence.** At T98.1's first commit, with pass 1, pass 2, the arrow climb and `deliver` bounded, under both strategies: "key Enter (mods 0) from the modal's button, page at 0 (Over modal, Plain): the catch-all took 8 -> the catch-all took 10", with `Event::Reveal { w: 60.0, h: 45.0 } target 167 node 164` the event the catch-all took (printed by a scratch trace); 42 such cases (Key 36, Default 6), all `Reveal`.

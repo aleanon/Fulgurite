@@ -125,10 +125,18 @@ fades) +24; `fe5c9081` to `5d0ad3be` (T97.6's `ops::shown` in the
 widgets' own colours, and T97.7) +276. The gated `size` figure moved
 19,330 to 19,392 B, inside the 1%, and is left as recorded.
 
+**`firmware_interactive`'s `size` re-recorded 2026-12-06 (M98/T98.1):
+36,146 to 36,544 B (+1.10%, past the 1%).** `just firmware-delta
+1c188726`: T98.1's bound on every ancestor walk in `dispatch_at` at the
+open modal's root (`pass::walk_root`; the firmware's `dispatch` passes no
+span, and the comparisons stay) +204. The other +194 moved between the
+last record and `124ac58e` and is not attributed per commit. The
+`release` column, 61,610 B measured, is inside the 1% and is left.
+
 | binary | `size` (gated) | of 46 KB | left under 47,104 B | `release` (recorded) |
 |---|---:|---:|---:|---:|
 | `firmware` | **17,230** | 36.6% | 29,874 | 34,414 |
-| `firmware_interactive` | **36,146** | 76.7% | 10,958 | 61,498 |
+| `firmware_interactive` | **36,544** | 77.6% | 10,560 | 61,498 |
 | `firmware_bind` | **21,882** | 46.5% | 25,222 | 39,814 |
 | `firmware_cascade` | **19,330** | 41.0% | 27,774 | 38,274 |
 | `firmware_timer` | **20,954** | 44.5% | 26,150 | 40,370 |

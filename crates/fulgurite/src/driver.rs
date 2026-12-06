@@ -762,7 +762,10 @@ impl<R: Retention, I: Invalidation, O: OverlaySink, Q: AsRef<[Event]> + AsMut<[E
         }
         *slot = None;
         let mut consumed = Consumed::default();
-        if pass::deliver(p.app, n, ev, p.input.mods, &mut consumed) {
+        // Bounded by an open modal (M98/T98.1): a rest on a dialog's words
+        // is not a page ancestor's.
+        let trap = pass::modal_span(&*p.app, p.states, &self.overlays);
+        if pass::deliver(p.app, n, ev, p.input.mods, trap, &mut consumed) {
             self.mark_consumed::<A>(&consumed, 0);
             return true;
         }
@@ -856,7 +859,8 @@ impl<R: Retention, I: Invalidation, O: OverlaySink, Q: AsRef<[Event]> + AsMut<[E
         }
         pass::publish_focus(p.states, p.input);
         let mut consumed = Consumed::default();
-        pass::tell_focus(p.app, p.input, before, &mut consumed);
+        let trap = pass::modal_span(&*p.app, p.states, &self.overlays);
+        pass::tell_focus(p.app, p.input, before, trap, &mut consumed);
         let table = <A::Tree as Widget>::SUB_TABLE;
         mark_node(&mut self.invalidation, table, before);
         mark_node(&mut self.invalidation, table, p.input.focus);
