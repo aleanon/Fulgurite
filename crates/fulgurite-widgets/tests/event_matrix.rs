@@ -1065,7 +1065,6 @@ fn action_of(k: ActionKind) -> Action {
 /// own. Each must still be red; its fix removes the line. A failure in a
 /// known cell that no line's text matches fails as any other.
 const KNOWN: &[(Rl, V, &str, &str)] = &[
-    (Rl::DragOff, V::Up, "R-m-close-2", "toast-close # (node 117, pressed at node 117, Horizontal drag"),
 ];
 
 fn cell(r: Rl, v: V) -> C {

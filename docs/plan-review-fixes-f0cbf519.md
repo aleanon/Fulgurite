@@ -1607,6 +1607,11 @@ decision.
   as in the cancel sweep) and the video's seek track
   (`RELEASE_OFF_ACTS`: a drag's release seeks where it reached, as a
   slider's does).
+- **T98.3: R-m-close-2 is fixed by widening the ×'s box to the band,
+  not by narrowing the band.** The showcase's drive clicks the toast 6 px
+  in from its right edge, in the padding (`scripts/drive/widgets/surface.py`,
+  "its × closes it"), and a wider box is a larger target; the focus ring
+  and a reader's bounds now cover what takes the press.
 
 ## Appendix — every finding, its task and its status
 

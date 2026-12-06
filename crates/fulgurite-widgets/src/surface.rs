@@ -957,13 +957,16 @@ impl<S: TextStorage> Node for Toast<S> {
         let s = fulgurite::ops::resolve_self(limits, &me, content);
         self.width = s.w;
         self.pad_right = me.padding.right;
-        // The ×'s box is its column inside the right padding, the whole
-        // height (`on_x`'s band); without `closable`, or switched off by a
-        // sheet, it has no size, so Tab and a reader pass it by.
+        // The ×'s box is `on_x`'s band: its column and the right padding
+        // beyond it, the whole height, which is what `hit` answers with
+        // the ×'s node (M98/T98.3, R-m-close-2: it was the 20 px column
+        // alone, so a press in the padding was the ×'s and outside its
+        // box). Without `closable`, or switched off by a sheet, it has no
+        // size, so Tab and a reader pass it by.
         let x = &mut st[i + Self::CLOSE];
         x.constraints = limits;
         x.size = if self.closable && style[i + Self::CLOSE].visible {
-            Size { w: Self::CLOSE_W, h: s.h }
+            Size { w: Self::CLOSE_W + self.pad_right, h: s.h }
         } else {
             Size::default()
         };
