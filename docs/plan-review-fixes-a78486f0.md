@@ -1345,7 +1345,7 @@ Nothing yet: nothing is built.
 | R-n-shell-3 | S3 | T99.8 | open | a disabled control still advertises Click (Q6) |
 | R-n-shell-4 | S4 | T99.26 | open | `GifFeed` sums delays in `u32` |
 | R-n-shell-5 | S4 | T99.28 | open | read only: `dialog.rs` promises colour and font pickers |
-| R-n-gates-1 | S2 | T99.21 | open | the churn gates bound twice the warm heap, not growth per frame (Q7, Q11) |
+| R-n-gates-1 | S2 | T99.21 | fixed | `479fd604` (inside T98.16, Q11): 16 B a frame by least squares through block troughs; a 64 B box a frame reads 75.9 (canvas) and 78.1 (GPU), red, where the 2x ratio read 1.200x and 1.319x, ok; clean 0.150 and 0.944 |
 | R-n-gates-2 | S3 | T99.22 | open | very likely closed by T98.7's `220c7ece` (plant `static-check-unplanted-dep`); T99.22 verifies and cites it |
 | R-n-gates-3 | S3 | T99.23 | open | `check_retired_claims.py` reads whole-line `//` comments only |
 | R-n-gates-4 | S4 | T99.24 | open | `locks-stale`'s EXPECT matches its check's green output |

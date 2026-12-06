@@ -2024,7 +2024,7 @@ decision.
 | R-m-platform-3 | S4 | T98.34 | open | read only: three window-crate diagnostics bypass the hook |
 | R-m-platform-4 | S3 | T98.15 | fixed | `fd7ce1a2`: the index finds takes by declared type (16 in the frame crates, all put back or reasoned); R7's three red by name; `acd2e34d` an alloc arm per event kind and host entry |
 | R-m-platform-5 | S4 | T98.5 | fixed | `f77d6540`: shown red by a unit test over `suspend_slots`; the slot's `Shown` replaced whole, kept mirrors 2 to 0 |
-| R-m-gpu-1 | S3 | T98.16 | open | the cache-bounds scan misses VecDeque, aliases and other maps |
+| R-m-gpu-1 | S3 | T98.16 | fixed | `8bf3db21`: stores found by declared type (R7's five planted, the script at 14 of 14, rc 0; the index names each); `edf20ad3` the churn feeds glass, gradients, shaders and resizes (a glass-fed store 0.970x, ok, then 2.710x, red) |
 | R-m-gpu-2 | S3 | T98.26 | open | the glyph and path atlases never shrink |
 | R-m-gpu-3 | S3 | T98.27 | open | glass re-runs an O(n²) window search every frame |
 | R-m-gpu-4 | S4 | T98.33 | open | non-finite parity covers strokes and lines only (Q11) |
@@ -2039,7 +2039,7 @@ decision.
 | R-m-gates-5 | S3 | T98.15 | fixed | `f738fbaf`: a put-back must assign the binding the take produced (the fresh-`Vec` plant, green under `fd7ce1a2`, red); `acd2e34d` the arms |
 | R-m-gates-6 | S3 | T98.28 | open | a `NumberInput` step allocates every time |
 | R-m-gates-7 | S3 | T98.9 | fixed | `4ef041e5`: containers found from the program (catalogue) and the index (core, slots); `check_wrappers.sh` retired; Toast and `Option` gained their cases |
-| R-m-gates-8 | S3 | T98.16 | open | the cache-bounds scan reads one of `RunStore`'s four stores |
+| R-m-gates-8 | S3 | T98.16 | fixed | `ba7318ac`: every `Vec` is a store (`RunStore.placed` unbounded stayed green under `8bf3db21`'s rule, red now) |
 | R-m-embedded-docs-goals-1 | S2 | T98.24 | open | the stack model under-predicts a sibling-bearing level (Q1) |
 | R-m-embedded-docs-goals-2 | S3 | T98.24 | open | the stack slope gate fits only the shape the constant came from |
 | R-m-critic-1 | S2 | T98.1 | fixed | shown red by T98.0's matrix, fixed in `663f6103`: a context request ends at the modal's root; ContextRequest 24, Touch 24, Key 54, ContextMenu 44 to 0 |
