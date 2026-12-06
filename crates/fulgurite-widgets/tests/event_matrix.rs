@@ -999,12 +999,6 @@ fn action_of(k: ActionKind) -> Action {
 /// own. Each must still be red; its fix removes the line. A failure in a
 /// known cell that no line's text matches fails as any other.
 const KNOWN: &[(Rl, V, &str, &str)] = &[
-    (Rl::Trap, V::Key, "R-m-critic-1", "key F(10) (mods 1)"),
-    (Rl::Trap, V::Key, "R-m-critic-1", "key Menu ("),
-    (Rl::Trap, V::Key, "R-m-critic-1", "key Right then Enter in one pump from the modal's button, page at 0 (Inner"),
-    (Rl::Trap, V::Ev(EventKind::Touch), "R-m-critic-1", "a long press on the modal's"),
-    (Rl::Trap, V::Ev(EventKind::ContextRequest), "R-m-critic-1", "right press on the modal's"),
-    (Rl::Trap, V::Act(ActionKind::ContextMenu), "R-m-critic-1", "(inside)"),
     (Rl::Trap, V::Key, "R-m-close-1", "key Enter ("),
     (Rl::Trap, V::Key, "R-m-close-1", "key Space ("),
     (Rl::Trap, V::Key, "R-m-close-1", "key Right then Enter in one pump from the modal's button, page at 0 (Over"),

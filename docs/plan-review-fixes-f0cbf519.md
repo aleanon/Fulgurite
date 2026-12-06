@@ -1566,6 +1566,14 @@ decision.
   (a tip's label stayed on screen otherwise); `secondary` no longer
   re-hits the bare tree after a dismissal, since nothing it dismissed was
   hit.
+- **T98.1: a context request ends at the modal's root, and the
+  refusal the plan named is not built** (R-m-critic-1, Q3). The first
+  build also refused a request starting outside the span; with that
+  refusal deleted the matrix stayed green, because a pointer inside an
+  open modal always hits the modal's box, and the only start outside it
+  is the focus left behind a modal with nothing focusable, which every
+  other walk leaves unbounded by M44/T44.9's decision. So it was removed
+  rather than kept unshown.
 - **T98.1's API breaks (D4).** `pass::deliver` and `pass::tell_focus`
   take the open modal's span (`Option<Range<usize>>`, `None` with no
   overlay list); `pass::modal_span` is new and public, for a host that

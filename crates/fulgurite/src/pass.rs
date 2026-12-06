@@ -798,7 +798,8 @@ fn secondary<S: crate::event::App, O: crate::overlay::OverlaySink>(
         // once they have gone. This re-hit the tree alone after a
         // dismissal, which ignores the overlays still open: a right press
         // that closed a menu inside a dialog asked the page behind it.
-        let asked = hit.is_some_and(|h| request_context(state, st, input.mods, h.node, Point { x, y }, consumed));
+        let trap = modal_span(state, st, ov);
+        let asked = hit.is_some_and(|h| request_context(state, st, input.mods, h.node, Point { x, y }, &trap, consumed));
         return Some(dismissed || asked);
     }
     let _ = style;
@@ -858,8 +859,9 @@ impl<'a> Hover<'a> {
 }
 
 /// **Offer [`Event::ContextRequest`](crate::event::Event::ContextRequest)
-/// at `p` to `node`, then to each ancestor until one consumes it** —
-/// M90/T90.2, [`deliver`] with the point: `ctx.pos` is `p` and
+/// at `p` to `node`, then to each ancestor until one consumes it**, or
+/// to the root of the open modal it starts in ([`modal_span`]; M98/T98.1,
+/// R-m-critic-1) — M90/T90.2, [`deliver`] with the point: `ctx.pos` is `p` and
 /// `ctx.local` is re-derived at each node. A disabled node takes nothing
 /// (M57/A16), as it takes no press. Answers whether anything took it.
 ///
@@ -876,6 +878,7 @@ fn request_context<S: crate::event::App>(
     mods: crate::event::Mods,
     node: u32,
     p: Point,
+    trap: &Option<core::ops::Range<usize>>,
     consumed: &mut Consumed,
 ) -> bool {
     let table = <S::Tree as crate::widget::Widget>::SUB_TABLE;
@@ -883,6 +886,14 @@ fn request_context<S: crate::event::App>(
     if start >= table.len() || start >= st.len() || disabled_at(table, st, start) {
         return false;
     }
+    // **Not out of an open modal** — M98/T98.1 (R-m-critic-1, Q3). A
+    // request starting inside the modal's span ends at the modal's root:
+    // a right press on a dialog's button opened the page's context menu
+    // behind it. A context menu inside the dialog still opens. One
+    // starting outside the span is the focus left behind a modal with
+    // nothing focusable (M44/T44.9), and walks as it did; a pointer
+    // cannot start one, since the overlay hit answers the modal's box.
+    let root = walk_root(trap, start);
     let ev = crate::event::Event::ContextRequest { x: p.x, y: p.y };
     let mut ctx = crate::event::EventCtx::for_event_with(node, ev, mods);
     ctx.pos = p;
@@ -895,7 +906,7 @@ fn request_context<S: crate::event::App>(
             consumed.push(i);
             return true;
         }
-        if table[i].parent == crate::desc::NO_PARENT {
+        if i == root || table[i].parent == crate::desc::NO_PARENT {
             return false;
         }
         i = table[i].parent as usize;
@@ -918,8 +929,9 @@ pub fn request_context_at<S: crate::event::App, O: crate::overlay::OverlaySink>(
     p: Point,
     consumed: &mut Consumed,
 ) -> bool {
+    let trap = modal_span(state, st, ov);
     hit_test_overlaid(state.tree(), st, ov, p.x, p.y)
-        .is_some_and(|h| request_context(state, st, input.mods, h.node, p, consumed))
+        .is_some_and(|h| request_context(state, st, input.mods, h.node, p, &trap, consumed))
 }
 
 /// Hit-test with the overlays from the last [`paint_overlaid`] on top.
@@ -1303,7 +1315,7 @@ fn dispatch_at<S: crate::event::App>(
         if action == crate::event::Action::ContextMenu {
             let s = &st[n];
             let p = Point { x: s.pos.x + s.size.w / 2.0, y: s.pos.y + s.size.h / 2.0 };
-            return request_context(state, st, input.mods, node, p, consumed);
+            return request_context(state, st, input.mods, node, p, &trap, consumed);
         }
     }
     // **Whether this key-down is an auto-repeat** — M57/A10. A host sends
@@ -1753,7 +1765,7 @@ fn dispatch_at<S: crate::event::App>(
                     if key == Key::Menu || (key == Key::F(10) && mods == crate::event::Mods::SHIFT) {
                         let s = &st[f as usize];
                         let p = Point { x: s.pos.x, y: s.pos.y + s.size.h };
-                        if request_context(state, st, mods, f, p, consumed) {
+                        if request_context(state, st, mods, f, p, &trap, consumed) {
                             return true;
                         }
                     }
