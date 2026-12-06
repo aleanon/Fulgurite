@@ -382,9 +382,9 @@ after five warm round trips:
 | after: drained in place | **0** | 0 | 0 |
 
 One allocation and one free per change, as the review's probe read (20
-`visible: true` deliveries in both runs). `scripts/check_frame_take.sh`
-holds the frame path's other `mem::take`s: each reads a flag, puts its
-buffer back, or says why it keeps none.
+`visible: true` deliveries in both runs). `tools/source-index/tests/frame_take.rs`
+(M98/T98.15) holds the frame path's other takes of a buffer, found by
+declared type: each puts its buffer back or says why it keeps none.
 
 ## What is *not* covered
 

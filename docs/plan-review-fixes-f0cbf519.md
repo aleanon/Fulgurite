@@ -1899,6 +1899,26 @@ decision.
   red in the matrix's trap pass: "Trap x Ev(Key): 16 failures, first:
   .. key Tab .. (Over modal, Tip)".
 
+- **T98.15, R-m-platform-4: `check_frame_take.sh` retired; takes are found
+  by declared type.** `tools/source-index/tests/frame_take.rs` (in `just
+  scans`) reads a buffer place by its declared type (a field reached
+  through the index's structs, or a `&mut` parameter or typed `let`; `Vec`,
+  `VecDeque`, `String`, an `Option` of one), and **widens the plan's
+  buffer to a non-generic workspace struct with such a field**,
+  transitively: the frame path's takes of `ShadowScratch`, `GlassScratch`,
+  `PathScratch` and the GPU's `FrameScratch` are takes of buffers, and a
+  `Vec`-only rule would not have seen them. A take is `mem::take`,
+  `mem::replace`, `Option::take` (by any path or import), `.take()` on an
+  `Option` of one, a `mem::swap` with anything not another buffer place,
+  a collected `drain(<any range>)`, a `split_off`, or a `&mut` pass to a
+  workspace function that takes its parameter, transitively. Clean: 16
+  takes, all put back or reasoned; 26 `&mut` passes, all to in-place
+  reuse (the plan's "72" counted every `&mut` pass, not only buffers'); 1
+  exchange of two kept buffers. Two `Option::take`s the script never read
+  (`OpenProgram::spec`'s and `run_program`'s agent address, once per
+  window) carry reasons. Red: R7's three in `after_dispatch` left the
+  script at "33 takes", rc 0; the index names each.
+
 ## Appendix — every finding, its task and its status
 
 <!-- ledger:start -->

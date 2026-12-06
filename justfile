@@ -56,7 +56,6 @@ static:
     ./scripts/check_fitted_tables.sh    # M92/T92.99: a padded table is published through `Fitted`, never as the slice cut off its array
     ./scripts/check_extender_surface.sh # M92/T92.94: a widget written outside the framework (fixtures/widget-ext) names no `#[doc(hidden)]` item of the core
     ./scripts/check_on_event_tests.sh   # M57/D2: a direct on_event test goes through the pass or says why not
-    ./scripts/check_frame_take.sh   # M96/T96.12: a buffer the frame path keeps is drained in place or put back, never taken and freed
     ./scripts/check_cache_bounds.sh # M96/T96.11: every map a renderer keeps across frames says what bounds its bytes
     ./scripts/check_fill_paint.sh       # M82/T82.3: every border site paints the node's fill first, and declares the bit
     ./scripts/check_shell_headless.sh   # M83/T83.0: the shell names no winit, softbuffer or wgpu (D1 b's premise)
@@ -99,6 +98,7 @@ scans:
     cargo test -q -p fulgurite-source-index --test dispatch_answers # M98/T98.10: every dispatch call consumes its answer in a listed shape (a branch, a scrutinee, a binding read later, a #[must_use] return), and nothing outside the pass reads a Consumed set's length as a mark
     cargo test -q -p fulgurite-source-index --test caret_spans # M98/T98.12: every `caret::spans` caller, through renames and in any directory, passes line ends in a shape of correct use, and one outside the catalogue has a case (the behaviour: fulgurite-shell/tests/selection_tint_sweep.rs)
     cargo test -q -p fulgurite-source-index --test pointer_cancel # M96/T96.4, M98/T98.13: every function handed an event whose tokens name `PointerUp` (through renames, macro bodies included) names `PointerCancel` or says why not, and each typed receiver that does has a `// cancel: <Type>` case
+    cargo test -q -p fulgurite-source-index --test frame_take # M96/T96.12, M98/T98.15: a buffer the frame path keeps (a field or `&mut` parameter declared Vec/VecDeque/String, an Option of one, or a struct of them) is not taken by mem::take/replace/swap, Option::take, a collected drain or split_off, or by a workspace callee handed it, unless put back or said why
     cargo test -q -p fulgurite-source-index --test overlay_readers # M96/T96.0, M98/T98.14: every call of an OverlaySink method on a receiver whose sink type is declared is in top_active, the trap routine, the listed overlay machinery (each reason held by a named test) or a function with a `site:` case with a passive overlay open; every asker of top_active has one (the untyped rest: the event matrix's trap pass)
     cargo test -q -p fulgurite-source-index --test lss_setters # M61/T61.2, M98/T98.11: every Patch setter, in any `impl Patch` block, has a .lss declaration and every declaration a setter; every mirror! enum matches the core's
 

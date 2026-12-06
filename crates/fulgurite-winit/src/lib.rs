@@ -3816,6 +3816,7 @@ fn run_program<A: App + 'static, I: Invalidation + 'static, R: Retention + 'stat
         renderer_with: program.renderer_with.take(),
         // M92/T92.26: the same, for a program's own fonts lender.
         fonts_with: program.fonts_with.take(),
+        // take: once per run, before the loop; the address moves to the window
         agent: program.agent.take(),
         accessible: program.accessible,
         windows: program.window_table(),

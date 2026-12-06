@@ -2016,6 +2016,7 @@ impl<A: WindowApp + 'static, I: Invalidation + 'static, R: Retention + 'static> 
             page: self.page,
             backend: self.backend,
             images: self.images.take(),
+            // take: once, when the window opens; the address moves to the window
             agent: self.agent.take(),
         }
     }
