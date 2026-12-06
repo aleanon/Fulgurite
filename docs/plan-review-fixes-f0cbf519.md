@@ -1910,7 +1910,7 @@ decision.
 | R-m-agent-reload-macros-3 | S4 | T98.29 | open | a descendant selector's error grows with its steps |
 | R-m-gates-1 | S3 | T98.17 | open | the cancel sweep never presses again after the release |
 | R-m-gates-2 | S3 | T98.8 | fixed | `63b946b3`: the parsed index holds every `impl Node` to a catalogue row; the line scan's three missed spellings red by name |
-| R-m-gates-3 | S3 | T98.13 | open | the pointer-cancel scan misses a release in a tuple, an `Option` or `matches!` |
+| R-m-gates-3 | S3 | T98.13 | fixed | `7791bddd`: the index finds a release receiver by what it is handed and a release by its name; the script's 22 sites, R7's tuple, `Option` and `matches!` red |
 | R-m-gates-4 | S3 | T98.14 | open | the overlay-top scan misses `sink`, `- 1usize` and `.map(..).last()` |
 | R-m-gates-5 | S3 | T98.15 | open | the frame-take scan accepts a fresh `Vec` put back |
 | R-m-gates-6 | S3 | T98.28 | open | a `NumberInput` step allocates every time |
