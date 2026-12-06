@@ -308,7 +308,14 @@ impl<S: TextBuffer, K: InputKind> TextInput<S, K> {
     /// byte ranges into the old value. A kept composition range made the
     /// next `Preedit` remove bytes past the new value's end and panic
     /// (R-widgets-text-1, `docs/results-review-26ff183.md`).
+    ///
+    /// **Keeps no line break** (M98/R-m-close-4), as typing and paste do, so
+    /// the field's line helpers and every measurer read the same lines;
+    /// any other character is kept as given.
     pub fn set_str(&mut self, s: &str) -> bool {
+        // The line breaks the field keeps (M98/R-m-close-4).
+        let kept = crate::edit::line_breaks(s, false);
+        let s: &str = &kept;
         let changed = self.text.as_ref() != s;
         self.text.set_from_str(s);
         self.caret = self.text.as_ref().len();
@@ -527,7 +534,12 @@ impl<S: TextBuffer, K: InputKind> TextInput<S, K> {
     }
 
     /// Insert at the caret and advance it (B3).
+    ///
+    /// Keeps no line break, as [`Self::set_str`] does.
     pub fn insert(&mut self, s: &str) -> bool {
+        // The line breaks the field keeps (M98/R-m-close-4).
+        let kept = crate::edit::line_breaks(s, false);
+        let s: &str = &kept;
         if s.is_empty() {
             return false;
         }

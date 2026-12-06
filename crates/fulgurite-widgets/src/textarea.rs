@@ -266,7 +266,14 @@ impl<S: TextBuffer> TextArea<S> {
     /// R-widgets-text-1, `docs/results-review-26ff183.md`). Kept, either
     /// named a range past the new text's end, and the next keystroke or
     /// `Preedit` panicked removing it.
+    ///
+    /// **Keeps each line break as `'\n'`** (M98/R-m-close-4), as typing and paste do, so
+    /// the field's line helpers and every measurer read the same lines;
+    /// any other character is kept as given.
     pub fn set_str(&mut self, s: &str) -> bool {
+        // The line breaks the field keeps (M98/R-m-close-4).
+        let kept = crate::edit::line_breaks(s, true);
+        let s: &str = &kept;
         let changed = self.text.as_ref() != s;
         self.text.set_from_str(s);
         self.caret = self.text.as_ref().len();
@@ -278,7 +285,12 @@ impl<S: TextBuffer> TextArea<S> {
     }
 
     /// Insert at the caret (B3: methods, never a raw `&mut`).
+    ///
+    /// Keeps each line break as `'\n'`, as [`Self::set_str`] does.
     pub fn insert(&mut self, s: &str) -> bool {
+        // The line breaks the field keeps (M98/R-m-close-4).
+        let kept = crate::edit::line_breaks(s, true);
+        let s: &str = &kept;
         if s.is_empty() {
             return false;
         }

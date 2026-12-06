@@ -156,6 +156,52 @@ pub(crate) fn printable(text: &str, lines: bool) -> Str<'_> {
     }
 }
 
+/// **`text` with only the line breaks a field keeps** — M98/R-m-close-4:
+/// a multi-line field (`lines`) keeps each [`fulgurite::text::ends_line`]
+/// character as `'\n'` (`\r\n` as one), and a single-line field keeps
+/// none. Every other character is kept, so an application's tab or
+/// control character is still its own business; the line breaks are the
+/// field's, since its line helpers and every measurer must agree on them.
+/// The path an application's `set_str`, `new` and `insert` take, where
+/// [`printable`] is typing's and paste's.
+///
+/// Borrowed when nothing changes; with no allocator, the text up to the
+/// first character it would change.
+pub(crate) fn line_breaks(text: &str, lines: bool) -> Str<'_> {
+    let ends = fulgurite::text::ends_line;
+    let kept = |c: char| !ends(c) || (lines && c == '\n');
+    if text.chars().all(kept) {
+        return Str::Borrowed(text);
+    }
+    #[cfg(feature = "alloc")]
+    {
+        let mut out = alloc::string::String::with_capacity(text.len());
+        let mut chars = text.chars().peekable();
+        while let Some(c) = chars.next() {
+            match c {
+                '\r' if lines => {
+                    if chars.peek() == Some(&'\n') {
+                        chars.next();
+                    }
+                    out.push('\n');
+                }
+                c if ends(c) => {
+                    if lines {
+                        out.push('\n');
+                    }
+                }
+                c => out.push(c),
+            }
+        }
+        Str::Owned(out)
+    }
+    #[cfg(not(feature = "alloc"))]
+    {
+        let end = text.char_indices().find(|&(_, c)| !kept(c)).map_or(text.len(), |(i, _)| i);
+        Str::Borrowed(text.get(..end).unwrap_or(text))
+    }
+}
+
 /// A borrowed or, with an allocator, owned string — `Cow` without
 /// requiring `alloc`.
 pub(crate) enum Str<'a> {

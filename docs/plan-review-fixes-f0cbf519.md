@@ -2012,6 +2012,16 @@ decision.
   reads it). Plants (build): a dropped hook, a new trait method, an
   override firing another name.
 
+- **T98.6's index half found R-m-close-4.** Its reason for `TextArea`'s
+  `'\n'`-only line helpers was "the value holds only `'\n'`", which the
+  input filters guaranteed for typing, paste and composition and nothing
+  guaranteed for the application's `set_str`, `new` and `insert`. Fixed by
+  `edit::line_breaks`, which keeps the field's line breaks only (`'\n'` in
+  an area, none in a single-line field) and every other character as
+  given; `printable` stays typing's and paste's. **API change**: a value
+  set with `\r\n`, a lone `\r` or another `ends_line` character reads
+  back with `'\n'` (an area) or without it (a single-line field).
+
 ## Appendix — every finding, its task and its status
 
 <!-- ledger:start -->
@@ -2063,4 +2073,5 @@ decision.
 | R-m-close-1 | S3 | T98.1 | fixed | `2f2c7b5a`: `reveal` stops at the modal's root; trap Key 36, Default 6 to 0 |
 | R-m-close-2 | S4 | T98.3 | fixed | `d53261b1`: the ×'s box is the band `hit` answers; drag off 2 to 0 |
 | R-m-close-3 | S3 | T98.4 | fixed | `cced5a73`: `copy` guarded, the key spent on the screen; the sweep's copy and Ctrl+C over a panicking selection, failed false to true |
+| R-m-close-4 | S3 | T98.6 | open | an application's `set_str`, `new` and `insert` keep line breaks the field cannot lay out (found by T98.6's index half) |
 <!-- ledger:end -->
