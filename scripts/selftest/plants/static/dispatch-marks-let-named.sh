@@ -4,12 +4,13 @@
 CHECK='./scripts/check_dispatch_marks.sh'
 EXPECT='driver\.rs:[0-9]+: `clock` discards what `deliver` answered \(`?let _name =`?\)'
 plant() {
-    replace crates/fulgurite/src/driver.rs 'if pass::deliver(p.app, n, ev, p.input.mods, &mut consumed) {
+    replace crates/fulgurite/src/driver.rs 'if pass::deliver(p.app, n, ev, p.input.mods, trap, &mut consumed) {
             self.mark_consumed::<A>(&consumed, 0);' 'let _took = pass::deliver(
             p.app,
             n,
             ev,
             p.input.mods,
+            trap,
             &mut consumed,
         );
         if false {

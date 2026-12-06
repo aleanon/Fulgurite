@@ -5,6 +5,6 @@
 CHECK='./scripts/check_dispatch_marks.sh'
 EXPECT='hooks\.rs:[0-9]+: `after_dispatch` discards what `deliver` answered \(`?_ =`?\)'
 plant() {
-    replace crates/fulgurite-shell/src/hooks.rs 'let took = pass::deliver(cx.app, node, Event::Visibility { visible }, cx.input.mods, consumed);' '_ = pass::deliver(cx.app, node, Event::Visibility { visible }, cx.input.mods, consumed);
+    replace crates/fulgurite-shell/src/hooks.rs 'let took = pass::deliver(cx.app, node, Event::Visibility { visible }, cx.input.mods, None, consumed);' '_ = pass::deliver(cx.app, node, Event::Visibility { visible }, cx.input.mods, None, consumed);
                 let took = false;'
 }
