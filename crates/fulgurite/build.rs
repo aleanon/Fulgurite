@@ -9,10 +9,18 @@
 //! dependent's build script as `DEP_FULGURITE_SHADER`, which each turns
 //! into `cfg(fulgurite_shader)`. Runs on the host, for the firmware's
 //! `thumbv7em-none-eabihf` build too, and has no dependencies.
+//!
+//! `cargo:observe=1` the same way, since M98/T98.4's index half: a test
+//! outside the core that overrides `Node::probe` or `Node::stats` (behind
+//! the core's `observe`) needs the core's feature, not its own.
 fn main() {
     println!("cargo:rerun-if-changed=build.rs");
     println!("cargo:rerun-if-env-changed=CARGO_FEATURE_SHADER");
     if std::env::var_os("CARGO_FEATURE_SHADER").is_some() {
         println!("cargo:shader=1");
+    }
+    println!("cargo:rerun-if-env-changed=CARGO_FEATURE_OBSERVE");
+    if std::env::var_os("CARGO_FEATURE_OBSERVE").is_some() {
+        println!("cargo:observe=1");
     }
 }

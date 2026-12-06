@@ -1996,6 +1996,22 @@ decision.
   78.1 on the GPU (`slow`); twice the warm heap passed both (1.200x,
   1.319x). The atlases keep the 2x ratio bound.
 
+- **T98.4's index half (rule 13), carried by M98b.**
+  `tools/source-index/tests/hostile_hooks.rs` (in `just scans`) reads
+  `trait Node`'s 43 methods from the core and holds `session_guard.rs`'s
+  `impl Node for Hostile` to them: each is overridden with a body calling
+  `fire("<its name>")`, or written by `leaf_common!` (read through the
+  macros it invokes: 8). Red: at the parent the hostile left 25 hooks to
+  their provided bodies (`on_event`, `is_modal`, `content_absent`, the
+  arena accessors, ..), each named; with them overridden, `session_guard`
+  is green under `session`, `session agent` and `session agent a11y`, so
+  no entry reached a widget hook unguarded. `probe` and `stats` sit behind
+  the core's `observe`, which a test outside the core cannot name: the
+  core's build script prints `cargo:observe=1` beside `cargo:shader=1`
+  and the shell's turns it into `cfg(fulgurite_observe)` (no shipped code
+  reads it). Plants (build): a dropped hook, a new trait method, an
+  override firing another name.
+
 ## Appendix — every finding, its task and its status
 
 <!-- ledger:start -->

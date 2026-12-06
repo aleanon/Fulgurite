@@ -17,4 +17,11 @@ fn main() {
     if std::env::var_os("DEP_FULGURITE_SHADER").is_some() {
         println!("cargo:rustc-cfg=fulgurite_shader");
     }
+    // The core's `observe`, for a test that overrides `Node::probe` or
+    // `Node::stats` (`tests/session_guard.rs`, M98/T98.4).
+    println!("cargo:rerun-if-env-changed=DEP_FULGURITE_OBSERVE");
+    println!("cargo:rustc-check-cfg=cfg(fulgurite_observe)");
+    if std::env::var_os("DEP_FULGURITE_OBSERVE").is_some() {
+        println!("cargo:rustc-cfg=fulgurite_observe");
+    }
 }

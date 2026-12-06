@@ -1817,7 +1817,8 @@ any compile. **The structural scans do not** (since M98/T98.7): a scan
 that holds a family of sites (every `impl Node`, every `arena_mut`, every
 dispatch call, every `Patch` setter, every `caret::spans` caller, every
 function handed a pointer release, every reader of an overlay sink, every
-take of a kept buffer, every store a renderer keeps) reads
+take of a kept buffer, every store a renderer keeps, every `Node` hook
+the hostile session test must override) reads
 one parsed index of the source,
 `tools/source-index`, from that crate's tests, which `just scans` runs and
 `just check` and `just ci` include; their plants are the `build` tier's,

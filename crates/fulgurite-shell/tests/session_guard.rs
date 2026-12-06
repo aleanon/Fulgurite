@@ -28,6 +28,13 @@
 //! a carried job). A guarded entry must reach a hook, keep the panic and
 //! fail; a caught one must reach a hook and not fail; an unreached one must
 //! reach none. A panic that escapes fails every class by name.
+//!
+//! **The hooks are every `Node` method a widget writes**: `Hostile`
+//! overrides each with `fire` and its provided body, and
+//! `tools/source-index/tests/hostile_hooks.rs` holds its impl to the
+//! trait's declaration (rule 13), so a method added to `Node` is named
+//! there until it is here. The 25 it added found no entry that reached a
+//! widget hook unguarded.
 
 // A test target is its own crate root, so the library's Android allow of
 // `missing_const_for_thread_local` does not reach it (R-g-close-62;
@@ -153,6 +160,110 @@ impl Node for Hostile {
         _extra: &mut Vec<(fulgurite::observe::accesskit::NodeId, fulgurite::observe::accesskit::Node)>,
     ) {
         fire("observe");
+    }
+    // Every other hook a widget author writes, each with its provided
+    // body (M98/T98.4's index half, rule 13: `tools/source-index/tests/
+    // hostile_hooks.rs` holds this impl to every `Node` method).
+    fn on_event(&mut self, _ev: &Event, _cx: &EventCtx) -> bool {
+        fire("on_event");
+        false
+    }
+    fn dismiss(&mut self) -> bool {
+        fire("dismiss");
+        false
+    }
+    fn dismissal_consumes_press(&self) -> bool {
+        fire("dismissal_consumes_press");
+        true
+    }
+    fn owns_arrows(&self) -> bool {
+        fire("owns_arrows");
+        false
+    }
+    fn row_generation(&self) -> u64 {
+        fire("row_generation");
+        0
+    }
+    fn is_modal(&self) -> bool {
+        fire("is_modal");
+        false
+    }
+    fn active_row(&self) -> Option<fulgurite::hit::Inner> {
+        fire("active_row");
+        None
+    }
+    fn activation_redirect(&self, _i: usize) -> Option<(u32, u64, u32)> {
+        fire("activation_redirect");
+        None
+    }
+    fn take_action(&mut self) -> Option<(u32, fulgurite::event::Action)> {
+        fire("take_action");
+        None
+    }
+    fn take_menu(&mut self) -> Option<u32> {
+        fire("take_menu");
+        None
+    }
+    fn scroll_offset(&self) -> Option<f32> {
+        fire("scroll_offset");
+        None
+    }
+    fn dismissed_by_outside_press(&self) -> bool {
+        fire("dismissed_by_outside_press");
+        true
+    }
+    fn selects_on_focus(&self) -> bool {
+        fire("selects_on_focus");
+        false
+    }
+    fn reveal_rect(&self, st: &[NodeState], i: usize) -> Option<fulgurite::display::Rect> {
+        fire("reveal_rect");
+        st.get(i).map(fulgurite::ops::rect_of)
+    }
+    fn virtualizes(&self) -> bool {
+        fire("virtualizes");
+        false
+    }
+    fn overlaps_children(&self) -> bool {
+        fire("overlaps_children");
+        false
+    }
+    fn clips_children(&self) -> bool {
+        fire("clips_children");
+        false
+    }
+    fn floats_children(&self) -> bool {
+        fire("floats_children");
+        false
+    }
+    fn content_absent(&self) -> bool {
+        fire("content_absent");
+        false
+    }
+    fn arena_count(&self) -> usize {
+        fire("arena_count");
+        0
+    }
+    fn arena_mut(&mut self, _a: usize) -> Option<fulgurite::arena::ArenaMut<'_>> {
+        fire("arena_mut");
+        None
+    }
+    fn arena_node(&self, _row: u64, _node: usize) -> Option<(&dyn Node, &[NodeState])> {
+        fire("arena_node");
+        None
+    }
+    fn arena_node_mut(&mut self, _row: u64, _node: usize) -> Option<&mut dyn Node> {
+        fire("arena_node_mut");
+        None
+    }
+    #[cfg(fulgurite_observe)]
+    fn probe(&mut self, cx: &mut LayoutCx, limits: Constraints, style: &[Style], st: &mut [NodeState], i: usize) -> Size {
+        fire("probe");
+        self.layout(cx, limits, style, st, i)
+    }
+    #[cfg(fulgurite_observe)]
+    fn stats(&self, _out: &mut fulgurite::desc::NodeStats) {
+        fire("stats");
     }
     fulgurite::leaf_common!(Hostile, 0);
 }
