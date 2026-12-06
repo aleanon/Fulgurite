@@ -15,8 +15,13 @@
 //! frames and fails it; a store bounded by bytes or by a per-frame clear
 //! does not.
 //!
-//! **What it does not hold**: statics that frames of text, images and paths
-//! never feed, `Bytes::forever` (one entry per font buffer installed) and
+//! **Since M98/T98.16 every frame also draws glass (frosted and liquid in
+//! turn), a gradient and, with `shader`, a shader bracket, and the surface
+//! is resized every [`RESIZE_EVERY`] frames between two sizes**, so a store
+//! only those feed is exercised: a glass-fed store that keeps 1 KB a frame
+//! read 0.97x before them and 2.71x with them, on the GPU.
+//!
+//! **What it does not hold**: statics that these frames never feed, `Bytes::forever` (one entry per font buffer installed) and
 //! `lss.rs`'s `KEPT` and `NAMES` (one per live sheet reload). The churn
 //! installs no face and reloads no sheet, so neither moves here, and they
 //! are held where they are fed (`tests/font_sharing.rs`, `tests/lss_live.rs`).
@@ -37,7 +42,7 @@ use std::alloc::{GlobalAlloc, Layout, System};
 use std::sync::atomic::{AtomicIsize, Ordering};
 
 use fulgurite::desc::Point;
-use fulgurite::display::{Color, DisplayList, ImageId, PathEl, PathPaint, AFFINE_IDENTITY};
+use fulgurite::display::{Color, DisplayList, GradShape, ImageId, Material, PathEl, PathPaint, Stops, AFFINE_IDENTITY};
 use fulgurite_shell::text::FontStack;
 use fulgurite_wgpu::Gpu;
 
@@ -123,7 +128,34 @@ fn frame(l: &mut DisplayList, text: &mut String, k: usize) {
         PathEl::Close,
     ];
     l.path(&els, AFFINE_IDENTITY, PathPaint { fill: Color(40, 90, 200, 255), stroke: Color(0, 0, 0, 255), width: 1.5 });
+    // M98/T98.16 (R-m-gpu-1): glass, a gradient and, with `shader`, a
+    // shader bracket, each changing every frame, so a store only they feed
+    // is exercised too.
+    let g = (k % 23) as f32;
+    let stops = Stops::two(Color(200, 40, 40, 255), Color(40, 40, 200, 255));
+    l.gradient([230.0, 120.0, 310.0 - g, 190.0], stops, GradShape::Linear { angle: g / 10.0 }, 4.0);
+    let material = if k.is_multiple_of(2) { Material::FROSTED } else { Material::LIQUID };
+    l.glass([150.0 + g, 100.0, 260.0, 180.0], 8.0 + (k % 3) as f32, material);
+    #[cfg(fulgurite_shader)]
+    {
+        l.shader([10.0, 100.0, 90.0, 180.0], fulgurite::display::ShaderId((k % 4) as u16), &[k as u8; 16]);
+        l.rect([10.0, 100.0, 90.0, 180.0], Color(90, 160, 90, 255));
+        l.shader_end();
+    }
 }
+
+/// The surface's size at frame `k`: it alternates every [`RESIZE_EVERY`]
+/// frames between two (M98/T98.16), so a store sized by the surface is fed
+/// a resize as a window's is.
+fn size_at(k: usize) -> (u32, u32) {
+    if (k / RESIZE_EVERY).is_multiple_of(2) {
+        (W, H)
+    } else {
+        (W - 40, H + 24)
+    }
+}
+
+const RESIZE_EVERY: usize = 50;
 
 
 fn face() -> FontStack {
@@ -151,9 +183,13 @@ fn the_gpu_keeps_a_bounded_heap_and_atlas_under_churn() {
     g.set_font(Some(&face));
     g.set_images(images);
     let page = Color(255, 255, 255, 255);
-    let whole = [0.0, 0.0, W as f32, H as f32];
     let mut draw = |g: &mut Gpu, l: &mut DisplayList, k: usize| {
         frame(l, &mut text, k);
+        let (w, h) = size_at(k);
+        if k.is_multiple_of(RESIZE_EVERY) {
+            g.resize(w, h);
+        }
+        let whole = [0.0, 0.0, w as f32, h as f32];
         g.draw(l, None, Some((page, whole)));
         if k.is_multiple_of(64) {
             g.wait();
