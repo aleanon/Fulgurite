@@ -184,6 +184,7 @@ arm or recipe that produced its figures.
 | [`results-review-c2108d4e.md`](results-review-c2108d4e.md) | Multi-agent review of the whole repository at c2108d4e, after M95 (R5): 37 findings (no S0/S1, 10 S2), shown by probes | **live**, a review; its fixes are M96 |
 | [`results-review-a24949d4.md`](results-review-a24949d4.md) | Multi-agent review of the whole repository at a24949d4, after M96 (R6): 42 findings (no S0/S1, 9 S2), shown by probes | **live**, a review; its fixes are M97 |
 | [`results-review-f0cbf519.md`](results-review-f0cbf519.md) | Multi-agent review of the whole repository at f0cbf519, after M97 (R7): 43 findings (no S0/S1, 6 S2), shown by probes | **live**, a review; its fixes are M98 (`plan-review-fixes-f0cbf519.md`) |
+| [`results-review-a78486f0.md`](results-review-a78486f0.md) | Targeted review round at a78486f0, M98a's close (R8), over R7's unread list and seams 1, 2 and 4: 27 findings (no S0/S1, 6 S2), shown by probes; reopens R-i-platform-3 | **live**, a review; its fixes need their own plan |
 | [`results-shader.md`](results-shader.md) | A GPU you can extend: the backend seam and custom shaders | **live** results |
 | [`results-lss-parity.md`](results-lss-parity.md) | `.lss` parity (M64): the baselines its kill rules are judged against, and each task's figures | **live** results |
 | [`results-style-capabilities.md`](results-style-capabilities.md) | Style capabilities: size limits, margin, a shadow's offset and colour, text alignment, opacity (M63), each against K63.1, K63.2 and the firmware bounds | **live** results |

@@ -678,7 +678,7 @@ honouring its styled size — each recommended as built). R-g-close-55
 | R-i-shell-4 | S4 | T95.19 | fixed | `ea886e48`; its sweep filed R-i-close-7 |
 | R-i-platform-1 | S2 | T95.1 | fixed | Q7; regression from T94.22; `d7a04727` |
 | R-i-platform-2 | S3 | T95.23 | fixed | `21315460`; Q12: judged against 1.00 presents per resize plus the lone Exposes; 1.00 and 1.20 against 1.30 and 1.55 through the proxy (the revert 2.00 against 1.25 and 1.35), the direct leg printed, 1.50 (`docs/results-costs-m95d.md` T95.23); Wayland not tested |
-| R-i-platform-3 | S3 | T95.20 | not-reproduced | plausible; :73 is X11, where winit 0.30.13 reports no theme (`x11/window.rs:1905`), and Wayland's `theme()` is the frame's own; the held-modifiers half was not driven live (§6) |
+| R-i-platform-3 | S3 | T95.20 | open | reopened 2026-12-08 by R8 (`docs/results-review-a78486f0.md` §5): shown headlessly, the page reads (255,255,255), then (15,18,26) after a dark theme event, then (255,255,255) after a swap; it was not reproduced only because :73 is X11, where winit 0.30.13 reports no theme (`x11/window.rs:1905`); the held-modifiers half is still unshown; its fix is R8's plan's |
 | R-i-platform-4 | S4 | T95.24 | fixed | `4c132792`; GetGeometry 1.00 -> 0.00 a frame at scale 1 and 2 (`just resize-cost`); its regression R-i-close-17 fixed with it |
 | R-i-platform-5 | S4 | T95.19 | fixed | `34c35e6f`; `check_default_features_doc.sh` |
 | R-i-gpu-1 | S3 | T95.21 | fixed | `a187a56c`; RTX 4070 21 px (second slot) and the ramp's column 26, 8 px on both adapters after `c548d80a`, -> 0; a skirt, the texel by index, the canvas's index floored; K95.21a/b held (`docs/results-costs-m95d.md`) |
