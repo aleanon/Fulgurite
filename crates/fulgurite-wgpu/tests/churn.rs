@@ -20,11 +20,12 @@
 //! passed it, and reads about 78 B a frame here. The atlases and the
 //! placed runs, whose sizes are not heap, keep the [`FACTOR`] bound.
 //!
-//! **Since M98/T98.16 every frame also draws glass (frosted and liquid in
-//! turn), a gradient and, with `shader`, a shader bracket, and the surface
-//! is resized every [`RESIZE_EVERY`] frames between two sizes**, so a store
-//! only those feed is exercised: a glass-fed store that keeps 1 KB a frame
-//! read 0.97x before them and 2.71x with them, on the GPU.
+//! **Since M98/T98.16 every frame also draws a gradient and, with
+//! `shader`, a shader bracket; every [`GLASS_EVERY`]th frame glass,
+//! frosted and liquid in turn; and the surface is resized every
+//! [`RESIZE_EVERY`] frames between two sizes**, so a store only those feed
+//! is exercised (a glass-fed store that keeps 1 KB a glass draw, on the
+//! GPU: 0.970x and green before them, red with them).
 //!
 //! **What it does not hold**: statics that these frames never feed, `Bytes::forever` (one entry per font buffer installed) and
 //! `lss.rs`'s `KEPT` and `NAMES` (one per live sheet reload). The churn
@@ -169,8 +170,10 @@ fn frame(l: &mut DisplayList, text: &mut String, k: usize) {
     let g = (k % 23) as f32;
     let stops = Stops::two(Color(200, 40, 40, 255), Color(40, 40, 200, 255));
     l.gradient([230.0, 120.0, 310.0 - g, 190.0], stops, GradShape::Linear { angle: g / 10.0 }, 4.0);
-    let material = if k.is_multiple_of(2) { Material::FROSTED } else { Material::LIQUID };
-    l.glass([150.0 + g, 100.0, 260.0, 180.0], 8.0 + (k % 3) as f32, material);
+    if k.is_multiple_of(GLASS_EVERY) {
+        let material = if (k / GLASS_EVERY).is_multiple_of(2) { Material::FROSTED } else { Material::LIQUID };
+        l.glass([150.0 + g, 100.0, 260.0, 180.0], 8.0 + (k % 3) as f32, material);
+    }
     #[cfg(fulgurite_shader)]
     {
         l.shader([10.0, 100.0, 90.0, 180.0], fulgurite::display::ShaderId((k % 4) as u16), &[k as u8; 16]);
@@ -191,6 +194,13 @@ fn size_at(k: usize) -> (u32, u32) {
 }
 
 const RESIZE_EVERY: usize = 50;
+
+/// Glass is drawn every this many frames, frosted and liquid in turn: a
+/// glass panel costs lavapipe about 9 ms a frame (`just gpu`'s Vulkan-only
+/// leg), so on every frame the GPU churn ran past nextest's 240 s. One in
+/// 32 still reads a store keeping 1 KB a glass draw at 32 B a frame, twice
+/// [`SLOPE`].
+const GLASS_EVERY: usize = 32;
 
 
 fn face() -> FontStack {
