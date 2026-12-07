@@ -540,3 +540,9 @@ Defects found while building or closing the fixes are filed here as
 - **Claim.** CommonMark has three line endings, `\n`, `\r\n` and a lone `\r`. The parser and `link_target` split the source at `'\n'`; a `\r\n` line kept its `\r` as trailing whitespace, which the word split drops, so it parsed right by accident, and a lone `\r` was whitespace inside one line. U+2028 and the other `ends_line` characters are not CommonMark line endings and stay whitespace.
 - **Showing.** `crates/fulgurite-widgets/tests/rich.rs`, `a_lone_carriage_return_ends_a_markdown_line`: a heading then `body`, separated by each ending.
 - **Evidence.** At `15f90d3b`: `"# Title\rbody": [("Title", 1.5, false), ("body", 1.5, false)]`, against `("body", 1.0, true)` for `\n` and `\r\n`.
+
+**R-m-close-6: A `MenuBar` allocates on every open: `CommandList::set_entries` collects a fresh `Vec` of accelerator labels each time a section's menu opens.** S4, confirmed, shown by T98.28's sibling sweep. `crates/fulgurite-widgets/src/menu.rs` (`CommandList::set_entries`, `accel_label`). Filed by T98.28.
+
+- **Claim.** `MenuBar::open` sets its section's entries on the bar's `CommandList` every time a menu opens (Enter, Down, a click on a title, Expand), and `set_entries` rebuilt `accels` by `collect()`, one `Vec` and a `String` per accelerator, freeing the old: R-m-gates-6's shape, a step that allocates in steady state, on a second widget. `accel_label` also used `format!` for function keys and for a key it has no label for.
+- **Showing.** `crates/fulgurite-widgets/tests/step_allocs.rs`: every catalogue node that takes a step action, Collapse and Expand alternated on the focused `#MenuBar`, 20 warm and 40 counted.
+- **Evidence.** At `def3587e`: "Ui > menubar #MenuBar: Collapse/Expand: allocs 20 frees 20", one of each on every Expand; every other member of 65 at 0 and 0.

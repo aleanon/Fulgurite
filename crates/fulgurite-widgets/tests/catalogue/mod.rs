@@ -210,12 +210,35 @@ const BAR: [fulgurite::menu::MenuSection; 2] = [
     fulgurite::menu::MenuSection { title: "Edit", entries: &COMMANDS },
 ];
 
+/// `{prefix}{i}` written into `buf`, not the heap: **a bind is
+/// steady-state code** (M29/T29.5), and these ran `format!` on every
+/// layout of their repeaters, so every frame that re-laid the catalogue
+/// allocated three times for the fixture alone, which is what
+/// `step_allocs.rs` found when it first counted a step here (M98/T98.28).
+fn numbered<'b>(buf: &'b mut [u8; 32], prefix: &str, i: usize) -> &'b str {
+    use core::fmt::Write;
+    struct W<'b>(&'b mut [u8; 32], usize);
+    impl Write for W<'_> {
+        fn write_str(&mut self, s: &str) -> core::fmt::Result {
+            let end = self.1 + s.len();
+            self.0.get_mut(self.1..end).ok_or(core::fmt::Error)?.copy_from_slice(s.as_bytes());
+            self.1 = end;
+            Ok(())
+        }
+    }
+    let mut w = W(buf, 0);
+    write!(w, "{prefix}{i}").expect("a numbered label fits 32 bytes");
+    let n = w.1;
+    core::str::from_utf8(&buf[..n]).expect("written from `str`s")
+}
+
 fn bind_row(l: &mut Label<String>, i: usize, _: &()) {
-    l.set(format!("row {i}"));
+    l.set_str(numbered(&mut [0; 32], "row ", i));
 }
 
 fn bind_select(r: &mut fulgurite_widgets::select::Row<S>, i: usize, _: &()) {
-    r.label = format!("option {i}");
+    r.label.clear();
+    r.label.push_str(numbered(&mut [0; 32], "option ", i));
 }
 
 /// Every row's widget, seeded so it has something to say.

@@ -2253,6 +2253,24 @@ decision.
   Reply over request at one to three steps 3.00/4.00/5.00× to 2.00×
   (bound 2× + 512 B), `docs/results-costs-m98c.md`.
 
+- **T98.28, R-m-gates-6: a stack buffer, and a sweep that found the
+  menu bar.** `format_fixed` writes into a 64-byte `FixedText` through
+  `core::fmt::Write`; `alloc_gate.rs`'s three `NumberInput` arms 40 / 40
+  to 0 / 0. The siblings are `fulgurite-widgets/tests/step_allocs.rs`,
+  over the catalogue: a member is a node the pass records consuming a
+  step action (exhaustive over `ActionKind::ALL`) or a focusable node
+  whose `keys.rs` row takes an arrow pair; 31 and 34 members, focused
+  first. **Two things the plan did not name.** The catalogue's own row
+  binds called `format!`, so the first run read every member at 3 / 3 an
+  event (M29/T29.5's fixture shape); they write into a stack buffer now.
+  And nine members change no pixel by design (a seek the catalogue's
+  video answers with no `on_seek`, a single-line field's Up and Down, a
+  read-only trigger's caret keys, a tree's Left and Right with no lit
+  row, one link, one line): `QUIET` gives each its reason and holds it to
+  zero changed frames, as T98.15's `Why::Quiet` does, and an entry no
+  member meets is stale. Filed R-m-close-6 (the menu bar's open). Not
+  firmware-linked.
+
 ## Appendix — every finding, its task and its status
 
 <!-- ledger:start -->
@@ -2306,4 +2324,5 @@ decision.
 | R-m-close-3 | S3 | T98.4 | fixed | `cced5a73`: `copy` guarded, the key spent on the screen; the sweep's copy and Ctrl+C over a panicking selection, failed false to true |
 | R-m-close-4 | S3 | T98.6 | fixed | `15f90d3b`: `edit::line_breaks` on `set_str` and `insert`; a `TextInput` set to `"a\nb"` 2 lines to 1, a `TextArea`'s Home on a set U+2028 at 0 to the second line's start |
 | R-m-close-5 | S4 | T98.6 | fixed | `31efe68b`: `rich::source_lines` splits at `\n`, `\r\n` and a lone `\r`; `"# Title\rbody"`'s body out of the heading |
+| R-m-close-6 | S4 | T98.28 | open | a `MenuBar` allocates a `Vec` of accelerator labels on every open |
 <!-- ledger:end -->

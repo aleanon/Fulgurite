@@ -156,7 +156,17 @@ impl CommandList {
             entries.len()
         );
         self.entries = entries;
-        self.accels = entries.iter().map(|e| e.accel.map_or_else(String::new, |a| accel_label(a.key, a.mods))).collect();
+        // **Into the strings it kept** (M98/T98.28, R-m-close-6): a menu
+        // bar sets its section's entries on every open, and collecting a
+        // fresh `Vec` here allocated on every one of them. Once each slot
+        // has held its longest label, an open touches no allocator.
+        self.accels.resize_with(entries.len(), String::new);
+        for (s, e) in self.accels.iter_mut().zip(entries) {
+            s.clear();
+            if let Some(a) = e.accel {
+                write_accel(s, a.key, a.mods);
+            }
+        }
         self.hot = None;
         self.highlight = None;
     }
@@ -282,9 +292,10 @@ impl CommandList {
     }
 }
 
-/// "Ctrl+Shift+S" — a shortcut as a menu row shows it.
-fn accel_label(key: Key, mods: Mods) -> String {
-    let mut s = String::new();
+/// "Ctrl+Shift+S" — a shortcut as a menu row shows it, appended to `s`
+/// (M98/T98.28: into a string the list keeps, not a new one).
+fn write_accel(s: &mut String, key: Key, mods: Mods) {
+    use core::fmt::Write;
     for (bit, name) in [(Mods::CTRL, "Ctrl+"), (Mods::ALT, "Alt+"), (Mods::SHIFT, "Shift+"), (Mods::META, "Super+")] {
         if mods.has(bit) {
             s.push_str(name);
@@ -293,8 +304,7 @@ fn accel_label(key: Key, mods: Mods) -> String {
     match key {
         Key::Char(c) => s.extend(c.to_uppercase()),
         Key::F(n) => {
-            s.push('F');
-            s.push_str(&alloc::format!("{n}"));
+            let _ = write!(s, "F{n}");
         }
         Key::Enter => s.push_str("Enter"),
         Key::Delete => s.push_str("Del"),
@@ -315,9 +325,10 @@ fn accel_label(key: Key, mods: Mods) -> String {
         // `Key` is `#[non_exhaustive]` (M92/T92.23, R-g-trait-8): a key
         // added later shows its variant's name until it is given a label
         // here, which is wrong only in being long.
-        other => s.push_str(&alloc::format!("{other:?}")),
+        other => {
+            let _ = write!(s, "{other:?}");
+        }
     }
-    s
 }
 
 impl Widget for CommandList {
