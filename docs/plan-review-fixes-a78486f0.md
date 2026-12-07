@@ -1344,6 +1344,13 @@ before it was applied (B1's `program.rs:1925–1931`, B3's
   Re-running that plant found R-n-close-3: its local was made before
   the branch that was to keep it to sibling-bearing levels, so it grew
   the single-child column too, which M97's sweep alone could see.
+- **T99.23's good-input direction is a `--selftest` mode** over canned
+  source (`python3 scripts/check_retired_claims.py --selftest`, in `just
+  static`): a phrase in a string literal and a raw literal is not read,
+  and one in each comment form is. The workspace holds no `#[doc = ..]`
+  attribute at all, so the index half's setup is asserted on the
+  comment-form docs it skips (39,732, floor 5,000) and its forms on a
+  fixture in the test itself.
 
 ## Appendix — every finding, its task and its status
 

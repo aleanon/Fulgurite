@@ -77,6 +77,7 @@ static:
     python3 scripts/check_review_ledger.py m98 # M98: the same for the f0cbf519 review (R7) and its plan
     python3 scripts/check_review_ledger.py m99 # M99: the same for the a78486f0 targeted round (R8) and its plan
     python3 scripts/check_retired_claims.py # M96/T96.18, M97/T97.20: no comment under crates/*/src, examples/ or fixtures/ claims a retired mechanism (arenas styled from a probe or template instance; a GPU image-atlas size limit)
+    python3 scripts/check_retired_claims.py --selftest # M99/T99.23: the comment reader finds a phrase in a trailing, block, nested block and doc comment, and not in a string literal
     ./scripts/check_manifests.sh        # M92/T92.97: every library crate's package carries both licence texts, a description, a repository, and a version on each internal dependency
     ./scripts/check_skip_records.sh     # M94/T94.14: FULGURITE_ALLOW_SKIP is read by scripts/requirement.sh alone, which records every skip for `just ci`
     ./scripts/check_filtered_tests.sh   # M94/T94.15: a `cargo test` line that selects by name checks it ran a test (scripts/tests_ran.sh)
@@ -107,6 +108,7 @@ scans:
     cargo test -q -p fulgurite-source-index --test ident_from_string # M98/T98.23: every `Ident::new` and `format_ident!` in the macros crate says, in an `// ident:` comment, why its string is always an identifier (a raw field's name is not: R-m-agent-reload-macros-2)
     cargo test -q -p fulgurite-source-index --test case_fold # M98/T98.36: every case fold in the widgets (eq_ignore_ascii_case, to_[ascii_]lowercase, to_[ascii_]uppercase) is the shared `same_fold` or has a `// fold:` reason (the behaviour: fulgurite-widgets/tests/choose.rs)
     cargo test -q -p fulgurite-source-index --test diagnostic_lines # M98/T98.34: no print to stdout or stderr in the window crate or the shell's src (profile.rs excluded) outside tests, but the default hook and lines with a `// stderr:` reason (the behaviour: fulgurite-winit's tray unit test, fulgurite-shell/tests/window_diagnostics.rs)
+    cargo test -q -p fulgurite-source-index --test retired_claims # M99/T99.23: doc text that is not a comment (`#[doc = ..]`, `#![doc = ..]`, a cfg_attr doc, a concat! of literals) claims no retired mechanism of check_retired_claims.py's table
 
 # Default features == the shipped shape. This is the ONLY build that compiles
 # what docs/verification-notes.md scopes its argument to; `--workspace` cannot
