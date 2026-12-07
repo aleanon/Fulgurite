@@ -1145,6 +1145,22 @@ impl<T: Widget + Default + 'static, S: 'static> Node for Repeat<T, S> {
                 self.scroll = want;
                 true
             }
+            // **The reveal request** (M99/T99.5, R-n-close-4;
+            // `docs/reveal-decision.md`: "a node that scrolls answers
+            // it"): the least scroll along this repeater's axis that shows
+            // the rect, `ctx.local` being its top from this node, consumed
+            // only when it moved. It declined, so `input.scrollIntoView`
+            // and `pass::reveal` could not show a row half past its box.
+            Event::Reveal { h, .. } => {
+                let off = self.offset(self.viewport);
+                let by = crate::ops::reveal_by(cx.local.y, cx.local.y + h, 0.0, self.viewport);
+                let want = crate::num::clamp(off + by, 0.0, self.max_scroll(self.viewport));
+                if want == off {
+                    return false;
+                }
+                self.scroll = want;
+                true
+            }
             // **The keyboard moves the active row** (M44/T44.10), reached
             // through the pass's Pass 1 when this repeater is focused.
             Event::Key { key, down: true } => {

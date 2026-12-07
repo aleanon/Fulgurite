@@ -105,7 +105,13 @@ popup). A ring whose clip is empty is not drawn.
   scroller keeps what it needs (its padding) on the widget, as it keeps
   `box_size`.
 - **Pointer focus does not reveal**, nor does a wheel or a hover.
-- `Repeat` does not answer: no focusable node lives in an arena row.
+- ~~`Repeat` does not answer: no focusable node lives in an arena row.~~
+  **Superseded by M99/T99.5 (R-n-close-4):** a repeater answers on its
+  vertical axis, because the agent's `input.scrollIntoView` reveals a
+  row by naming its repeater and the row's rect (`pass::reveal`'s
+  `rect`, `Host::reveal`), and a declining repeater left a row half past
+  its box unreachable (`crates/fulgurite-shell/tests/reveal_axes.rs`).
+  Focus still reveals no row: no focusable node lives in one.
 - A scroller's offset is clamped in `layout` (A6), so a reveal written in
   dispatch is laid out on the frame it belongs to.
 

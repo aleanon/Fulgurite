@@ -297,8 +297,8 @@ fn sweep<A: App + 'static>(name: &str, mk: impl Fn() -> Gate<A>) -> (Vec<(usize,
 }
 
 /// Row members known not to reveal, by repeater: each must still fail.
-/// `#list` and `#grid` are R-n-close-4: `Repeat` declines the reveal.
-const KNOWN: &[&str] = &["#list", "#grid"];
+/// Empty since R-n-close-4 (`Repeat` declined the reveal) was fixed.
+const KNOWN: &[&str] = &[];
 
 #[test]
 fn scroll_into_view_reveals_on_every_axis_a_scroller_moves() {
