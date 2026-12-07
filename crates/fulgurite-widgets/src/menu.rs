@@ -96,11 +96,17 @@ pub struct CommandList {
     /// The rows' height with the padding, from the last layout: what the
     /// scroll is clamped against.
     content_h: f32,
+    /// What a screen reader announces the menu as — M98/T98.19
+    /// (R-m-widgets-other-4, Q8): a menu with no name is announced by its
+    /// role alone. Written through [`set_label`](Self::set_label);
+    /// zero-sized without the core's `a11y`.
+    label: fulgurite::widget::SpokenName,
 }
 
 impl Default for CommandList {
     fn default() -> Self {
         CommandList {
+            label: fulgurite::widget::SpokenName::NONE,
             entries: &[],
             accels: Vec::new(),
             enabled: MenuMask::ALL,
@@ -118,6 +124,18 @@ impl Default for CommandList {
 }
 
 impl CommandList {
+    /// Name the menu for a screen reader (M98/T98.19, Q8). A no-op in a
+    /// build without `a11y`, which carries no name.
+    pub fn set_label(&mut self, label: &'static str) {
+        self.label = fulgurite::widget::SpokenName::new(label);
+    }
+
+    /// The name [`set_label`](Self::set_label) wrote; empty when nothing
+    /// did, and in a build without the core's `a11y`.
+    pub fn label(&self) -> &'static str {
+        self.label.get()
+    }
+
     /// A list of `entries`, all enabled.
     ///
     /// # Panics
@@ -501,6 +519,9 @@ impl Node for CommandList {
         _extra: &mut fulgurite::observe::ObsVec<(fulgurite::observe::accesskit::NodeId, fulgurite::observe::accesskit::Node)>,
     ) {
         node.set_role(fulgurite::observe::accesskit::Role::Menu);
+        if !self.label.get().is_empty() {
+            node.set_label(self.label.get());
+        }
         node.set_size_of_set(self.entries.len());
         let mut v = String::new();
         for e in self.entries {
@@ -563,6 +584,14 @@ impl<W: Widget> ContextMenu<W> {
         let mut menu = Popup::new(CommandList::new(entries));
         menu.open = false;
         ContextMenu { content, menu, enabled: MenuMask::ALL }
+    }
+
+    /// Name the menu this opens for a screen reader (M98/T98.19, Q8): the
+    /// wrapper speaks through its content, and its list is a menu, which a
+    /// reader announces as "menu" alone without a name. A no-op in a build
+    /// without `a11y`.
+    pub fn set_label(&mut self, label: &'static str) {
+        self.menu.content.set_label(label);
     }
 
     /// Whether the menu is showing.
@@ -859,6 +888,11 @@ pub struct MenuBar {
     /// hangs below its title.
     origin: Point,
     height: f32,
+    /// What a screen reader announces the menu bar as — M98/T98.19
+    /// (R-m-widgets-other-4, Q8): a menu bar with no name is announced by its
+    /// role alone. Written through [`set_label`](Self::set_label);
+    /// zero-sized without the core's `a11y`.
+    label: fulgurite::widget::SpokenName,
 }
 
 impl Default for MenuBar {
@@ -868,6 +902,18 @@ impl Default for MenuBar {
 }
 
 impl MenuBar {
+    /// Name the menu bar for a screen reader (M98/T98.19, Q8). A no-op in a
+    /// build without `a11y`, which carries no name.
+    pub fn set_label(&mut self, label: &'static str) {
+        self.label = fulgurite::widget::SpokenName::new(label);
+    }
+
+    /// The name [`set_label`](Self::set_label) wrote; empty when nothing
+    /// did, and in a build without the core's `a11y`.
+    pub fn label(&self) -> &'static str {
+        self.label.get()
+    }
+
     const POPUP: usize = 1;
 
     /// A bar of `sections`, every entry enabled.
@@ -884,7 +930,14 @@ impl MenuBar {
         );
         let mut menu = Popup::new(CommandList::default());
         menu.open = false;
+        // The list a title opens is named by that title (M98/T98.19): a
+        // menu with no name is announced as "menu" alone. The first title
+        // until one opens.
+        if let Some(first) = sections.first() {
+            menu.content.set_label(first.title);
+        }
         MenuBar {
+            label: fulgurite::widget::SpokenName::NONE,
             sections,
             menu,
             enabled: MenuMask::ALL,
@@ -922,6 +975,7 @@ impl MenuBar {
         let Some(sec) = self.sections.get(k) else { return };
         self.title = k;
         self.menu.content.set_entries(sec.entries);
+        self.menu.content.set_label(sec.title);
         self.menu.content.set_enabled(self.section_mask(k));
         if keyboard {
             self.menu.content.reset_to_first();
@@ -1274,6 +1328,9 @@ impl Node for MenuBar {
         extra: &mut fulgurite::observe::ObsVec<(fulgurite::observe::accesskit::NodeId, fulgurite::observe::accesskit::Node)>,
     ) {
         node.set_role(fulgurite::observe::accesskit::Role::MenuBar);
+        if !self.label.get().is_empty() {
+            node.set_label(self.label.get());
+        }
         let mut v = String::new();
         for s in self.sections {
             if !v.is_empty() {

@@ -116,11 +116,16 @@ pub struct Pagination {
     /// the page count, the current page (drawn bold) and the window's
     /// first page, which between them decide every slot's label.
     measured: fulgurite::text::FoldedKey,
+    /// What a screen reader announces the page strip as — M98/T98.19
+    /// (R-m-widgets-other-4, Q8): a list box with no name is announced by its
+    /// role alone. Written through [`set_label`](Self::set_label);
+    /// zero-sized without the core's `a11y`.
+    label: fulgurite::widget::SpokenName,
 }
 
 impl Default for Pagination {
     fn default() -> Self {
-        Pagination { pages: 1, page: 0, start: 2, hot: None, width: 0.0, widths: [0.0; MAX_PAGES], measured: fulgurite::text::FoldedKey::new() }
+        Pagination { label: fulgurite::widget::SpokenName::NONE, pages: 1, page: 0, start: 2, hot: None, width: 0.0, widths: [0.0; MAX_PAGES], measured: fulgurite::text::FoldedKey::new() }
     }
 }
 
@@ -138,8 +143,20 @@ const MIDDLE: usize = 5;
 const GAP: &str = "…";
 
 impl Pagination {
+    /// Name the page strip for a screen reader (M98/T98.19, Q8). A no-op in a
+    /// build without `a11y`, which carries no name.
+    pub fn set_label(&mut self, label: &'static str) {
+        self.label = fulgurite::widget::SpokenName::new(label);
+    }
+
+    /// The name [`set_label`](Self::set_label) wrote; empty when nothing
+    /// did, and in a build without the core's `a11y`.
+    pub fn label(&self) -> &'static str {
+        self.label.get()
+    }
+
     pub fn new(pages: usize) -> Self {
-        Pagination { pages: pages.max(1), page: 0, start: 2, hot: None, width: 0.0, widths: [0.0; MAX_PAGES], measured: fulgurite::text::FoldedKey::new() }
+        Pagination { label: fulgurite::widget::SpokenName::NONE, pages: pages.max(1), page: 0, start: 2, hot: None, width: 0.0, widths: [0.0; MAX_PAGES], measured: fulgurite::text::FoldedKey::new() }
     }
 
     pub fn pages(&self) -> usize {
@@ -487,6 +504,9 @@ impl Node for Pagination {
         _extra: &mut fulgurite::observe::ObsVec<(fulgurite::observe::accesskit::NodeId, fulgurite::observe::accesskit::Node)>,
     ) {
         node.set_role(fulgurite::observe::accesskit::Role::ListBox);
+        if !self.label.get().is_empty() {
+            node.set_label(self.label.get());
+        }
         node.set_size_of_set(self.pages);
         node.set_position_in_set(self.page + 1);
         node.set_value(fulgurite::observe::alloc::format!("{} of {}", self.page + 1, self.pages));
@@ -583,6 +603,11 @@ pub struct Tree<const N: usize, S: TextStorage = &'static str> {
     scroll: f32,
     /// The rows' height with the padding, from the last layout.
     content_h: f32,
+    /// What a screen reader announces the tree as — M98/T98.19
+    /// (R-m-widgets-other-4, Q8): a tree with no name is announced by its
+    /// role alone. Written through [`set_label`](Self::set_label);
+    /// zero-sized without the core's `a11y`.
+    label: fulgurite::widget::SpokenName,
 }
 
 /// A tree row's height on a desktop: the base [`crate::row_extent`] scales.
@@ -593,6 +618,7 @@ const INDENT: f32 = 18.0;
 impl<const N: usize, S: TextStorage> Default for Tree<N, S> {
     fn default() -> Self {
         Tree {
+            label: fulgurite::widget::SpokenName::NONE,
             rows: core::array::from_fn(|_| Branch::default()),
             count: 0,
             dropped: 0,
@@ -610,6 +636,18 @@ impl<const N: usize, S: TextStorage> Default for Tree<N, S> {
 }
 
 impl<const N: usize, S: TextStorage> Tree<N, S> {
+    /// Name the tree for a screen reader (M98/T98.19, Q8). A no-op in a
+    /// build without `a11y`, which carries no name.
+    pub fn set_label(&mut self, label: &'static str) {
+        self.label = fulgurite::widget::SpokenName::new(label);
+    }
+
+    /// The name [`set_label`](Self::set_label) wrote; empty when nothing
+    /// did, and in a build without the core's `a11y`.
+    pub fn name(&self) -> &'static str {
+        self.label.get()
+    }
+
     /// Build from rows, keeping the first `N` and counting the rest
     /// ([`dropped`](Self::dropped)).
     pub fn new<I>(rows: I) -> Self
@@ -1144,6 +1182,9 @@ impl<const N: usize, S: TextStorage> Node for Tree<N, S> {
     ) {
         use fulgurite::observe::accesskit::{Action as Ak, Node as AkNode, NodeId, Rect as AkRect, Role};
         node.set_role(Role::Tree);
+        if !self.label.get().is_empty() {
+            node.set_label(self.label.get());
+        }
         node.set_size_of_set(self.count);
         // The visible labels, so a drive can assert a collapse without
         // reading pixels.

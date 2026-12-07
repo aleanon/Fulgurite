@@ -78,6 +78,11 @@ pub struct Veil<W: Widget, const KIND: u8 = MODAL> {
     /// The panel's corner radius, from layout: how far a sheet or a
     /// drawer runs past the window so only its inner corners are round.
     bleed: f32,
+    /// What a screen reader announces the dialog as — M98/T98.19
+    /// (R-m-widgets-other-4, Q8): a dialog with no name is announced as
+    /// "dialog" alone. Written through [`set_label`](Self::set_label);
+    /// zero-sized without the core's `a11y`.
+    label: fulgurite::widget::SpokenName,
 }
 
 /// A centred panel over a dimmed window.
@@ -96,6 +101,7 @@ impl<W: Widget + Default, const KIND: u8> Default for Veil<W, KIND> {
             measured: Size::default(),
             edge: Edge::Left,
             bleed: 0.0,
+            label: fulgurite::widget::SpokenName::NONE,
         }
     }
 }
@@ -125,7 +131,27 @@ impl<W: Widget, const KIND: u8> Veil<W, KIND> {
     }
 
     pub fn new(panel: W) -> Self {
-        Veil { panel, open: false, dismissed: false, measured: Size::default(), edge: Edge::Left, bleed: 0.0 }
+        Veil {
+            panel,
+            open: false,
+            dismissed: false,
+            measured: Size::default(),
+            edge: Edge::Left,
+            bleed: 0.0,
+            label: fulgurite::widget::SpokenName::NONE,
+        }
+    }
+
+    /// Name the dialog for a screen reader (M98/T98.19, Q8). A no-op in a
+    /// build without `a11y`, which carries no name.
+    pub fn set_label(&mut self, label: &'static str) {
+        self.label = fulgurite::widget::SpokenName::new(label);
+    }
+
+    /// The name [`set_label`](Self::set_label) wrote; empty when nothing
+    /// did, and in a build without the core's `a11y`.
+    pub fn label(&self) -> &'static str {
+        self.label.get()
     }
 
     pub fn open(&mut self) -> bool {
@@ -485,6 +511,9 @@ impl<W: Widget, const KIND: u8> Node for Veil<W, KIND> {
     ) {
         node.set_role(fulgurite::observe::accesskit::Role::Dialog);
         node.set_value(if self.open { "open" } else { "closed" });
+        if !self.label.get().is_empty() {
+            node.set_label(self.label.get());
+        }
         if self.open {
             node.set_modal();
         }

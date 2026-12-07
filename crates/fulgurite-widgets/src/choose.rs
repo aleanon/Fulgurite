@@ -100,11 +100,17 @@ pub struct OptionList<const N: usize, S: TextStorage = &'static str> {
     /// reader lands on. Written by the chooser's `set_label`; zero-sized
     /// without the core's `a11y`.
     name: fulgurite::widget::SpokenName,
+    /// What a screen reader announces the list box as — M98/T98.19
+    /// (R-m-widgets-other-4, Q8): a list box with no name is announced by its
+    /// role alone. Written through [`set_label`](Self::set_label);
+    /// zero-sized without the core's `a11y`.
+    label: fulgurite::widget::SpokenName,
 }
 
 impl<const N: usize, S: TextStorage> Default for OptionList<N, S> {
     fn default() -> Self {
         OptionList {
+            label: fulgurite::widget::SpokenName::NONE,
             options: core::array::from_fn(|_| S::default()),
             count: 0,
             dropped: 0,
@@ -126,6 +132,18 @@ impl<const N: usize, S: TextStorage> Default for OptionList<N, S> {
 }
 
 impl<const N: usize, S: TextStorage> OptionList<N, S> {
+    /// Name the list box for a screen reader (M98/T98.19, Q8). A no-op in a
+    /// build without `a11y`, which carries no name.
+    pub fn set_label(&mut self, label: &'static str) {
+        self.label = fulgurite::widget::SpokenName::new(label);
+    }
+
+    /// The name [`set_label`](Self::set_label) wrote; empty when nothing
+    /// did, and in a build without the core's `a11y`.
+    pub fn label(&self) -> &'static str {
+        self.label.get()
+    }
+
     pub fn new<I>(options: I) -> Self
     where
         I: IntoIterator,
@@ -609,6 +627,9 @@ impl<const N: usize, S: TextStorage> Node for OptionList<N, S> {
         _extra: &mut fulgurite::observe::ObsVec<(fulgurite::observe::accesskit::NodeId, fulgurite::observe::accesskit::Node)>,
     ) {
         node.set_role(fulgurite::observe::accesskit::Role::ListBox);
+        if !self.label.get().is_empty() {
+            node.set_label(self.label.get());
+        }
         node.set_size_of_set(self.shown_count);
         if !self.name.get().is_empty() {
             node.set_label(self.name.get());

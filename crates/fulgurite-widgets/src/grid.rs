@@ -101,6 +101,11 @@ pub struct DataGrid<R: Widget + Default + 'static, D: 'static, const C: usize, H
     /// A thumb drag in flight: where in the thumb it was grabbed, from
     /// the thumb's top.
     drag: Option<f32>,
+    /// What a screen reader announces the grid as — M98/T98.19
+    /// (R-m-widgets-other-4, Q8): a grid with no name is announced by its
+    /// role alone. Written through [`set_label`](Self::set_label);
+    /// zero-sized without the core's `a11y`.
+    label: fulgurite::widget::SpokenName,
 }
 
 impl<R: Widget + Default + 'static, D: 'static, const C: usize, H: TextStorage> Default for DataGrid<R, D, C, H> {
@@ -125,6 +130,18 @@ fn decimal(mut n: usize, buf: &mut [u8; 20]) -> &str {
 }
 
 impl<R: Widget + Default + 'static, D: 'static, const C: usize, H: TextStorage> DataGrid<R, D, C, H> {
+    /// Name the grid for a screen reader (M98/T98.19, Q8). A no-op in a
+    /// build without `a11y`, which carries no name.
+    pub fn set_label(&mut self, label: &'static str) {
+        self.label = fulgurite::widget::SpokenName::new(label);
+    }
+
+    /// The name [`set_label`](Self::set_label) wrote; empty when nothing
+    /// did, and in a build without the core's `a11y`.
+    pub fn label(&self) -> &'static str {
+        self.label.get()
+    }
+
     const ROWS: usize = 1;
     /// The header's height on a desktop: the base [`crate::row_extent`]
     /// scales (M92/T92.56); `header` holds what layout resolved.
@@ -157,6 +174,7 @@ impl<R: Widget + Default + 'static, D: 'static, const C: usize, H: TextStorage> 
         rows.hover_rows = true;
         rows.select_rows = true;
         let mut g = DataGrid {
+            label: fulgurite::widget::SpokenName::NONE,
             columns: core::array::from_fn(|_| H::default()),
             column_count: 0,
             dropped: 0,
@@ -758,6 +776,9 @@ impl<R: Widget + Default + Node + 'static, D: 'static, const C: usize, H: TextSt
     ) {
         use fulgurite::observe::accesskit::{Node as AkNode, NodeId, Rect as AkRect, Role};
         node.set_role(Role::Grid);
+        if !self.label.get().is_empty() {
+            node.set_label(self.label.get());
+        }
         // **The active cell, which the arrows move** — M96/T96.16
         // (R-j-close-8, R-j-widgets-3's sibling): it was never published,
         // so a reader heard nothing as the keyboard walked the sheet. One

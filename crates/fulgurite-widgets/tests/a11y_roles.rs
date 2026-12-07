@@ -263,6 +263,98 @@ fn every_widget_publishes_its_role_name_and_state() {
     assert!(bad.is_empty(), "{} row(s) wrong:\n  {}", bad.len(), bad.join("\n  "));
 }
 
+/// **Whether a reader needs a name to tell this container's purpose** —
+/// M98/T98.19 (R-m-widgets-other-4, Q8). A dialog, a grid, a tree, a list
+/// box, a table, a tab list, a menu or a menu bar announces only its role
+/// without one ("dialog"), which WAI-ARIA answers by requiring a name for
+/// the container roles and which Q8 extends to the tab list, the menu and
+/// the menu bar. A control's name (a button's, a field's) is the `named`
+/// column's, which holds a row built with one to report it.
+///
+/// **Every variant, no wildcard**: `accesskit::Role` is not
+/// `#[non_exhaustive]`, so a role added upstream does not compile here
+/// until it is decided.
+fn name_required(r: Role) -> bool {
+    match r {
+        Role::Dialog | Role::AlertDialog | Role::Grid | Role::TreeGrid | Role::ListGrid |
+        Role::Tree | Role::ListBox | Role::Table | Role::TabList | Role::Menu | Role::MenuBar => true,
+        Role::Unknown | Role::TextRun | Role::Cell | Role::Label | Role::Image | Role::Link |
+        Role::Row | Role::ListItem | Role::ListMarker | Role::TreeItem | Role::ListBoxOption |
+        Role::MenuItem | Role::MenuListOption | Role::Paragraph | Role::GenericContainer |
+        Role::CheckBox | Role::RadioButton | Role::TextInput | Role::Button | Role::DefaultButton |
+        Role::Pane | Role::RowHeader | Role::ColumnHeader | Role::RowGroup | Role::List |
+        Role::LayoutTableCell | Role::LayoutTableRow | Role::LayoutTable | Role::Switch |
+        Role::MultilineTextInput | Role::SearchInput | Role::DateInput | Role::DateTimeInput |
+        Role::WeekInput | Role::MonthInput | Role::TimeInput | Role::EmailInput |
+        Role::NumberInput | Role::PasswordInput | Role::PhoneNumberInput | Role::UrlInput |
+        Role::Abbr | Role::Alert | Role::Application | Role::Article | Role::Audio | Role::Banner |
+        Role::Blockquote | Role::Canvas | Role::Caption | Role::Caret | Role::Code |
+        Role::ColorWell | Role::ComboBox | Role::EditableComboBox | Role::Complementary |
+        Role::Comment | Role::ContentDeletion | Role::ContentInsertion | Role::ContentInfo |
+        Role::Definition | Role::DescriptionList | Role::Details | Role::DisclosureTriangle |
+        Role::Document | Role::EmbeddedObject | Role::Emphasis | Role::Feed | Role::FigureCaption |
+        Role::Figure | Role::Footer | Role::Form | Role::GridCell | Role::Group | Role::Header |
+        Role::Heading | Role::Iframe | Role::IframePresentational | Role::ImeCandidate |
+        Role::Keyboard | Role::Legend | Role::LineBreak | Role::Log | Role::Main | Role::Mark |
+        Role::Marquee | Role::Math | Role::MenuItemCheckBox | Role::MenuItemRadio |
+        Role::MenuListPopup | Role::Meter | Role::Navigation | Role::Note | Role::PluginObject |
+        Role::ProgressIndicator | Role::RadioGroup | Role::Region | Role::RootWebArea |
+        Role::Ruby | Role::RubyAnnotation | Role::ScrollBar | Role::ScrollView | Role::Search |
+        Role::Section | Role::SectionFooter | Role::SectionHeader | Role::Slider |
+        Role::SpinButton | Role::Splitter | Role::Status | Role::Strong | Role::Suggestion |
+        Role::SvgRoot | Role::Tab | Role::TabPanel | Role::Term | Role::Time | Role::Timer |
+        Role::TitleBar | Role::Toolbar | Role::Tooltip | Role::Video | Role::WebView |
+        Role::Window | Role::PdfActionableHighlight | Role::PdfRoot | Role::GraphicsDocument |
+        Role::GraphicsObject | Role::GraphicsSymbol | Role::DocAbstract |
+        Role::DocAcknowledgements | Role::DocAfterword | Role::DocAppendix | Role::DocBackLink |
+        Role::DocBiblioEntry | Role::DocBibliography | Role::DocBiblioRef | Role::DocChapter |
+        Role::DocColophon | Role::DocConclusion | Role::DocCover | Role::DocCredit |
+        Role::DocCredits | Role::DocDedication | Role::DocEndnote | Role::DocEndnotes |
+        Role::DocEpigraph | Role::DocEpilogue | Role::DocErrata | Role::DocExample |
+        Role::DocFootnote | Role::DocForeword | Role::DocGlossary | Role::DocGlossRef |
+        Role::DocIndex | Role::DocIntroduction | Role::DocNoteRef | Role::DocNotice |
+        Role::DocPageBreak | Role::DocPageFooter | Role::DocPageHeader | Role::DocPageList |
+        Role::DocPart | Role::DocPreface | Role::DocPrologue | Role::DocPullquote | Role::DocQna |
+        Role::DocSubtitle | Role::DocTip | Role::DocToc | Role::Terminal => false,
+    }
+}
+
+/// **A role that requires a name carries one** — M98/T98.19
+/// (R-m-widgets-other-4, Q8). Every node the catalogue emits whose
+/// **published** role (read from the emitted tree, not a row's declared
+/// one) is in [`name_required`]'s set must carry a non-empty label. Before
+/// Q8's `set_label`s, twelve kinds could not be named at all: the three
+/// veils, `Tree`, `DataGrid`, `Pagination`, the three `Strip` kinds,
+/// `MenuBar`, `OptionList`, `Pad` and `CommandList`.
+#[test]
+fn every_role_that_requires_a_name_carries_one() {
+    let mut ui = build();
+    let styles = pass::default_styles(&ui);
+    let mut st = vec![fulgurite::NodeState::default(); <Ui as Widget>::NODE_COUNT];
+    pass::layout(&mut ui, &styles, &mut st, Constraints { min_w: 0.0, max_w: 800.0, min_h: 0.0, max_h: 20000.0 });
+    let table = <Ui as Widget>::SUB_TABLE;
+    let id = |i: usize| (i + 1) as u64;
+    let mut out: Vec<(NodeId, AkNode)> = Vec::new();
+    emit_root(table, &ui, &st, &id, &mut out);
+    let mut by_role = BTreeMap::<String, usize>::new();
+    let mut bad = Vec::new();
+    for (nid, n) in &out {
+        if !name_required(n.role()) {
+            continue;
+        }
+        *by_role.entry(format!("{:?}", n.role())).or_default() += 1;
+        if n.label().is_none_or(str::is_empty) {
+            // Node ids are table index + 1 for table nodes; a part a widget
+            // emits beyond the table is named by its id alone.
+            let wid = usize::try_from(nid.0).ok().and_then(|k| k.checked_sub(1)).and_then(|k| table.get(k)).map(|d| d.wid);
+            bad.push(format!("node {} ({wid:?}): role {:?}, and no name", nid.0, n.role()));
+        }
+    }
+    println!("name-required roles emitted: {by_role:?}; unnamed {} (bound 0)", bad.len());
+    assert!(by_role.values().sum::<usize>() >= 12, "setup: only {by_role:?} name-required nodes emitted");
+    assert!(bad.is_empty(), "{} node(s) unnamed:\n  {}", bad.len(), bad.join("\n  "));
+}
+
 /// **The node a reader lands on carries the name** — M94/T94.20,
 /// R-h-text-7. The check above reads the row's own node, and a composite
 /// whose focus goes to a part inside it passed with the name on a node

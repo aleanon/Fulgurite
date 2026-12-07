@@ -89,6 +89,11 @@ pub struct Strip<const KIND: u8, const N: usize, S: TextStorage = &'static str> 
     /// The item under the pointer, for hover and press feedback — M57/B36.
     /// Paint ignored `hovered` and `pressed` entirely.
     hot: Option<usize>,
+    /// What a screen reader announces the tab list as — M98/T98.19
+    /// (R-m-widgets-other-4, Q8): a tab list with no name is announced by its
+    /// role alone. Written through [`set_label`](Self::set_label);
+    /// zero-sized without the core's `a11y`.
+    label: fulgurite::widget::SpokenName,
 }
 
 /// `Tabs`: a horizontal strip with the selection underlined.
@@ -104,6 +109,7 @@ pub type NavigationRail<const N: usize, S = &'static str> = Strip<RAIL, N, S>;
 impl<const KIND: u8, const N: usize, S: TextStorage> Default for Strip<KIND, N, S> {
     fn default() -> Self {
         Strip {
+            label: fulgurite::widget::SpokenName::NONE,
             items: core::array::from_fn(|_| S::default()),
             count: 0,
             dropped: 0,
@@ -117,6 +123,18 @@ impl<const KIND: u8, const N: usize, S: TextStorage> Default for Strip<KIND, N, 
 }
 
 impl<const KIND: u8, const N: usize, S: TextStorage> Strip<KIND, N, S> {
+    /// Name the tab list for a screen reader (M98/T98.19, Q8). A no-op in a
+    /// build without `a11y`, which carries no name.
+    pub fn set_label(&mut self, label: &'static str) {
+        self.label = fulgurite::widget::SpokenName::new(label);
+    }
+
+    /// The name [`set_label`](Self::set_label) wrote; empty when nothing
+    /// did, and in a build without the core's `a11y`.
+    pub fn name(&self) -> &'static str {
+        self.label.get()
+    }
+
     /// Build from labels, keeping the first `N` and counting the rest
     /// ([`dropped`](Self::dropped)).
     pub fn new<I>(labels: I) -> Self
@@ -515,6 +533,9 @@ impl<const KIND: u8, const N: usize, S: TextStorage> Node for Strip<KIND, N, S> 
         _extra: &mut fulgurite::observe::ObsVec<(fulgurite::observe::accesskit::NodeId, fulgurite::observe::accesskit::Node)>,
     ) {
         node.set_role(fulgurite::observe::accesskit::Role::TabList);
+        if !self.label.get().is_empty() {
+            node.set_label(self.label.get());
+        }
         node.set_size_of_set(self.count);
         node.set_position_in_set(self.selected + 1);
         // The selected label, so a drive can read the selection without

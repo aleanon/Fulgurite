@@ -320,6 +320,21 @@ pub fn build() -> Ui {
     ui.chip = Chip::new("tag".into());
     ui.labelled = fulgurite_widgets::Labelled::new(fulgurite_widgets::ops::Fixed { w: 16.0, h: 16.0 }, "Remember me");
     ui.avatar.set("AB".into());
+    // M98/T98.19 (Q8): every role a reader needs a name for carries one.
+    ui.options.set_label("Numbers");
+    ui.pad.set_label("Swatches");
+    ui.context.set_label("Edit");
+    ui.commands.set_label("Commands");
+    ui.menubar.set_label("Application");
+    ui.tabs.set_label("Sections");
+    ui.bottom.set_label("Destinations");
+    ui.rail.set_label("Places");
+    ui.modal.set_label("Confirm");
+    ui.sheet.set_label("Details");
+    ui.drawer.set_label("Navigation");
+    ui.pagination.set_label("Pages");
+    ui.tree.set_label("Files");
+    ui.grid.set_label("Sizes");
     ui.selectable = Selectable::new("selectable text".into());
     ui.selectable.select_all();
     ui.vector = VectorText::new("turned".into(), 30.0);

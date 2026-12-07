@@ -2088,6 +2088,25 @@ decision.
   `:planted` now. Plants (build): `lss-state-arm-swapped`,
   `lss-scheme-arm-swapped`, `lss-state-no-arm`.
 
+- **T98.19, R-m-widgets-other-4: the column reads every emitted node, and
+  found the parts too.** `a11y_roles.rs`'s `name_required` is a `match`
+  over all 182 `accesskit::Role` variants of 0.25 with no wildcard; its
+  set is Q8's: the dialogs, the grids (`Grid`, `TreeGrid`, `ListGrid`),
+  `Tree`, `ListBox`, `Table`, `TabList`, `Menu` and `MenuBar`. A control's
+  name stays the `named` column's, so `Image` and the input roles are not
+  in it. Red: 19 unnamed nodes, the twelve the plan named and **seven
+  parts**: the four pickers' pads (`picker-pad`, a `Pad`), the context
+  menu's list and the menu bar's list (each a `CommandList`), all of
+  kinds Q8 already names, so they are this finding's and not new members.
+  Each kind gains `set_label` (Strip's and Tree's getter is `name()`,
+  since `label(i)` is a row's), and the owners name their parts:
+  `Picker::set_label` names its pad, `ContextMenu::set_label` its list,
+  and `MenuBar` names its list by the title it opens (the first until
+  one opens). The catalogue builds all of them named: 23 name-required
+  nodes, 0 unnamed. Plant (build): `a11y-name-required-veil`, the veil's
+  label set and not published, red on `Modal`. `Application` and
+  `TextRun` left `scripts/doc-identifiers.allow`, live tokens now.
+
 ## Appendix — every finding, its task and its status
 
 <!-- ledger:start -->

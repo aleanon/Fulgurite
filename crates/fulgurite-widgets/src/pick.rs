@@ -182,11 +182,17 @@ pub struct Pad<const KIND: u8, const N: usize, S: TextStorage = &'static str> {
     /// `on_event` agrees with the paint.
     density: f32,
     cell_h: f32,
+    /// What a screen reader announces the cell grid as — M98/T98.19
+    /// (R-m-widgets-other-4, Q8): a grid with no name is announced by its
+    /// role alone. Written through [`set_label`](Self::set_label);
+    /// zero-sized without the core's `a11y`.
+    label: fulgurite::widget::SpokenName,
 }
 
 impl<const KIND: u8, const N: usize, S: TextStorage> Default for Pad<KIND, N, S> {
     fn default() -> Self {
         Pad {
+            label: fulgurite::widget::SpokenName::NONE,
             color: 0,
             year: 2026,
             month: 9,
@@ -212,6 +218,18 @@ impl<const KIND: u8, const N: usize, S: TextStorage> Default for Pad<KIND, N, S>
 }
 
 impl<const KIND: u8, const N: usize, S: TextStorage> Pad<KIND, N, S> {
+    /// Name the cell grid for a screen reader (M98/T98.19, Q8). A no-op in a
+    /// build without `a11y`, which carries no name.
+    pub fn set_label(&mut self, label: &'static str) {
+        self.label = fulgurite::widget::SpokenName::new(label);
+    }
+
+    /// The name [`set_label`](Self::set_label) wrote; empty when nothing
+    /// did, and in a build without the core's `a11y`.
+    pub fn label(&self) -> &'static str {
+        self.label.get()
+    }
+
     /// Columns in the grid. One number decides the whole geometry.
     pub fn cols(&self) -> usize {
         match KIND {
@@ -674,6 +692,9 @@ impl<const KIND: u8, const N: usize, S: TextStorage> Node for Pad<KIND, N, S> {
         use fulgurite::observe::accesskit::{Node as AkNode, NodeId, Rect as AkRect, Role};
         // The pad is a grid of choices: swatches, days, times, files.
         node.set_role(Role::Grid);
+        if !self.label.get().is_empty() {
+            node.set_label(self.label.get());
+        }
         // **The cell the keyboard lit, which Enter chooses** — M96/T96.16
         // (R-j-close-7, R-j-widgets-3's sibling): the trigger keeps focus
         // and its arrows walk these cells, and none was published, so a
@@ -1444,9 +1465,11 @@ pub type FilePicker<const N: usize, S = &'static str> = Picker<FILE, N, S>;
 
 impl<const KIND: u8, const N: usize, S: TextStorage> Picker<KIND, N, S> {
     /// Name this control for a screen reader (M54/T54.3). A no-op in a build without `a11y`, which
-    /// carries no name.
+    /// carries no name. Its pad of cells, a grid, takes the same name
+    /// (M98/T98.19, Q8): a grid with no name is announced as "grid" alone.
     pub fn set_label(&mut self, label: &'static str) {
         self.label = fulgurite::widget::SpokenName::new(label);
+        self.pad.content.set_label(label);
     }
 
     /// The name [`set_label`](Self::set_label) wrote. Empty when
