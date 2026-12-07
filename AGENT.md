@@ -1525,6 +1525,20 @@ found" section rather than silently replacing itself.
     API breaks: `stack_bytes` and its per-level constants give way to
     `tree_stack_bytes`; a value set with a line break a field cannot lay
     out is filtered. Filed R-m-close-4, -5.
+  - **M98 DONE 2026-12-07: `just ci-verify 7bbd0fbe` green** (39 steps, 0
+    failed, 0 skipped) on its first run, one record for M98c and M98d.
+    Ledger: 51 of 51 fixed (R-m-close-1..8, 8 of Q9's 15). M98c's costs
+    shipped on their kill rules (`docs/results-costs-m98c.md`): a line's
+    runs are placed in linear time, glass searches its window once per
+    blur, the atlases give back a peak, and no catalogue step allocates.
+    T98.30 (Q5) is not built: keeping a `TextArea`'s layout between
+    keystrokes is what `font_heap.rs` refuses (M92's R-g-close-67), which
+    is the owner's to rule on. M98d draws nothing for a non-finite command
+    or clip on every raster, clamps a far edge (R-m-close-7), routes every
+    window and shell diagnostic through the hook (a scan holds it), and
+    folds case one way for every search. API breaks:
+    `BackendTarget::diagnostic`; `FontStack::shared`, `fonts::lend_with`
+    and `fonts::fonts_for` take the hook.
 
 - **`docs/results-review-a78486f0.md`** ("R8", 2026-12-08): the targeted
   round M98's plan §3 triggers at M98a's close, over R7 §5's unread list
@@ -1542,8 +1556,7 @@ found" section rather than silently replacing itself.
     two adversarial reviews (63 findings, 10 blocking, all applied, §6).
   - **Questions Q1–Q13 DECIDED 2026-12-08, all as recommended** (§4).
     `python3 scripts/check_review_ledger.py m99` holds its ledger.
-  - **M99 starts after M98's last close (Q11), whose commit is its K2
-    base**; the base marker is added here then.
+  - **Base: `7bbd0fbe`**, M98's last close (Q11; K2's milestone base).
 
 Unsequenced: ~~`docs/plan-harness.md`.~~ — **M12 DONE 2026-09-20.**
 T12.3 and T12.4 landed 2026-09-04; T12.1 (a locator and expectation API,

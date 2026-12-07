@@ -10,7 +10,7 @@
 > completeness): 63 findings, 10 blocking, 40 should-fix, 13 nits, every
 > one applied in place, none rejected (§6).** **Q1–Q13 were DECIDED
 > 2026-12-08 by the owner, all as recommended** (§4). Nothing is built;
-> M99 starts after M98's last close (Q11).
+> M99 starts after M98's last close (Q11): **`7bbd0fbe`**, `just ci-verify` green 2026-12-07, its K2 base.
 
 ## 0. Where it stands
 

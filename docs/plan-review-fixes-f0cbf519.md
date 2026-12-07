@@ -12,6 +12,11 @@
 > failed, 0 skipped) on its first run. Filed R-m-close-4, -5 (5 of Q9's 15
 > in all); built M99's T99.21 inside T98.16 (Q11). Ledger: 36 fixed, 12
 > open (M98c, M98d).
+> **M98 DONE 2026-12-07: `just ci-verify 7bbd0fbe` green** (39 steps, 0
+> failed, 0 skipped) on its first run, one record for M98c and M98d.
+> Ledger: 51 of 51 fixed (R-m-close-1..8, 8 of Q9's 15). T98.30 (Q5) is
+> not built: its fix is what `font_heap.rs` refuses (§7); T98.37 is not
+> built (Q4).
 > **Revised 2026-12-06 after three adversarial reviews of this plan (red
 > showings and gates; mechanisms against the code; completeness and
 > process): 71 findings, 11 blocking (9 distinct), 44 should-fix, 16 nits
