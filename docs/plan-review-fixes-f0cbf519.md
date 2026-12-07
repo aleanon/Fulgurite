@@ -2306,6 +2306,10 @@ decision.
   per byte of the largest document kept is a question for the owner
   (`docs/results-costs-m98c.md` T98.30); until then the cost stays
   recorded and nothing is built.
+  **Ruled 2026-12-07 by the owner: option C**, the `TextArea` owns its
+  layout's buffers, so they are reused between keystrokes and freed with
+  the area, and `tests/font_heap.rs`'s 1 MiB bound stays as it is. Not
+  the bound relaxed, not a size cap. It is queued for M100.
 
 - **T98.31's gate is in the shell crate, not `caret_rect.rs`.** The
   stand-in's caret tests live in `fulgurite-shell/tests` beside

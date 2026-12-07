@@ -381,3 +381,10 @@ So the whole 1.18 ms is the mmap churn: with the threshold pinned the
 kept layout is no faster (its median inside the base's spread). The cost
 stays recorded here and in `docs/results-costs-m97d.md`; the probe is not
 committed, since its bound of zero is the dropped fix's.
+
+**Owner's ruling, 2026-12-07: option C.** The `TextArea` owns its
+layout's buffers, reused between keystrokes and freed with the area, so
+`font_heap.rs`'s 1 MiB bound is kept unchanged; relaxing that bound and a
+retention cap were both declined. It is queued for M100, whose task first
+checks whether glibc's self-adjusting mmap threshold already removes the
+churn in a running application.
