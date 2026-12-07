@@ -216,3 +216,33 @@ blurs' windows by their bits.
 
 **The kill rule.** `glass_parity.rs` unchanged and green; the frame arm's
 fix inside or below rule 5's spread on every row.
+
+**Verdict: fixed; the kill rule holds.** The gates: the narrowed search
+equals the old one on all **467** distinct `(k, d)` plans the sweep reaches
+(k 1 to 8), differ 0; two blurs over 30 frames, **2** searches; four new
+blurs drawn twice, **4**. Injections: `q` up to `p` only (one valid
+candidate skipped), 202 of 467 plans differ, red by name; `collect`'s
+lookup skipped, 60 searches over the 30 frames, red by name. Both gates
+green under twice the core count of busy loops. `glass_parity.rs` is green
+and unchanged (its five tests; the windows it uploads are equal by the
+first gate).
+
+| row (eight invocations a side, interleaved; min / median / max) | base | fix | control |
+|---|---:|---:|---:|
+| search, FROSTED ×1 (ns) | 1,009 / 1,057 / 1,120 | 254 / **319** / 383 | 1,006 / 1,057 / 1,586 |
+| search, FROSTED ×2 (ns) | 3,522 / 3,528 / 3,705 | 446 / **447** / 659 | 3,521 / 3,570 / 3,709 |
+| search, FROSTED ×3 (ns) | 7,611 / 7,637 / 7,679 | 585 / **615** / 617 | 7,475 / 7,529 / 7,702 |
+| search, σ 40 (ns) | 8,806 / 8,825 / 8,993 | 624 / **641** / 665 | 8,866 / 8,983 / 9,038 |
+| GPU frame, FROSTED ×1 (µs) | 6.7 / 7.1 / 14.6 | 5.5 / **5.7** / 6.0 | 6.7 / 7.0 / 11.4 |
+| GPU frame, FROSTED ×2 (µs) | 10.3 / 10.5 / 11.4 | 5.5 / **5.7** / 6.9 | 10.0 / 10.3 / 10.6 |
+| GPU frame, FROSTED ×3 (µs) | 15.1 / 22.7 / 38.3 | 12.3 / **14.8** / 15.5 | 16.2 / 24.7 / 40.6 |
+| GPU frame, σ 40 (µs) | 25.7 / 30.2 / 42.6 | 6.4 / **15.1** / 30.4 | 16.3 / 28.8 / 41.1 |
+
+The search rows are the narrowing alone (the bench calls the function, so
+no cache); the frame rows are both, the search run once and kept. The
+control is the base with a never-taken early return in `full_res_windows`
+(`blur_plan` moves +0x10 in both binaries). Every fix median is below
+both spreads' minimums but σ 40's frame row, whose median is under both
+and whose spread overlaps theirs: a cost no larger, which is the rule.
+The search is **13.8×** faster at σ 40 and runs once per blur value.
+`fulgurite-wgpu` and `full_res_windows` are linked by no firmware.

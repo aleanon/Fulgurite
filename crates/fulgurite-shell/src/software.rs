@@ -2691,6 +2691,14 @@ pub fn box_windows(d: i64) -> [(usize, usize); 3] {
 /// and an odd third within two taps of it, the closest such sum.
 /// `fulgurite-wgpu`'s `tests/glass_parity.rs` holds the result to this
 /// canvas at every sigma from 4.5 to 32 by halves.
+///
+/// **Linear in the widths, not quadratic** (M98/T98.27, R-m-gpu-3,
+/// `docs/results-costs-m98c.md`): for each `p` the third width is tried
+/// only within two taps of it, which are the pairs the search visited
+/// and did not skip, in the same order, so the same strict-`<` winner.
+/// It visited every odd `q` up to the widest and skipped the far ones
+/// after visiting them: 50.7 µs a call at σ 40, on every glass panel of
+/// every frame. `tests/glass_blur.rs` holds it to that search.
 pub fn full_res_windows(k: usize, d: i64) -> [(usize, usize); 3] {
     let win = box_windows(d);
     if k <= 1 {
@@ -2703,16 +2711,14 @@ pub fn full_res_windows(k: usize, d: i64) -> [(usize, usize); 3] {
     let max = ((12.0 * target + 1.0).sqrt() as usize) + 2;
     let mut best = (f32::INFINITY, win);
     for p in 1..=max {
-        for q in (1..=max).step_by(2) {
-            // **Near-equal widths, not just the right variance.** One wide
-            // box and two narrow ones have the variance and the wrong
-            // shape: unconstrained, the search picked
-            // `[(2, 2), (2, 2), (12, 12)]` at σ 7, and the GPU's panel
-            // disagreed with the canvas on 960 px over 8 levels (29 of
-            // `glass_parity.rs`'s 56 sigmas red).
-            if p.abs_diff(q) > 2 {
-                continue;
-            }
+        // **Near-equal widths, not just the right variance.** One wide
+        // box and two narrow ones have the variance and the wrong shape:
+        // unconstrained, the search picked `[(2, 2), (2, 2), (12, 12)]` at
+        // σ 7, and the GPU's panel disagreed with the canvas on 960 px
+        // over 8 levels (29 of `glass_parity.rs`'s 56 sigmas red). So `q`
+        // is odd, within two taps of `p`, and in `1..=max`.
+        let lo = p.saturating_sub(2).max(1) | 1;
+        for q in (lo..=(p + 2).min(max)).step_by(2) {
             let err = (2.0 * var(p) + var(q) - target).abs();
             if err < best.0 {
                 let pair = if p % 2 == 1 {

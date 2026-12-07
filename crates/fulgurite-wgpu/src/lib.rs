@@ -223,6 +223,11 @@ const IMAGE_ATLAS: u32 = 1024;
 /// region is next drawn: the memory back for one re-upload.
 const IMAGE_QUIET: u32 = 120;
 
+/// A glass blur's three `(left, right)` windows
+/// (`software::full_res_windows`), as [`Gpu`] keeps them per blur value
+/// (M98/T98.27).
+type BlurWindows = [(usize, usize); 3];
+
 /// The target texture's format, and the readback's.
 ///
 /// **Deliberately not sRGB.** An `*Srgb` surface blends in linear space,
@@ -447,6 +452,16 @@ pub struct Gpu {
     /// Quiet draws in a row ([`IMAGE_QUIET`]), and the largest side any of
     /// them asked for.
     image_quiet: (u32, u32),
+    /// **A glass blur's windows, kept per blur value** (M98/T98.27,
+    /// R-m-gpu-3): `software::blur_plan` and `software::full_res_windows`
+    /// answer from the blur alone, and `collect` asked them for every glass
+    /// panel of every damage region of every frame. The last four blurs
+    /// drawn, by their bits, each with its windows.
+    glass_plans: [Option<(u32, BlurWindows)>; 4],
+    /// The next of [`Gpu::glass_plans`] to replace, and the searches run
+    /// ([`Gpu::glass_searches`]).
+    glass_next: usize,
+    glass_searches: u64,
     /// Rebuild [`Gpu::bind`] before the next draw — a texture or the
     /// gradient buffer was reallocated and the old group names a
     /// resource that no longer exists.
@@ -1768,6 +1783,9 @@ impl Gpu {
             image_gave_up: false,
             image_side_seen: 0,
             image_quiet: (0, 0),
+            glass_plans: [None; 4],
+            glass_next: 0,
+            glass_searches: 0,
             bind_dirty: false,
             paint: None,
             paint_generation: 0,
@@ -1833,6 +1851,31 @@ impl Gpu {
     /// past it is not made, and a resize past it clamps (M91/T91.67).
     pub fn max_texture_side(&self) -> u32 {
         self.max_atlas
+    }
+
+    /// Window searches a glass blur has run since this renderer was made —
+    /// M98/T98.27 (R-m-gpu-3, `docs/results-costs-m98c.md`): one per blur
+    /// value drawn, kept for the next frame, where it was one per glass
+    /// panel per damage region per frame. Four blurs are kept, so a page
+    /// of at most four distinct blurs adds 0 a frame once each was drawn.
+    pub fn glass_searches(&self) -> u64 {
+        self.glass_searches
+    }
+
+    /// The windows a glass blur of `blur` takes (`software::full_res_windows`
+    /// of `software::blur_plan`), from [`Gpu::glass_plans`] when this blur
+    /// was drawn lately, else searched and kept.
+    fn glass_windows(&mut self, blur: f32) -> BlurWindows {
+        let key = blur.to_bits();
+        if let Some((_, w)) = self.glass_plans.iter().flatten().find(|(b, _)| *b == key) {
+            return *w;
+        }
+        let (k, d, _) = fulgurite_shell::software::blur_plan(blur);
+        let w = fulgurite_shell::software::full_res_windows(k, d);
+        self.glass_plans[self.glass_next % self.glass_plans.len()] = Some((key, w));
+        self.glass_next = self.glass_next.wrapping_add(1);
+        self.glass_searches += 1;
+        w
     }
 
     /// The atlases' resets, growths and give-ups so far, and the glyph
@@ -2503,8 +2546,9 @@ impl Gpu {
                     // the canvas's sigma at `Material::FROSTED`.
                     let mut blur = [0u32; 6];
                     if m.blur > 0.0 {
-                        let (k, d, _) = fulgurite_shell::software::blur_plan(m.blur);
-                        let win = fulgurite_shell::software::full_res_windows(k, d);
+                        // Kept per blur value (M98/T98.27): the search
+                        // answers from the blur alone.
+                        let win = self.glass_windows(m.blur);
                         for (i, slot) in blur.iter_mut().enumerate() {
                             let (l, rgt) = win[i / 2];
                             let dir = if i % 2 == 0 { [1.0, 0.0] } else { [0.0, 1.0] };

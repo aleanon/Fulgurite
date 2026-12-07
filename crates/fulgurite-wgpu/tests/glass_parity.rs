@@ -417,3 +417,38 @@ fn a_panel_flush_with_the_window_edge_agrees_on_both_backends() {
 /// measured baseline.
 const FLUSH_BASE: usize = 0;
 const FLUSH_B: usize = 2 * FLUSH_BASE + 2;
+
+/// **A glass blur's windows are searched once per blur value, not per
+/// frame** — M98/T98.27 (R-m-gpu-3, `docs/results-costs-m98c.md`).
+/// Two panels of two blurs (FROSTED's, and σ 40) drawn whole for 30
+/// frames: two searches in all, printed beside the bound. Then four new
+/// blurs, both panels at one, each drawn twice in turn: four searches, so
+/// the second round finds all four kept. Injection: `collect`
+/// searching on every panel (the cache's lookup skipped) reads 60 on the
+/// first leg, red by name.
+#[test]
+fn a_glass_blur_is_searched_once_per_value() {
+    let Some(mut g) = gpu() else { return };
+    let two = |a: f32, b: f32| {
+        let mut l = DisplayList::new();
+        l.rect([0.0, 0.0, W as f32, H as f32], Color(30, 60, 140, 255));
+        l.glass([20.0, 20.0, 150.0, 120.0], 12.0, Material { blur: a, ..Material::FROSTED });
+        l.glass([170.0, 120.0, 300.0, 220.0], 12.0, Material { blur: b, ..Material::FROSTED });
+        l
+    };
+    let frame = two(Material::FROSTED.blur, 40.0);
+    let before = g.glass_searches();
+    for _ in 0..30 {
+        g.render_scene(Scene::whole(&frame, W, H));
+    }
+    let steady = g.glass_searches() - before;
+    eprintln!("two blurs over 30 frames: {steady} window searches (bound 2)");
+    assert_eq!(steady, 2, "the windows were searched {steady} times for two blur values");
+    let mid = g.glass_searches();
+    for b in [5.0, 6.0, 7.0, 8.0, 5.0, 6.0, 7.0, 8.0] {
+        g.render_scene(Scene::whole(&two(b, b), W, H));
+    }
+    let churn = g.glass_searches() - mid;
+    eprintln!("four new blurs, each drawn twice: {churn} searches (bound 4)");
+    assert_eq!(churn, 4, "four blur values drawn twice were searched {churn} times");
+}

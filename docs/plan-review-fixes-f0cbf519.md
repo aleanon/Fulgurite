@@ -2271,6 +2271,15 @@ decision.
   member meets is stale. Filed R-m-close-6 (the menu bar's open). Not
   firmware-linked.
 
+- **T98.27, R-m-gpu-3: R7's figure was not a release build.** The
+  search read 8.8 µs at σ 40 in the release arm, not 50.7; the fix still
+  takes it to 0.64 µs and to once per blur value. The cache is the last
+  four blur values by their bits, not per `(k, d)` as the plan wrote: the
+  windows depend on the blur alone, and a key the caller already holds
+  skips `blur_plan` too. The equivalence sweep is over the 467 distinct
+  plans σ 0 to 200 by halves times the scales 1 to 3 reach, not the 1,203
+  σ values, since equal plans answer alike.
+
 ## Appendix — every finding, its task and its status
 
 <!-- ledger:start -->

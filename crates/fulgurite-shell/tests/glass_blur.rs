@@ -274,3 +274,68 @@ fn the_full_resolution_windows_match_the_pipeline_and_stay_box_like() {
     }
     println!("full-resolution windows: worst sigma error {:.2}% (bound 4%)", worst * 100.0);
 }
+
+/// The search `full_res_windows` ran until M98/T98.27: every `p` and every
+/// odd `q` in `1..=max`, skipping a pair more than two taps apart only
+/// after visiting it. Kept here, verbatim but for its name, as the
+/// reference the narrowed search is held to.
+fn full_res_windows_quadratic(k: usize, d: i64) -> [(usize, usize); 3] {
+    let win = fulgurite_shell::software::box_windows(d);
+    if k <= 1 {
+        return win;
+    }
+    let var = |n: usize| ((n * n) as f32 - 1.0) / 12.0;
+    let kk = (k * k) as f32;
+    let target = kk * win.iter().map(|&(l, r)| var(l + r + 1)).sum::<f32>() + (kk - 1.0) / 12.0 + kk / 6.0;
+    let max = ((12.0 * target + 1.0).sqrt() as usize) + 2;
+    let mut best = (f32::INFINITY, win);
+    for p in 1..=max {
+        for q in (1..=max).step_by(2) {
+            if p.abs_diff(q) > 2 {
+                continue;
+            }
+            let err = (2.0 * var(p) + var(q) - target).abs();
+            if err < best.0 {
+                let pair = if p % 2 == 1 {
+                    [((p - 1) / 2, (p - 1) / 2); 2]
+                } else {
+                    [(p / 2, p / 2 - 1), (p / 2 - 1, p / 2)]
+                };
+                best = (err, [pair[0], pair[1], ((q - 1) / 2, (q - 1) / 2)]);
+            }
+        }
+    }
+    best.1
+}
+
+/// **The narrowed window search answers as the old one did** — M98/T98.27
+/// (R-m-gpu-3, `docs/results-costs-m98c.md`). The search visits `q` in
+/// `p − 2 ..= p + 2` only (odd, at least 1, at most `max`), which are the
+/// candidates the old one did not skip, in the same order, so the same
+/// strict-`<` winner; linear in `max` where the old one was quadratic.
+/// Held at every σ from 0 to 200 by halves, at display scales 1, 2 and 3
+/// (the GPU multiplies a material's blur by the scale), and at the plans
+/// `(k, d)` each answers. Prints the plans compared.
+#[test]
+fn the_narrowed_window_search_answers_as_the_quadratic_one() {
+    use fulgurite_shell::software::full_res_windows;
+    let mut plans = std::collections::BTreeSet::new();
+    let mut differ = Vec::new();
+    for half in 0..=400u32 {
+        for scale in 1..=3u32 {
+            let sigma = half as f32 / 2.0 * scale as f32;
+            let (k, d, _) = blur_plan(sigma);
+            if !plans.insert((k, d)) {
+                continue;
+            }
+            let (got, want) = (full_res_windows(k, d), full_res_windows_quadratic(k, d));
+            if got != want {
+                differ.push(format!("σ {sigma} (k {k}, d {d}): {got:?}, the quadratic search {want:?}"));
+            }
+        }
+    }
+    let ks: std::collections::BTreeSet<usize> = plans.iter().map(|p| p.0).collect();
+    println!("window search: {} distinct plans over σ 0..600, k in {ks:?}; differ {} (bound 0)", plans.len(), differ.len());
+    assert!(plans.len() >= 100 && ks.len() >= 8, "setup: only {} plans, k in {ks:?}", plans.len());
+    assert!(differ.is_empty(), "the narrowed search answers differently: {differ:#?}");
+}
