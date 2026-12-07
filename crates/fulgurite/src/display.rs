@@ -1368,6 +1368,35 @@ fn spread_ink(rect: Rect, spread: f32) -> Rect {
     [rect[0] - spread, rect[1] - spread, rect[2] + spread, rect[3] + spread]
 }
 
+/// How a command nests what follows it — M99/T99.3: a clip's bracket and
+/// a shader's both cut what is drawn inside them to their rect (the
+/// software rasteriser pushes a shader's rect as a clip, and its fallback
+/// draws inside it), and a reader that walks a stream for what it inks
+/// must cut by both. Here, under the core's own `shader` cfg, so a reader
+/// in another crate does not have to know whether that feature is on.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Bracket {
+    /// Opens a region cut to this rect.
+    Open(Rect),
+    /// Closes the innermost open one.
+    Close,
+    /// Neither.
+    None,
+}
+
+/// [`Bracket`] for `c`.
+pub fn bracket(c: &Cmd) -> Bracket {
+    match c {
+        Cmd::PushClip { rect } => Bracket::Open(*rect),
+        Cmd::PopClip => Bracket::Close,
+        #[cfg(feature = "shader")]
+        Cmd::Shader { rect, .. } => Bracket::Open(*rect),
+        #[cfg(feature = "shader")]
+        Cmd::ShaderEnd => Bracket::Close,
+        _ => Bracket::None,
+    }
+}
+
 /// **Everything one command can touch**, in the list's own pixels —
 /// M99/T99.3 (`docs/plan-review-fixes-a78486f0.md`, R-n-agent-3): a
 /// shadow's rect (already dropped) widened by its spread, through the

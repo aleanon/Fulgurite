@@ -6,5 +6,5 @@
 CHECK='cargo test -q -p fulgurite-shell --features agent,fonts --test damage_covers a_scrolled_repeater_damages_only_its_box'
 EXPECT='a scrolled repeater reported [0-9.]+ px² of damage outside its own box'
 plant() {
-    replace crates/fulgurite-agent/src/journal.rs '                    let r = if depth == 0 { r } else { meet(r, stack[(depth - 1).min(7)]) };' '                    let r = r;'
+    replace crates/fulgurite-agent/src/journal.rs '            let r = if depth == 0 { r } else { meet(r, stack[(depth - 1).min(7)]) };' '            let r = r;'
 }

@@ -109,7 +109,7 @@ fn union(a: [f32; 4], b: [f32; 4]) -> [f32; 4] {
 /// node's ink taken without its own clips reported a dragged grid's thumb
 /// at 8.06x its box (the live widget drive).
 fn ink_from(list: &fulgurite::DisplayList, from: usize) -> [f32; 4] {
-    use fulgurite::display::Cmd;
+    use fulgurite::display::Bracket;
     // Clips nest in the stream; a node pushes a handful at most, so a
     // fixed stack and no allocation. Deeper than that is cut by the
     // deepest it holds, which errs wide.
@@ -117,23 +117,29 @@ fn ink_from(list: &fulgurite::DisplayList, from: usize) -> [f32; 4] {
     let mut depth = 0usize;
     let mut ink = NO_INK;
     for c in &list.cmds[from..] {
-        match c {
-            Cmd::PushClip { rect } => {
-                let top = if depth == 0 { NO_CLIP } else { stack[(depth - 1).min(7)] };
-                if depth < 8 {
-                    stack[depth] = meet(top, *rect);
-                }
-                depth += 1;
+        // A shader's bracket cuts its fallback to its rect as a clip does
+        // (`display::bracket`); the shader-drive read an animated view's
+        // damage at 1.29x before it counted here.
+        let open = match fulgurite::display::bracket(c) {
+            Bracket::Open(rect) => Some(rect),
+            Bracket::Close => {
+                depth = depth.saturating_sub(1);
+                continue;
             }
-            Cmd::PopClip => depth = depth.saturating_sub(1),
-            _ => {
-                if let Some(r) = fulgurite::display::cmd_ink(c) {
-                    let r = if depth == 0 { r } else { meet(r, stack[(depth - 1).min(7)]) };
-                    if r[2] > r[0] && r[3] > r[1] {
-                        ink = union(ink, r);
-                    }
-                }
+            Bracket::None => None,
+        };
+        if let Some(r) = fulgurite::display::cmd_ink(c) {
+            let r = if depth == 0 { r } else { meet(r, stack[(depth - 1).min(7)]) };
+            if r[2] > r[0] && r[3] > r[1] {
+                ink = union(ink, r);
             }
+        }
+        if let Some(rect) = open {
+            let top = if depth == 0 { NO_CLIP } else { stack[(depth - 1).min(7)] };
+            if depth < 8 {
+                stack[depth] = meet(top, rect);
+            }
+            depth += 1;
         }
     }
     ink

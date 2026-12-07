@@ -1444,7 +1444,12 @@ before it was applied (B1's `program.rs:1925–1931`, B3's
   scrolled repeater whose own paint changes damages nothing outside its
   box (0 px²; 14,000 px² under the injection, plant
   `damage-covers-ink-clip`). Over-reporting in general stays the drive's
-  to bound.
+  to bound. **`just check`'s live `shader-drive` then found the second
+  bracket**: a shader's `Cmd::Shader`/`ShaderEnd` cuts its fallback to
+  its rect as a clip does, and an animated view's damage read 1.29x its
+  box, 48,576 px outside it. Core's `display::bracket` answers both kinds
+  under its own `shader` cfg, and `ink_from` reads it (0.77x, 0 px
+  outside, every leg).
 
 - **T99.2's three departures.** (1) `ui.lastChange`'s answer gains an
   entry kind (`"focusRing"`, no `index`), and **the agent's JSON has no
