@@ -2201,7 +2201,7 @@ decision.
 | R-m-gpu-3 | S3 | T98.27 | open | glass re-runs an O(n²) window search every frame |
 | R-m-gpu-4 | S4 | T98.33 | open | non-finite parity covers strokes and lines only (Q11) |
 | R-m-gpu-5 | S4 | T98.35 | open | `Gpu::draw`'s damage and page against its rustdoc (Q10) |
-| R-m-agent-reload-macros-1 | S3 | T98.22 | open | misplaced derive attributes compile and do nothing |
+| R-m-agent-reload-macros-1 | S3 | T98.22 | fixed | `43ca6db5`: `refuse_misplaced` in every derive; the attribute matrix's misplaced cell, 22 cases read from the derives |
 | R-m-agent-reload-macros-2 | S3 | T98.23 | open | `StaticTree` panics on a raw-identifier field |
 | R-m-agent-reload-macros-3 | S4 | T98.29 | open | a descendant selector's error grows with its steps |
 | R-m-gates-1 | S3 | T98.17 | fixed | `eb8f6ac9`: the sweep presses at five points (thumbs included) and presses again inside the receiver; grid cancel arm dropped 0 to 2 failures |
