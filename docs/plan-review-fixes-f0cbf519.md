@@ -2290,6 +2290,18 @@ decision.
   bound is per atlas (the page once plus once per shrink of its own
   atlas), which is tighter than the plan's.
 
+- **T98.30 (Q5) is dropped, on a gate the plan did not name.** Its own
+  kill rule did not fire: the layout kept, the keystroke is 4.36 to
+  3.18 ms with the threshold free and unchanged with it pinned, and the
+  paint arm inside its spread. But keeping the layout is exactly what
+  M92/T92.100's fix for R-g-close-67 removed, and `tests/font_heap.rs`
+  refuses it: 184,025,100 B kept after the area is gone, against 1 MiB.
+  No decay rule passes that gate, which measures right after the drop.
+  Whether a 62 KB area's 1.2 ms of mmap churn a keystroke is worth 209 B
+  per byte of the largest document kept is a question for the owner
+  (`docs/results-costs-m98c.md` T98.30); until then the cost stays
+  recorded and nothing is built.
+
 ## Appendix — every finding, its task and its status
 
 <!-- ledger:start -->

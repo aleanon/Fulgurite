@@ -356,3 +356,28 @@ reused: the measurer keeps the layout of a run past `KEEP_GLYPHS`.
 **The kill rule.** The typing arm and the unselected paint arm inside rule
 5's spread; `alloc_gate.rs`' text arms at their bounds. If it fires, the
 task is dropped and the cost stays recorded.
+
+**Verdict: dropped; not built.** The only way to reuse the layout across
+keystrokes is to keep it past the run, and a kept layout is what
+R-g-close-67's gate refuses: built as planned (`KEEP_GLYPHS` raised past
+any run), the count arm reads **0 and 0** and the keystroke 27 % faster
+when the threshold has not risen, but `tests/font_heap.rs`
+`a_text_area_keeps_one_buffer_of_clusters` reads **"the measurer keeps
+184,025,100 B of a 901,120 B document's layout after its text area is
+gone"** (bound 1 MiB): 209 B per byte of document, held by the measurer
+for as long as it lives. The measurer cannot tell a document still on
+screen from one whose area was dropped, and the gate measures right after
+the drop with no later run to decay on; so a decay rule cannot satisfy
+it either. Trading that retention for the keystroke is the owner's
+ruling to make, not a kill rule's.
+
+| `costs-m97d textarea`, ns (eight a side, interleaved; min / median / max) | base | layout kept | base again |
+|---|---:|---:|---:|
+| keystroke + layout + paint, threshold free | 4,325,703 / 4,360,459 / 4,403,599 | 3,163,974 / **3,182,837** / 3,298,325 | 4,356,245 / 4,378,008 / 4,516,186 |
+| keystroke + layout + paint, threshold pinned | 3,192,672 / 3,210,121 / 3,278,819 | 3,164,305 / **3,228,344** / 3,290,764 | 3,199,124 / 3,210,107 / 3,300,527 |
+| paint, nothing selected, threshold free | 495 / 547 / 555 | 502 / **516** / 527 | 521 / 541 / 570 |
+
+So the whole 1.18 ms is the mmap churn: with the threshold pinned the
+kept layout is no faster (its median inside the base's spread). The cost
+stays recorded here and in `docs/results-costs-m97d.md`; the probe is not
+committed, since its bound of zero is the dropped fix's.
