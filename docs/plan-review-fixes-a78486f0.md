@@ -1385,7 +1385,7 @@ before it was applied (B1's `program.rs:1925–1931`, B3's
 | R-n-text-4 | S2 | T99.11 | open | default-ignorables are drawn (Q3) |
 | R-n-text-5 | S3 | T99.12 | open | with bidi on, CRLF is two paragraphs |
 | R-n-text-6 | S3 | T99.14 | open | Basic and the shaper advance Latin differently (Q9) |
-| R-n-core-1 | S4 | T99.27 | open | a shrunken `Repeat` swallows the first wheel |
+| R-n-core-1 | S4 | T99.27 | fixed | `3198af30`: the wheel arm and `scroll_into_view` compare with the offset in use; the matrix's consumed column (788 wheel, 780 page cases) red on 2 shrunk-repeater cases before |
 | R-n-shell-1 | S2 | T99.7 | open | a row's Click presses whatever lies under its centre |
 | R-n-shell-2 | S3 | T99.25 | fixed | `3c8d9d16`: each frame charged at least `ALLOC_MIN` and the answer's vectors their capacities; 40,000 1x1 frames at 64 KiB peak 692,628 requested bytes before, 78,228 after (bound 102,916), 1,025 frames refused |
 | R-n-shell-3 | S3 | T99.8 | open | a disabled control still advertises Click (Q6) |
