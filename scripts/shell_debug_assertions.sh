@@ -24,6 +24,14 @@
 # `DEBUG_ASSERTIONS` and requires it true under
 # FULGURITE_EXPECT_SHELL_DEBUG_ASSERTIONS=1, and this script requires that
 # test's PASS line in the output and prints the count of tests beside it.
+#
+# **One binary is excluded, by name, and printed**: `damage_covers`
+# (M99/T99.0) renders the whole window twice per step over the catalogue,
+# every `.lss` property and every event at scales 1 and 2, and through an
+# unoptimised rasteriser its scale-2 chunks pass nextest's 240 s hang
+# ceiling (five did, 2026-12-07). Its contract is about the journal, not
+# about an assertion in the rasteriser, and it runs in `dev-shape` under
+# the same features with the shell as the workspace builds it.
 set -uo pipefail
 cd "$(cd "$(dirname "$0")/.." && pwd)"
 
@@ -34,10 +42,12 @@ FEATURES=fonts,shaping,agent,reload,a11y
 read -r -a KEYS <<<"${SHELL_DEBUG_ASSERTIONS_CONFIG:-profile.dev.package.fulgurite-shell.debug-assertions=true profile.dev.package.fulgurite-shell.opt-level=0 profile.dev.package.fontdue.opt-level=0}"
 CONFIG=(); for k in "${KEYS[@]}"; do CONFIG+=(--config "$k"); done
 log=$(mktemp); trap 'rm -f "$log"' EXIT
+EXCLUDED=damage_covers
+echo "shell-debug-assertions: excluded binary $EXCLUDED (whole-window renders per step at opt-level 0 pass the 240 s hang ceiling; it runs in dev-shape)"
 
 FULGURITE_EXPECT_SHELL_DEBUG_ASSERTIONS=1 \
 FULGURITE_REQUIRE_FONTS=$(./scripts/requirement.sh shell-debug-assertions "the system-face tests") \
-    cargo nextest run -p fulgurite-shell --features "$FEATURES" --no-fail-fast "${CONFIG[@]}" >"$log" 2>&1
+    cargo nextest run -p fulgurite-shell --features "$FEATURES" --no-fail-fast "${CONFIG[@]}" -E "not binary($EXCLUDED)" >"$log" 2>&1
 rc=$?
 setup=$(grep -cE 'PASS .*fulgurite-shell::debug_assertions the_shell_is_built_with_the_debug_assertions_the_run_asked_for' "$log" || true)
 summary=$(grep -E '^\s*Summary ' "$log" | tail -1 | sed 's/^ *//')
