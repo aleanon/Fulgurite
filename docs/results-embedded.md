@@ -148,10 +148,18 @@ and not attributed per commit). The `release` figures, measured by
 40,790 B (+1.04%); not measured per commit, so T98.6's share of each is
 not separated from the drift since M96/T96.18.
 
+**`firmware_interactive`'s `release` re-recorded 2026-12-08 (M98/T98.6,
+R-m-close-4): 61,498 to 62,266 B (+1.25%, past the 1%).**
+`FULGURITE_FIRMWARE_PROFILE=release just firmware-delta 7d1e3c36`:
+`edit::line_breaks` on `TextInput::set_str` and `insert` (`15f90d3b`)
++380; the other +388 moved before `7d1e3c36` and is not attributed per
+commit. Its gated `size` figure moved 36,632 to 36,810 B (+178, `just
+firmware-delta 7d1e3c36`), inside the 1% of 36,544, and is left.
+
 | binary | `size` (gated) | of 46 KB | left under 47,104 B | `release` (recorded) |
 |---|---:|---:|---:|---:|
 | `firmware` | **17,230** | 36.6% | 29,874 | 34,826 |
-| `firmware_interactive` | **36,544** | 77.6% | 10,560 | 61,498 |
+| `firmware_interactive` | **36,544** | 77.6% | 10,560 | 62,266 |
 | `firmware_bind` | **21,882** | 46.5% | 25,222 | 40,230 |
 | `firmware_cascade` | **19,330** | 41.0% | 27,774 | 38,274 |
 | `firmware_timer` | **21,190** | 45.0% | 25,914 | 40,790 |
