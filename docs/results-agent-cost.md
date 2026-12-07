@@ -156,3 +156,26 @@ invocations a side, interleaved one at a time.
 | build | median per frame (one invocation) |
 |---|---:|
 | base (`048e8938`) | 18,245 ns; 18,275 ns |
+
+**Measured at T99.1** (each container painted into the journal's list with
+its children elided, `Painter::elides_children`), eight invocations a side
+interleaved base / control / fix, one at a time; per-frame thread-CPU
+medians of each invocation:
+
+| build | median of 8 | min | max | spread |
+|---|---:|---:|---:|---:|
+| base (`04688fe3`, the gate's commit; the journal as at `048e8938`) | 18,921 ns | 18,307 | 19,555 | 6.6% |
+| placement control (base + a never-taken branch in the journal) | 19,102 ns | 18,594 | 19,877 | 6.7% |
+| T99.1 | 20,987 ns | 20,331 | 21,901 | 7.5% |
+
+The fix reads **1.109x** the base (the control 1.010x). Against the bound,
+1.10x the base plus the larger of the base's spread (1,248 ns, 6.6%) and
+the control's delta (181 ns): 18,921 x 1.10 + 1,248 = **22,061 ns**, so
+20,987 ns holds. **It holds at the edge**: the plain 1.10x reads 0.9% over,
+inside the base's own spread, and nothing smaller than this arm's noise
+can say more. The cost is what the fix is (one virtual `paint` per
+container and the commands it pushes, where seven fields were hashed), so
+the hashed-field fallback the kill rule names is not taken.
+`just firmware-delta 04688fe3`: +0 B `.text` and `.rodata` on all seven
+firmwares (`elides_children` and its check exist only with `observe`);
+`just stack` green.

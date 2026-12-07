@@ -17,8 +17,8 @@
 //! **Cost, stated up front and measured** (Lumen's audit review found
 //! its own lint path re-shaping text and deep-cloning trees per call —
 //! the trap is real, and this file fell into a version of it):
-//! recording a frame paints each *drawing* node once and folds each
-//! container's signature from its children, over three buffers retained
+//! recording a frame paints each *drawing* node once, a container its own
+//! commands only (M99/T99.1), over three buffers retained
 //! across frames, and every frame's changes in one ring (M91/T91.54: a
 //! list per changed frame was one allocation each). **Zero allocations
 //! in steady state**, idle or changing; the numbers are
@@ -41,9 +41,10 @@
 //! scales 1 and 2, by `crates/fulgurite-shell/tests/damage_covers.rs`,
 //! which compares full renders of the window and not this file's own
 //! account of itself. **It does not hold yet**: that gate's `KNOWN` list
-//! names every member it found red, each with its finding (R-n-agent-1, a
-//! container signed by fields rather than by its paint; -2, the focus
-//! ring; -3, damage taken from the box rather than the ink).
+//! names every member it found red, each with its finding (-2, the focus
+//! ring; -3, damage taken from the box rather than the ink). R-n-agent-1,
+//! a container signed by fields rather than by its paint, is fixed
+//! (M99/T99.1).
 
 use std::collections::VecDeque;
 
@@ -257,13 +258,13 @@ fn fingerprint(table: &[NodeDesc]) -> u64 {
 ///    changed reported *nothing*. There was no test, because the fold
 ///    made every container look busy whenever anything under it moved.
 ///
-/// So a container signs the state its own paint reads: shadow, fill,
-/// radius, border, in seven fields. That is no painting and no fold —
-/// cheaper than what it replaces. **It is not what the paint draws**
-/// (M99/T99.0, R-n-agent-1): the derive's shadow has read its colour and
-/// offset since M63/T63.6 and the `disabled` shade since M97/T97.6, none
-/// of them in the seven, and a hand-written container (a `ScrollView`'s
-/// track and thumb) draws what no field list describes.
+/// So a container is signed by **its own paint**, with its table children
+/// elided (`Painter::elides_children`, M99/T99.1, R-n-agent-1): each
+/// container paints only what it draws itself, once, so the frame costs
+/// O(N) commands and no fold. Until M99 it signed seven fields of its
+/// state, which the derive's shadow had outgrown (its colour and offset
+/// since M63/T63.6, the `disabled` shade since M97/T97.6) and a
+/// hand-written container (a `ScrollView`'s track and thumb) never fit.
 ///
 /// `child_count == 0` is the test for "paints arbitrary content", which
 /// is deliberately true for the arena containers too: a `Repeat` has no
@@ -331,9 +332,8 @@ fn measure_into(
         }
     }
 
-    // A container's *own* paint: what the derive draws before it
-    // recurses. Signed from the resolved state rather than by painting,
-    // because painting a container paints its whole subtree.
+    // A container's *own* paint: what it draws around its children, which
+    // are signed on their own above.
     for (i, d) in tree.table.iter().enumerate() {
         if d.child_count == 0 {
             continue;
@@ -361,42 +361,37 @@ fn measure_into(
             paints[i] = list.len() > from;
             continue;
         }
+        // **Signed by its own paint** — M99/T99.1 (R-n-agent-1): the
+        // container's `paint` into the scratch list with its table children
+        // elided (`Painter::elides_children`), so what it draws itself is
+        // what is hashed: the derive's shadow (its colour, offset and the
+        // `disabled` shade included), fill, background, border and clip, or
+        // a hand-written container's own (a `ScrollView`'s track and
+        // thumb). It was seven fields of its state, which `ops::shadow` had
+        // outgrown since M63/T63.6 and a hand-written container never fit.
+        // A node `node(i)` does not answer for is not painted (see
+        // `crate::live_nodes`).
+        if !live[i] {
+            sums[i] = 0;
+            paints[i] = false;
+            continue;
+        }
         let st = &tree.states[i];
-        let mut h = 0x9E37_79B9_7F4A_7C15u64;
-        for v in [st.radius, st.shadow] {
-            h = h.wrapping_mul(0x9E37_79B9_7F4A_7C15).wrapping_add(v.to_bits() as u64);
-        }
-        for c in [st.bg, st.border_color] {
-            let bits = u32::from_be_bytes([c.0, c.1, c.2, c.3]) as u64;
-            h = h.wrapping_mul(0x9E37_79B9_7F4A_7C15).wrapping_add(bits);
-        }
-        h = h.wrapping_mul(0x9E37_79B9_7F4A_7C15).wrapping_add(st.border_width as u64);
+        let from = list.len();
+        list.set_elide_children(true);
+        tree.root.node(i).paint(tree.states, i, list);
+        list.set_elide_children(false);
         // M63/T63.4: the container's fade, which every command under it is
         // painted through, so an ancestor-only opacity change damages the
         // container's box: the journal paints each leaf at its own index,
         // outside its ancestors' calls, and would otherwise see nothing.
         let fade = fulgurite::ops::fade_of(st);
-        h = h.wrapping_mul(0x9E37_79B9_7F4A_7C15).wrapping_add(fade as u64);
-        // M82/T82.3: the fill, as its index *and* the resolved entry, so
-        // a palette swap that recolours a role-named stop changes the
-        // signature though the index did not move.
-        let entry = (st.fill as usize).checked_sub(1).and_then(|k| tree.fills.get(k));
-        h = h.wrapping_mul(0x9E37_79B9_7F4A_7C15).wrapping_add(st.fill as u64);
-        if let Some(f) = entry {
-            h = h.wrapping_mul(0x9E37_79B9_7F4A_7C15).wrapping_add(fill_hash(f));
-        }
-        sums[i] = h;
-        // What the derive's `paint` draws before recursing, and whether
-        // any of it is visible: a transparent container draws nothing.
-        //
-        // A faded container counts as painting, though it may draw nothing
-        // itself: its fade is in every descendant's pixels, so a change of
-        // it is a change over its box.
-        paints[i] = st.bg.3 > 0
-            || fade != 0
-            || st.shadow > 0.0
-            || (st.border_width > 0 && st.border_color.3 > 0)
-            || entry.is_some();
+        sums[i] = list.hash_from(from).wrapping_mul(0x9E37_79B9_7F4A_7C15).wrapping_add(fade as u64);
+        // It paints if it drew anything but a clip's bracket: a transparent
+        // container draws nothing. A faded container counts as painting,
+        // though it may draw nothing itself: its fade is in every
+        // descendant's pixels, so a change of it is a change over its box.
+        paints[i] = fade != 0 || list.cmds[from..].iter().any(|c| !matches!(c, fulgurite::display::Cmd::PushClip { .. } | fulgurite::display::Cmd::PopClip));
     }
 }
 
@@ -490,23 +485,6 @@ fn changed_rows(i: u32, old: (&[Bands], &[RowSig]), new: (&[Bands], &[RowSig])) 
         out.push(o.rect);
     }
     (!out.is_empty()).then_some(out)
-}
-
-/// A resolved fill entry's content, for a container's signature —
-/// M82/T82.3: every stop's offset and colour and the shape's geometry.
-fn fill_hash(f: &fulgurite::style::Fill) -> u64 {
-    let mut h = 0xCBF2_9CE4_8422_2325u64;
-    let mut mix = |v: u64| h = (h ^ v).wrapping_mul(0x0100_0000_01B3);
-    mix(f.stops.len as u64);
-    for k in 0..fulgurite::display::MAX_STOPS {
-        let c = f.stops.color[k];
-        mix(u64::from(f.stops.at[k]) << 32 | u32::from_be_bytes([c.0, c.1, c.2, c.3]) as u64);
-    }
-    mix(f.shape.kind() as u64);
-    for g in f.shape.geom() {
-        mix(g.to_bits() as u64);
-    }
-    h
 }
 
 /// Whether container `i` has a direct child it paints itself: a node

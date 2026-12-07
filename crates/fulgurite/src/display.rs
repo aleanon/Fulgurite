@@ -1633,6 +1633,26 @@ pub trait Painter {
     fn in_arena(&mut self, at: Option<(u32, u64)>) {
         let _ = at;
     }
+
+    /// **Whether this painter wants a container's own paint only** —
+    /// M99/T99.1 (`docs/plan-review-fixes-a78486f0.md`, R-n-agent-1):
+    /// [`crate::ops::paint_child`] paints nothing when it answers `true`,
+    /// so a container painted into it draws what it draws itself (its
+    /// shadow, fill, border, clip, a scroller's track and thumb) and none
+    /// of its table children, which the agent's journal signs on their own.
+    /// That is how the journal signs a container by its real `paint`
+    /// rather than by a list of the fields someone remembered it reads.
+    ///
+    /// **Only with `observe`**, which is what links the journal, so no
+    /// firmware's vtables or `paint_child` change. Provided as `false`,
+    /// which is right for every painter but the journal's
+    /// (`DisplayList::set_elide_children`); [`Faded`] forwards it. A
+    /// wrapper that does not forward it errs towards the journal signing a
+    /// child inside its container too: more damage, never less.
+    #[cfg(feature = "observe")]
+    fn elides_children(&self) -> bool {
+        false
+    }
 }
 
 /// One frame's drawing commands, in paint order.
@@ -1677,12 +1697,24 @@ pub struct DisplayList {
     /// index it (winit's `hot::Barred`).
     #[cfg(feature = "shader")]
     pub uniforms: Vec<u8>,
+    /// [`Painter::elides_children`]'s answer — M99/T99.1: set by the
+    /// agent's journal around a container's own paint, and `false`
+    /// otherwise.
+    #[cfg(feature = "observe")]
+    elide_children: bool,
 }
 
 #[cfg(feature = "alloc")]
 impl DisplayList {
     pub fn new() -> Self {
         Self::default()
+    }
+
+    /// Paint containers' own commands only, from here until it is set
+    /// back — [`Painter::elides_children`], M99/T99.1.
+    #[cfg(feature = "observe")]
+    pub fn set_elide_children(&mut self, on: bool) {
+        self.elide_children = on;
     }
 
     /// Reuse the buffers between frames — the allocations are the point
@@ -2481,6 +2513,10 @@ impl<'a> Faded<'a> {
 }
 
 impl Painter for Faded<'_> {
+    #[cfg(feature = "observe")]
+    fn elides_children(&self) -> bool {
+        self.inner.elides_children()
+    }
     fn rect(&mut self, rect: Rect, color: Color) {
         let c = self.c(color);
         self.inner.rect(rect, c);
@@ -2565,6 +2601,10 @@ impl Painter for Faded<'_> {
 impl Painter for DisplayList {
     fn rect(&mut self, rect: Rect, color: Color) {
         DisplayList::rect(self, rect, color)
+    }
+    #[cfg(feature = "observe")]
+    fn elides_children(&self) -> bool {
+        self.elide_children
     }
     fn text_run(&mut self, rect: Rect, s: &str, size: f32, weight: f32, line_height: u8, look: TextLook, color: Color) {
         DisplayList::text_run(self, rect, s, size, weight, line_height, look, color)

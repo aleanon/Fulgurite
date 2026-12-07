@@ -1392,6 +1392,28 @@ before it was applied (B1's `program.rs:1925–1931`, B3's
   them), and 82 by T99.2; attributed by running the gate with each fix
   applied alone and together.
 
+- **T99.1 adds no `Node` hook, which Q13 (1) recommended** (a paint-own
+  hook, required in every build and priced against K4). It answers the
+  same question with a **provided `Painter::elides_children`, only with
+  `observe`**: `ops::paint_child` paints nothing when the painter asks,
+  and the journal paints each container through its real `paint` into a
+  list that asks. Every derived container and every hand-written one
+  paints its table children through `ops::paint_child` (the two other
+  `paint` calls in the widget crates, `field.rs` and `hatch.rs`, paint
+  the same node, not a child), so each container signs exactly what it
+  draws itself, `ScrollView`'s track and thumb included, with no
+  per-type body to write or forget. A container that painted a child
+  another way would sign that child too: more damage, never less. The
+  cost lands only where the journal is linked: **+0 B** on all seven
+  firmwares (`just firmware-delta 04688fe3`), no vtable entry. K99.1
+  holds at the edge (1.109x the base against 1.10x plus the base's 6.6%
+  spread; `docs/results-agent-cost.md`). **This is a departure from the
+  owner's Q13 answer and is flagged for confirmation.** Its plant
+  (`damage-covers-container-paint`) removes the elided paint call and is
+  red on `border-width on card`. T99.1 alone also opened one member, the
+  pull-to-refresh's text colour, whose ink lies past its container's box
+  and which T99.3 closes; it is in `KNOWN` for the commit between.
+
 ## Appendix — every finding, its task and its status
 
 <!-- ledger:start -->

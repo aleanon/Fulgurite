@@ -855,6 +855,13 @@ pub fn paint_child<N: crate::widget::Node + ?Sized>(
     at: usize,
     out: &mut dyn crate::display::Painter,
 ) {
+    // M99/T99.1: the journal signing a container by its own paint — the
+    // child is signed on its own (`Painter::elides_children`). Only with
+    // `observe`: no firmware pays the call.
+    #[cfg(feature = "observe")]
+    if out.elides_children() {
+        return;
+    }
     if HONOURS_OPACITY {
         let f = fade_of(&st[at]);
         if f != 0 {
