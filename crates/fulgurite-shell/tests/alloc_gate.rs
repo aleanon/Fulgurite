@@ -596,6 +596,79 @@ fn a_dropdown_keyboard_step_allocates_nothing() {
     assert_eq!((a, f), (0, 0), "a keyboard step allocated: {a} allocs, {f} frees");
 }
 
+#[derive(StaticTree, Default)]
+#[widget(column, spacing = 4.0)]
+struct NumUi {
+    #[widget_id("num")]
+    num: fulgurite_widgets::NumberInput,
+}
+
+#[derive(DeriveApp, Default)]
+struct NumApp {
+    #[tree]
+    ui: NumUi,
+}
+
+/// **A `NumberInput` step allocates nothing** — M98/T98.28 (R-m-gates-6,
+/// `docs/results-costs-m98c.md`). `set_value` built its text with
+/// `format!` before comparing it, so every step allocated and freed a
+/// `String`. The review's probe as arms, on a focused field (0..10, step
+/// 1): Increment and Decrement, SetValue 3 and 7, and Up and Down, each
+/// alternated, 20 warm events and 40 counted, each with its pump; and each
+/// must have moved the value on every counted event, or it priced a no-op.
+/// `crates/fulgurite-widgets/tests/step_allocs.rs` holds every other
+/// catalogue kind that takes a step to the same bound.
+#[test]
+fn a_number_input_step_allocates_nothing() {
+    type H = Host<NumApp>;
+    let arms: [(&str, fn(&mut H, usize)); 3] = [
+        ("Increment/Decrement", |h, k| {
+            h.action(1, if k.is_multiple_of(2) { fulgurite::Action::Increment } else { fulgurite::Action::Decrement });
+            h.pump();
+        }),
+        ("SetValue 3/7", |h, k| {
+            h.action(1, fulgurite::Action::SetValue(if k.is_multiple_of(2) { 3.0 } else { 7.0 }));
+            h.pump();
+        }),
+        ("Up/Down", |h, k| {
+            let key = if k.is_multiple_of(2) { Key::Up } else { Key::Down };
+            h.post(Event::Key { key, down: true });
+            h.pump();
+            h.post(Event::Key { key, down: false });
+            h.pump();
+        }),
+    ];
+    let mut bad = Vec::new();
+    for (name, step) in arms {
+        let mut app = NumApp::default();
+        app.ui.num = fulgurite_widgets::NumberInput::new(5.0, 0.0, 10.0, 1.0);
+        let mut h: H = Host::new(app, 320, 200);
+        h.pump();
+        assert_eq!(fulgurite::style::index_of_wid(<NumUi as Widget>::SUB_TABLE, "num"), Some(1), "setup: the field is not node 1");
+        h.action(1, fulgurite::Action::Focus);
+        h.pump();
+        assert_eq!(h.input.focus, Some(1), "setup: the field did not take focus");
+        for k in 0..20 {
+            step(&mut h, k);
+        }
+        let (mut a, mut f, mut moved) = (0, 0, 0);
+        for k in 0..40 {
+            let v0 = h.app.ui.num.value();
+            let c0 = counters();
+            step(&mut h, k);
+            let c1 = counters();
+            (a, f) = (a + c1.0 - c0.0, f + c1.1 - c0.1);
+            moved += (h.app.ui.num.value() != v0) as usize;
+        }
+        println!("NumberInput {name}: 40 events, allocs {a} frees {f} (bound 0 each), the value moved on {moved} (setup 40)");
+        assert_eq!(moved, 40, "setup: {name} moved the value on {moved} of 40 events");
+        if (a, f) != (0, 0) {
+            bad.push(format!("{name}: allocs {a} frees {f}"));
+        }
+    }
+    assert!(bad.is_empty(), "a NumberInput step touched the allocator: {bad:?}");
+}
+
 /// The content a visibility change happens in: a `Pop` 140 px down a
 /// 100 px `ScrollView`, so a wheel step of 60 px carries it across the fold.
 #[derive(StaticTree, Default)]

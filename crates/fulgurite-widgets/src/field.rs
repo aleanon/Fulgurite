@@ -142,7 +142,7 @@ impl NumberInput {
         let untouched = !self.edited;
         self.decimals = d;
         if untouched {
-            self.field.set_str(&format_fixed(self.value, d));
+            self.field.set_str(format_fixed(&mut FixedText::new(), self.value, d));
         }
         true
     }
@@ -171,14 +171,20 @@ impl NumberInput {
     /// text is still the one written here, so focus passing through a
     /// field holding 1.234 leaves 1.234, where it used to commit the shown
     /// 1.23.
+    ///
+    /// **A step allocates nothing** (M98/T98.28, R-m-gates-6): the text is
+    /// formatted into a stack buffer and written into the field's own
+    /// string only when it differs; it was a `format!` before the compare,
+    /// one allocation and one free a step.
     pub fn set_value(&mut self, v: f32) -> bool {
         let v = clamp_finite(v, self.min, self.max, self.value);
-        let text = format_fixed(v, self.decimals);
+        let mut buf = FixedText::new();
+        let text = format_fixed(&mut buf, v, self.decimals);
         let changed = v != self.value || self.field.as_str() != text;
         self.value = v;
         self.edited = false;
         if self.field.as_str() != text {
-            self.field.set_str(&text);
+            self.field.set_str(text);
         }
         changed
     }
@@ -220,24 +226,56 @@ impl NumberInput {
 }
 
 
-/// `{:.n}` without `std`'s formatter — `alloc` has one, but the rounding
-/// has to be explicit anyway: the text shows `decimals` of the value's
-/// digits. **The two are not kept in step**: since M95/T95.5
-/// (R-i-text-2) the value keeps all its digits and the text is this
-/// rounding of it until an edit, when the text is read back
-/// ([`NumberInput::set_value`]). This said "to keep the text and the
-/// value in step" until M95/T95.19.
+/// `{:.n}` without `std`'s formatter and **without the heap** — the
+/// rounding has to be explicit anyway: the text shows `decimals` of the
+/// value's digits, written into `buf` (M98/T98.28: it was `alloc::format!`,
+/// one allocation a step). **The two are not kept in step**: since
+/// M95/T95.5 (R-i-text-2) the value keeps all its digits and the text is
+/// this rounding of it until an edit, when the text is read back
+/// ([`NumberInput::set_value`]). This said "to keep the text and the value
+/// in step" until M95/T95.19.
 ///
 /// A count past three is three: [`NumberInput::set_decimals`] caps it
 /// where it is set (M96/T96.15, R-j-text-4), so the field never claims
 /// more than this writes.
-fn format_fixed(v: f32, decimals: u8) -> alloc::string::String {
-    use alloc::format;
-    match decimals {
-        0 => format!("{:.0}", v),
-        1 => format!("{:.1}", v),
-        2 => format!("{:.2}", v),
-        _ => format!("{:.3}", v),
+fn format_fixed(buf: &mut FixedText, v: f32, decimals: u8) -> &str {
+    use core::fmt::Write;
+    buf.len = 0;
+    // `FixedText` holds any finite `f32` at three decimals (a sign, 39 digits,
+    // a point and three), and the value is finite (`clamp_finite`).
+    let _ = match decimals {
+        0 => write!(buf, "{:.0}", v),
+        1 => write!(buf, "{:.1}", v),
+        2 => write!(buf, "{:.2}", v),
+        _ => write!(buf, "{:.3}", v),
+    };
+    buf.as_str()
+}
+
+/// A stack buffer [`format_fixed`] writes into: 64 bytes, more than the
+/// longest finite `f32` at three decimals.
+struct FixedText {
+    bytes: [u8; 64],
+    len: usize,
+}
+
+impl FixedText {
+    fn new() -> FixedText {
+        FixedText { bytes: [0; 64], len: 0 }
+    }
+
+    fn as_str(&self) -> &str {
+        // Only `write_str` fills it, from `str`s, whole.
+        core::str::from_utf8(&self.bytes[..self.len]).unwrap_or("")
+    }
+}
+
+impl core::fmt::Write for FixedText {
+    fn write_str(&mut self, s: &str) -> core::fmt::Result {
+        let end = self.len + s.len();
+        self.bytes.get_mut(self.len..end).ok_or(core::fmt::Error)?.copy_from_slice(s.as_bytes());
+        self.len = end;
+        Ok(())
     }
 }
 
