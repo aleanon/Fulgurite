@@ -592,7 +592,7 @@ a counting allocator):
 | 8192 × 8192 RGB PNG of one colour, 997,497 B encoded | 256 MiB | 470,043,796 B (448 MiB), decoded | 268,848,248 B, decoded |
 | the same | 256 MiB − 1 B | — | 150,648 B, refused `TooLarge` |
 | three 4096 × 4096 GIF frames (192 MiB of answer) | 256 MiB | decoded (the frames alone were under it) | 218,141,164 B, refused `TooLarge` at frame 2 |
-| the same | 336 MiB | — | 352,358,892 B, decoded |
+| the same | 336 MiB (+ 112 B since M99/T99.25: the answer's two vectors, four entries each) | — | 352,358,892 B, decoded |
 
 The PNG decodes into one buffer of the RGBA size and is widened in
 place from the back. The GIF reads each frame into one reused buffer
@@ -613,7 +613,38 @@ its playback row: stepping to the next frame costs **6.3 to 6.6 ns from the fram
 on-demand row is a lower bound (the whole decode per frame, its frame
 copies subtracted), so the measured gap is the least such a player
 costs. Frames decoded whole stay the only animated path, and the bytes
-they hold are now bounded by the limit the application passes.
+they hold are now bounded by the limit the application passes (in
+requested bytes, with the charge the next section states).
+
+### A frame's bookkeeping is charged too (R-n-shell-2)
+
+M99/T99.25 (`docs/plan-review-fixes-a78486f0.md`, Q8 (a)). The charge
+counted pixel bytes, and a GIF of many tiny frames holds far more than its
+pixels: a vector header and a delay per frame, and the two vectors'
+doublings. R8 measured a 1 × 1 GIF at 23 B a frame: 1,000,000 frames peak
+at 33,397,386 requested bytes against a 16 MiB limit (1.99×), and
+4,000,000 grow the process's high-water mark by 239,964,160 B (14.3×),
+the allocator's 32 B minimum chunk per 4 B frame included.
+
+`decode_gif` now charges each frame at least `ALLOC_MIN` (32 B, glibc's
+minimum chunk; `fulgurite_shell::image::ALLOC_MIN`) and the answer's
+`frames` and `delays_ms` vectors their capacities, both buffers of a
+doubling while it moves. **The limit bounds requested bytes**; what the
+allocator rounds a request above 32 B to, and the decoder's own tables,
+are not in it. Requested bytes on the decoding thread
+(`crates/fulgurite-shell/tests/image_decode.rs`,
+`a_gif_of_many_tiny_frames_is_held_to_its_limit`), 1 × 1 frames, limit
+64 KiB, the bound the limit plus what a one-frame decode of the same
+screen holds (37,380 B, the decoder's tables):
+
+| file | before | after |
+|---|---|---|
+| 40,000 frames, 920,026 B | 692,628 B (10.6× the limit), refused at frame 16,382 | 78,228 B, refused at frame 1,025 |
+| 1,024 frames (the most the charge accepts) | — | 78,228 B, decoded |
+| 1,025 frames | — | refused, `TooLarge { frames: 1025 }`: its push doubles the vectors |
+
+Charging the pixels at `ALLOC_MIN` without the vectors reads 119,188 B,
+refused at frame 2,048: over the bound, so both terms are needed.
 
 ### Pixel offsets in `usize` (R-g-close-69)
 

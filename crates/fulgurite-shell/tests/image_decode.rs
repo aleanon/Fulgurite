@@ -499,9 +499,63 @@ fn a_gifs_peak_is_held_to_its_limit() {
     println!("gif: 3 frames of {SIDE}x{SIDE} ({} MiB of answer) at {} MiB: peak {peak} B; answer {r:?}", (3 * frame) >> 20, MAX_DECODED_BYTES >> 20);
     assert!(matches!(r, Err(ImageError::TooLarge { .. })), "a GIF whose peak is over the limit decoded: {r:?}");
     assert!(peak <= MAX_DECODED_BYTES + (1 << 20), "the refused decode peaked at {peak} B");
-    let room = 5 * frame + frame / 4;
+    // The frames' vectors are charged too (M99/T99.25): four entries of
+    // each, the capacity three pushes grow them to.
+    let room = 5 * frame + frame / 4 + 4 * (core::mem::size_of::<Vec<u8>>() + 4);
     let (peak, r) = peak_of(|| decode_gif(&bytes, room).map(|d| d.frames.len()));
     println!("gif: the same at {} MiB: peak {peak} B ({} MiB); answer {r:?}", room >> 20, peak >> 20);
     assert_eq!(r, Ok(3), "a GIF inside its limit did not decode");
     assert!(peak <= room + (1 << 20), "the decode's peak {peak} B is over its {room} B limit");
+}
+
+/// `frames` 1 × 1 frames over a 1 × 1 screen: 23 B a frame on disk.
+fn tiny_frames_gif(frames: usize) -> Vec<u8> {
+    let mut out = Vec::new();
+    {
+        let mut enc = gif::Encoder::new(&mut out, 1, 1, &PALETTE).unwrap();
+        for k in 0..frames {
+            let f = gif::Frame { width: 1, height: 1, buffer: Cow::Owned(vec![(k % 3) as u8]), ..gif::Frame::default() };
+            enc.write_frame(&f).unwrap();
+        }
+    }
+    out
+}
+
+/// **A GIF of many tiny frames is held to its limit** — M99/T99.25,
+/// R-n-shell-2 (Q8 (a)). The charge counted pixel bytes only, so each
+/// frame's vector header, its delay and the vectors' doublings went
+/// uncounted: a 1 × 1 GIF at 23 B a frame peaked at 1.99× a 16 MiB limit
+/// in requested bytes. The charge is computed from the vectors' capacities
+/// now, plus a per-allocation minimum per frame ([`fulgurite_shell::image::ALLOC_MIN`]).
+///
+/// At a 64 KiB limit: a file far past it is refused naming the frame it
+/// stopped at, with the requested bytes it reached at most the limit plus
+/// what a one-frame decode of the same screen holds (the decoder's own
+/// tables, measured beside it and printed); the largest file the charge
+/// accepts decodes inside the same bound, and one frame more is refused.
+#[test]
+fn a_gif_of_many_tiny_frames_is_held_to_its_limit() {
+    const LIMIT: usize = 64 << 10;
+    let one_bytes = tiny_frames_gif(1);
+    let (floor, one) = peak_of(|| decode_gif(&one_bytes, LIMIT).map(|d| d.frames.len()));
+    assert_eq!(one, Ok(1), "setup: one tiny frame decodes");
+    assert!(floor < LIMIT, "setup: a one-frame decode holds {floor} B, as much as the {LIMIT} B limit -- the bound would be vacuous");
+    let bytes = tiny_frames_gif(40_000);
+    let (peak, r) = peak_of(|| decode_gif(&bytes, LIMIT).map(|d| d.frames.len()));
+    println!(
+        "gif: 40,000 1x1 frames ({} B encoded) at a {LIMIT} B limit: requested peak {peak} B, bound {} B (the limit, plus {floor} B a one-frame decode holds); answer {r:?}",
+        bytes.len(),
+        LIMIT + floor
+    );
+    let Err(ImageError::TooLarge { frames: stop, .. }) = r else { panic!("40,000 tiny frames decoded at a {LIMIT} B limit: {r:?}") };
+    assert!(peak <= LIMIT + floor, "the refused decode's requested peak {peak} B is over {LIMIT} + {floor} B");
+    let fits = stop - 1;
+    let fit_bytes = tiny_frames_gif(fits);
+    let (peak, r) = peak_of(|| decode_gif(&fit_bytes, LIMIT).map(|d| d.frames.len()));
+    println!("gif: {fits} frames, the most the charge accepts: requested peak {peak} B; answer {r:?}");
+    assert_eq!(r, Ok(fits), "the largest file the charge accepts");
+    assert!(peak <= LIMIT + floor, "an accepted decode's requested peak {peak} B is over {LIMIT} + {floor} B");
+    let r = decode_gif(&tiny_frames_gif(fits + 1), LIMIT).map(|d| d.frames.len());
+    println!("gif: {} frames: answer {r:?}", fits + 1);
+    assert!(matches!(r, Err(ImageError::TooLarge { frames, .. }) if frames == fits + 1), "one frame over the charge: {r:?}");
 }

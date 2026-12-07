@@ -319,7 +319,7 @@ impl ImageSource for ImageChain<'_> {
 }
 
 #[cfg(feature = "image")]
-pub use decode::{decode_gif, decode_png, DecodedImage, ImageError};
+pub use decode::{decode_gif, decode_png, DecodedImage, ImageError, ALLOC_MIN};
 
 #[cfg(feature = "image")]
 mod decode {
@@ -393,6 +393,27 @@ mod decode {
     #[inline]
     pub(super) fn px_at(x: u32, y: u32, w: u32) -> usize {
         (y as usize * w as usize + x as usize) * 4
+    }
+
+    /// **The least a heap allocation is charged** — M99/T99.25
+    /// (R-n-shell-2, Q8 (a)). A GIF's frames are one allocation each, and
+    /// an allocator hands out no less than a minimum chunk (32 B on glibc
+    /// for any request up to 24 B), so a 1 × 1 frame's 4 bytes of pixels
+    /// hold 32 at the least. The limit is stated on requested bytes; this
+    /// constant is the rounding a decode charges on top of them, per frame.
+    pub const ALLOC_MIN: usize = 32;
+
+    /// The bytes a vector of `len` elements of `elem` bytes, with capacity
+    /// `cap`, holds once one more is pushed: its capacity's worth, or, when
+    /// the push doubles it, the old buffer and the new one together, both
+    /// live while the elements move (the standard vector grows to twice the old
+    /// capacity, and to at least four elements of this size).
+    fn vec_peak(len: usize, cap: usize, elem: usize) -> usize {
+        if len < cap {
+            cap.saturating_mul(elem)
+        } else {
+            cap.saturating_add(cap.saturating_mul(2).max(4)).saturating_mul(elem)
+        }
     }
 
     /// Whether `frames` RGBA frames of `w × h` exceed `limit` bytes.
@@ -476,12 +497,19 @@ mod decode {
     /// `Previous` restores the canvas as it was before the frame. A frame
     /// partly outside the screen is clipped to it.
     ///
-    /// **At most `limit` bytes of pixels, at the peak** (M92/T92.71): the
-    /// frames answered, the canvas they are composited on, the copy a
-    /// `Previous` disposal keeps, and the decoder's own buffer for the
-    /// frame it reads, which `gif` is told it may make only as large as
-    /// what is left. A frame over it answers [`ImageError::TooLarge`] with
-    /// that frame's size (M91/R-l-39).
+    /// **At most `limit` bytes, at the peak** (M92/T92.71): the frames
+    /// answered, the canvas they are composited on, the copy a `Previous`
+    /// disposal keeps, and the decoder's own buffer for the frame it reads,
+    /// which `gif` is told it may make only as large as what is left. A
+    /// frame over it answers [`ImageError::TooLarge`] with that frame's
+    /// size (M91/R-l-39). **And what holds the frames** (M99/T99.25,
+    /// R-n-shell-2): each frame is charged at least [`ALLOC_MIN`] bytes,
+    /// and the answer's two vectors are charged their capacities, both
+    /// buffers of a doubling while it moves; a GIF of many tiny frames
+    /// went 1.99× over a 16 MiB limit counting pixels alone. The limit
+    /// bounds requested bytes; what the allocator rounds them to past
+    /// `ALLOC_MIN`, and the decoder's own tables (about 37 KB, measured in
+    /// `tests/image_decode.rs`), are not in it.
     pub fn decode_gif(bytes: &[u8], limit: usize) -> Result<DecodedImage, ImageError> {
         let mal = |e: gif::DecodingError| ImageError::Malformed(e.to_string());
         let mut opts = gif::DecodeOptions::new();
@@ -519,8 +547,8 @@ mod decode {
             return Err(ImageError::TooLarge { w, h, frames: 1, limit });
         };
         let mut canvas = vec![0u8; n];
-        let mut frames = Vec::new();
-        let mut delays_ms = Vec::new();
+        let mut frames: Vec<Vec<u8>> = Vec::new();
+        let mut delays_ms: Vec<u32> = Vec::new();
         // The decoder's frame is read into this, one buffer reused, after
         // the frame's size is known and checked against what is left
         // (M92/T92.71): the decoder's own frame read allocated the frame's buffer
@@ -553,7 +581,16 @@ mod decode {
                 return Err(ImageError::TooLarge { w: fw, h: fh, frames: 1, limit });
             }
             let previous = dispose == gif::DisposalMethod::Previous;
-            let held = n.saturating_mul(frames.len() + 2 + usize::from(previous)).saturating_add(frame_bytes);
+            // The frames answered and this one, each at least `ALLOC_MIN`;
+            // the canvas and a `Previous` copy; the frame's own buffers;
+            // and the answer's vectors once this frame is pushed.
+            let held = n
+                .max(ALLOC_MIN)
+                .saturating_mul(frames.len() + 1)
+                .saturating_add(n.saturating_mul(1 + usize::from(previous)))
+                .saturating_add(frame_bytes)
+                .saturating_add(vec_peak(frames.len(), frames.capacity(), core::mem::size_of::<Vec<u8>>()))
+                .saturating_add(vec_peak(delays_ms.len(), delays_ms.capacity(), core::mem::size_of::<u32>()));
             if held > limit {
                 return Err(ImageError::TooLarge { w, h, frames: frames.len() + 1, limit });
             }
