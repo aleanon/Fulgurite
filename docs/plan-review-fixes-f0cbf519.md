@@ -2044,6 +2044,31 @@ decision.
   than excused. Plants (build): a `split('\n')`, a named separator
   const, a `.lines()`, a CR LF in `matches!`, a dropped reason.
 
+- **T98.17, R-m-gates-1: the thumb points reached neither scrollbar until
+  the sheet moved them.** The sweep presses each node at `At`'s five
+  points (the middle, 6 px in from the right, 3 px in at the top, middle
+  and bottom) and adds a third leg: a fresh press at another point in the
+  same box (60% across, three quarters down) and a move. Both thumbs were
+  still out of reach on the first run, for reasons the plan did not
+  foresee: **the catalogue's `DataGrid` and `ScrollView` are 800 px wide,
+  so their bars lay under the page scroller's own bar**, which took every
+  right-edge press; and at 50 px the grid's thumb filled its whole track
+  (`MIN_THUMB` 24 against a 22 px body), so a drag could not move it. The
+  cancel sheet now gives both a 300 px width and the grid 70 px. The
+  third point is in the grid's second column because a press on column 0
+  of a new row is not consumed (the rows record the row first, so the
+  grid sees nothing moved) and so takes no capture. The setup is asserted
+  and printed: a drag began on a `datagrid` (from `Right`, `ThumbMiddle`)
+  and a `scrollview` (`Right`, `ThumbTop`, `ThumbMiddle`), and a third
+  press went back to a grid holding one in 4 cases. Red: `grid.rs`'s
+  cancel arm dropped, 222 cases and 0 failures before; 2 failures after,
+  one per strategy, on the grid's `Right`/`Back` case (`build` plant
+  `cancel-grid-thumb`). Clean: 398 cases, 0 failures; the test runs 181 s
+  against 93. `DataGrid`'s and `ScrollView`'s `// cancel:` markers moved
+  from `fulgurite-shell/tests/pointer_cancel.rs` onto the sweep, whose
+  rustdoc names what it still does not reach (a `Toast`'s ×, `Drag`,
+  `gesture.rs`).
+
 ## Appendix — every finding, its task and its status
 
 <!-- ledger:start -->

@@ -3049,11 +3049,42 @@ enum Drag {
     Back,
 }
 
-/// The press point (`right`: 6 px in from the right edge, where a ×, a
-/// clear or a scrollbar sits) and where the drag ends, once `i` is
-/// brought into the window.
-fn cancel_points<I: Invalidation>(s: &mut Side<I>, i: usize, right: bool, drag: Drag) -> Option<((f32, f32), (f32, f32))> {
-    let (x, y) = bring(s, i, right)?;
+/// **Where a cancel sweep presses** (M98/T98.17): the node's middle; 6 px
+/// in from its right edge, where a ×, a clear or a remove sits; and 3 px
+/// in from its right edge at its top, middle and bottom, where a
+/// scrollbar's thumb sits. The 6 px point lands beside a 3 px bar, never on
+/// it (M97 §7), so before the thumb points no drag of a scrollbar began and
+/// a cancel arm deleted from one stayed green (R-m-gates-1).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+enum At {
+    Middle,
+    Right,
+    ThumbTop,
+    ThumbMiddle,
+    ThumbBottom,
+}
+
+impl At {
+    const ALL: [At; 5] = [At::Middle, At::Right, At::ThumbTop, At::ThumbMiddle, At::ThumbBottom];
+}
+
+/// `at`'s point in `i`'s box, once `i` is brought into the window.
+fn bring_at<I: Invalidation>(s: &mut Side<I>, i: usize, at: At) -> Option<(f32, f32)> {
+    let (x, y) = bring(s, i, at == At::Right)?;
+    let st = s.h.states[i];
+    let (tx, top, bottom) = (st.pos.x + st.size.w - 3.0, st.pos.y + 3.0f32.min(st.size.h / 2.0), st.pos.y + (st.size.h - 3.0).max(st.size.h / 2.0));
+    Some(match at {
+        At::Middle | At::Right => (x, y),
+        At::ThumbTop => (tx, top),
+        At::ThumbMiddle => (tx, y),
+        At::ThumbBottom => (tx, bottom),
+    })
+}
+
+/// The press point and where the drag ends, once `i` is brought into the
+/// window.
+fn cancel_points<I: Invalidation>(s: &mut Side<I>, i: usize, at: At, drag: Drag) -> Option<((f32, f32), (f32, f32))> {
+    let (x, y) = bring_at(s, i, at)?;
     let st = s.h.states[i];
     let to = match drag {
         Drag::Short => (x + (st.size.w / 4.0).min(40.0), y + (st.size.h / 4.0).min(40.0)),
@@ -3061,6 +3092,16 @@ fn cancel_points<I: Invalidation>(s: &mut Side<I>, i: usize, right: bool, drag: 
         Drag::Back => (x, y),
     };
     Some(((x, y), to))
+}
+
+/// **The third leg's press point**: another point inside `i`'s box, so the
+/// press gives the same node the pointer again: 60% in from its left (a
+/// grid's second column, a press that moves its active cell) and three
+/// quarters down (its body, under its header), or a quarter down for a
+/// press that was at the middle.
+fn third_point(st: &fulgurite::NodeState, at: At) -> (f32, f32) {
+    let down = if at == At::Middle { 0.25 } else { 0.75 };
+    (st.pos.x + st.size.w * 0.6, st.pos.y + st.size.h * down)
 }
 
 /// The cancel sweep's sheet: the page's, and boxes that give each
@@ -3071,8 +3112,8 @@ fn cancel_points<I: Invalidation>(s: &mut Side<I>, i: usize, right: bool, drag: 
 fn cancel_extra() -> Vec<Rule> {
     vec![
         Rule::new(Selector::Id("PullToRefresh"), Patch::new().height(Length::Fixed(120.0))),
-        Rule::new(Selector::Id("ScrollView"), Patch::new().height(Length::Fixed(12.0))),
-        Rule::new(Selector::Id("DataGrid"), Patch::new().height(Length::Fixed(50.0))),
+        Rule::new(Selector::Id("ScrollView"), Patch::new().height(Length::Fixed(12.0)).width(Length::Fixed(300.0))),
+        Rule::new(Selector::Id("DataGrid"), Patch::new().height(Length::Fixed(70.0)).width(Length::Fixed(300.0))),
     ]
 }
 
@@ -3080,21 +3121,41 @@ fn cancel_sheet() -> &'static [Rule] {
     sheet(cancel_extra())
 }
 
+/// What one run of the cancel sweep shows: the frame, unfocused, and how
+/// many catalogue handlers ran (compared); and, for the setup, the node
+/// that took the press when a move under its capture was handled (a drag
+/// began), and the node that took the third leg's press (not compared).
+#[derive(Debug)]
+struct CancelRun {
+    look: (String, u32),
+    began: Option<u32>,
+    third: Option<u32>,
+}
+
 /// One run of the cancel sweep on `s`: press at `at`, drag to `to`,
-/// cancel there, and release there when `release`; what the frame then
-/// shows, unfocused, and how many catalogue handlers ran. `press` false
-/// is the control: the pointer only moves to `to`, so a release that
-/// acts alone is visible.
-fn cancel_run<I: Invalidation>(s: &mut Side<I>, i: usize, right: bool, drag: Drag, press: bool, release: bool) -> Option<(String, u32)> {
-    let ((x, y), to) = cancel_points(s, i, right, drag)?;
+/// cancel there, and release there when `release`; then **a third leg**
+/// (M98/T98.17): a fresh press at another point inside the same node's
+/// box ([`third_point`]) and a move from it. A receiver that ignored the
+/// cancel and is never released still holds its gesture, and the third
+/// leg's move drives it; the run with the release let it go. `press`
+/// false is the control: the pointer only moves to `to` and the release,
+/// if any, follows, with no third leg, so a release that acts alone is
+/// visible.
+fn cancel_run<I: Invalidation>(s: &mut Side<I>, i: usize, at: At, drag: Drag, press: bool, release: bool) -> Option<CancelRun> {
+    let ((x, y), to) = cancel_points(s, i, at, drag)?;
     let ran = RAN.with(|r| r.get());
     let via = match drag {
         Drag::Back => (x + 40.0, y + 40.0),
         _ => ((x + to.0) / 2.0, (y + to.1) / 2.0),
     };
+    let (mut began, mut third) = (None, None);
     if press {
         s.ev(Event::down(x, y));
-        s.ev(Event::PointerMove { x: via.0, y: via.1 });
+        let took = s.h.input.capture;
+        let moved = s.ev(Event::PointerMove { x: via.0, y: via.1 });
+        if moved {
+            began = took;
+        }
         s.ev(Event::PointerMove { x: to.0, y: to.1 });
         s.ev(Event::PointerCancel { x: to.0, y: to.1 });
     } else {
@@ -3103,8 +3164,15 @@ fn cancel_run<I: Invalidation>(s: &mut Side<I>, i: usize, right: bool, drag: Dra
     if release {
         s.ev(Event::up(to.0, to.1));
     }
+    if press {
+        let st = s.h.states[i];
+        let q = third_point(&st, at);
+        s.ev(Event::down(q.0, q.1));
+        third = s.h.input.capture;
+        s.ev(Event::PointerMove { x: q.0 + (st.size.w / 8.0).min(10.0), y: q.1 + (st.size.h / 8.0).min(10.0) });
+    }
     let ran = RAN.with(|r| r.get()) - ran;
-    Some((look_unfocused(s), ran))
+    Some(CancelRun { look: (look_unfocused(s), ran), began, third })
 }
 
 /// **A release always has its cancel** — M97/T97.10
@@ -3115,12 +3183,25 @@ fn cancel_run<I: Invalidation>(s: &mut Side<I>, i: usize, right: bool, drag: Dra
 /// drag state of its own. A receiver that keeps it acts on the next
 /// release that reaches it as if the gesture had finished (R-j-critic-2: a
 /// cancelled pull refreshed on the next tap). So, for every catalogue node
-/// with a box, under both strategies: press its middle, drag a quarter of
-/// its box (at most 40 px each way), cancel, then release where the drag
-/// ended; the frame (read unfocused, as the reach column reads it) and
-/// the catalogue handlers that ran must equal a run that pressed, dragged
-/// and cancelled **and never released**. Not a run that never pressed: a
-/// press legitimately moves focus and places a caret.
+/// with a box, under both strategies: press it at each of [`At`]'s points
+/// (its middle, 6 px in from its right edge, and 3 px in at the top,
+/// middle and bottom, where a scrollbar's thumb sits), drag a quarter of
+/// its box (at most 40 px each way), 150 px down, or away and back,
+/// cancel, then release where the drag ended, and then **a third leg**: a
+/// fresh press at another point inside the same node's box
+/// ([`third_point`]) and a move. The frame (read unfocused, as the reach
+/// column reads it) and the catalogue handlers that ran must equal a run
+/// that pressed, dragged, cancelled **and never released** before the
+/// same third leg. Not a run that never pressed: a press legitimately
+/// moves focus and places a caret.
+///
+/// **Why the third leg** (M98/T98.17, R-m-gates-1): a receiver that
+/// ignores the cancel lets go of its drag on the release anyway, so the
+/// two runs agreed until something later read the drag. With the thumb
+/// points and the third leg, deleting `DataGrid`'s cancel arm is red; it
+/// was green at 222 cases before. The setup is asserted: a drag began on
+/// a `DataGrid` and a `ScrollView` from a thumb point, and a third press
+/// went back to a `DataGrid` holding one.
 ///
 /// The control is the same pair with the pointer only moved there (no
 /// press): where a release changes the frame by itself, a cancel's
@@ -3128,42 +3209,48 @@ fn cancel_run<I: Invalidation>(s: &mut Side<I>, i: usize, right: bool, drag: Dra
 /// [`RELEASE_ACTS`] with its reason.
 ///
 /// This replaces the pointer-cancel scan's `// cancel: <Type>` marker
-/// (`tools/source-index/tests/pointer_cancel.rs`, M98/T98.13) for every
-/// catalogue receiver; the scan stays for receivers no
-/// catalogue widget holds (`fulgurite::drag::Drag`, `gesture.rs`), M97
-/// Q9. Prints the nodes judged, the ones the control set aside, and the
-/// failures (bound 0).
+/// (`tools/source-index/tests/pointer_cancel.rs`, M98/T98.13) for the
+/// catalogue receivers it reaches (the markers below). It does not reach
+/// a `Toast`'s ×, which takes a press and no drag, nor receivers no
+/// catalogue widget holds (`fulgurite::drag::Drag`, `gesture.rs`), M97 Q9:
+/// those keep their cases in `fulgurite-shell/tests/pointer_cancel.rs` and
+/// `fulgurite/tests/drag.rs`. Prints the nodes judged, the ones the
+/// control set aside, where a drag began, and the failures (bound 0).
 #[test]
 fn cancel() {
     let base: Side<Boundaries<256>> = Side::new(cancel_sheet());
     let span: Vec<usize> = catalogue_span().filter(|&i| base.h.states[i].size.w > 0.0 && base.h.states[i].size.h > 0.0).collect();
-    for wid in ["PullToRefresh", "ScrollView", "DataGrid"] {
+    for wid in DRAGGED {
         let st = base.h.states[idx(wid)];
         assert!(st.size.h > 0.0, "setup: #{wid} has no box ({:?})", st.size);
     }
     drop(base);
     let (mut judged, mut acts, mut bad) = (0usize, std::collections::BTreeMap::<&str, usize>::new(), Vec::new());
+    // Which kinds a drag began on, and from which press point; and the
+    // cases whose third press went back to the node it meant.
+    let mut began = std::collections::BTreeMap::<&str, std::collections::BTreeSet<At>>::new();
+    let (mut third_same, mut third_drag) = (0usize, std::collections::BTreeMap::<&str, usize>::new());
     let mut seen = std::collections::BTreeSet::new();
     for &i in &span {
-        for right in [false, true] {
+        for at in At::ALL {
             for drag in [Drag::Short, Drag::Long, Drag::Back] {
                 // One case per node under the press and under the release,
                 // so a container whose middle is a child's is not the
                 // child's case again.
                 let mut d: Side<Boundaries<256>> = Side::new(cancel_sheet());
-                let Some(((x, y), to)) = cancel_points(&mut d, i, right, drag) else { continue };
+                let Some(((x, y), to)) = cancel_points(&mut d, i, at, drag) else { continue };
                 let (Some(hit), Some(under)) = (d.h.probe(x, y).map(|h| h.node as usize), d.h.probe(to.0, to.1).map(|h| h.node as usize)) else { continue };
-                if !seen.insert((hit, under, drag as u8)) {
+                if !seen.insert((hit, under, drag as u8, at >= At::ThumbTop)) {
                     continue;
                 }
                 let (kind, released_on) = (d.h.app.ui.node(hit).kind_name(), d.h.app.ui.node(under).kind_name());
                 drop(d);
-                let who = format!("{kind} #{} (node {i}, pressed at node {hit}, {drag:?} drag to node {under} {released_on})", T[i].wid);
+                let who = format!("{kind} #{} (node {i}, pressed at node {hit} at {at:?}, {drag:?} drag to node {under} {released_on})", T[i].wid);
                 // The control: does a release there act with no press?
                 let mut p = Pair::new(cancel_extra());
-                let control_up = each!(p, s => cancel_run(s, i, right, drag, false, true));
+                let control_up = each!(p, s => cancel_run(s, i, at, drag, false, true).map(|r| r.look));
                 let mut p = Pair::new(cancel_extra());
-                let control_none = each!(p, s => cancel_run(s, i, right, drag, false, false));
+                let control_none = each!(p, s => cancel_run(s, i, at, drag, false, false).map(|r| r.look));
                 if control_up != control_none {
                     *acts.entry(released_on).or_default() += 1;
                     if !RELEASE_ACTS.iter().any(|(k, _)| *k == released_on) {
@@ -3172,13 +3259,27 @@ fn cancel() {
                     continue;
                 }
                 let mut p = Pair::new(cancel_extra());
-                let released = each!(p, s => cancel_run(s, i, right, drag, true, true));
+                let released = each!(p, s => cancel_run(s, i, at, drag, true, true));
                 let mut p = Pair::new(cancel_extra());
-                let kept = each!(p, s => cancel_run(s, i, right, drag, true, false));
+                let kept = each!(p, s => cancel_run(s, i, at, drag, true, false));
                 judged += 1;
+                let name = |n: u32| p.b.h.app.ui.node(n as usize).kind_name();
+                if let Some(Some(n)) = kept.0.as_ref().map(|r| r.began) {
+                    began.entry(name(n)).or_default().insert(at);
+                    // The third press went back to the node that held the
+                    // drag: the leg that can show a drag kept through a
+                    // cancel happened.
+                    if kept.0.as_ref().and_then(|r| r.third) == Some(n) {
+                        *third_drag.entry(name(n)).or_default() += 1;
+                    }
+                }
+                if kept.0.as_ref().and_then(|r| r.third).is_some_and(|n| n as usize == i || n as usize == hit) {
+                    third_same += 1;
+                }
                 for (side, r, k) in [("boundaries", &released.0, &kept.0), ("everything", &released.1, &kept.1)] {
+                    let (r, k) = (r.as_ref().map(|r| &r.look), k.as_ref().map(|k| &k.look));
                     if r != k {
-                        let ran = (r.as_ref().map(|r| r.1), k.as_ref().map(|k| k.1));
+                        let ran = (r.map(|r| r.1), k.map(|k| k.1));
                         bad.push(format!("{side}: {who}: a release after a cancel changed the frame (handlers ran {:?} released, {:?} not): it kept its gesture through the cancel", ran.0, ran.1));
                     }
                 }
@@ -3198,13 +3299,27 @@ fn cancel() {
             bad.push(format!("RELEASE_ACTS lists {k:?} ({why}), and no release over it acts alone: remove it"));
         }
     }
-    println!("cancel: {judged} cases judged (a node pressed at its middle or right edge, dragged short, long or away and back, cancelled, released), set aside where a release acts alone: {acts:?}; failures {} (bound 0)", bad.len());
+    println!("cancel: {judged} cases judged (a node pressed at {:?}, dragged short, long or away and back, cancelled, released, pressed again inside it), set aside where a release acts alone: {acts:?}; failures {} (bound 0)", At::ALL, bad.len());
+    println!("cancel: a drag began on {began:?}; a third press went back to the node that held the drag in {third_drag:?}, to the node pressed in {third_same} cases");
     for b in &bad {
         println!("  {b}");
     }
     assert!(judged >= 60, "setup: only {judged} cases judged");
+    // The setup: the scrollbars' drags began from a thumb point, and the
+    // third leg pressed the node holding the drag again, so a cancel arm
+    // deleted from either can show.
+    // cancel: DataGrid
+    // cancel: ScrollView
+    for kind in ["datagrid", "scrollview"] {
+        let from = began.get(kind);
+        assert!(from.is_some_and(|f| f.iter().any(|a| matches!(a, At::ThumbTop | At::ThumbMiddle | At::ThumbBottom))), "setup: no drag began on a {kind} from a thumb point ({from:?})");
+    }
+    assert!(third_drag.get("datagrid").is_some_and(|&n| n > 0), "setup: no third press went back to a datagrid holding a drag ({third_drag:?})");
     assert!(bad.is_empty(), "cancel: {bad:#?}");
 }
+
+/// The catalogue nodes the cancel sweep's sheet gives a box to drag in.
+const DRAGGED: [&str; 3] = ["PullToRefresh", "ScrollView", "DataGrid"];
 
 // ---- a release is judged where it lands -------------------------------------
 

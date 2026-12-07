@@ -10,7 +10,10 @@
 //! `tools/source-index/tests/pointer_cancel.rs` (M98/T98.13, in `just
 //! scans`: every function handed an event that names a release names a
 //! cancel or says why not); each widget that names one has its case here,
-//! marked `// cancel: <Type>`, so the scan can hold the case to the code.
+//! marked `// cancel: <Type>`, so the scan can hold the case to the code --
+//! except `ScrollView` and `DataGrid`, whose markers are on the event
+//! matrix's `cancel` sweep since it presses their thumbs (M98/T98.17); the
+//! cases below for those two are kept as direct ones.
 //!
 //! Each case presses, drags where the gesture has a drag, cancels, and
 //! asserts what the gesture held is gone — and then, because a stale
@@ -194,7 +197,6 @@ fn a_cancelled_pull_springs_back_and_never_refreshes() {
 /// scroller that never again brought a focused control into view: a press
 /// on the bar, a drag, a cancel, and then Tab to a button below the fold
 /// must still scroll to it.
-// cancel: ScrollView
 #[test]
 fn a_cancelled_bar_drag_lets_go_of_the_bar() {
     let mut h = host();
@@ -231,7 +233,6 @@ fn a_cancelled_bar_drag_lets_go_of_the_bar() {
 /// cancelled, then a press and a move on a cell — which gives the grid
 /// the pointer again — must not scroll the rows by the thumb's mapping.
 /// `data_grid_b51.rs`'s release case, with a cancel for the release.
-// cancel: DataGrid
 #[test]
 fn a_cancelled_thumb_drag_lets_go_of_the_thumb() {
     let mut h = host();
