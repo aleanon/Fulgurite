@@ -2312,7 +2312,7 @@ decision.
 | R-m-gates-3 | S3 | T98.13 | fixed | `7791bddd`: the index finds a release receiver by what it is handed and a release by its name; the script's 22 sites, R7's tuple, `Option` and `matches!` red |
 | R-m-gates-4 | S3 | T98.14 | fixed | `23cf76e2`: the index judges a sink method by its declared receiver (29 reads in 10 functions, each known); R7's three red, an untyped local red in the trap pass |
 | R-m-gates-5 | S3 | T98.15 | fixed | `f738fbaf`: a put-back must assign the binding the take produced (the fresh-`Vec` plant, green under `fd7ce1a2`, red); `acd2e34d` the arms |
-| R-m-gates-6 | S3 | T98.28 | open | a `NumberInput` step allocates every time |
+| R-m-gates-6 | S3 | T98.28 | fixed | `def3587e`: a stack buffer, the three arms 40/40 to 0/0; `fc1e73dc` the catalogue sweep, 65 members at 0/0 |
 | R-m-gates-7 | S3 | T98.9 | fixed | `4ef041e5`: containers found from the program (catalogue) and the index (core, slots); `check_wrappers.sh` retired; Toast and `Option` gained their cases |
 | R-m-gates-8 | S3 | T98.16 | fixed | `ba7318ac`: every `Vec` is a store (`RunStore.placed` unbounded stayed green under `8bf3db21`'s rule, red now) |
 | R-m-embedded-docs-goals-1 | S2 | T98.24 | fixed | `fd3aaeca`: `Widget::STACK` prices each level by its shape and child count over its largest child (Q1); R12 is refused at 4 KB and the claim stands |
@@ -2324,5 +2324,5 @@ decision.
 | R-m-close-3 | S3 | T98.4 | fixed | `cced5a73`: `copy` guarded, the key spent on the screen; the sweep's copy and Ctrl+C over a panicking selection, failed false to true |
 | R-m-close-4 | S3 | T98.6 | fixed | `15f90d3b`: `edit::line_breaks` on `set_str` and `insert`; a `TextInput` set to `"a\nb"` 2 lines to 1, a `TextArea`'s Home on a set U+2028 at 0 to the second line's start |
 | R-m-close-5 | S4 | T98.6 | fixed | `31efe68b`: `rich::source_lines` splits at `\n`, `\r\n` and a lone `\r`; `"# Title\rbody"`'s body out of the heading |
-| R-m-close-6 | S4 | T98.28 | open | a `MenuBar` allocates a `Vec` of accelerator labels on every open |
+| R-m-close-6 | S4 | T98.28 | fixed | `fc1e73dc`: the labels written into the strings the list kept; Collapse/Expand 20/20 to 0/0 |
 <!-- ledger:end -->

@@ -166,3 +166,14 @@ say why its step paints nothing (and then paint nothing).
 writes it into the field's own `String` only when they differ.
 
 **The kill rule.** None on time; the gate is the count.
+
+**Verdict: fixed** (`def3587e`, `fc1e73dc`). `format_fixed` writes into a
+64-byte stack buffer; `alloc_gate.rs`'s three arms read **0 and 0** on 40
+events each, the value moved on all 40 (base 40 and 40 each). The sweep:
+31 action members and 34 key members, **every one 0 and 0**, green under
+twice the core count of busy loops. It found one more member, the menu
+bar's open (R-m-close-6, `docs/results-review-f0cbf519.md` §7): 20 and 20
+over 40 Collapse/Expand events, one `Vec` of accelerator labels each
+open, now written into the strings the list kept. Nine members change
+no pixel of the catalogue by design and are held to none (`QUIET`, each
+with its reason).
