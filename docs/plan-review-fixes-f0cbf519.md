@@ -2069,6 +2069,25 @@ decision.
   rustdoc names what it still does not reach (a `Toast`'s ×, `Drag`,
   `gesture.rs`).
 
+- **T98.18, R-m-core-style-lss-3: shown red, then fixed.** Both of the
+  review's injections were green before (`lss_parity` 3 of 3,
+  `lss_media` 3 of 3, re-run here). `lss_every_variant.lss` now names all
+  eleven states, each in a rule of its own; **`:selected` could not go on
+  `#title`**, since the lowering refuses it outside a row template's root,
+  so the sheet's tree is a new `Every` (`Ui`'s nodes and a `#list` whose
+  template root carries `.row`). The every-variant test iterates
+  `lower::STATES` (111 values wanted, it was 100), `lss_media.lss` gains a
+  `prefers-color-scheme: light` block and its test asserts every scheme
+  but `any` is named, and a third test loads one rule per `STATES` row
+  through `lss::load_str`. `state()` answers an error, and `rule`,
+  `simple` and `intern_complex` carry it to the reader's `LssError` as
+  `file:line:col`. Red after: `:unchecked` to `CHECKED` differs at
+  `lss_every_variant.lss` rule 87; `Light` to `Dark` differs at
+  `lss_media.lss` block 3; a planted `("planted", "PLANTED")` row was an
+  `unreachable!` panic in `lss.rs` before and is a load error naming
+  `:planted` now. Plants (build): `lss-state-arm-swapped`,
+  `lss-scheme-arm-swapped`, `lss-state-no-arm`.
+
 ## Appendix — every finding, its task and its status
 
 <!-- ledger:start -->

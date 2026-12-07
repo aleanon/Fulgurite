@@ -20,6 +20,12 @@
 }
 // ANCHOR_END: media
 
+/* M98/T98.18 (R-m-core-style-lss-3): the other scheme, so the run-time
+   reader's `Light` arm is compared; it sets what no session test reads. */
+@media (prefers-color-scheme: light) {
+  #note { font-weight: 600; }
+}
+
 /* A block's media rules come after the top level's, so `calm`'s
    `#title` wins the tie with the first block's. */
 @sheet calm {

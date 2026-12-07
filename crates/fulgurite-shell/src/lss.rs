@@ -90,7 +90,7 @@ pub fn load_str(file: &str, src: &str, block: Option<&str>) -> Result<Vec<Rule>,
     let sheet = fulgurite_lss::compile(src)
         .map_err(|errors| LssError { messages: errors.iter().map(|e| e.at(file)).collect() })?;
     let rules = sheet.select(block).map_err(|m| LssError { messages: vec![format!("{file}: {m}")] })?;
-    Ok(rules.into_iter().map(rule).collect())
+    rules.into_iter().map(|r| rule(file, r)).collect::<Result<_, _>>().map_err(|m| LssError { messages: vec![m] })
 }
 
 /// The file's `@theme name` block as a [`Palette`](fulgurite::style::Palette)
@@ -184,9 +184,9 @@ pub fn load_media_str(file: &str, src: &str, block: Option<&str>) -> Result<Vec<
     let sheet = fulgurite_lss::compile(src)
         .map_err(|errors| LssError { messages: errors.iter().map(|e| e.at(file)).collect() })?;
     let media = sheet.select_media(block).map_err(|m| LssError { messages: vec![format!("{file}: {m}")] })?;
-    Ok(media
+    media
         .into_iter()
-        .map(|m| MediaBlock {
+        .map(|m| Ok(MediaBlock {
             any: m
                 .any
                 .iter()
@@ -204,22 +204,26 @@ pub fn load_media_str(file: &str, src: &str, block: Option<&str>) -> Result<Vec<
                     },
                 })
                 .collect(),
-            rules: m.rules.iter().map(rule).collect(),
-        })
-        .collect())
+            rules: m.rules.iter().map(|r| rule(file, r)).collect::<Result<_, _>>().map_err(|m| LssError { messages: vec![m] })?,
+        }))
+        .collect()
 }
 
-fn rule(r: &lower::Rule) -> Rule {
+/// One lowered rule as a value, or why the reader cannot make it: a
+/// state the lowering accepts and [`state`] has no arm for (M98/T98.18),
+/// as `file:line:col: message`.
+fn rule(file: &str, r: &lower::Rule) -> Result<Rule, String> {
+    let at = |m: String| format!("{file}:{}:{}: {m}", r.span.line, r.span.col);
     let selector = match r.selector.simple() {
         Some(Part::Id(s)) => Selector::Id(intern(s)),
         Some(Part::Class(s)) => Selector::Class(intern(s)),
         Some(Part::Kind(s)) => Selector::Kind(intern(s)),
         Some(Part::Any) => Selector::Any,
         // `Sel::simple` answers a lone state as a compound.
-        Some(Part::State(_)) | None => Selector::Complex(intern_complex(&r.selector)),
+        Some(Part::State(_)) | None => Selector::Complex(intern_complex(&r.selector).map_err(at)?),
     };
     let patch = r.setters.iter().fold(Patch::new(), |p, s| set(p, s.method, s.value));
-    Rule::new(selector, patch)
+    Ok(Rule::new(selector, patch))
 }
 
 /// One setter call, by name — the run-time twin of the macro's
@@ -395,21 +399,28 @@ fn intern(s: &str) -> &'static str {
     kept
 }
 
-fn simple(p: &Part) -> Simple {
-    match p {
+fn simple(p: &Part) -> Result<Simple, String> {
+    Ok(match p {
         Part::Id(s) => Simple::Id(intern(s)),
         Part::Class(s) => Simple::Class(intern(s)),
         Part::Kind(s) => Simple::Kind(intern(s)),
         Part::Any => Simple::Any,
-        Part::State(name) => Simple::State(state(name)),
-    }
+        Part::State(name) => Simple::State(state(name)?),
+    })
 }
 
 /// A v1 state by its `.lss` name (M62/T62.7a, T62.7b); the lowering has refused
 /// every other, so the table is `lower::STATES`'s, constant for constant.
-fn state(name: &str) -> fulgurite::style::StateSet {
+///
+/// **A state the lowering accepts and this has no arm for is a load error,
+/// not a panic** (M98/T98.18, R-m-core-style-lss-3): `lower::STATES` and the
+/// core may gain a state that `include_lss!` lowers at once, and a live
+/// window reading a sheet that names it reports the error and keeps its
+/// last good sheet. `tests/lss_parity.rs` iterates `STATES` and compares
+/// every arm here with `include_lss!`'s.
+fn state(name: &str) -> Result<fulgurite::style::StateSet, String> {
     use fulgurite::style::StateSet;
-    match fulgurite_lss::lower::state_const(name) {
+    Ok(match fulgurite_lss::lower::state_const(name) {
         Some("HOVERED") => StateSet::HOVERED,
         Some("PRESSED") => StateSet::PRESSED,
         Some("FOCUSED") => StateSet::FOCUSED,
@@ -421,8 +432,8 @@ fn state(name: &str) -> fulgurite::style::StateSet {
         Some("READONLY") => StateSet::READONLY,
         Some("DISABLED") => StateSet::DISABLED,
         Some("SELECTED") => StateSet::SELECTED,
-        other => unreachable!("the lowering refuses `:{name}` ({other:?})"),
-    }
+        other => return Err(format!("`:{name}` ({other:?}) is a state the lowering accepts and the run-time reader has no arm for")),
+    })
 }
 
 /// A selector as a `&'static Complex`, leaked the first time it is seen
@@ -430,11 +441,14 @@ fn state(name: &str) -> fulgurite::style::StateSet {
 /// each step's parts, the step slice and the value. A list searched by
 /// value: it holds the distinct selectors a session styled, and a sheet is
 /// read only when its file changes.
-fn intern_complex(sel: &lower::Sel) -> &'static Complex {
+fn intern_complex(sel: &lower::Sel) -> Result<&'static Complex, String> {
     static KEPT: OnceLock<Mutex<Vec<&'static Complex>>> = OnceLock::new();
-    let subject: Vec<Simple> = sel.subject.iter().map(simple).collect();
-    let steps: Vec<(Combinator, Vec<Simple>)> =
-        sel.ancestors.iter().map(|s| (s.combinator, s.parts.iter().map(simple).collect())).collect();
+    let subject: Vec<Simple> = sel.subject.iter().map(simple).collect::<Result<_, _>>()?;
+    let steps: Vec<(Combinator, Vec<Simple>)> = sel
+        .ancestors
+        .iter()
+        .map(|s| Ok((s.combinator, s.parts.iter().map(simple).collect::<Result<_, String>>()?)))
+        .collect::<Result<_, String>>()?;
     let same = |c: &Complex| {
         c.is_important() == sel.important
             && c.subject() == subject.as_slice()
@@ -449,7 +463,7 @@ fn intern_complex(sel: &lower::Sel) -> &'static Complex {
     };
     let mut kept = KEPT.get_or_init(Default::default).lock().unwrap_or_else(|e| e.into_inner());
     if let Some(&c) = kept.iter().find(|c| same(c)) {
-        return c;
+        return Ok(c);
     }
     let subject: &'static [Simple] = Box::leak(subject.into_boxed_slice());
     let steps: Vec<Step> = steps
@@ -467,7 +481,7 @@ fn intern_complex(sel: &lower::Sel) -> &'static Complex {
     let c = Complex::new(subject, steps);
     let c: &'static Complex = Box::leak(Box::new(if sel.important { c.important() } else { c }));
     kept.push(c);
-    c
+    Ok(c)
 }
 
 /// A file's modification time, `None` when it cannot be read — the key

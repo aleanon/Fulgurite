@@ -156,4 +156,14 @@ fn include_lss_media_and_load_agree() {
         }
         assert_eq!(rules, &lss::load(path(), block).expect("lss_media.lss")[..], "{block:?}: the top-level rules");
     }
+    // M98/T98.18 (R-m-core-style-lss-3): both lowerings map the scheme by
+    // hand, so an arm no block reaches is compared by nothing; the sheet
+    // names every scheme a query can spell (`any` is the absence of one).
+    let read = lss::load_media_str("lss_media.lss", &src, None).expect("lss_media.lss");
+    let lowered = fulgurite_lss::compile(&src).expect("lss_media.lss");
+    let named: Vec<_> = lowered.select_media(None).expect("top level").iter().flat_map(|m| m.any.iter().map(|q| q.scheme)).collect();
+    for s in fulgurite_lss::lower::Scheme::ALL.iter().filter(|s| **s != fulgurite_lss::lower::Scheme::Any) {
+        assert!(named.contains(s), "lss_media.lss names no `prefers-color-scheme: {}`, so its arm is compared by nothing", s.keyword());
+    }
+    println!("schemes named: {named:?}; blocks read {}", read.len());
 }

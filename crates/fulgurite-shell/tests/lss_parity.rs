@@ -33,6 +33,22 @@ struct Ui {
     note: Label,
 }
 
+/// The tree `lss_every_variant.lss` names (M98/T98.18): [`Ui`]'s nodes and
+/// a `#list` whose row template's root carries `.row`, so the sheet can
+/// name `:selected`, a row's state, beside every other state.
+#[derive(StaticTree, Default)]
+#[widget(column, spacing = 0.0)]
+struct Every {
+    #[widget_id("title")]
+    title: Label,
+    #[widget_id("badge")]
+    badge: Fixed,
+    #[widget_class("note")]
+    note: Label,
+    #[widget_id("list")]
+    list: fulgurite::prelude::Repeat<row_states::Row, ()>,
+}
+
 /// The tree `pass_compound.lss` names (M62/T62.5): compounds of an id and
 /// a class, and of two classes.
 #[derive(StaticTree, Default)]
@@ -288,7 +304,7 @@ fn include_lss_and_load_agree_on_every_sheet_here() {
         ),
         (
             "crates/fulgurite-shell/tests/lss_every_variant.lss",
-            include_lss!(Ui, "lss_every_variant.lss"),
+            include_lss!(Every, "lss_every_variant.lss"),
             None,
         ),
         (
@@ -325,8 +341,8 @@ fn include_lss_and_load_agree_on_every_sheet_here() {
 /// (R-lss-4). Both lowerings map each enum by hand, so a comparison sees
 /// an arm only when some sheet sets that value. This asserts, of
 /// `lss_every_variant.lss`, that every `Role`, `Align`, `Cursor`,
-/// `TextOverflow`, `TextAlign` (M63/T63.3) and `Length` form, both `bool`s, every property's setter
-/// and every role setter is the **effective** value of some rule: a setter
+/// `TextOverflow`, `TextAlign` (M63/T63.3) and `Length` form, both `bool`s, every property's setter,
+/// every role setter and every state in `lower::STATES` (M98/T98.18) is the **effective** value of some rule: a setter
 /// called again later in the same rule is overwritten in the `Patch`, and
 /// what is overwritten is not compared. A variant added to the lowering's
 /// mirror fails this until the sheet sets it.
@@ -411,9 +427,46 @@ fn the_every_variant_sheet_sets_every_variant_the_lowering_maps() {
         wanted += 1;
         want(format!("setter {} ({})", a.also_setter, a.property), seen.iter().any(|(s, _)| *s == a.also_setter));
     }
+    // M98/T98.18 (R-m-core-style-lss-3): every state, since `state()` maps
+    // each by hand too. `STATES` is a table of strings, so it is iterated:
+    // a row added to it is wanted here before any sheet names it.
+    for (name, _) in lower::STATES {
+        wanted += 1;
+        want(
+            format!("state :{name}"),
+            sheet.all_rules().any(|r| r.selector.all_parts().any(|p| matches!(p, fulgurite_lss::ast::Part::State(n) if n == name))),
+        );
+    }
     println!("every-variant sheet: {} effective setters; {} of {wanted} wanted values set", seen.len(), wanted - missing.len());
     assert!(wanted >= 60, "setup: only {wanted} values wanted -- the mirrors or the table read empty");
     assert!(missing.is_empty(), "the every-variant sheet does not set: {}", missing.join(", "));
+}
+
+/// **Every state the lowering accepts, the run-time reader reads** —
+/// M98/T98.18 (R-m-core-style-lss-3). `lower::STATES` is a table of
+/// strings, so nothing can match it exhaustively: this iterates it and
+/// loads one rule per state through `lss::load_str`. A row the core and the
+/// lowering gained with no arm in the reader's `state()` is a load error
+/// here, by name, as a live window would report it; it was an
+/// `unreachable!` panic. That every arm maps to the constant `include_lss!`
+/// emits is the comparison above, over `lss_every_variant.lss`, which the
+/// every-variant test holds to naming every state.
+#[test]
+fn every_state_the_lowering_accepts_loads_through_the_run_time_reader() {
+    use fulgurite_lss::lower::STATES;
+    let mut bad = Vec::new();
+    for (name, konst) in STATES {
+        // A row template's root, so a row state is accepted as any other.
+        let src = format!(".row:{name} {{ color: #010203; }}\n");
+        match lss::load_str("states.lss", &src, None) {
+            Ok(rules) if rules.len() == 1 => {}
+            Ok(rules) => bad.push(format!(":{name} ({konst}): {} rules read, not 1", rules.len())),
+            Err(e) => bad.push(format!(":{name} ({konst}): load error: {e}")),
+        }
+    }
+    println!("states read: {} of {} ({:?})", STATES.len() - bad.len(), STATES.len(), STATES.iter().map(|(n, _)| *n).collect::<Vec<_>>());
+    assert!(STATES.len() >= 11, "setup: only {} states in the table", STATES.len());
+    assert!(bad.is_empty(), "{}", bad.join("\n"));
 }
 
 /// The refusing direction: every `.lss` the macro refuses, `load` refuses

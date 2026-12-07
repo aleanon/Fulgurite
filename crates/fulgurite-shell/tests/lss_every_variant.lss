@@ -107,3 +107,17 @@
 #title { text-decoration: none; }
 #badge { text-decoration: underline; }
 .note { text-decoration: line-through; }
+/* M98/T98.18 (R-m-core-style-lss-3): every state `lower::STATES` names,
+   each in a rule of its own, so the run-time reader's `state()` arm for it
+   is compared; `:selected` is a row's state, on the `.row` template root. */
+#title:hovered { color: #010101; }
+#title:pressed { color: #020202; }
+#title:focused { color: #030303; }
+#title:focus-visible { color: #040404; }
+#title:checked { color: #050505; }
+#title:unchecked { color: #060606; }
+#title:expanded { color: #070707; }
+#title:collapsed { color: #080808; }
+#title:readonly { color: #090909; }
+#title:disabled { color: #0a0a0a; }
+.row:selected { color: #0b0b0b; }
