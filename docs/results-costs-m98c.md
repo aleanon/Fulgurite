@@ -177,3 +177,42 @@ over 40 Collapse/Expand events, one `Vec` of accelerator labels each
 open, now written into the strings the list kept. Nine members change
 no pixel of the catalogue by design and are held to none (`QUIET`, each
 with its reason).
+
+## T98.27 — R-m-gpu-3: a glass panel re-runs its window search every frame
+
+**The claim.** The GPU's `collect` asks `software::blur_plan` and
+`software::full_res_windows` for every glass panel of every damage region
+of every frame. The search visits every `p` and every odd `q` up to the
+widest window and skips a pair more than two taps apart only after
+visiting it: quadratic in the widths, for an answer that depends on the
+blur alone.
+
+**The arms (clock).** (a) `benches --bin costs-m98c glass`: `blur_plan`
+then `full_res_windows`, ns a call, at `Material::FROSTED`'s blur (12)
+times the display scale 1, 2 and 3, and at σ 40; each row prints the
+windows it found, which base, fix and control must print alike. At the
+base (one invocation): **1,058 ns, 3,548 ns, 7,584 ns and 8,850 ns**.
+R7 read 50.7 µs at σ 40; that was not a release build, and this arm is.
+(b) `fulgurite-wgpu`'s `examples/gpu_costs.rs glass`: a 1080p frame of one
+800 × 500 FROSTED panel at those four blurs, drawn whole, its draw to the
+submit on the thread's CPU clock (where `collect` runs), on the RTX 4070.
+At the base (one invocation): 7.14, 10.70, 18.81 and 32.03 µs.
+
+**The arm (count).** `Gpu::glass_searches()`, new with the fix, counts the
+searches; at the base there is one per panel per region per frame, by
+reading `collect`.
+
+**The bounds** (the gates, in `just ci` and `just gpu`):
+`tests/glass_blur.rs` holds the narrowed search equal to the old one, kept
+in the test, at every σ from 0 to 200 by halves times the scales 1 to 3,
+and prints the plans compared; `tests/glass_parity.rs` holds two blurs
+drawn for 30 frames to **2** searches, and four new blurs drawn twice each
+to **4**.
+
+**The fix.** For each `p` the search tries `q` in `p − 2 ..= p + 2` only
+(odd, at least 1, at most `max`): the pairs it already did not skip, in
+the same order, so the same strict-`<` winner. `Gpu` keeps the last four
+blurs' windows by their bits.
+
+**The kill rule.** `glass_parity.rs` unchanged and green; the frame arm's
+fix inside or below rule 5's spread on every row.

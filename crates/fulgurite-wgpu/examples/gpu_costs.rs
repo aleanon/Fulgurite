@@ -12,7 +12,7 @@
 //! ruling). `docs/results-gpu.md` ("The GPU-time arms on the reference GPU") owns them.
 //!
 //! ```text
-//! cargo run --release -p fulgurite-wgpu --example gpu_costs [reset|adapt|blit|instance|hints|precision|runs]...
+//! cargo run --release -p fulgurite-wgpu --example gpu_costs [reset|adapt|blit|instance|hints|precision|runs|glass]...
 //! ```
 //!
 //! - `reset` (R-g-gpu-4): the `tests/atlas_churn.rs` scene, 60 moving
@@ -57,6 +57,12 @@
 //!   the wall clock. `GPU_COSTS_RUNS=1` prints one run, so a script
 //!   interleaves builds a run at a time (`docs/results-gpu.md`, "The
 //!   placed-run cache's bytes").
+//! - `glass` (R-m-gpu-3, M98/T98.27's arm): a 1080p frame of one
+//!   `Material::FROSTED` panel, 800 × 500, its blur at the display scale 1,
+//!   2 and 3 and at σ 40, drawn whole every frame; its draw to the submit on
+//!   the **thread's CPU clock**, which is where `collect`'s window search
+//!   runs. `GPU_COSTS_RUNS=1` prints one run a row, so a script interleaves
+//!   builds (`docs/results-costs-m98c.md`, T98.27).
 
 use fulgurite::display::{
     Color, DisplayList, ImageId, Material, PathEl, PathPaint, Renderer, Scene, AFFINE_IDENTITY,
@@ -712,6 +718,46 @@ fn runs() {
     assert_eq!(again, 0, "an unchanged page placed {again} runs again");
 }
 
+// ---- glass (R-m-gpu-3, M98/T98.27) -----------------------------------------
+
+fn glass_search() {
+    let one = std::env::var("GPU_COSTS_RUNS").is_ok_and(|v| v == "1");
+    let (w, h) = (1920u32, 1080u32);
+    let frosted = Material::FROSTED.blur;
+    for (label, blur) in [("FROSTED x1", frosted), ("FROSTED x2", frosted * 2.0), ("FROSTED x3", frosted * 3.0), ("sigma 40", 40.0)] {
+        let Some(mut g) = Gpu::headless(w, h) else { return println!("glass: no adapter") };
+        let mut l = DisplayList::new();
+        l.rect([0.0, 0.0, w as f32, h as f32], Color(0x20, 0x40, 0x90, 0xff));
+        l.rect([0.0, h as f32 / 2.0, w as f32, h as f32], Color(0xf0, 0xc0, 0x30, 0xff));
+        l.glass([560.0, 290.0, 1360.0, 790.0], 28.0, Material { blur, ..Material::FROSTED });
+        g.render_scene(Scene::whole(&l, w, h));
+        g.wait();
+        let mut med = Vec::new();
+        for _ in 0..if one { 1 } else { RUNS } {
+            let mut v: Vec<f64> = (0..FRAMES)
+                .map(|_| {
+                    let t0 = patience::cpu();
+                    g.render_scene(Scene::whole(&l, w, h));
+                    let t = (patience::cpu() - t0).as_secs_f64() * 1e6;
+                    g.wait();
+                    t
+                })
+                .collect();
+            med.push(median(&mut v));
+        }
+        let mut sorted = med.clone();
+        sorted.sort_by(f64::total_cmp);
+        println!(
+            "glass {label}: blur {blur}, draw to the submit on the thread's CPU clock {:.2} us ({:.2}..{:.2}) over {} run(s); load {}",
+            median(&mut med),
+            sorted[0],
+            sorted[sorted.len() - 1],
+            sorted.len(),
+            patience::load()
+        );
+    }
+}
+
 // ---- hints (R-g-gpu-5's measurement, M92/T92.81) ---------------------------
 
 /// `GpuOptions::memory` changes a default only if it saves memory with
@@ -880,7 +926,7 @@ fn precision() {
 
 fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
-    let all = ["reset", "adapt", "blit", "instance", "hints", "precision", "runs"];
+    let all = ["reset", "adapt", "blit", "instance", "hints", "precision", "runs", "glass"];
     let which: Vec<&str> =
         if args.is_empty() { all.to_vec() } else { args.iter().map(String::as_str).collect() };
     for w in which {
@@ -892,7 +938,8 @@ fn main() {
             "hints" => hints(),
             "precision" => precision(),
             "runs" => runs(),
-            other => eprintln!("gpu_costs: unknown arm {other} (reset adapt blit instance hints precision runs)"),
+            "glass" => glass_search(),
+            other => eprintln!("gpu_costs: unknown arm {other} (reset adapt blit instance hints precision runs glass)"),
         }
     }
 }

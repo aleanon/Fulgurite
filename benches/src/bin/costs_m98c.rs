@@ -15,6 +15,10 @@
 //!   over the pinned face at 16 px: 26 KB of `abc שלום ` wrapped at 300 px
 //!   and 36 KB of Hebrew unwrapped (the kill rule's rows), and 13 KB of the
 //!   mixed text unwrapped (the cost itself).
+//! - `glass` (T98.27, R-m-gpu-3): `software::blur_plan` then
+//!   `software::full_res_windows`, what the GPU's `collect` runs for every
+//!   glass panel of every region of every frame, at `Material::FROSTED`'s
+//!   blur times the display scale 1, 2 and 3, and at σ 40.
 
 use benches::bench_cpu;
 
@@ -70,14 +74,33 @@ fn place() {
     }
 }
 
+fn glass() {
+    use fulgurite_shell::software::{blur_plan, full_res_windows};
+    let frosted = fulgurite::display::Material::FROSTED.blur;
+    for (label, sigma) in [
+        ("t98.27 windows, FROSTED at scale 1", frosted),
+        ("t98.27 windows, FROSTED at scale 2", frosted * 2.0),
+        ("t98.27 windows, FROSTED at scale 3", frosted * 3.0),
+        ("t98.27 windows, sigma 40", 40.0),
+    ] {
+        let (k, d, _) = blur_plan(sigma);
+        println!("{label}: sigma {sigma}, k {k}, d {d}, windows {:?}", full_res_windows(k, d));
+        bench_cpu(label, 42_000, || {
+            let (k, d, _) = blur_plan(std::hint::black_box(sigma));
+            full_res_windows(k, d)[2].0 as u64
+        });
+    }
+}
+
 fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
-    let all = ["place"];
+    let all = ["place", "glass"];
     let which: Vec<&str> = if args.is_empty() { all.to_vec() } else { args.iter().map(String::as_str).collect() };
     for w in which {
         match w {
             #[cfg(feature = "shaping")]
             "place" => place(),
+            "glass" => glass(),
             other => panic!("unknown arm `{other}` (or its feature is off): one of {all:?}"),
         }
     }
