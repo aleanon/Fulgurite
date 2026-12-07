@@ -704,10 +704,8 @@ impl<S: TextBuffer, K: InputKind> TextInput<S, K> {
 
     /// X of the caret within the run, from the shaped clusters.
     ///
-    /// Falls back to the run's end when the measurer reported no
-    /// clusters — `BlockMetrics` does, deliberately (T7.2b) — so a field
-    /// under the stand-in still shows a caret in a sensible place
-    /// instead of at zero.
+    /// With no clusters — `BlockMetrics` reports none, deliberately
+    /// (T7.2b) — the caret is at its character column, as `x_of` says.
     fn caret_x(&self) -> f32 {
         self.x_of(self.caret)
     }
@@ -725,13 +723,16 @@ impl<S: TextBuffer, K: InputKind> TextInput<S, K> {
     /// at the paragraph direction's end: the run's right end for a
     /// left-to-right paragraph (M57/B15: the last cluster's *start* put
     /// the caret before the last glyph), its left end for a right-to-left
-    /// one. With no clusters at all (the `BlockMetrics` stand-in) the end
-    /// is the run's width (`shaped_size`), not the box's, and an offset
-    /// inside it is its column at the run's advance a byte (M95/T95.19,
-    /// R-i-close-10: it was the run's end for every offset but 0, so a
-    /// caret moved left from the end stayed drawn there). The stand-in
-    /// measures a byte at half the font size and the block canvas draws a
-    /// character at that advance, so the column counts characters.
+    /// one. With no clusters at all (the `BlockMetrics` stand-in) every
+    /// offset, the end included, is its character column at the run's
+    /// advance a byte (M95/T95.19, R-i-close-10: it was the run's end for
+    /// every offset but 0, so a caret moved left from the end stayed drawn
+    /// there; M98/T98.31, R-m-widgets-text-5: the end was still the run's
+    /// width, so `"é"`'s end caret sat a column past its glyph). The
+    /// stand-in measures a *byte* at half the font size, which is its
+    /// documented model and stays the field's width, and the block canvas
+    /// draws a *character* at that advance, so the column counts
+    /// characters and a multi-byte run is wider than its drawn text.
     fn x_of(&self, at: usize) -> f32 {
         let run_w = self.shaped_size.0;
         let cl = self.clusters.as_slice();
@@ -740,14 +741,14 @@ impl<S: TextBuffer, K: InputKind> TextInput<S, K> {
             if at == 0 || text.is_empty() {
                 return 0.0;
             }
-            if at >= text.len() {
-                return run_w;
-            }
             let advance = run_w / text.len() as f32;
             // Characters before `at`: the bytes that start one (not a
             // UTF-8 continuation byte), which costs the firmware less
-            // than a `chars()` walk.
-            let col = text.as_bytes()[..at].iter().filter(|&&b| (b as i8) >= -0x40).count();
+            // than a `chars()` walk. The end is a column too (M98/T98.31,
+            // R-m-widgets-text-5): it was the run's width, a byte measure,
+            // so after a multi-byte character the end caret sat right of
+            // the last character drawn.
+            let col = text.as_bytes()[..at.min(text.len())].iter().filter(|&&b| (b as i8) >= -0x40).count();
             return col as f32 * advance;
         }
         crate::caret::at(cl, at).map_or(run_w, |c| c.x)
@@ -780,7 +781,10 @@ impl<S: TextBuffer, K: InputKind> TextInput<S, K> {
             // asked of `x_of` per character, which counts from the start.
             let advance = if len == 0 { 0.0 } else { self.shaped_size.0 / len as f32 };
             for (col, (b, _)) in text.char_indices().chain(core::iter::once((len, ' '))).enumerate() {
-                let at = if b >= len { self.shaped_size.0 } else { col as f32 * advance };
+                // The end at its column too, as `x_of` answers it
+                // (M98/T98.31): the run's width put a press just past a
+                // multi-byte run's last character on the one before it.
+                let at = col as f32 * advance;
                 let d = (at - x).abs();
                 if d < best.0 && crate::edit::is_boundary(text, b) {
                     best = (d, b);
