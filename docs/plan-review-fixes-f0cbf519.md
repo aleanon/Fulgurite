@@ -2310,7 +2310,7 @@ decision.
 | R-m-platform-5 | S4 | T98.5 | fixed | `f77d6540`: shown red by a unit test over `suspend_slots`; the slot's `Shown` replaced whole, kept mirrors 2 to 0 |
 | R-m-gpu-1 | S3 | T98.16 | fixed | `8bf3db21`: stores found by declared type (R7's five planted, the script at 14 of 14, rc 0; the index names each); `edf20ad3` the churn feeds glass, gradients, shaders and resizes (a glass-fed store 0.970x, ok, then 2.710x, red) |
 | R-m-gpu-2 | S3 | T98.26 | open | the glyph and path atlases never shrink |
-| R-m-gpu-3 | S3 | T98.27 | open | glass re-runs an O(n²) window search every frame |
+| R-m-gpu-3 | S3 | T98.27 | fixed | `700767c5`: the search linear (8,825 to 641 ns at σ 40) and kept per blur, 2 searches over 30 frames |
 | R-m-gpu-4 | S4 | T98.33 | open | non-finite parity covers strokes and lines only (Q11) |
 | R-m-gpu-5 | S4 | T98.35 | open | `Gpu::draw`'s damage and page against its rustdoc (Q10) |
 | R-m-agent-reload-macros-1 | S3 | T98.22 | fixed | `43ca6db5`: `refuse_misplaced` in every derive; the attribute matrix's misplaced cell, 22 cases read from the derives |
