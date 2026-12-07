@@ -324,3 +324,35 @@ move). The fix's median is inside the larger spread both times (the
 base's first, the control's second): +0.4% to +1.4% of the steady page,
 the stamp each glyph lookup writes. At its start edge an atlas is not
 walked. `fulgurite-wgpu` is linked by no firmware.
+
+## T98.30 — Q5: a `TextArea` keystroke reuses its buffers
+
+Not an R7 finding: M97/T97.27's recorded cost (`docs/results-costs-m97d.md`,
+"A row that measured the allocator"), queued by Q5 with a kill rule.
+
+**The claim.** A keystroke in a 62 KB `TextArea` reshapes the document,
+and the measurer lays it out in a fontdue `Layout` it does not keep past
+`ShapeScratch::KEEP_GLYPHS` (16,384 glyphs, M92/T92.100's fix for
+R-g-close-67), so every keystroke grows a fresh layout from empty by
+doubling, and frees it: blocks past glibc's mmap threshold are mapped and
+unmapped each time, about 1.1 ms a keystroke on an allocator nothing else
+has warmed.
+
+**The arms.** (a) Count: an `alloc_gate.rs`-shaped probe (the per-thread
+counting allocator, plus the largest size asked), a 62 KB `TextArea`
+(1,000 lines, 300 px box, 14 px, the pinned face) focused with the caret
+at the end; `Text` then `Backspace`, each pumped, 20 cycles. At the base:
+**1,080 allocations and 1,080 frees over 40 keystrokes (27 a keystroke),
+the largest 4,194,304 B**, all in `fontdue::Layout::append` and
+`finalize` under `FontStack::shape_into` (a backtrace per allocation of
+one cycle: the glyph and output records doubling from 256 B to 4 MiB,
+and `finalize`'s 3,968,064 B). (b) Clock: `costs-m97d textarea`'s
+keystroke row, glibc's mmap threshold left to rise and pinned at 32 MiB
+(`GLIBC_TUNABLES=glibc.malloc.mmap_threshold=33554432`).
+
+**The fix, as planned.** The per-keystroke layout's buffers kept and
+reused: the measurer keeps the layout of a run past `KEEP_GLYPHS`.
+
+**The kill rule.** The typing arm and the unselected paint arm inside rule
+5's spread; `alloc_gate.rs`' text arms at their bounds. If it fires, the
+task is dropped and the cost stays recorded.
