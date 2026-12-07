@@ -640,17 +640,32 @@ impl Shaper {
                 let (levels, runs) = info.visual_runs(&info.paragraphs[para.index], lb..le);
                 for r in runs {
                     let rtl = levels[r.start].is_rtl();
-                    let inside = units.iter().filter(|u| r.contains(&(u.byte as usize)));
+                    // The line's units are in rising byte order (logical
+                    // order), so the run's units are the slice between two
+                    // bisections: linear in the line, where a `filter` and
+                    // an `rposition` over every unit per run were
+                    // quadratic in its direction changes (M98/T98.25,
+                    // R-m-widgets-text-2, `docs/results-costs-m98c.md`).
+                    let a = units.partition_point(|u| {
+                        visit();
+                        (u.byte as usize) < r.start
+                    });
+                    let b = a + units[a..].partition_point(|u| {
+                        visit();
+                        (u.byte as usize) < r.end
+                    });
+                    let inside = &units[a..b];
                     let from = pen;
                     if rtl {
-                        inside.clone().rev().for_each(|u| place(u, true, &mut pen, out));
+                        inside.iter().rev().for_each(|u| place(u, true, &mut pen, out));
                     } else {
-                        inside.clone().for_each(|u| place(u, false, &mut pen, out));
+                        inside.iter().for_each(|u| place(u, false, &mut pen, out));
                     }
                     // The run's logically last unit, and what follows it.
-                    let Some(k) = units.iter().rposition(|u| r.contains(&(u.byte as usize))).map(|p| start + p) else {
+                    if inside.is_empty() {
                         continue;
-                    };
+                    }
+                    let k = start + b - 1;
                     let next = if k + 1 < end {
                         let b = self.units[k + 1].byte as usize;
                         (levels[b].is_rtl() != rtl).then_some(b as u32)
@@ -841,5 +856,85 @@ impl rustybuzz::ttf_parser::OutlineBuilder for OutlinePen<'_> {
     }
     fn close(&mut self) {
         self.sink.el(fulgurite::display::PathEl::Close);
+    }
+}
+
+/// One unit visited by [`Shaper::place_line`]'s bidi arm: counted per
+/// thread under `cfg(test)` for `place_line_cost`, a no-op in every other
+/// build (M98/T98.25).
+#[inline(always)]
+fn visit() {
+    #[cfg(test)]
+    place_line_cost::VISITS.with(|n| n.set(n.get() + 1));
+}
+
+/// The pinned test face (M43/T43.11), for `place_line_cost`; at the root
+/// because a `#[path]` inside an inline module resolves from a directory
+/// that does not exist.
+#[cfg(test)]
+#[path = "../../fulgurite-shell/tests/fonts/pinned.rs"]
+mod pinned;
+
+/// **`place_line` is linear in a line's units** — M98/T98.25,
+/// R-m-widgets-text-2 (`docs/results-costs-m98c.md`).
+///
+/// A unit test, not an integration test, because the visit counter is a
+/// `cfg(test)` item of the library, which an integration test cannot see;
+/// per thread, so a sibling test cannot move it (R-k-close-12).
+#[cfg(test)]
+mod place_line_cost {
+    use super::{pinned, FaceSource, ShapedRun, Shaper};
+
+    std::thread_local! {
+        pub(super) static VISITS: core::cell::Cell<u64> = const { core::cell::Cell::new(0) };
+    }
+
+    struct One(&'static [u8]);
+
+    impl FaceSource for One {
+        fn face_for(&self, ch: char, _weight: f32) -> (u8, char) {
+            (0, ch)
+        }
+        fn bytes(&self, face: u8) -> Option<(&'static [u8], u32)> {
+            (face == 0).then_some((self.0, 0))
+        }
+    }
+
+    /// `abc שלום ` repeated to at least `bytes`: a direction change every
+    /// five characters, so a line's visual runs grow with its length.
+    fn mixed(bytes: usize) -> String {
+        let unit = "abc \u{5e9}\u{5dc}\u{5d5}\u{5dd} ";
+        unit.repeat(bytes.div_ceil(unit.len()))
+    }
+
+    /// Units visited shaping `text` at 16 px into `max_w`.
+    fn visits(sh: &mut Shaper, src: &One, text: &str, max_w: f32) -> (u64, usize) {
+        let mut out = ShapedRun::new();
+        VISITS.with(|n| n.set(0));
+        sh.shape(src, text, 16.0, 400.0, max_w, &mut out);
+        (VISITS.with(|n| n.get()), out.line_count())
+    }
+
+    /// The finding's sizes, unwrapped (a single-line field's run): visits
+    /// per byte within 2x of each other, printed beside the bound. The
+    /// base visited every unit of the line twice per visual run, about 4x
+    /// per doubling.
+    #[test]
+    fn an_unwrapped_mixed_line_visits_each_unit_a_bounded_number_of_times() {
+        let src = One(pinned::bytes());
+        let mut sh = Shaper::new();
+        let mut per_byte = Vec::new();
+        for kb in [3_250usize, 6_500, 13_000, 26_000] {
+            let text = mixed(kb);
+            let (v, lines) = visits(&mut sh, &src, &text, f32::INFINITY);
+            assert_eq!(lines, 1, "setup: the {kb} B run wrapped into {lines} lines");
+            assert!(v > 0, "setup: the bidi arm visited nothing on {kb} B");
+            let r = v as f64 / text.len() as f64;
+            println!("place_line: {} B unwrapped, {v} unit visits, {r:.2} per byte", text.len());
+            per_byte.push(r);
+        }
+        let (lo, hi) = per_byte.iter().fold((f64::MAX, 0.0f64), |(lo, hi), &r| (lo.min(r), hi.max(r)));
+        println!("place_line: visits per byte {lo:.2}..{hi:.2}, ratio {:.2} (bound 2.00)", hi / lo);
+        assert!(hi / lo <= 2.0, "place_line is not linear: visits per byte {lo:.2}..{hi:.2}, ratio {:.2} over 2", hi / lo);
     }
 }

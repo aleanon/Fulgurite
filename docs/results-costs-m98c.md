@@ -61,3 +61,25 @@ run's byte range, and its logically last unit is the slice's last.
 inside rule 5's spread (eight invocations a side, interleaved with the
 base and the control); `tests/alloc_gate.rs`' arms at their bounds under
 `fonts,shaping`. The layout folds equal on all three binaries.
+
+**Verdict: fixed; the kill rule holds.** Two bisections a run. The gate,
+visits per byte (now the bisections' probes): 3,250 B 12,110 (3.73 a
+byte), 6,500 B 26,201, 13,000 B 56,382, 26,000 B 120,743 (4.64): **ratio
+1.25** (bound 2), the same under twice the core count of busy loops.
+Injection: the base's `filter` and `rposition` restored, 7.99 over 2, red
+by name (the base reading above is that run).
+
+| row (ns, eight invocations a side, interleaved) | base | fix | control |
+|---|---:|---:|---:|
+| mixed 26 KB wrapped 300 px | 2,711,374 / 2,725,320 / 2,836,724 | 2,650,993 / **2,661,183** / 2,717,055 | 2,715,819 / 2,736,563 / 2,823,728 |
+| Hebrew 36 KB unwrapped | 2,217,987 / 2,226,509 / 2,296,500 | 2,232,700 / **2,239,553** / 2,272,182 | 2,202,108 / 2,218,417 / 2,311,869 |
+| mixed 13 KB unwrapped | 17,172,817 / 17,259,554 / 17,493,772 | 1,294,087 / **1,301,974** / 1,363,730 | 17,342,281 / 17,411,016 / 17,599,700 |
+
+Each cell is min / median / max. The control is the base with a
+never-taken early return at the top of `place_line`, which grows
+`break_and_place` (where `place_line` is inlined) and moves every
+function after it (`rtl_class` +0x150). The wrapped row's median is below
+both spreads; the Hebrew row's is inside the base's (2,217,987–2,296,500).
+The unwrapped 13 KB line is **13.3×** faster. The three binaries fold the
+same layout on every row. `tests/alloc_gate.rs` is green under
+`fonts,shaping` (32 arms). `fulgurite-text` is linked by no firmware.

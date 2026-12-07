@@ -2230,6 +2230,19 @@ decision.
   per-child term. Firmware +0 on all seven binaries; `fwq`'s own figures
   unmoved (cold 1,328 B, partial 2,384 / 2,264 / 2,384 B).
 
+- **T98.25, R-m-widgets-text-2: two bisections a run.** `place_line`'s
+  bidi arm finds a visual run's units as the slice between two
+  `partition_point`s on the run's byte range, since the line's units are
+  in rising byte order; its last unit is the slice's last. The gate is
+  the crate's first unit-test module (`place_line_cost`), with the pinned
+  face declared at the crate root: a `#[path]` inside an inline module
+  resolves from a directory that does not exist. Visits per byte 519.85
+  to 4,154.46 (ratio 7.99) at the base, 3.73 to 4.64 (1.25, bound 2)
+  fixed; the 13 KB unwrapped line 17.26 to 1.30 ms, and the kill rule's
+  two rows inside the spread (`docs/results-costs-m98c.md`). The unit
+  module is not feature-gated, so it needs no crate-alone allowance
+  (`scripts/test_crates.sh fulgurite-text`: 17 passed).
+
 ## Appendix — every finding, its task and its status
 
 <!-- ledger:start -->
