@@ -128,6 +128,13 @@
 //!   part must contain the point and carry `Hit::local` from its own
 //!   origin; `HIT_ALLOWED` holds the two kinds that answer a part for a
 //!   point beside it, each reason held by a case that met it.
+//! - **consumed** — a scroller that takes a wheel or a page request moved,
+//!   so the frame changed (M99/T99.27, R-n-core-1): every catalogue field
+//!   and core container pointed at with wheels both ways past both ends,
+//!   and sent `ScrollPage` both ways; then a `Repeat` and a `ScrollView`
+//!   each scrolled to their end and shrunk to fit, the setup asserted per
+//!   member, and wheeled both ways. A taker with nothing to move withholds
+//!   the gesture from the scroller outside.
 //!
 //! Beside the table, one sweep over a variant the table does not cross:
 //! **cancel** (M97/T97.10, [`cancel`]) — a press, a drag and a
@@ -547,9 +554,10 @@ enum Rl {
     Bubble,
     DragOff,
     Hit,
+    Consumed,
 }
 
-const RULES: [Rl; 13] = [Rl::Trap, Rl::Live, Rl::Reveal, Rl::Rehover, Rl::Filter, Rl::Marked, Rl::Own, Rl::Layout, Rl::Paint, Rl::Reach, Rl::Bubble, Rl::DragOff, Rl::Hit];
+const RULES: [Rl; 14] = [Rl::Trap, Rl::Live, Rl::Reveal, Rl::Rehover, Rl::Filter, Rl::Marked, Rl::Own, Rl::Layout, Rl::Paint, Rl::Reach, Rl::Bubble, Rl::DragOff, Rl::Hit, Rl::Consumed];
 
 /// **The host's entries that are not events** (M98/T98.0): composition,
 /// paste, the caret and copy queries, and the resets a window makes. Each
@@ -726,13 +734,14 @@ struct Row {
     bubble: C,
     drag_off: C,
     hit: C,
+    consumed: C,
 }
 
 impl Row {
     /// A row no rule applies to, for one reason that holds for every rule
     /// (the input reaches no node, or no host sends it).
     const fn na(why: &'static str) -> Row {
-        Row { trap: Na(why), live: Na(why), reveal: Na(why), rehover: Na(why), filter: Na(why), marked: Na(why), own: Na(why), layout: Na(why), paint: Na(why), reach: Na(why), bubble: Na(why), drag_off: Na(why), hit: Na(why) }
+        Row { trap: Na(why), live: Na(why), reveal: Na(why), rehover: Na(why), filter: Na(why), marked: Na(why), own: Na(why), layout: Na(why), paint: Na(why), reach: Na(why), bubble: Na(why), drag_off: Na(why), hit: Na(why), consumed: Na(why) }
     }
 
     fn get(&self, r: Rl) -> C {
@@ -750,6 +759,7 @@ impl Row {
             Rl::Bubble => self.bubble,
             Rl::DragOff => self.drag_off,
             Rl::Hit => self.hit,
+            Rl::Consumed => self.consumed,
         }
     }
 }
@@ -780,6 +790,7 @@ const SAME_HIT: &str = "routed by the hit test the PointerDown cell judges (or, 
 const NOT_RELEASE: &str = "not a release: the drag-off column judges where a pointer's release lands";
 const DRAG_SETUP: &str = "the drag-off column's press and drag, its setup; the release is what it judges (the PointerUp cell)";
 const BUBBLES_DEFAULT: &str = "bubbles by design: pass 2 runs the nearest ancestor's activation handler for a default action its target declined, as a click on a button's label activates the button (held by `bubble`'s count of such cases)";
+const NOT_SCROLL: &str = "moves no scroll offset: the consumed column judges what a scroller takes by moving its offset (a wheel and a page request), where taking it with nothing to move withholds the gesture from the scroller outside";
 const BUBBLES_CONTEXT: &str = "bubbles by design: a context request walks to the nearest ancestor that offers a menu (M90/T90.3, `request_context`; held by `bubble`'s count of such cases)";
 
 /// **The event rows** — every [`EventKind`], with no wildcard arm: a
@@ -802,6 +813,7 @@ fn ev_row(k: EventKind) -> Row {
             bubble: Na(NOT_ACTION),
             drag_off: Na(DRAG_SETUP),
             hit: By("hit"),
+            consumed: Na(NOT_SCROLL),
         },
         E::PointerUp => Row {
             trap: By("trap"),
@@ -817,6 +829,7 @@ fn ev_row(k: EventKind) -> Row {
             bubble: Na(NOT_ACTION),
             drag_off: By("drag_off"),
             hit: Na(SAME_HIT),
+            consumed: Na(NOT_SCROLL),
         },
         E::PointerMove => Row {
             trap: By("trap"),
@@ -832,6 +845,7 @@ fn ev_row(k: EventKind) -> Row {
             bubble: Na(NOT_ACTION),
             drag_off: Na(DRAG_SETUP),
             hit: Na(SAME_HIT),
+            consumed: Na(NOT_SCROLL),
         },
         E::Scroll => Row {
             trap: By("trap"),
@@ -847,6 +861,7 @@ fn ev_row(k: EventKind) -> Row {
             bubble: Na(NOT_ACTION),
             drag_off: Na(NOT_RELEASE),
             hit: Na(SAME_HIT),
+            consumed: By("consumed"),
         },
         E::Key => Row {
             trap: By("trap"),
@@ -862,6 +877,7 @@ fn ev_row(k: EventKind) -> Row {
             bubble: Na(NOT_ACTION),
             drag_off: Na(NOT_RELEASE),
             hit: Na(NOT_POINTED),
+            consumed: Na("a key a scroller takes (PageUp, PageDown, Home, End) is the own column's: an end's key is a list's at either end by design (M97/T97.4, R-k-close-3), taken with nothing to move so the page behind does not turn"),
         },
         E::Text => Row {
             trap: By("trap"),
@@ -877,6 +893,7 @@ fn ev_row(k: EventKind) -> Row {
             bubble: Na(NOT_ACTION),
             drag_off: Na(NOT_RELEASE),
             hit: Na(NOT_POINTED),
+            consumed: Na(NOT_SCROLL),
         },
         // A cancel goes to the capture and activates nothing (T44.4);
         // pressed inside the modal and cancelled there, it must change
@@ -895,6 +912,7 @@ fn ev_row(k: EventKind) -> Row {
             bubble: Na(NOT_ACTION),
             drag_off: Na("the drag-off column's control: a release off the pressed node must do what a cancel there does"),
             hit: Na(NOT_POINTED),
+            consumed: Na(NOT_SCROLL),
         },
         E::PointerLeft => Row {
             // M98/T98.0: no walk to bound. It goes to `track_hover`'s leave,
@@ -914,6 +932,7 @@ fn ev_row(k: EventKind) -> Row {
             bubble: Na(NOT_ACTION),
             drag_off: Na(NOT_RELEASE),
             hit: Na(NOT_POINTED),
+            consumed: Na(NOT_SCROLL),
         },
         E::Hover | E::Leave => Row::na(SYNTH_ONE),
         // Delivered by `tell_focus` through `pass::deliver`, which walks
@@ -943,6 +962,7 @@ fn ev_row(k: EventKind) -> Row {
             bubble: Na(NOT_ACTION),
             drag_off: Na("promoted to the pointer's press, move and release: the PointerUp cell's"),
             hit: Na("promoted to the pointer's press, move and release, which the hit test routes: the PointerDown cell's"),
+            consumed: Na(NOT_SCROLL),
         },
         E::Modifiers => Row::na("modifier state: `dispatch_at` keeps it in `input.mods` and returns before any node is asked"),
         E::Action => Row::na(AS_ACTIONS),
@@ -972,6 +992,7 @@ fn act_row(k: ActionKind) -> Row {
             bubble: Na(BUBBLES_DEFAULT),
             drag_off: Na(NOT_RELEASE),
             hit: Na(NOT_POINTED),
+            consumed: Na(NOT_SCROLL),
         },
         A::Focus => Row {
             trap: By("trap"),
@@ -987,6 +1008,7 @@ fn act_row(k: ActionKind) -> Row {
             bubble: Na("dispatch's own: the Action arm focuses its target, if focusable, and returns before any node is asked, so nothing walks; what it pushes is the reveal's scroller, which the reveal column judges"),
             drag_off: Na(NOT_RELEASE),
             hit: Na(NOT_POINTED),
+            consumed: Na(NOT_SCROLL),
         },
         A::Increment | A::Decrement | A::SetValue | A::Expand | A::Collapse => Row {
             trap: By("trap"),
@@ -1005,6 +1027,7 @@ fn act_row(k: ActionKind) -> Row {
             bubble: By("bubble"),
             drag_off: Na(NOT_RELEASE),
             hit: Na(NOT_POINTED),
+            consumed: Na(NOT_SCROLL),
         },
         A::ContextMenu => Row {
             trap: By("trap"),
@@ -1020,6 +1043,7 @@ fn act_row(k: ActionKind) -> Row {
             bubble: Na(BUBBLES_CONTEXT),
             drag_off: Na(NOT_RELEASE),
             hit: Na(NOT_POINTED),
+            consumed: Na(NOT_SCROLL),
         },
         A::ScrollPage => Row {
             trap: By("trap"),
@@ -1035,6 +1059,7 @@ fn act_row(k: ActionKind) -> Row {
             bubble: By("bubble"),
             drag_off: Na(NOT_RELEASE),
             hit: Na(NOT_POINTED),
+            consumed: By("consumed"),
         },
     }
 }
@@ -1058,6 +1083,7 @@ fn host_row(h: HostEntry) -> Row {
             bubble: Na(NOT_ACTION),
             drag_off: Na(NOT_RELEASE),
             hit: Na(NOT_POINTED),
+            consumed: Na(NOT_SCROLL),
         },
         H::Paste => Row {
             trap: By("trap"),
@@ -1073,6 +1099,7 @@ fn host_row(h: HostEntry) -> Row {
             bubble: Na(NOT_ACTION),
             drag_off: Na(NOT_RELEASE),
             hit: Na(NOT_POINTED),
+            consumed: Na(NOT_SCROLL),
         },
         H::Caret | H::Copy => Row { live: By("live"), ..Row::na(QUERY) },
         H::Resize => Row {
@@ -1089,6 +1116,7 @@ fn host_row(h: HostEntry) -> Row {
             bubble: Na(NOT_ACTION),
             drag_off: Na(NOT_RELEASE),
             hit: Na(NOT_POINTED),
+            consumed: Na(NOT_SCROLL),
         },
         H::Scale | H::Insets | H::Density => Row {
             trap: Na(NOT_INPUT),
@@ -1104,6 +1132,7 @@ fn host_row(h: HostEntry) -> Row {
             bubble: Na(NOT_ACTION),
             drag_off: Na(NOT_RELEASE),
             hit: Na(NOT_POINTED),
+            consumed: Na(NOT_SCROLL),
         },
     }
 }
@@ -3834,4 +3863,173 @@ fn drag_off() {
     assert!(stale.is_empty(), "{stale:#?}");
     assert!(judged >= 60, "setup: only {judged} cases judged");
     out.finish("drag_off");
+}
+
+// ---- consumed -----------------------------------------------------------------
+
+impl<I: Invalidation> Side<I> {
+    /// **A wheel at `(x, y)` and who took it**, through
+    /// `pass::dispatch_overlaid_into`, as [`Side::key_taken_by`] presses a
+    /// key.
+    fn wheel_taken_by(&mut self, x: f32, y: f32, dy: f32) -> Option<u32> {
+        let ev = Event::Scroll { x, y, dx: fulgurite::Pan::ZERO, dy };
+        let mut consumed = fulgurite::pass::Consumed::default();
+        let mark = consumed.mark();
+        let h = &mut self.h;
+        let _ = fulgurite::pass::dispatch_overlaid_into(&mut h.app, &h.styles, &mut h.states, &mut h.input, &h.driver.overlays, &ev, &mut consumed);
+        let taker = consumed.taker_since(mark);
+        h.invalidate_all();
+        self.pump();
+        self.pump();
+        taker
+    }
+}
+
+/// The wheels each point is given: down a little, down past any end, down
+/// once more at the end, then the same back up.
+const WHEELS: [f32; 6] = [-40.0, -4000.0, -40.0, 40.0, 4000.0, 40.0];
+/// The page requests each field is sent, the same way.
+const PAGES: [i8; 6] = [1, 1, 1, -1, -1, -1];
+
+/// Judge one input: if a node took it, the frame changed.
+fn took_and_moved<I: Invalidation>(s: &mut Side<I>, out: &mut Out, v: V, what: &str, input: &mut dyn FnMut(&mut Side<I>) -> Option<u32>) -> bool {
+    let before = look(s);
+    let taker = input(s);
+    let after = look(s);
+    let fail = taker.filter(|_| before == after).map(|t| format!("{what}: taken by {} and the frame did not change", name(s, t as usize)));
+    out.case(Rl::Consumed, v, fail);
+    taker.is_some()
+}
+
+/// **The consumed column** — M99/T99.27 (R-n-core-1): **a scroller that
+/// takes a wheel or a page request moved its offset**, so the frame
+/// changed; one with nothing to move declines, and the scroller outside
+/// gets the gesture. Judged against the frame (the display list,
+/// [`look`]), not against the scroller's own answer about its offset.
+///
+/// Two parts, on both strategies:
+///
+/// - **every field pointed at**: each catalogue field and core container
+///   brought into the window, given [`WHEELS`] at its middle and [`PAGES`]
+///   as `Action::ScrollPage` aimed at it. Whoever takes one (the field, a
+///   part, or the page's scroller it bubbled to) must have changed the
+///   frame. The members are what the sweep finds taking a wheel, printed.
+/// - **after content shrinks below the viewport**, the case R-n-core-1
+///   needed: a `Repeat` (core's) and a `ScrollView` (the catalogue's),
+///   each scrolled to its end, then shrunk, the setup asserted per member
+///   and printed (the content's extent below the viewport after the
+///   shrink, the offset before), then wheeled both ways. `Repeat` keeps
+///   its raw offset past the end on purpose (T27.10), and its wheel arm
+///   compared with the raw offset: the first wheel after the shrink was
+///   taken with nothing moved.
+#[test]
+fn consumed() {
+    let mut out = Out::default();
+    let mut p = Pair::new(vec![Rule::new(Selector::Id("ScrollView"), Patch::new().height(Length::Fixed(30.0)))]);
+    // Each floor given something to scroll: the catalogue's repeater holds
+    // two rows in its 60 px and its scroller one line, so as built neither
+    // can take a wheel (this test's floor assertion found it so).
+    each!(p, s => {
+        s.h.app.ui.ctx.content.page.content.core.rep.count = 40;
+        s.h.app.ui.ctx.content.page.content.cat.scroll.content = Label::new((0..12).map(|k| format!("line {k}")).collect::<Vec<_>>().join("\n"));
+        s.h.invalidate_all();
+        s.pump();
+        s.pump();
+    });
+    let fields = boxed_fields();
+    let mut takers: BTreeMap<String, usize> = BTreeMap::new();
+    let mut pointed = 0;
+    for &f in &fields {
+        for side in 0..2 {
+            fn one<I: Invalidation>(s: &mut Side<I>, f: usize, out: &mut Out, takers: &mut BTreeMap<String, usize>) -> bool {
+                let Some((x, y)) = bring(s, f, false) else { return false };
+                for dy in WHEELS {
+                    let what = format!("{}: a wheel of {dy} at ({x:.0}, {y:.0})", name(s, f));
+                    let mut t = None;
+                    took_and_moved(s, out, V::Wheel, &what, &mut |s| {
+                        t = s.wheel_taken_by(x, y, dy);
+                        t
+                    });
+                    if let Some(t) = t {
+                        *takers.entry(name(s, t as usize)).or_default() += 1;
+                    }
+                }
+                for dy in PAGES {
+                    let what = format!("{}: ScrollPage {{ dy: {dy} }}", name(s, f));
+                    took_and_moved(s, out, V::Act(ActionKind::ScrollPage), &what, &mut |s| s.taken_by(f, Action::ScrollPage { dx: 0, dy }).0);
+                }
+                true
+            }
+            let ok = if side == 0 { one(&mut p.b, f, &mut out, &mut takers) } else { one(&mut p.e, f, &mut out, &mut takers) };
+            pointed += usize::from(ok && side == 0);
+        }
+    }
+    println!("consumed: {} fields, {pointed} pointed at; wheels taken by {takers:?}", fields.len());
+    assert!(pointed >= 50, "setup: only {pointed} fields could be pointed at");
+    for floor in ["repeat #core-repeat", "scrollview #ScrollView", "scrollview #page"] {
+        assert!(takers.contains_key(floor), "setup: no wheel was taken by {floor}, the column's floor");
+    }
+
+    // ---- after a shrink ----
+    let rep = idx("core-repeat");
+    let sv = idx("ScrollView");
+    let mut shrunk = 0;
+    for side in 0..2 {
+        fn shrink<I: Invalidation>(s: &mut Side<I>, rep: usize, sv: usize, out: &mut Out) -> usize {
+            let mut n = 0;
+            // A `Repeat`: forty rows in its 60 px, scrolled to the end, then one.
+            s.h.app.ui.ctx.content.page.content.core.rep.count = 40;
+            s.h.invalidate_all();
+            s.pump();
+            s.pump();
+            if let Some((x, y)) = bring(s, rep, false) {
+                s.wheel_taken_by(x, y, -4000.0);
+                let raw = s.h.app.ui.ctx.content.page.content.core.rep.scroll;
+                s.h.app.ui.ctx.content.page.content.core.rep.count = 1;
+                s.h.invalidate_all();
+                s.pump();
+                s.pump();
+                let r = &s.h.app.ui.ctx.content.page.content.core.rep;
+                let (content, view, kept) = (r.count as f32 * r.item_extent, r.viewport(), r.scroll);
+                println!("consumed: shrunk {}: offset {raw} at the end of 40 rows, then {content} px of content in a {view} px viewport, raw offset {kept}", name(s, rep));
+                assert!(raw > 0.0 && content < view && kept > r.max_scroll(view), "setup: {} did not shrink below its viewport with its offset past the end", name(s, rep));
+                if let Some((x, y)) = bring(s, rep, false) {
+                    for dy in [-40.0, 40.0] {
+                        let what = format!("{} shrunk to 1 row: a wheel of {dy}", name(s, rep));
+                        took_and_moved(s, out, V::Wheel, &what, &mut |s| s.wheel_taken_by(x, y, dy));
+                    }
+                    n += 1;
+                }
+            }
+            // A `ScrollView`: twelve lines in its 30 px, scrolled to the end, then one.
+            s.h.app.ui.ctx.content.page.content.cat.scroll.content = Label::new((0..12).map(|k| format!("line {k}")).collect::<Vec<_>>().join("\n"));
+            s.h.invalidate_all();
+            s.pump();
+            s.pump();
+            if let Some((x, y)) = bring(s, sv, false) {
+                let tall = s.h.states[sv + 1].size.h;
+                s.wheel_taken_by(x, y, -4000.0);
+                let raw = s.h.app.ui.ctx.content.page.content.cat.scroll.scroll;
+                s.h.app.ui.ctx.content.page.content.cat.scroll.content = Label::new("one".into());
+                s.h.invalidate_all();
+                s.pump();
+                s.pump();
+                let (content, view) = (s.h.states[sv + 1].size.h, s.h.states[sv].size.h);
+                println!("consumed: shrunk {}: {tall} px of content scrolled to {raw}, then {content} px in a {view} px viewport", name(s, sv));
+                assert!(tall > view && raw > 0.0 && content <= view, "setup: {} did not shrink to fit its viewport from its end", name(s, sv));
+                if let Some((x, y)) = bring(s, sv, false) {
+                    for dy in [-40.0, 40.0] {
+                        let what = format!("{} shrunk to one line: a wheel of {dy}", name(s, sv));
+                        took_and_moved(s, out, V::Wheel, &what, &mut |s| s.wheel_taken_by(x, y, dy));
+                    }
+                    n += 1;
+                }
+            }
+            n
+        }
+        shrunk += if side == 0 { shrink(&mut p.b, rep, sv, &mut out) } else { shrink(&mut p.e, rep, sv, &mut out) };
+    }
+    println!("consumed: {shrunk} shrunk members judged on both sides (floor 4: a Repeat and a ScrollView, each strategy)");
+    assert!(shrunk >= 4, "setup: only {shrunk} shrunk members were judged");
+    out.finish("consumed");
 }

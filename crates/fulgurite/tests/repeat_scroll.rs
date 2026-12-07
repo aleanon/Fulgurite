@@ -240,3 +240,48 @@ fn a_measuring_pass_does_not_move_the_offset() {
     );
     assert_eq!(ui.list.scroll, scrolled + 120.0, "the wheel after the probes moved nothing");
 }
+
+/// **A shrunken list declines the wheel it cannot use** — M99/T99.27,
+/// R-n-core-1. The raw offset is kept past the end on purpose and clamped
+/// where it is used (T27.10, above); the wheel arm compared its clamped
+/// target with the **raw** offset, so after the row count fell below what
+/// fits, the first wheel in either direction answered consumed, wrote 0
+/// and moved nothing, and an enclosing scroller lost that gesture.
+#[test]
+fn a_shrunken_list_declines_the_wheel_it_cannot_use() {
+    let (mut ui, styles, mut st) = laid_out();
+    for _ in 0..20 {
+        wheel(&mut ui, -120.0);
+        relayout(&mut ui, &styles, &mut st);
+    }
+    let end = ROWS as f32 * ROW_H - PANEL_H;
+    assert_eq!(ui.list.scroll, end, "setup: wheeled to the end");
+    ui.list.count = 3;
+    relayout(&mut ui, &styles, &mut st);
+    let (content, view) = (ui.list.count as f32 * ROW_H, ui.list.viewport());
+    println!(
+        "shrunk: {} rows, {content} px of content in a {view} px viewport (max {}), raw offset {} kept past the end",
+        ui.list.count,
+        ui.list.max_scroll(view),
+        ui.list.scroll
+    );
+    assert!(content < view && ui.list.max_scroll(view) == 0.0, "setup: the content is not below its viewport");
+    assert_eq!(ui.list.scroll, end, "setup: the raw offset was not kept past the end, so nothing tests the comparison");
+    let painted = ui.list.row_state(0).pos.y;
+    for dy in [-10.0, 10.0, -10.0] {
+        let took = wheel(&mut ui, dy);
+        relayout(&mut ui, &styles, &mut st);
+        let now = ui.list.row_state(0).pos.y;
+        println!("wheel {dy}: handled {took}, row 0 painted at {now} (was {painted}), raw offset {}", ui.list.scroll);
+        assert_eq!(now, painted, "setup: a wheel moved a list that fits");
+        assert!(!took, "a wheel of {dy} on a list that fits answered consumed with nothing moved");
+    }
+    // The programmatic reveal (`Select`, `DataGrid`): a row already shown
+    // moves nothing, so it must say so.
+    ui.list.scroll = end;
+    let moved = ui.list.scroll_into_view(0, view);
+    relayout(&mut ui, &styles, &mut st);
+    println!("scroll_into_view(0) from raw {end}: answered moved {moved}, row 0 painted at {}", ui.list.row_state(0).pos.y);
+    assert_eq!(ui.list.row_state(0).pos.y, painted, "setup: the reveal moved a list that fits");
+    assert!(!moved, "revealing a row already shown answered moved");
+}

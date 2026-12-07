@@ -1351,6 +1351,17 @@ before it was applied (B1's `program.rs:1925–1931`, B3's
   attribute at all, so the index half's setup is asserted on the
   comment-form docs it skips (39,732, floor 5,000) and its forms on a
   fixture in the test itself.
+- **T99.27's sibling was `Repeat::scroll_into_view`**, the reveal
+  `Select` and `DataGrid` call: it measured "already in view" against the
+  raw offset too, so a row shown in a shrunken list answered moved. Both
+  read the offset in use now, and `repeat_scroll.rs` holds both. The other
+  wheel takers (`ScrollView`, the choosers, `DataGrid`, `Menu`, the file
+  picker, `TextArea`) clamp what they store, so their comparison has no
+  raw value to miss. The column's floor assertion found the catalogue's
+  repeater (2 rows in 60 px) and scroller (one line) had nothing to
+  scroll, so the sweep gives both something first. No fixture outside
+  the catalogue was needed: its `ScrollView` shrinks in place. The
+  `Reveal` row stays the reveal column's.
 
 ## Appendix — every finding, its task and its status
 

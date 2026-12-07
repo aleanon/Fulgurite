@@ -40,7 +40,11 @@ pub fn noop_bind<T, S>(_: &mut T, _: usize, _: &S) {}
 pub struct Repeat<T: Widget + Default + 'static, S: 'static> {
     /// Logical row count — the data size. Never reflected in any table.
     pub count: usize,
-    /// Scroll offset in px along the main (vertical) axis.
+    /// Scroll offset in px along the main (vertical) axis, **as the user
+    /// left it**: kept past the end when the rows shrink, and clamped
+    /// where it is read (`offset`, M27/T27.10). Anything deciding whether
+    /// a scroll moved compares with the offset in use, never with this
+    /// (M99/T99.27, R-n-core-1).
     pub scroll: f32,
     /// Uniform per-row extent along the main axis.
     pub item_extent: f32,
@@ -353,19 +357,25 @@ impl<T: Widget + Default, S: 'static> Repeat<T, S> {
     }
 
     /// Scroll the least distance that shows all of `row`, given the
-    /// viewport's height; answers whether the offset moved.
+    /// viewport's height; answers whether the offset **in use** moved.
+    ///
+    /// Measured from the offset in use, not the raw one (M99/T99.27,
+    /// R-n-core-1's sibling): the raw offset is kept past the end
+    /// ([`Repeat::scroll`], T27.10), so after the rows shrank a row
+    /// already in view was "scrolled to" and answered moved.
     pub fn scroll_into_view(&mut self, row: usize, viewport_h: f32) -> bool {
         let top = row as f32 * self.item_extent;
-        let want = if top < self.scroll {
+        let off = self.offset(viewport_h);
+        let want = if top < off {
             top
-        } else if top + self.item_extent > self.scroll + viewport_h {
+        } else if top + self.item_extent > off + viewport_h {
             top + self.item_extent - viewport_h
         } else {
-            self.scroll
+            off
         };
         let want = crate::num::clamp(want, 0.0, self.max_scroll(viewport_h));
-        // take: an `f32` swapped to compare; it owns no buffer
-        core::mem::replace(&mut self.scroll, want) != want
+        self.scroll = want;
+        want != off
     }
 
     /// The row under the pointer, when `hover_rows` is on or the sheet
@@ -1122,9 +1132,14 @@ impl<T: Widget + Default + 'static, S: 'static> Node for Repeat<T, S> {
             _ => {}
         }
         match *ev {
+            // **Against the offset in use** (M99/T99.27, R-n-core-1): the
+            // raw offset is kept past the end (T27.10), and comparing the
+            // clamped target with it answered the first wheel after the
+            // rows shrank consumed, with nothing moved.
             Event::Scroll { dy, .. } => {
-                let want = crate::num::clamp(self.scroll - dy, 0.0, self.max_scroll(self.viewport));
-                if want == self.scroll {
+                let off = self.offset(self.viewport);
+                let want = crate::num::clamp(off - dy, 0.0, self.max_scroll(self.viewport));
+                if want == off {
                     return false;
                 }
                 self.scroll = want;
