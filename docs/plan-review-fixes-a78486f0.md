@@ -1331,6 +1331,16 @@ before it was applied (B1's `program.rs:1925–1931`, B3's
   `book/src/platform.md` ("File, colour and font pickers") and T15.11's
   entry in `docs/plan-capabilities.md`, whose record is kept as written
   with a note beside it.
+- **T99.24's runner refusal is its own self-test's**, not a plant's:
+  `scripts/selftest/runner_selftest.sh` (in `just selftest`) runs
+  `run.sh --plants DIR NAME` over two canned plants, one whose EXPECT
+  matches its check's green line and one by name, since the runner cannot
+  plant into itself. A `run_check` plant whose mode is red unplanted (the
+  mode is the plant: `fonts-hidden`, `gpu-hidden`) is matched against the
+  baseline's green output, and says so. Over the static tier's 127 plants
+  the refusal found `locks-stale` alone; over the build and slow tiers'
+  checks (the last full run's baselines, and the six checks it had no
+  baseline for, run by hand), one member, filed R-n-close-2.
 
 ## Appendix — every finding, its task and its status
 

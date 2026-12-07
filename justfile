@@ -496,6 +496,7 @@ fixtures:
 
 # The no-compile plants: the drift checks in `static`, and the locks.
 selftest:
+    ./scripts/selftest/runner_selftest.sh # M99/T99.24: the runner refuses a plant whose EXPECT matches its check's green output, and still runs a by-name one
     ./scripts/selftest/run.sh static
 
 # The plants that need cargo: forbid(unsafe), firmware, goldens, skips.

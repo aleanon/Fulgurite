@@ -5,6 +5,9 @@
 #   scripts/selftest/run.sh build       cargo check/build/test  (just selftest-build)
 #   scripts/selftest/run.sh slow        const-budget reruns     (just selftest-slow)
 #   SELFTEST_ONLY=<name> ... run.sh T   one plant (and its check's baseline)
+#   scripts/selftest/run.sh --plants DIR NAME   the plants in DIR, logged as
+#                                       NAME (the runner's own self-test,
+#                                       scripts/selftest/runner_selftest.sh)
 #
 # WHY. A check that refuses something is only known to work if the thing it
 # refuses has been planted and the check went red *by name*. M38 showed most
@@ -36,21 +39,37 @@
 #                    on PATH, an adapter hidden, fonts hidden). Default:
 #                    `bash -c "$CHECK"`.
 #
-# Four outcomes per plant, the last three failures:
+# Five outcomes per plant, the last four failures:
 #
 #   plant X: red as expected -- <the matching line>
 #   plant X: stayed green -- expected red
 #   plant X: edit did not apply
 #   plant X: red, but not by name -- expected /EXPECT/
+#   plant X: EXPECT matches the green output -- <the green line>
 #
 # The fourth matters as much as the second: a check that dies on a missing
 # file is red, and proves nothing about the thing it was meant to refuse.
+# The fifth (M99/T99.24, R-n-gates-4) is checked before the plant runs: an
+# EXPECT that a line of the check's GREEN output already matches cannot
+# tell the red the plant meant from any other red that prints that line
+# (`locks-stale`'s `benches-competitive` matched `lock ok:
+# benches-competitive`). The green output is the baseline's, after its
+# `$ <command>` line; a plant with run_check() is matched against its own
+# unplanted run in that mode, or, where that mode is red unplanted (the
+# mode is the plant: fonts or the adapter hidden), against the baseline's,
+# which it says. The `live` tier (scripts/selftest/live.sh) is not run
+# here and not checked.
 #
 # Logs: target/selftest/logs/<tier>/<plant>.log (and baseline-<n>.log).
 set -uo pipefail
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
-tier="${1:?usage: run.sh static|build|slow}"
-PLANTS="$ROOT/scripts/selftest/plants/$tier"
+if [ "${1:-}" = "--plants" ]; then
+    PLANTS="$(cd "${2:?usage: run.sh --plants DIR NAME}" && pwd)"
+    tier="${3:?usage: run.sh --plants DIR NAME}"
+else
+    tier="${1:?usage: run.sh static|build|slow}"
+    PLANTS="$ROOT/scripts/selftest/plants/$tier"
+fi
 [ -d "$PLANTS" ] || { echo "selftest: no tier '$tier' ($PLANTS)" >&2; exit 2; }
 
 base="$ROOT/target/selftest"
@@ -104,6 +123,7 @@ fi
 [ "${#files[@]}" -gt 0 ] || { echo "selftest $tier: no plants" >&2; exit 2; }
 
 declare -a checks=()
+declare -A green_out=()   # check -> its baseline's green output (a file)
 for f in "${files[@]}"; do
     c=$( CHECK=""; source "$f"; printf '%s' "$CHECK" )
     [ -n "$c" ] || { echo "selftest: $f sets no CHECK" >&2; exit 2; }
@@ -123,6 +143,8 @@ for c in "${checks[@]}"; do
     printf '$ %s\n' "$c" > "$log"
     if bash -c "$c" >>"$log" 2>&1; then
         echo "baseline: green  $c"
+        tail -n +2 "$log" > "$LOGS/baseline-$nb.out"
+        green_out["$c"]="$LOGS/baseline-$nb.out"
     else
         rc=$?
         echo "baseline: RED    $c   (exit $rc, log $log)"
@@ -137,12 +159,42 @@ else
 fi
 
 # --- 2. plants ----------------------------------------------------------------
-n=0; ok=0; green=0; noapply=0; wrong=0
+n=0; ok=0; green=0; noapply=0; wrong=0; matchesgreen=0
 for f in "${files[@]}"; do
     name="$tier/$(basename "$f" .sh)"
     n=$((n + 1))
     reset_copy
     log="$LOGS/$(basename "$f" .sh).log"
+    # The EXPECT against the green output, before the plant (rule 17).
+    (
+        set +e
+        CHECK=""; EXPECT=""
+        source "$ROOT/scripts/selftest/lib.sh"
+        unset -f applied run_check 2>/dev/null
+        source "$f"
+        g="${green_out[$CHECK]:-}"; from="the baseline"
+        if declare -F run_check >/dev/null; then
+            run_check > "$log.green" 2>&1
+            if [ $? -eq 0 ]; then
+                g="$log.green"; from="its unplanted run in its own mode"
+            else
+                from="the baseline (its mode is red unplanted)"
+            fi
+        fi
+        [ -n "$g" ] || exit 0   # a red baseline is reported above
+        if hit=$(grep -m1 -E -- "$EXPECT" "$g"); then
+            printf '%s (%s)\n' "$hit" "$from" > "$log.hit"
+            exit 13
+        fi
+        exit 0
+    )
+    if [ $? -eq 13 ]; then
+        matchesgreen=$((matchesgreen + 1))
+        echo "plant $name: EXPECT matches the green output -- /$( (EXPECT=""; source "$f"; printf '%s' "$EXPECT") 2>/dev/null)/ matched: $(head -c 200 "$log.hit" | head -1 | sed 's/^[[:space:]]*//')"
+        reset_copy
+        continue
+    fi
+    reset_copy
     (
         set +e
         CHECK=""; EXPECT=""
@@ -192,5 +244,5 @@ done
 reset_copy
 
 secs=$(( $(date +%s) - t0 ))
-echo "selftest $tier: $n plants -- $ok red as expected, $green stayed green, $noapply edit did not apply, $wrong red for another reason; baseline $((nb - bad))/$nb green; ${secs} s"
+echo "selftest $tier: $n plants -- $ok red as expected, $green stayed green, $noapply edit did not apply, $wrong red for another reason, $matchesgreen whose EXPECT matches the green output; baseline $((nb - bad))/$nb green; ${secs} s"
 [ "$ok" -eq "$n" ] && [ "$bad" -eq 0 ]
