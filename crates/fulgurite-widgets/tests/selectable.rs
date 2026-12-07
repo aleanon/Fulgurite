@@ -261,3 +261,97 @@ fn a_bind_that_shortens_the_text_clamps_the_selection() {
     assert!(changed, "setup: the bind did not change the text");
     assert_eq!(after.as_deref(), Some("Hold"), "the selection was not clamped to the new text");
 }
+
+/// The tree [`the_keyboard_extends_a_selection_and_arrows_still_walk`]
+/// presses in: a `Selectable` over two lines beside a `Button`, so a key
+/// the selectable does not own walks focus somewhere.
+#[derive(StaticTree, Default)]
+#[widget(column, spacing = 8.0)]
+struct KeyUi {
+    #[widget_id("sel")]
+    sel: Selectable<String>,
+    #[widget_id("go")]
+    go: fulgurite_widgets::ops::Button<KeyPage, &'static str>,
+}
+
+#[derive(DeriveApp, Default)]
+struct KeyPage {
+    #[tree]
+    ui: KeyUi,
+}
+
+/// One key, pressed and released with `mods` held; whether the press was
+/// handled.
+fn key(h: &mut Host<KeyPage>, m: &mut FontMetrics, k: Key, mods: Mods) -> bool {
+    h.post(Event::Modifiers(mods));
+    h.pump_with(m);
+    h.post(Event::Key { key: k, down: true });
+    let t = h.pump_with(m);
+    h.post(Event::Key { key: k, down: false });
+    h.pump_with(m);
+    h.post(Event::Modifiers(Mods::NONE));
+    h.pump_with(m);
+    t
+}
+
+/// **The keyboard selects** — M98/T98.20 (R-m-widgets-text-3, Q7 (a)).
+/// The event matrix's reach column exempted `selectable` with the reason
+/// "the keyboard selects with Shift and the arrows", and no arm did:
+/// Shift+Right after a press moved focus to the button and selected
+/// nothing. Now, while a `Selectable` is focused, Shift with Left, Right,
+/// Up, Down, Home or End moves its caret and keeps the anchor, so the
+/// selection grows from where the press put it; plain arrows are not its,
+/// and still walk focus.
+#[test]
+fn the_keyboard_extends_a_selection_and_arrows_still_walk() {
+    let font = stack();
+    let mut a = KeyPage::default();
+    a.ui.sel.label.set(TWO.to_owned());
+    a.ui.go.label = "Go";
+    let mut h: Host<KeyPage> = Host::new(a, 480, 240);
+    h.set_stylesheet(&[Rule::new(Selector::Id("sel"), Patch::new().color(Color(0, 0, 0, 255)).font_size(PX))]);
+    let mut m = FontMetrics::new(font.clone());
+    h.pump_with(&mut m);
+    let sel = fulgurite::style::index_of_wid(<KeyUi as fulgurite::Widget>::SUB_TABLE, "sel").expect("sel") as u32;
+    // A press at the start: the caret at 0, focus on the selectable.
+    let st = h.states[sel as usize];
+    let at = (st.pos.x + st.pad.0 + 0.5, st.pos.y + st.pad.1 + m.line_height(PX).ceil() * 0.5);
+    h.post(Event::PointerDown { x: at.0, y: at.1, button: PointerButton::Left, clicks: 1 });
+    h.pump_with(&mut m);
+    h.post(Event::up(at.0, at.1));
+    h.pump_with(&mut m);
+    assert_eq!(h.input.focus, Some(sel), "setup: the press did not focus the Selectable");
+    assert_eq!(h.copy(), None, "setup: a press selected something");
+
+    let mut steps = Vec::new();
+    let mut step = |h: &mut Host<KeyPage>, m: &mut FontMetrics, k: Key, mods: Mods| {
+        let handled = key(h, m, k, mods);
+        let got = (handled, h.input.focus, h.copy().map(str::to_owned));
+        steps.push(format!("{k:?}{}: handled {}, focus {:?}, copy {:?}", if mods.has(Mods::SHIFT) { "+Shift" } else { "" }, got.0, got.1, got.2));
+        got
+    };
+    for _ in 0..4 {
+        step(&mut h, &mut m, Key::Right, Mods::SHIFT);
+    }
+    let four = step(&mut h, &mut m, Key::Right, Mods::SHIFT);
+    let end = step(&mut h, &mut m, Key::End, Mods::SHIFT);
+    let back = step(&mut h, &mut m, Key::Left, Mods::SHIFT);
+    let down = step(&mut h, &mut m, Key::Down, Mods::SHIFT);
+    let home = step(&mut h, &mut m, Key::Home, Mods::SHIFT);
+    let up = step(&mut h, &mut m, Key::Up, Mods::SHIFT);
+    // The accept direction: a plain arrow is not the selectable's.
+    let walk = step(&mut h, &mut m, Key::Down, Mods::NONE);
+    for s in &steps {
+        println!("{s}");
+    }
+    let (l1, l2) = TWO.split_once('\n').unwrap();
+    assert_eq!(four, (true, Some(sel), Some("Hold ".to_owned())), "Shift+Right x5 from the start");
+    assert_eq!(end.2.as_deref(), Some(l1), "Shift+End: to the end of the first line");
+    assert_eq!(back.2.as_deref(), Some(&l1[..l1.len() - 1]), "Shift+Left: one back");
+    assert!(down.2.as_deref().is_some_and(|c| c.contains('\n') && c.len() > l1.len()), "Shift+Down: onto the second line, {:?}", down.2);
+    assert_eq!(home.2.as_deref(), Some(&TWO[..l1.len() + 1]), "Shift+Home: to the start of the second line");
+    // From the second line's start, a row up at the same x is the anchor.
+    assert_eq!(up, (true, Some(sel), None), "Shift+Up: back to the anchor at the first line's start");
+    assert!(down.2.as_deref().is_some_and(|c| c.len() < l1.len() + 1 + l2.len()), "Shift+Down kept an x, not the end: {:?}", down.2);
+    assert_ne!(walk.1, Some(sel), "a plain Down was taken by the selectable: arrows no longer walk focus ({walk:?})");
+}

@@ -2915,6 +2915,10 @@ fn bring<I: Invalidation>(s: &mut Side<I>, i: usize, right: bool) -> Option<(f32
 /// The keys a keyboard path may be: activation, and the navigation keys.
 const REACH_KEYS: [Key; 10] =
     [Key::Enter, Key::Space, Key::Up, Key::Down, Key::Left, Key::Right, Key::Home, Key::End, Key::PageUp, Key::PageDown];
+/// What a reach key is pressed with: alone, then with Shift, the way a
+/// selection is extended (M98/T98.20: `Selectable` owns only its shifted
+/// arrows, Home and End, so plain keys still walk focus).
+const REACH_MODS: [Mods; 2] = [Mods::NONE, Mods::SHIFT];
 /// The actions an action path may be.
 const REACH_ACTIONS: [Action; 5] = [Action::Default, Action::Increment, Action::Decrement, Action::Expand, Action::Collapse];
 
@@ -2922,8 +2926,73 @@ const REACH_ACTIONS: [Action; 5] = [Action::Default, Action::Increment, Action::
 /// the reason (M44's pointer-only decisions; T97.0's data).
 const REACH_EXEMPT: &[(&str, &str)] = &[
     ("colorpad", "a picker's popup (`Picker<KIND>`): its keyboard is its trigger's, whose arrows walk its cells and Enter chooses (M44/T44.10); the catalogue places one alone only to sweep its kind"),
-    ("selectable", "a press places or clears a text selection, which M44 decided is the pointer's (a drag); the keyboard selects with Shift and the arrows, and the Key cell holds that"),
 ];
+
+/// The Key cell's search on one side: focus `focusable` and try each key
+/// of [`REACH_KEYS`] under each of [`REACH_MODS`]; the first that **the
+/// control takes** and that changes the frame, with focus left in the
+/// control or dropped (a × that closes its toast takes focus with it).
+/// The control is the catalogue node `i` and the focused node's owner
+/// (it, or the nearest ancestor with an author id: a toast takes the Enter
+/// its × was sent), each with its parts; who took the key is the pass's
+/// record, as [`Side::taken_by`] reads it for an action.
+///
+/// A frame change alone was not the control's (M98/T98.20): with the
+/// selectable's shifted arm deleted the column stayed green, because a
+/// plain Up walked focus off it to the next control, and losing focus
+/// clears its selection. The walk is recorded as the focused node's take,
+/// so focus leaving the control is what tells it apart.
+fn reach_key<I: Invalidation>(s: &mut Side<I>, i: usize, right: bool, focusable: Option<usize>) -> Option<(Key, Mods)> {
+    bring(s, i, right);
+    let f = focusable?;
+    let mut owner = f;
+    while T[owner].wid.is_empty() && T[owner].parent != fulgurite::desc::NO_PARENT {
+        owner = T[owner].parent as usize;
+    }
+    let (node, owned) = (subtree_range(T, i), subtree_range(T, owner));
+    let mine = |n: usize| node.contains(&n) || owned.contains(&n);
+    let before = look_unfocused(s);
+    REACH_MODS.iter().flat_map(|&m| REACH_KEYS.iter().map(move |&k| (k, m))).find(|&(k, m)| {
+        s.focus(f);
+        let taker = s.key_taken_by(k, m);
+        let stayed = s.h.input.focus.is_none_or(|n| mine(n as usize));
+        taker.is_some_and(|n| mine(n as usize)) && stayed && look_unfocused(s) != before
+    })
+}
+
+impl<I: Invalidation> Side<I> {
+    /// **Press `k` with `mods` held and answer who took it**: the press
+    /// through `pass::dispatch_overlaid_into`, as [`Side::taken_by`] posts an
+    /// action, then the release and the modifiers' release through the
+    /// host.
+    fn key_taken_by(&mut self, k: Key, mods: Mods) -> Option<u32> {
+        self.h.input.mods = mods;
+        let ev = Event::Key { key: k, down: true };
+        let mut consumed = fulgurite::pass::Consumed::default();
+        let mark = consumed.mark();
+        let h = &mut self.h;
+        let _ = fulgurite::pass::dispatch_overlaid_into(&mut h.app, &h.styles, &mut h.states, &mut h.input, &h.driver.overlays, &ev, &mut consumed);
+        let taker = consumed.taker_since(mark);
+        h.invalidate_all();
+        self.pump();
+        self.h.post(Event::Key { key: k, down: false });
+        self.pump();
+        self.h.input.mods = Mods::NONE;
+        self.h.invalidate_all();
+        self.pump();
+        self.pump();
+        taker
+    }
+}
+
+/// **Kinds with a keyboard path and no action path, by design**, with the
+/// reason (M98/T98.20). The Act cell is held *red* for each: an action
+/// that starts changing the frame makes the entry stale, and a stale
+/// entry fails, so the reason stays what happens (rule 1 of the plan).
+const REACH_ACT_EXEMPT: &[(&str, &str)] = &[(
+    "selectable",
+    "a reader selects text with the keys it sends (Shift and the arrows, Home and End, which the Key cell holds) and copies with Ctrl+C; the core's `Action` has no selection variant, and no action of the column selects, which this entry holds",
+)];
 
 /// **Reach** — M97/T97.0's column, built for T97.7 (R-k-widgets-other-5):
 /// a control with a pointer path has a keyboard and an action path.
@@ -2933,8 +3002,9 @@ const REACH_EXEMPT: &[(&str, &str)] = &[
 /// and release are handled and change the frame, read with nothing
 /// focused and nothing hovered. For each, from a fresh pair:
 /// - **Key**: the focusable node at the press (the hit, or its nearest
-///   focusable ancestor), focused, then some key of [`REACH_KEYS`] changes
-///   the frame;
+///   focusable ancestor), focused, then some key of [`REACH_KEYS`], alone
+///   or with Shift ([`REACH_MODS`]), is taken by the control, leaves focus
+///   in it (or nowhere) and changes the frame ([`reach_key`], M98/T98.20);
 /// - **ActDefault**: some action of [`REACH_ACTIONS`] posted to that node
 ///   (or to the hit, when nothing there is focusable) changes the frame.
 #[test]
@@ -2975,24 +3045,11 @@ fn reach() {
             let focusable = T[f].is_focusable().then_some(f);
             // The keyboard path.
             let mut p = Pair::new(vec![]);
-            let keyed = each!(p, s => {
-                bring(s, i, right);
-                match focusable {
-                    None => None,
-                    Some(f) => {
-                        let before = look_unfocused(s);
-                        REACH_KEYS.iter().find(|&&k| {
-                            s.focus(f);
-                            s.key(k);
-                            look_unfocused(s) != before
-                        }).copied()
-                    }
-                }
-            });
+            let keyed = (reach_key(&mut p.b, i, right, focusable), reach_key(&mut p.e, i, right, focusable));
             for (side, k) in [("boundaries", keyed.0), ("everything", keyed.1)] {
                 out.case(Rl::Reach, V::Key, k.is_none().then(|| match focusable {
                     None => format!("{side}: {who}: no focusable node at the press"),
-                    Some(f) => format!("{side}: {who}: focused node {f}, no key of {REACH_KEYS:?} changed the frame"),
+                    Some(f) => format!("{side}: {who}: focused node {f}, no key of {REACH_KEYS:?}, alone or with Shift, was taken by the control and changed the frame"),
                 }));
             }
             // The action path.
@@ -3006,8 +3063,17 @@ fn reach() {
                     look_unfocused(s) != before
                 }).copied()
             });
+            let act_exempt = REACH_ACT_EXEMPT.iter().find(|(k, _)| *k == kind);
             for (side, a) in [("boundaries", acted.0), ("everything", acted.1)] {
-                out.case(Rl::Reach, V::ActDefault, a.is_none().then(|| format!("{side}: {who}: no action of {REACH_ACTIONS:?} on node {target} changed the frame")));
+                let fail = match act_exempt {
+                    Some((_, why)) if a.is_none() => {
+                        println!("  act exempt: {side}: {who}: {why}");
+                        None
+                    }
+                    Some(_) => Some(format!("{side}: {who}: REACH_ACT_EXEMPT lists {kind:?}, and {a:?} on node {target} changed the frame: remove the entry")),
+                    None => a.is_none().then(|| format!("{side}: {who}: no action of {REACH_ACTIONS:?} on node {target} changed the frame")),
+                };
+                out.case(Rl::Reach, V::ActDefault, fail);
             }
         }
     }

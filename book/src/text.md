@@ -171,7 +171,9 @@ and `docs/results-embedded.md` (M80/T80.3).
 A `Label` paints text; a `Selectable` is a label a reader can select and
 copy. It takes focus, a press puts the caret, a drag extends the
 selection, a double press takes a word and a triple press (or Ctrl+A)
-the whole text, and losing focus clears it. The copy is the window's
+the whole text, and losing focus clears it. From the keyboard, Shift
+with the arrows, Home or End extends the selection from the caret, and a
+plain arrow still moves focus on. The copy is the window's
 ordinary Ctrl+C, because the widget answers the same question a text
 field does — "what is selected?" — at the one node it shares with its
 label. Ctrl+X copies too, and deletes nothing: the text is not the

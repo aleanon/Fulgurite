@@ -2107,6 +2107,28 @@ decision.
   label set and not published, red on `Modal`. `Application` and
   `TextRun` left `scripts/doc-identifiers.allow`, live tokens now.
 
+- **T98.20, R-m-widgets-text-3: Q7 (a), and the reach column could not
+  see it until it asked who took the key.** `Selectable` extends its
+  selection with Shift and Left, Right, Up, Down, Home or End while
+  focused (`Selectable::moved`: a grapheme, the row's ends, the nearest
+  offset a row away at the caret's x, all through `offset_at`); only the
+  shifted keys are its, so a plain arrow still walks the group
+  (`tests/selectable.rs`, `the_keyboard_extends_a_selection_and_arrows_still_walk`,
+  holds both). **Deleting the exemption row left the column green with
+  the arm deleted too**: the Key cell asked only that some key changed the
+  frame, and a plain Up walked focus off the selectable, whose selection
+  clears on blur. So the cell now tries each key alone and with Shift
+  (`REACH_MODS`) and passes a key only if the pass records the control
+  as its taker (the catalogue node or the focused node's owner, with its
+  parts: a toast takes the Enter its × was sent) and focus stays in the
+  control or goes nowhere (`reach_key`). With the arm deleted that is 4
+  failures, the selectable at both press points under both strategies;
+  with it, 0 of 54. **A departure:** with the row gone the Act cell went
+  red on the selectable (no `Action` selects text; the core has no
+  selection variant), so `REACH_ACT_EXEMPT` holds that by reason, and an
+  entry whose action starts changing the frame fails as stale. Plant
+  (build): `reach-selectable-shift`.
+
 ## Appendix — every finding, its task and its status
 
 <!-- ledger:start -->

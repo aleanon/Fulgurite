@@ -41,12 +41,16 @@ use fulgurite::widget::{Node, Widget};
 
 use crate::ops::Label;
 
-/// A [`Label`] whose text can be selected with the pointer and copied.
+/// A [`Label`] whose text can be selected with the pointer or the
+/// keyboard, and copied.
 ///
 /// A press puts the caret where it landed, a drag (under the pointer
 /// capture a consumed press takes) extends the selection, a double press
 /// selects the word under it (`edit::word_at`), a triple press or Ctrl+A
-/// (Cmd+A) the whole text, and losing focus clears it. The selection is
+/// (Cmd+A) the whole text, and losing focus clears it. While it is
+/// focused, Shift with Left, Right, Up, Down, Home or End moves the caret
+/// and keeps the anchor (M98/T98.20); a plain arrow is not its, and walks
+/// the focus group. The selection is
 /// tinted behind the run (the label's ground first, then the tint, then
 /// the glyphs, through `Label`'s paint split).
 ///
@@ -205,6 +209,43 @@ impl<S: TextStorage> Selectable<S> {
             }
         }
         best.1
+    }
+
+    /// **Where a shifted key puts the caret** — M98/T98.20
+    /// (R-m-widgets-text-3, Q7 (a)): Left and Right a grapheme, Home and
+    /// End the ends of the caret's row, Up and Down the nearest offset a
+    /// row above or below at the caret's x, each through
+    /// [`offset_at`](Self::offset_at), the press's own rule. With no
+    /// clusters (the stand-in), Home and Up go to the start and End and
+    /// Down to the end of the one row.
+    fn moved(&self, key: Key) -> usize {
+        let t = self.label.shown().0;
+        let caret = self.caret.min(t.len());
+        match key {
+            Key::Left => return crate::edit::prev_boundary(t, caret).unwrap_or(caret),
+            Key::Right => return crate::edit::next_boundary(t, caret).unwrap_or(caret),
+            _ => {}
+        }
+        // The caret's row and x: the cluster at its byte, else the last
+        // one before it.
+        let Some(c) = self.clusters.iter().rev().find(|c| c.byte as usize <= caret) else {
+            return if matches!(key, Key::Home | Key::Up) { 0 } else { t.len() };
+        };
+        let (pitch, top) = self.rows;
+        let line = fulgurite::cx::line_u32(c.line) as f32;
+        let x = if c.byte as usize == caret { c.x } else { self.line_ends.get(c.line as usize).copied().unwrap_or(c.x) };
+        let row = |l: f32| top + (l + 0.5) * pitch;
+        match key {
+            Key::Home => self.offset_at(-1.0e6, row(line)),
+            Key::End => self.offset_at(1.0e6, row(line)),
+            Key::Up if line > 0.0 => self.offset_at(x, row(line - 1.0)),
+            Key::Up => 0,
+            Key::Down => {
+                let last = self.clusters.last().map_or(0, |l| fulgurite::cx::line_u32(l.line)) as f32;
+                if line < last { self.offset_at(x, row(line + 1.0)) } else { t.len() }
+            }
+            _ => caret,
+        }
     }
 
     /// The selection as rects, `(x0, x1, line)` in the content box: a
@@ -420,7 +461,8 @@ impl<S: TextStorage> Node for Selectable<S> {
         self.label.paint_run(st, i, out, fulgurite::style::TextLook::START);
     }
 
-    /// Press, drag, double and triple press, Ctrl+A, and a lost focus.
+    /// Press, drag, double and triple press, Ctrl+A, Shift with the
+    /// arrows, Home and End, and a lost focus.
     /// Returns `true` only when the selection or the caret moved (a press
     /// always claims the gesture, so the drag that follows is this node's).
     fn on_event(&mut self, ev: &Event, cx: &EventCtx) -> bool {
@@ -451,6 +493,18 @@ impl<S: TextStorage> Node for Selectable<S> {
             }
             Event::Key { key: Key::Char('a'), down: true } if cx.mods.has(Mods::CTRL) || cx.mods.has(Mods::META) => {
                 self.select_all();
+                true
+            }
+            // **Shift and the arrows, Home and End extend the selection**
+            // while focused (M98/T98.20, Q7 (a)): the caret moves, the
+            // anchor stays. Only the shifted keys are this node's, so a
+            // plain arrow still walks focus through the group; a shifted
+            // one is taken even where the caret cannot move, so it does
+            // not walk focus away mid-selection.
+            Event::Key { key: k @ (Key::Left | Key::Right | Key::Up | Key::Down | Key::Home | Key::End), down: true }
+                if cx.mods.has(Mods::SHIFT) =>
+            {
+                self.caret = self.moved(*k);
                 true
             }
             Event::Key { key: Key::Escape, down: true } => self.clear_selection(),

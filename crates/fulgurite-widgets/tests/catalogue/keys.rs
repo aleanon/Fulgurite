@@ -55,7 +55,7 @@ pub const KEY_ROWS: &[Row] = &[
     r("radio", false, NONE, NONE, "a radio's arrows move the selection by moving focus through its group (toggle.rs, M57/B13)"),
     r("collapsible", false, NONE, NONE, GROUP),
     r("chip", false, NONE, NONE, GROUP),
-    r("selectable", false, NONE, NONE, GROUP),
+    r("selectable", false, NONE, NONE, "takes no plain navigation key: its arrows walk its group (pass.rs, T15.6), its page keys are a scroller's; Shift with the arrows, Home and End extends its selection (selectable.rs, M98/T98.20), which the reach column holds"),
     // A closable toast's × (M97/T97.7): Enter and Space close it.
     r("toast-close", false, NONE, NONE, GROUP),
     r("slider", false, ALL, NONE, "slider.rs: arrows move the value, the page keys by a tenth, Home and End to the ends"),
