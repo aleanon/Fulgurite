@@ -145,8 +145,7 @@ fn a_release_below_the_last_row_chooses_nothing() {
     assert_eq!(l.take_picked(), Some(3), "a release on the last row did not choose it");
 }
 
-/// The filter is ASCII-case-insensitive, and it says so rather than
-/// pretending to be Unicode-correct.
+/// The filter ignores case and matches anywhere.
 #[test]
 fn the_filter_ignores_ascii_case_and_matches_anywhere() {
     let mut l = OptionList::new(OPTS);
@@ -154,6 +153,56 @@ fn the_filter_ignores_ascii_case_and_matches_anywhere() {
     assert_eq!(l.shown(), 2, "`ap` should match Apple and apricot, got {}", l.shown());
     l.filter("RR");
     assert_eq!(l.shown(), 1, "`RR` should match Cherry, got {}", l.shown());
+}
+
+/// **One case fold for every search** — M98/T98.36 (R-m-widgets-other-3,
+/// Q13). The filter folded ASCII only while type-ahead (`find_prefix`)
+/// folded each character, so `"öl"` found nothing in `"Ölberg"` that `'ö'`
+/// found by type-ahead. Both fold character by character now, each by its
+/// `to_lowercase` sequence. A character whose lowercase is several
+/// (`İ`, U+0130, to `i̇`) matches only the same sequence, not the plain
+/// `i` (`"izm"` finds nothing, `"İZM"` finds İzmir); and the folded lengths differ from the bytes (`"ß"` is two bytes,
+/// `"ẞ"` three), so no length guard may refuse a needle longer in bytes.
+/// Each case prints what it matched beside what it wants.
+#[test]
+fn the_filter_and_type_ahead_share_one_case_fold() {
+    fn shown(l: &OptionList) -> Vec<String> {
+        (0..l.shown()).filter_map(|k| l.nth_shown(k)).map(|i| l.option(i).to_owned()).collect()
+    }
+    let mut l = OptionList::new(["Ölberg", "Zürich", "Oslo", "İzmir"]);
+    let mut wrong = Vec::new();
+    for (needle, want) in [
+        ("öl", vec!["Ölberg"]),
+        ("ÖL", vec!["Ölberg"]),
+        ("ZÜR", vec!["Zürich"]),
+        ("zür", vec!["Zürich"]),
+        ("o", vec!["Oslo"]),
+        ("İZM", vec!["İzmir"]),
+        ("izm", vec![]),
+    ] {
+        l.filter(needle);
+        let got = shown(&l);
+        println!("  filter {needle:?}: {got:?} (want {want:?})");
+        if got != want {
+            wrong.push(format!("filter {needle:?}: {got:?}, want {want:?}"));
+        }
+    }
+    let mut ss = OptionList::new(["Straße", "Strasse"]);
+    ss.filter("STRAẞE");
+    let got = shown(&ss);
+    println!("  filter \"STRAẞE\" (longer in bytes than \"Straße\"): {got:?} (want [\"Straße\"])");
+    if got != ["Straße"] {
+        wrong.push(format!("filter STRAẞE: {got:?}, want [Straße]"));
+    }
+    l.filter("");
+    for (ch, want) in [('ö', Some(0)), ('Ö', Some(0)), ('z', Some(1)), ('İ', Some(3)), ('i', None)] {
+        let got = l.find_prefix(ch, None);
+        println!("  find_prefix({ch:?}): {got:?} (want {want:?})");
+        if got != want {
+            wrong.push(format!("find_prefix({ch:?}): {got:?}, want {want:?}"));
+        }
+    }
+    assert!(wrong.is_empty(), "the searches do not share one fold: {wrong:#?}");
 }
 
 /// **An empty filter shows everything.** One that hid every row when the

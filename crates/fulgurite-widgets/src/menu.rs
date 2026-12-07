@@ -302,6 +302,7 @@ fn write_accel(s: &mut String, key: Key, mods: Mods) {
         }
     }
     match key {
+        // fold: display, not a search: a shortcut's letter is shown in capitals, as every menu shows it
         Key::Char(c) => s.extend(c.to_uppercase()),
         Key::F(n) => {
             let _ = write!(s, "F{n}");

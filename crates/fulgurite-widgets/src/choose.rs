@@ -307,12 +307,13 @@ impl<const N: usize, S: TextStorage> OptionList<N, S> {
     }
 
     /// The first shown option whose text starts with `ch`, after `from`,
-    /// wrapping — type-ahead (M57/B20).
+    /// wrapping — type-ahead (M57/B20), under the filter's fold
+    /// (`same_fold`).
     pub fn find_prefix(&self, ch: char, from: Option<usize>) -> Option<usize> {
         let n = self.count;
         let start = from.map_or(0, |f| f + 1);
         (0..n).map(|k| (start + k) % n).find(|&k| {
-            self.shown[k] && self.options[k].as_ref().chars().next().is_some_and(|c| c.to_lowercase().eq(ch.to_lowercase()))
+            self.shown[k] && self.options[k].as_ref().chars().next().is_some_and(|c| same_fold(c, ch))
         })
     }
 
@@ -368,19 +369,32 @@ impl<const N: usize, S: TextStorage> OptionList<N, S> {
     }
 }
 
-/// `needle` in `hay`, ASCII-case-insensitively.
+/// **The one case fold every search here uses** — M98/T98.36
+/// (R-m-widgets-other-3, Q13): two characters are the same when they are
+/// equal or their `to_lowercase` sequences are. A character whose
+/// lowercase is several (`İ`, U+0130) matches only a character with the
+/// same sequence, never the plain `i` it begins with.
 ///
-/// ASCII only, and that is a limit rather than an oversight: a
-/// Unicode-correct fold needs tables this crate does not carry, and
-/// `docs/plan-embedded.md`'s tiering is why it does not. A filter that
-/// missed a non-ASCII letter is a worse answer than one that says so.
+/// It replaced an ASCII-only fold that `contains_fold` recorded as "a
+/// limit rather than an oversight", tied to `docs/plan-embedded.md`'s
+/// tiering; but type-ahead (`find_prefix`) already called
+/// `char::to_lowercase`, so the case tables were linked wherever a chooser
+/// is, and no firmware links a chooser. The filter missed `"öl"` in
+/// `"Ölberg"` that type-ahead found (`tests/choose.rs`).
+pub(crate) fn same_fold(a: char, b: char) -> bool {
+    a == b || a.to_lowercase().eq(b.to_lowercase())
+}
+
+/// `needle` in `hay`, character by character under `same_fold`. No
+/// length guard: folded lengths are not byte lengths (`"ẞ"` is three
+/// bytes and matches `"ß"`'s two).
 fn contains_fold(hay: &str, needle: &str) -> bool {
-    let (h, n) = (hay.as_bytes(), needle.as_bytes());
-    if n.is_empty() || n.len() > h.len() {
-        return n.is_empty();
+    if needle.is_empty() {
+        return true;
     }
-    (0..=h.len() - n.len()).any(|i| {
-        (0..n.len()).all(|j| h[i + j].eq_ignore_ascii_case(&n[j]))
+    hay.char_indices().any(|(i, _)| {
+        let mut h = hay[i..].chars();
+        needle.chars().all(|n| h.next().is_some_and(|c| same_fold(c, n)))
     })
 }
 
