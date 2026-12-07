@@ -31,6 +31,10 @@
 //!
 //! The counter is per thread, and this file is its own binary with one
 //! test, so a sibling cannot move it (R-k-close-12).
+// A test target is its own crate root, so the library's Android allow of
+// `missing_const_for_thread_local` does not reach it (R-g-close-62;
+// the reason is at the library root's attribute, R-g-close-54).
+#![cfg_attr(target_os = "android", allow(clippy::missing_const_for_thread_local))]
 
 mod catalogue;
 
