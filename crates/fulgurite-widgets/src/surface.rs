@@ -982,13 +982,17 @@ impl<S: TextStorage> Node for Toast<S> {
     }
 
     /// The ×'s band answers with the ×'s node, so a press there focuses it
-    /// as a press on any control does; the rest is the toast's.
+    /// as a press on any control does; the rest is the toast's. `local` is
+    /// in the frame of the node answered, as `Hit::local` says: from the
+    /// ×'s origin over the × (M98/T98.21, R-m-widgets-other-5; it was the
+    /// toast's, about 52 px past the ×'s own).
     fn hit(&self, st: &[NodeState], i: usize, x: f32, y: f32) -> Option<fulgurite::Hit> {
         if !fulgurite::hit::contains(&st[i], x, y) {
             return None;
         }
-        let local = Point { x: x - st[i].pos.x, y: y - st[i].pos.y };
-        let node = if self.on_x(local.x) && st[i + Self::CLOSE].size.w > 0.0 { i + Self::CLOSE } else { i };
+        let on_x = self.on_x(x - st[i].pos.x) && st[i + Self::CLOSE].size.w > 0.0;
+        let node = if on_x { i + Self::CLOSE } else { i };
+        let local = Point { x: x - st[node].pos.x, y: y - st[node].pos.y };
         Some(fulgurite::Hit { node: node as u32, inner: None, local })
     }
 

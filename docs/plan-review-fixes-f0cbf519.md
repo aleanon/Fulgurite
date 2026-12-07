@@ -2129,6 +2129,28 @@ decision.
   entry whose action starts changing the frame fails as stale. Plant
   (build): `reach-selectable-shift`.
 
+- **T98.21, R-m-widgets-other-5: the hit column, and how it opens a
+  popup.** `event_matrix.rs`'s `hit` sweeps 25 points over every drawn
+  catalogue node at widths 40, 90 and 800 (the page scrolled by half a
+  view at a time), and again with each popup open, over that overlay's
+  nodes and the page: 26,241 points on a side, 52,482 cases, in about
+  45 s. Red: 570 answers, all `toast-close` with `local` in the toast's
+  frame (for example (10.0, 0.5) where its own origin gives (6.0, 0.5)).
+  `Toast::hit` now frames `local` at the node it answers. `HIT_ALLOWED`
+  holds `labelled` and `searchfield` by reason, and an entry no case
+  meets fails (a planted stale entry added one failure). **A departure in
+  the opening:** the plan said "with each popup open" and named no way
+  to open them. `Action::Expand` on a focusable node or its parent opens
+  the choosers, the pickers and the menu bar; `ContextMenu` opens the
+  page's menu (from every node, so a popup set already swept at a width
+  is not swept again); the `Select` and the three veils are opened as an
+  application does (`DIRECT_OPENERS`), and the tooltip by a resting
+  pointer and the host's `Linger`. Thirteen popups a width, every one of
+  the catalogue's. The column is `Rl::Hit`, judged on the PointerDown
+  row; the other pointer rows are `Na` (same hit test, or a capture),
+  and every non-pointer row says it is routed by no point. Plant
+  (build): `hit-toast-local`.
+
 ## Appendix — every finding, its task and its status
 
 <!-- ledger:start -->

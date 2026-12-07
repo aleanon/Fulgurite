@@ -120,6 +120,14 @@
 //!   is red on the drag along the other. Kinds whose release acts off the
 //!   node by design are `RELEASE_OFF_ACTS`, with the reason; a point where
 //!   a release with no press acts is set aside, as the cancel sweep does.
+//! - **hit** — a point is answered by a node that contains it, in that
+//!   node's frame (M98/T98.21, R-m-widgets-other-5): at window widths 40,
+//!   90 and 800, with nothing open and with each popup open, 25 points
+//!   over every drawn catalogue node (and every node of each open
+//!   overlay) asked of `pass::hit_test_overlaid`. An answer with no inner
+//!   part must contain the point and carry `Hit::local` from its own
+//!   origin; `HIT_ALLOWED` holds the two kinds that answer a part for a
+//!   point beside it, each reason held by a case that met it.
 //!
 //! Beside the table, one sweep over a variant the table does not cross:
 //! **cancel** (M97/T97.10, [`cancel`]) — a press, a drag and a
@@ -537,9 +545,10 @@ enum Rl {
     Reach,
     Bubble,
     DragOff,
+    Hit,
 }
 
-const RULES: [Rl; 12] = [Rl::Trap, Rl::Live, Rl::Reveal, Rl::Rehover, Rl::Filter, Rl::Marked, Rl::Own, Rl::Layout, Rl::Paint, Rl::Reach, Rl::Bubble, Rl::DragOff];
+const RULES: [Rl; 13] = [Rl::Trap, Rl::Live, Rl::Reveal, Rl::Rehover, Rl::Filter, Rl::Marked, Rl::Own, Rl::Layout, Rl::Paint, Rl::Reach, Rl::Bubble, Rl::DragOff, Rl::Hit];
 
 /// **The host's entries that are not events** (M98/T98.0): composition,
 /// paste, the caret and copy queries, and the resets a window makes. Each
@@ -715,13 +724,14 @@ struct Row {
     reach: C,
     bubble: C,
     drag_off: C,
+    hit: C,
 }
 
 impl Row {
     /// A row no rule applies to, for one reason that holds for every rule
     /// (the input reaches no node, or no host sends it).
     const fn na(why: &'static str) -> Row {
-        Row { trap: Na(why), live: Na(why), reveal: Na(why), rehover: Na(why), filter: Na(why), marked: Na(why), own: Na(why), layout: Na(why), paint: Na(why), reach: Na(why), bubble: Na(why), drag_off: Na(why) }
+        Row { trap: Na(why), live: Na(why), reveal: Na(why), rehover: Na(why), filter: Na(why), marked: Na(why), own: Na(why), layout: Na(why), paint: Na(why), reach: Na(why), bubble: Na(why), drag_off: Na(why), hit: Na(why) }
     }
 
     fn get(&self, r: Rl) -> C {
@@ -738,6 +748,7 @@ impl Row {
             Rl::Reach => self.reach,
             Rl::Bubble => self.bubble,
             Rl::DragOff => self.drag_off,
+            Rl::Hit => self.hit,
         }
     }
 }
@@ -763,6 +774,8 @@ const PER_ACTION_REACH: &str = "one of `REACH_ACTIONS`, judged together in the A
 const ACT_REHOVER: &str = "a re-hover follows any focus input that moved content by one path (the pump's re-hover after `reveal_owed`), whichever action it was: the ActDefault and ActFocus cells judge it";
 const SCROLLS_BY_INTENT: &str = "scrolls by intent; revealing would undo it";
 const NOT_ACTION: &str = "not an action: the bubble column judges an action its target declined; a press, key or character that bubbles is each container's to refuse (`ctx.target`, M57/A4), and its walk out of a modal is the trap's";
+const NOT_POINTED: &str = "routed by no point (to the focus, a named node or none): the hit column judges what a point is answered with";
+const SAME_HIT: &str = "routed by the hit test the PointerDown cell judges (or, under a capture, to the captured node with its own local)";
 const NOT_RELEASE: &str = "not a release: the drag-off column judges where a pointer's release lands";
 const DRAG_SETUP: &str = "the drag-off column's press and drag, its setup; the release is what it judges (the PointerUp cell)";
 const BUBBLES_DEFAULT: &str = "bubbles by design: pass 2 runs the nearest ancestor's activation handler for a default action its target declined, as a click on a button's label activates the button (held by `bubble`'s count of such cases)";
@@ -787,6 +800,7 @@ fn ev_row(k: EventKind) -> Row {
             reach: Na(REACH_FROM),
             bubble: Na(NOT_ACTION),
             drag_off: Na(DRAG_SETUP),
+            hit: By("hit"),
         },
         E::PointerUp => Row {
             trap: By("trap"),
@@ -801,6 +815,7 @@ fn ev_row(k: EventKind) -> Row {
             reach: Na(REACH_FROM),
             bubble: Na(NOT_ACTION),
             drag_off: By("drag_off"),
+            hit: Na(SAME_HIT),
         },
         E::PointerMove => Row {
             trap: By("trap"),
@@ -815,6 +830,7 @@ fn ev_row(k: EventKind) -> Row {
             reach: Na(REACH_NOT),
             bubble: Na(NOT_ACTION),
             drag_off: Na(DRAG_SETUP),
+            hit: Na(SAME_HIT),
         },
         E::Scroll => Row {
             trap: By("trap"),
@@ -829,6 +845,7 @@ fn ev_row(k: EventKind) -> Row {
             reach: Na(REACH_NOT),
             bubble: Na(NOT_ACTION),
             drag_off: Na(NOT_RELEASE),
+            hit: Na(SAME_HIT),
         },
         E::Key => Row {
             trap: By("trap"),
@@ -843,6 +860,7 @@ fn ev_row(k: EventKind) -> Row {
             reach: By("reach"),
             bubble: Na(NOT_ACTION),
             drag_off: Na(NOT_RELEASE),
+            hit: Na(NOT_POINTED),
         },
         E::Text => Row {
             trap: By("trap"),
@@ -857,6 +875,7 @@ fn ev_row(k: EventKind) -> Row {
             reach: Na(REACH_NOT),
             bubble: Na(NOT_ACTION),
             drag_off: Na(NOT_RELEASE),
+            hit: Na(NOT_POINTED),
         },
         // A cancel goes to the capture and activates nothing (T44.4);
         // pressed inside the modal and cancelled there, it must change
@@ -874,6 +893,7 @@ fn ev_row(k: EventKind) -> Row {
             reach: Na(REACH_NOT),
             bubble: Na(NOT_ACTION),
             drag_off: Na("the drag-off column's control: a release off the pressed node must do what a cancel there does"),
+            hit: Na(NOT_POINTED),
         },
         E::PointerLeft => Row {
             // M98/T98.0: no walk to bound. It goes to `track_hover`'s leave,
@@ -892,6 +912,7 @@ fn ev_row(k: EventKind) -> Row {
             reach: Na(REACH_NOT),
             bubble: Na(NOT_ACTION),
             drag_off: Na(NOT_RELEASE),
+            hit: Na(NOT_POINTED),
         },
         E::Hover | E::Leave => Row::na(SYNTH_ONE),
         // Delivered by `tell_focus` through `pass::deliver`, which walks
@@ -920,6 +941,7 @@ fn ev_row(k: EventKind) -> Row {
             reach: Na("promoted to a press and a release: the PointerDown and PointerUp rows'"),
             bubble: Na(NOT_ACTION),
             drag_off: Na("promoted to the pointer's press, move and release: the PointerUp cell's"),
+            hit: Na("promoted to the pointer's press, move and release, which the hit test routes: the PointerDown cell's"),
         },
         E::Modifiers => Row::na("modifier state: `dispatch_at` keeps it in `input.mods` and returns before any node is asked"),
         E::Action => Row::na(AS_ACTIONS),
@@ -948,6 +970,7 @@ fn act_row(k: ActionKind) -> Row {
             reach: By("reach"),
             bubble: Na(BUBBLES_DEFAULT),
             drag_off: Na(NOT_RELEASE),
+            hit: Na(NOT_POINTED),
         },
         A::Focus => Row {
             trap: By("trap"),
@@ -962,6 +985,7 @@ fn act_row(k: ActionKind) -> Row {
             reach: Na("focus is the keyboard path's first step, judged in the Key cell"),
             bubble: Na("dispatch's own: the Action arm focuses its target, if focusable, and returns before any node is asked, so nothing walks; what it pushes is the reveal's scroller, which the reveal column judges"),
             drag_off: Na(NOT_RELEASE),
+            hit: Na(NOT_POINTED),
         },
         A::Increment | A::Decrement | A::SetValue | A::Expand | A::Collapse => Row {
             trap: By("trap"),
@@ -979,6 +1003,7 @@ fn act_row(k: ActionKind) -> Row {
             reach: if matches!(k, A::SetValue) { Na(REACH_NOT) } else { Na(PER_ACTION_REACH) },
             bubble: By("bubble"),
             drag_off: Na(NOT_RELEASE),
+            hit: Na(NOT_POINTED),
         },
         A::ContextMenu => Row {
             trap: By("trap"),
@@ -993,6 +1018,7 @@ fn act_row(k: ActionKind) -> Row {
             reach: Na(REACH_NOT),
             bubble: Na(BUBBLES_CONTEXT),
             drag_off: Na(NOT_RELEASE),
+            hit: Na(NOT_POINTED),
         },
         A::ScrollPage => Row {
             trap: By("trap"),
@@ -1007,6 +1033,7 @@ fn act_row(k: ActionKind) -> Row {
             reach: Na(REACH_NOT),
             bubble: By("bubble"),
             drag_off: Na(NOT_RELEASE),
+            hit: Na(NOT_POINTED),
         },
     }
 }
@@ -1029,6 +1056,7 @@ fn host_row(h: HostEntry) -> Row {
             reach: Na(REACH_NOT),
             bubble: Na(NOT_ACTION),
             drag_off: Na(NOT_RELEASE),
+            hit: Na(NOT_POINTED),
         },
         H::Paste => Row {
             trap: By("trap"),
@@ -1043,6 +1071,7 @@ fn host_row(h: HostEntry) -> Row {
             reach: Na(REACH_NOT),
             bubble: Na(NOT_ACTION),
             drag_off: Na(NOT_RELEASE),
+            hit: Na(NOT_POINTED),
         },
         H::Caret | H::Copy => Row { live: By("live"), ..Row::na(QUERY) },
         H::Resize => Row {
@@ -1058,6 +1087,7 @@ fn host_row(h: HostEntry) -> Row {
             reach: Na(NOT_INPUT),
             bubble: Na(NOT_ACTION),
             drag_off: Na(NOT_RELEASE),
+            hit: Na(NOT_POINTED),
         },
         H::Scale | H::Insets | H::Density => Row {
             trap: Na(NOT_INPUT),
@@ -1072,6 +1102,7 @@ fn host_row(h: HostEntry) -> Row {
             reach: Na(NOT_INPUT),
             bubble: Na(NOT_ACTION),
             drag_off: Na(NOT_RELEASE),
+            hit: Na(NOT_POINTED),
         },
     }
 }
@@ -2778,6 +2809,248 @@ fn paint() {
     println!("paint: {judged} boxes judged on one side over widths {WIDTHS:?}");
     assert!(judged >= 200, "setup: only {judged} boxes judged");
     out.finish("paint");
+}
+
+/// **Answers a point may get from a node other than one containing it**,
+/// with the reason (M98/T98.21, R-m-widgets-other-5). Keyed by the kind
+/// of the owner (the answered node or an ancestor of it) whose box holds
+/// the point; each entry must be met by some case of the sweep, or it is
+/// stale and fails.
+const HIT_ALLOWED: &[(&str, &str)] = &[
+    ("labelled", "a `Labelled` answers its control for a press on its label, so a click on the words toggles the box (documented on `Labelled`)"),
+    ("searchfield", "a `SearchField` answers its input for a press on its magnifier, so a click there puts the caret in the field"),
+];
+
+/// Where a node is probed: a 5 x 5 grid over its box, from 0.5 px inside
+/// each edge.
+fn hit_points(st: &fulgurite::NodeState) -> impl Iterator<Item = (f32, f32)> {
+    let (p, z) = (st.pos, st.size);
+    let at = |o: f32, l: f32, k: usize| match k {
+        0 => o + 0.5,
+        4 => o + l - 0.5,
+        k => o + l * k as f32 / 4.0,
+    };
+    (0..5).flat_map(move |a| (0..5).map(move |b| (at(p.x, z.w, a), at(p.y, z.h, b))))
+}
+
+/// One side's sweep of `nodes` as the frame stands: every grid point of
+/// each drawn node inside the page's view, answered by
+/// `pass::hit_test_overlaid` (what a press is routed by). An answer with
+/// no inner part must contain the point, and its `local` must be the
+/// point less the answered node's position. Returns (points judged,
+/// allowance kinds met).
+fn hit_sweep<I: Invalidation>(s: &Side<I>, tag: &str, nodes: &[usize], out: &mut Out, met: &mut std::collections::BTreeSet<&'static str>) -> usize {
+    use fulgurite::event::App as _;
+    let v = s.view();
+    let mut judged = 0;
+    for &i in nodes {
+        let st = s.h.states[i];
+        if !s.h.styles[i].visible || st.size.w <= 0.0 || st.size.h <= 0.0 {
+            continue;
+        }
+        for (x, y) in hit_points(&st) {
+            if !(v[0]..v[2]).contains(&x) || !(v[1]..v[3]).contains(&y) {
+                continue;
+            }
+            let Some(h) = fulgurite::pass::hit_test_overlaid(s.h.app.tree(), &s.h.states, &s.h.driver.overlays, x, y) else { continue };
+            if h.inner.is_some() {
+                continue;
+            }
+            judged += 1;
+            let n = h.node as usize;
+            let a = s.h.states[n];
+            let inside = fulgurite::hit::contains(&a, x, y);
+            let want = (x - a.pos.x, y - a.pos.y);
+            let framed = (h.local.x - want.0).abs() < 0.01 && (h.local.y - want.1).abs() < 0.01;
+            if inside && framed {
+                out.case(Rl::Hit, V::Down, None);
+                continue;
+            }
+            // An allowance: an owner of the answer whose box holds the point.
+            let mut k = n;
+            let owner = loop {
+                if let Some(&(kind, _)) = HIT_ALLOWED.iter().find(|(kd, _)| *kd == s.h.app.ui.node(k).kind_name()) {
+                    if fulgurite::hit::contains(&s.h.states[k], x, y) && framed {
+                        break Some(kind);
+                    }
+                }
+                if T[k].parent == fulgurite::desc::NO_PARENT {
+                    break None;
+                }
+                k = T[k].parent as usize;
+            };
+            if let Some(kind) = owner {
+                met.insert(kind);
+                out.case(Rl::Hit, V::Down, None);
+                continue;
+            }
+            out.case(
+                Rl::Hit,
+                V::Down,
+                Some(format!(
+                    "{tag}: ({x:.1}, {y:.1}) over {} answered {} (node {n}, box ({:.1}, {:.1}) {:.1} x {:.1}): {}{}",
+                    name(s, i),
+                    name(s, n),
+                    a.pos.x,
+                    a.pos.y,
+                    a.size.w,
+                    a.size.h,
+                    if inside { String::new() } else { "the point is outside it; ".to_owned() },
+                    if framed { String::new() } else { format!("local ({:.2}, {:.2}), its own frame says ({:.2}, {:.2})", h.local.x, h.local.y, want.0, want.1) },
+                )),
+            );
+        }
+    }
+    judged
+}
+
+/// Every page of the catalogue: scroll by half a view until the page
+/// stops, sweeping `nodes` at each.
+fn hit_pages<I: Invalidation>(s: &mut Side<I>, tag: &str, nodes: &[usize], out: &mut Out, met: &mut std::collections::BTreeSet<&'static str>) -> usize {
+    let mut judged = 0;
+    let mut y = 0.0;
+    loop {
+        s.scroll_to(y);
+        judged += hit_sweep(s, tag, nodes, out, met);
+        if s.scroll() < y - 0.5 || y > 200_000.0 {
+            break;
+        }
+        y += H as f32 / 2.0;
+    }
+    judged
+}
+
+/// How the hit column opens a popup: an action on a node, or what an
+/// application does (it opens a `Select` and a veil itself), or a pointer
+/// resting on a tooltip's content.
+#[derive(Clone, Copy)]
+enum HitOpener {
+    Act(usize, Action),
+    Direct(&'static str, fn(&mut catalogue::Ui)),
+    /// The pointer rests on the node: hover, then the host's `Linger`.
+    Rest(usize),
+}
+
+/// The popups an application opens, by hand.
+const DIRECT_OPENERS: &[(&str, fn(&mut catalogue::Ui))] = &[
+    ("select opened", |u| u.select.open()),
+    ("modal opened", |u| {
+        u.modal.open();
+    }),
+    ("sheet opened", |u| {
+        u.sheet.open();
+    }),
+    ("drawer opened", |u| {
+        u.drawer.open();
+    }),
+];
+
+/// **The hit column** — M98/T98.21 (R-m-widgets-other-5). `Hit::local`
+/// is "relative to the receiving node's origin", and nothing held a node
+/// to it: a `Toast` answered its × with a `local` in the toast's frame.
+/// At each of [`WIDTHS`], with nothing open and then with each popup the
+/// catalogue opens by `Action::Expand`, `ContextMenu` or `Default` on a
+/// focusable node or its parent open, and each an application opens
+/// ([`DIRECT_OPENERS`]), a grid over every drawn
+/// catalogue node (and, with a popup open, over every node of each open
+/// overlay) asks `hit_test_overlaid`; an answer with no inner part must
+/// contain the point and be framed at its own origin, unless an owner in
+/// [`HIT_ALLOWED`] holds the point, and every allowance must be met. The
+/// grid is coarse (25 points a node, not a 2 px sweep), so the count of
+/// points is printed.
+#[test]
+fn hit() {
+    let mut out = Out::default();
+    let mut met = std::collections::BTreeSet::new();
+    let (mut judged, mut popups) = (0, std::collections::BTreeMap::<String, usize>::new());
+    let nodes: Vec<usize> = catalogue_span().collect();
+    for w in WIDTHS {
+        let mut p = Pair::new(vec![]);
+        each!(p, s => {
+            s.h.resize(w, H);
+            s.pump();
+            s.pump();
+        });
+        judged += hit_pages(&mut p.b, &format!("boundaries at {w} px"), &nodes, &mut out, &mut met);
+        hit_pages(&mut p.e, &format!("everything at {w} px"), &nodes, &mut out, &mut met);
+        // Each popup open, one at a time, from a fresh pair: every
+        // focusable node and its parent (a `Chooser` takes the disclosure
+        // at its own node, its trigger's parent), by each action a person
+        // opens one with.
+        let mut openers: Vec<usize> = nodes.iter().copied().filter(|&i| T[i].is_focusable()).flat_map(|i| [i, T[i].parent as usize]).collect();
+        openers.sort_unstable();
+        openers.dedup();
+        let mut tries: Vec<HitOpener> = openers.iter().flat_map(|&c| [Action::Expand, Action::ContextMenu, Action::Default].map(|a| HitOpener::Act(c, a))).collect();
+        tries.extend(DIRECT_OPENERS.iter().map(|&(what, f)| HitOpener::Direct(what, f)));
+        tries.push(HitOpener::Rest(idx("Tooltip")));
+        let mut seen = std::collections::BTreeSet::new();
+        for t in tries {
+            let mut p = Pair::new(vec![]);
+            let open = each!(p, s => {
+                s.h.resize(w, H);
+                s.pump();
+                match t {
+                    HitOpener::Act(c, a) => {
+                        bring(s, c, false);
+                        s.h.action(c as u32, a);
+                    }
+                    HitOpener::Direct(_, f) => {
+                        f(&mut s.h.app.ui.ctx.content.page.content.cat);
+                        s.h.invalidate_all();
+                    }
+                    HitOpener::Rest(c) => {
+                        if let Some((x, y)) = bring(s, c, false) {
+                            s.ev(Event::PointerMove { x, y });
+                            if let Some(n) = s.h.input.hovered {
+                                let mut k = fulgurite::pass::Consumed::default();
+                                let _ = fulgurite::pass::deliver(&mut s.h.app, n, Event::Linger, Mods::NONE, None, &mut k);
+                                s.h.invalidate_all();
+                            }
+                        }
+                    }
+                }
+                s.pump();
+                s.pump();
+                { use fulgurite::overlay::OverlaySink; (0..s.h.driver.overlays.len()).map(|k| s.h.driver.overlays.entry(k).node as usize).collect::<Vec<usize>>() }
+            });
+            let what = match t {
+                HitOpener::Act(c, a) => format!("{} by {a:?}", p.b.h.app.ui.node(c).kind_name()),
+                HitOpener::Direct(what, _) => what.to_owned(),
+                HitOpener::Rest(c) => format!("{} rested on", p.b.h.app.ui.node(c).kind_name()),
+            };
+            if open.0.is_empty() {
+                assert!(matches!(t, HitOpener::Act(..)), "setup: {what} opened no overlay");
+                continue;
+            }
+            // A popup set already swept at this width (every node's
+            // context request opens the page's one menu) is not again.
+            if !seen.insert(open.0.clone()) {
+                continue;
+            }
+            *popups.entry(what.clone()).or_default() += 1;
+            for (tag, side_open) in [("boundaries", &open.0), ("everything", &open.1)] {
+                let mut swept: Vec<usize> = side_open.iter().flat_map(|&r| subtree_range(T, r)).collect();
+                swept.extend(nodes.iter().copied());
+                let n = if tag == "boundaries" {
+                    hit_sweep(&p.b, &format!("{tag} at {w} px, {what} open"), &swept, &mut out, &mut met)
+                } else {
+                    hit_sweep(&p.e, &format!("{tag} at {w} px, {what} open"), &swept, &mut out, &mut met)
+                };
+                if tag == "boundaries" {
+                    judged += n;
+                }
+            }
+        }
+    }
+    println!("hit: {judged} points judged on one side over widths {WIDTHS:?}; popups opened by kind {popups:?}; allowances met {met:?}");
+    assert!(judged >= 5000, "setup: only {judged} points judged");
+    assert!(!popups.is_empty(), "setup: no popup opened");
+    for (kind, why) in HIT_ALLOWED {
+        if !met.contains(kind) {
+            out.case(Rl::Hit, V::Down, Some(format!("HIT_ALLOWED lists {kind:?} ({why}), and no point was answered that way: remove the entry")));
+        }
+    }
+    out.finish("hit");
 }
 
 /// The fields the own-box layout column fixes: every catalogue field and
