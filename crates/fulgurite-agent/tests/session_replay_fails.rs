@@ -132,6 +132,7 @@ fn header() -> Header {
         height: H,
         stylesheet: "default".into(),
         measurer: "block".into(),
+        palette: "light".into(),
         start_frame: 0,
     }
 }
@@ -143,7 +144,7 @@ fn drive(h: &mut Host, agent: &Agent, rec: &mut Recording, method: &str, params:
     reply
 }
 
-const PROPS: &str = "(200, 200, \"default\", \"block\")";
+const PROPS: &str = "(200, 200, \"default\", \"block\", \"light\")";
 
 fn final_tree(h: &mut Host, agent: &Agent) -> Value {
     agent.dispatch_input(h, &json!({ "jsonrpc": "2.0", "id": 0, "method": "ui.getTree" }))["result"].clone()
@@ -162,7 +163,7 @@ fn a_corrupted_recording_diverges() {
     rec.calls[1].1 = json!({ "selector": "#nope" });
     rec.calls[2].1 = json!({ "x": 199.0, "y": 199.0 });
     let mut fresh = Host::new();
-    let r = rec.replay(&agent, &mut fresh, W, H, "default", "block");
+    let r = rec.replay(&agent, &mut fresh, W, H, "default", "block", "light");
     println!("replay -> {r:?}, fresh n={} / recorded {}", fresh.app.n, h.app.n);
     match r {
         Err(ReplayError::Diverged { step: 2, .. }) => {}
@@ -176,7 +177,7 @@ fn a_stylesheet_mismatch_is_refused() {
     let mut rec = Recording::new(Header { stylesheet: "dark-compact".into(), ..header() });
     rec.note("input.click", &json!({ "selector": "#inc" }), &json!({ "result": { "handled": true } }));
     let mut fresh = Host::new();
-    let r = rec.replay(&agent, &mut fresh, W, H, "default", "block");
+    let r = rec.replay(&agent, &mut fresh, W, H, "default", "block", "light");
     println!("replay -> {r:?} (recorded `dark-compact`, host `default`), fresh n={}", fresh.app.n);
     assert!(matches!(r, Err(ReplayError::Mismatch { field: "stylesheet", .. })), "{r:?}");
     assert_eq!(fresh.app.n, 0, "and a refused replay runs nothing");
@@ -229,7 +230,7 @@ fn an_identical_refusal_replays_green() {
     println!("recorded outcomes: {:?}", rec.outcomes);
     assert!(rec.outcomes[0].error.is_some(), "setup: step 1 was not recorded as refused");
     let mut fresh = Host::new();
-    let r = rec.replay(&agent, &mut fresh, W, H, "default", "block");
+    let r = rec.replay(&agent, &mut fresh, W, H, "default", "block", "light");
     println!("replay -> {r:?}, fresh n={} (want Ok, 1)", fresh.app.n);
     assert_eq!(r, Ok(()), "a recording whose refusal replays identically diverged");
     assert_eq!(fresh.app.n, 1, "the replay did not run the step after the refusal");
@@ -243,12 +244,12 @@ fn a_refusal_that_replays_otherwise_diverges() {
     let (mut rec, _) = recorded_refusal();
     rec.calls[0].1 = json!({ "selector": "#inc" });
     let mut fresh = Host::new();
-    let r = rec.replay(&agent, &mut fresh, W, H, "default", "block");
+    let r = rec.replay(&agent, &mut fresh, W, H, "default", "block", "light");
     println!("refused when recorded, succeeds now -> {r:?}");
     assert!(matches!(r, Err(ReplayError::Diverged { step: 1, .. })), "{r:?}");
     let (mut rec, _) = recorded_refusal();
     rec.outcomes[0].error = Some(-1);
-    let r = rec.replay(&agent, &mut Host::new(), W, H, "default", "block");
+    let r = rec.replay(&agent, &mut Host::new(), W, H, "default", "block", "light");
     println!("refused with another code when recorded -> {r:?}");
     assert!(matches!(r, Err(ReplayError::Diverged { step: 1, .. })), "{r:?}");
 }

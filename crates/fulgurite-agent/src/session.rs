@@ -22,14 +22,17 @@
 //!
 //! # A list of calls is not enough to replay
 //!
-//! Four things decide where a replayed click lands and none of them is
-//! an `input.*` call. They go in a [`Header`], and a replay against a
+//! Five things decide what a replayed step does and none of them is a
+//! step. They go in a [`Header`], and a replay against a
 //! host that does not match it is a **hard error rather than a diff**:
 //!
 //! - **viewport** — a selector resolves to the node's laid-out centre,
 //!   so a different size moves it;
 //! - **stylesheet** — padding, radius and `font_size` reach `NodeState`
 //!   and therefore the geometry, and a stylesheet is not an input;
+//! - **palette** — looks resolve against it, so a host under another
+//!   starts from another state (M99/T99.6); a palette changed during the
+//!   session is a recorded step, as every step is ([`crate::METHODS`]);
 //! - **start frame** — `scripts/live_gate.sh` warms a window with twenty
 //!   clicks before any check, so a recording from a live session does
 //!   not begin at `Default`;
@@ -80,6 +83,12 @@ pub struct Header {
     /// Which measurer laid the session out — `"block"` for the
     /// deterministic stand-in, a face name for a real stack.
     pub measurer: String,
+    /// The palette in force when the recording began, by the name
+    /// `app.setPalette` takes (`"light"`, `"dark"`, a program's own) —
+    /// M99/T99.6. Looks resolve against it, so a host under another is a
+    /// different starting state; a palette changed during the session is
+    /// a recorded step.
+    pub palette: String,
     /// The frame the recording began on. Non-zero means the host was
     /// already driven, and a fresh replay cannot reproduce it.
     pub start_frame: u64,
@@ -92,6 +101,7 @@ impl Header {
             "height": self.height,
             "stylesheet": self.stylesheet,
             "measurer": self.measurer,
+            "palette": self.palette,
             "start_frame": self.start_frame,
         })
     }
@@ -152,6 +162,9 @@ pub enum ReplayError {
     /// error code or its `handled` differs — M48/T48.10; the error code is
     /// compared, not only its presence, since M96/T96.16 (R-j-agent-2).
     Diverged { step: usize, method: String, recorded: Outcome, got: Outcome },
+    /// Step `step` (1-based) is the window's (`app.close`, `app.quit`):
+    /// it means nothing on the host a replay runs against — M99/T99.6.
+    WindowOnly { step: usize, method: String },
 }
 
 impl core::fmt::Display for ReplayError {
@@ -171,6 +184,11 @@ impl core::fmt::Display for ReplayError {
                 f,
                 "step {step} (`{method}`) diverged: recorded {recorded}, replay {got}"
             ),
+            ReplayError::WindowOnly { step, method } => write!(
+                f,
+                "step {step} (`{method}`) is the window's, and a replay runs against a host: refused, \
+                 not run"
+            ),
         }
     }
 }
@@ -188,7 +206,16 @@ pub fn digest(v: &Value) -> u64 {
 impl Header {
     /// Check a host against this header — M48/T48.10 added the
     /// stylesheet, which the module doc had always listed.
-    pub fn check(&self, width: u32, height: u32, stylesheet: &str, measurer: &str) -> Result<(), ReplayError> {
+    ///
+    /// M99/T99.6 added the palette, which the session started under.
+    pub fn check(&self, width: u32, height: u32, stylesheet: &str, measurer: &str, palette: &str) -> Result<(), ReplayError> {
+        if self.palette != palette {
+            return Err(ReplayError::Mismatch {
+                field: "palette",
+                recorded: self.palette.clone(),
+                host: palette.to_owned(),
+            });
+        }
         if self.start_frame != 0 {
             return Err(ReplayError::NotFromStart(self.start_frame));
         }
@@ -222,11 +249,16 @@ impl Recording {
         Recording { header, calls: Vec::new(), outcomes: Vec::new() }
     }
 
-    /// Note one dispatched call and its reply. Only `input.*` is a
-    /// *step*: queries do not change state and a replay that re-ran them
-    /// would be asserting on the recorder's answers rather than the app's.
+    /// Note one dispatched call and its reply. **Every step is kept**:
+    /// a method [`METHODS`](crate::METHODS) classes as a step, the
+    /// window's included (M99/T99.6, R-n-agent-6). Queries do not change
+    /// state, and a replay that re-ran them would be asserting on the
+    /// recorder's answers rather than the app's. It kept `input.*` only,
+    /// so a session that set the dark palette before its clicks replayed
+    /// under the host's default. A name the table does not hold is not
+    /// kept: the agent refused it, and it changed nothing.
     pub fn note(&mut self, method: &str, params: &Value, reply: &Value) {
-        if method.starts_with("input.") {
+        if matches!(crate::method_class(method), Some(crate::MethodClass::Step | crate::MethodClass::WindowStep)) {
             self.calls.push((method.to_owned(), params.clone()));
             self.outcomes.push(Outcome::of(reply));
         }
@@ -241,8 +273,8 @@ impl Recording {
     }
 
     /// Check a host against the header before replaying against it.
-    pub fn check(&self, width: u32, height: u32, stylesheet: &str, measurer: &str) -> Result<(), ReplayError> {
-        self.header.check(width, height, stylesheet, measurer)
+    pub fn check(&self, width: u32, height: u32, stylesheet: &str, measurer: &str, palette: &str) -> Result<(), ReplayError> {
+        self.header.check(width, height, stylesheet, measurer, palette)
     }
 
     /// Replay every step against `host`, stopping at the first that
@@ -250,6 +282,9 @@ impl Recording {
     /// `handled`, than it was recorded with. A step that was refused when
     /// recorded and is refused with the same code now replays green
     /// (M96/T96.16, R-j-agent-2).
+    // The five header fields, one each, as `check` takes them (M99/T99.6
+    // added the palette).
+    #[allow(clippy::too_many_arguments)]
     pub fn replay(
         &self,
         agent: &crate::Agent,
@@ -258,9 +293,15 @@ impl Recording {
         height: u32,
         stylesheet: &str,
         measurer: &str,
+        palette: &str,
     ) -> Result<(), ReplayError> {
-        self.check(width, height, stylesheet, measurer)?;
+        self.check(width, height, stylesheet, measurer, palette)?;
         for (i, (method, params)) in self.calls.iter().enumerate() {
+            // A window's step (closing it, ending the process) has no
+            // meaning on a host: refused by name, not run (M99/T99.6).
+            if crate::method_class(method) == Some(crate::MethodClass::WindowStep) {
+                return Err(ReplayError::WindowOnly { step: i + 1, method: method.clone() });
+            }
             let req = json!({
                 "jsonrpc": "2.0", "id": i + 1, "method": method, "params": params,
             });
@@ -285,7 +326,7 @@ impl Recording {
     /// session; the test ends by comparing its own against its
     /// [`digest`]. `host_expr` must evaluate to a host implementing
     /// `AgentHost`; `host_props` to `(width, height, stylesheet,
-    /// measurer)` for that host, which the header is checked against.
+    /// measurer, palette)` for that host, which the header is checked against.
     pub fn export_test(&self, fn_name: &str, host_expr: &str, host_props: &str, final_tree: &Value) -> String {
         format!("#[test]\n{}", self.export_fn(fn_name, host_expr, host_props, final_tree))
     }
@@ -302,19 +343,19 @@ impl Recording {
         let mut out = String::new();
         out.push_str("// Generated by `Recording::export_test`. Re-record rather than edit.\n");
         out.push_str(&format!(
-            "//\n// Recorded at {}x{}, stylesheet {:?}, measurer {:?}.\n\
+            "//\n// Recorded at {}x{}, stylesheet {:?}, measurer {:?}, palette {:?}.\n\
              // A host that does not match refuses to replay — see\n\
              // `fulgurite_agent::session`.\n",
-            h.width, h.height, h.stylesheet, h.measurer
+            h.width, h.height, h.stylesheet, h.measurer, h.palette
         ));
         out.push_str(&format!("pub fn {fn_name}() {{\n"));
         out.push_str(&format!(
             "    let header = fulgurite_agent::session::Header {{ width: {}, height: {}, \
-             stylesheet: {:?}.into(), measurer: {:?}.into(), start_frame: {} }};\n",
-            h.width, h.height, h.stylesheet, h.measurer, h.start_frame
+             stylesheet: {:?}.into(), measurer: {:?}.into(), palette: {:?}.into(), start_frame: {} }};\n",
+            h.width, h.height, h.stylesheet, h.measurer, h.palette, h.start_frame
         ));
-        out.push_str(&format!("    let (w, hgt, sheet, measurer) = {host_props};\n"));
-        out.push_str("    header.check(w, hgt, sheet, measurer).expect(\"the host does not match the recording\");\n");
+        out.push_str(&format!("    let (w, hgt, sheet, measurer, palette) = {host_props};\n"));
+        out.push_str("    header.check(w, hgt, sheet, measurer, palette).expect(\"the host does not match the recording\");\n");
         out.push_str(&format!("    let mut host = {host_expr};\n"));
         out.push_str("    let agent = fulgurite_agent::Agent::new();\n");
         for (k, (method, params)) in self.calls.iter().enumerate() {

@@ -66,6 +66,8 @@ struct Host {
     states: [NodeState; Ui::NODE_COUNT],
     queue: InputQueue<64>,
     input: fulgurite::event::InputState,
+    /// The palette `app.setPalette` last applied (M99/T99.6).
+    palette: fulgurite::style::Palette,
 }
 
 impl Host {
@@ -82,6 +84,7 @@ impl Host {
             states: [NodeState::default(); Ui::NODE_COUNT],
             queue: InputQueue::new(),
             input: Default::default(),
+            palette: fulgurite::style::Palette::LIGHT,
         };
         h.pump();
         h
@@ -102,6 +105,10 @@ impl AgentHost for Host {
     }
     fn enqueue(&mut self, ev: Event) {
         self.queue.push(ev);
+    }
+    fn set_palette(&mut self, p: fulgurite::style::Palette) -> bool {
+        self.palette = p;
+        true
     }
     fn pump(&mut self) -> (u64, bool) {
         let mut handled = false;
@@ -126,6 +133,7 @@ fn header() -> Header {
         height: H,
         stylesheet: "default".into(),
         measurer: "block".into(),
+        palette: "light".into(),
         start_frame: 0,
     }
 }
@@ -158,7 +166,7 @@ fn a_multi_step_session_replays_to_the_same_state() {
     assert_eq!(rec.len(), 4, "four inputs recorded, the query excluded");
 
     let mut fresh = Host::new();
-    rec.replay(&agent, &mut fresh, W, H, "default", "block").expect("replays");
+    rec.replay(&agent, &mut fresh, W, H, "default", "block", "light").expect("replays");
     assert_eq!(fresh.app.n, 2, "the replay reproduced the state");
     assert_eq!(fresh.app.ui.count.as_str(), h.app.ui.count.as_str());
 }
@@ -175,7 +183,7 @@ fn a_replay_against_a_different_viewport_is_refused_not_diffed() {
     drive(&mut h, &agent, &mut rec, "input.click", json!({ "selector": "#inc" }));
 
     let mut fresh = Host::new();
-    let err = rec.replay(&agent, &mut fresh, W + 40, H, "default", "block").unwrap_err();
+    let err = rec.replay(&agent, &mut fresh, W + 40, H, "default", "block", "light").unwrap_err();
     assert!(matches!(err, ReplayError::Mismatch { field: "viewport", .. }), "{err:?}");
     assert!(err.to_string().contains("land somewhere else"), "the error teaches: {err}");
     assert_eq!(fresh.app.n, 0, "and nothing ran");
@@ -189,7 +197,7 @@ fn a_replay_with_a_different_measurer_is_refused() {
     let mut rec = Recording::new(header());
     rec.note("input.click", &json!({ "selector": "#inc" }), &json!({ "result": { "handled": true } }));
     let mut fresh = Host::new();
-    let err = rec.replay(&agent, &mut fresh, W, H, "default", "NotoSans").unwrap_err();
+    let err = rec.replay(&agent, &mut fresh, W, H, "default", "NotoSans", "light").unwrap_err();
     assert!(matches!(err, ReplayError::Mismatch { field: "measurer", .. }), "{err:?}");
 }
 
@@ -202,7 +210,7 @@ fn a_recording_that_did_not_start_at_the_beginning_is_refused() {
     let mut rec = Recording::new(Header { start_frame: 21, ..header() });
     rec.note("input.click", &json!({ "selector": "#inc" }), &json!({ "result": { "handled": true } }));
     let mut fresh = Host::new();
-    let err = rec.replay(&agent, &mut fresh, W, H, "default", "block").unwrap_err();
+    let err = rec.replay(&agent, &mut fresh, W, H, "default", "block", "light").unwrap_err();
     assert!(matches!(err, ReplayError::NotFromStart(21)), "{err:?}");
     assert!(err.to_string().contains("record from construction"), "{err}");
 }
@@ -227,4 +235,62 @@ fn the_export_is_source_a_compiler_would_check() {
     assert!(src.contains("200x200"), "the header is in the source: {src}");
     assert!(src.contains("Re-record rather than edit"), "{src}");
     assert_eq!(src.matches("dispatch_input").count(), 3, "one call per step, and the final tree");
+}
+
+/// **R-n-agent-6** (M99/T99.6): a recording keeps every state change, not
+/// only `input.*`. A session that set the dark palette before its click
+/// recorded the click alone, and replayed under the light one.
+#[test]
+fn a_palette_change_is_a_recorded_step() {
+    use fulgurite::style::Palette;
+    let agent = Agent::new();
+    let mut h = Host::new();
+    let mut rec = Recording::new(header());
+    let r = drive(&mut h, &agent, &mut rec, "app.setPalette", json!({ "name": "dark" }));
+    assert_eq!(r["result"]["applied"], true, "setup: the palette was not set: {r}");
+    assert_eq!(h.palette, Palette::DARK, "setup");
+    drive(&mut h, &agent, &mut rec, "input.click", json!({ "selector": "#inc" }));
+    println!("recorded {} step(s): {:?}", rec.len(), rec.calls);
+    assert_eq!(rec.len(), 2, "the palette change was not recorded: {:?}", rec.calls);
+    let mut fresh = Host::new();
+    rec.replay(&agent, &mut fresh, W, H, "default", "block", "light").expect("replays");
+    println!("after replay: palette dark = {}, n = {}", fresh.palette == Palette::DARK, fresh.app.n);
+    assert_eq!(fresh.palette, Palette::DARK, "the replay ran under the light palette");
+    assert_eq!(fresh.app.n, 1);
+}
+
+/// The header holds the palette the session began under: a host under
+/// another is refused as a header mismatch, not replayed (M99/T99.6).
+#[test]
+fn a_replay_under_another_palette_is_refused() {
+    let agent = Agent::new();
+    let mut h = Host::new();
+    let mut rec = Recording::new(header());
+    drive(&mut h, &agent, &mut rec, "input.click", json!({ "selector": "#inc" }));
+    let mut fresh = Host::new();
+    let err = rec.replay(&agent, &mut fresh, W, H, "default", "block", "dark").unwrap_err();
+    println!("{err}");
+    assert!(matches!(err, ReplayError::Mismatch { field: "palette", .. }), "{err:?}");
+    assert_eq!(fresh.app.n, 0, "a refused replay ran a step");
+}
+
+/// A window's step is recorded, and a replay against a host refuses it by
+/// name rather than running or skipping it; the agent itself refuses a
+/// window's method by name (M99/T99.6).
+#[test]
+fn a_windows_step_is_recorded_and_refused_on_replay() {
+    let agent = Agent::new();
+    let mut h = Host::new();
+    let mut rec = Recording::new(header());
+    drive(&mut h, &agent, &mut rec, "input.click", json!({ "selector": "#inc" }));
+    let r = drive(&mut h, &agent, &mut rec, "app.quit", json!({}));
+    println!("app.quit on a host: {r}");
+    assert!(r["error"]["message"].as_str().is_some_and(|m| m.contains("is the window's")), "{r}");
+    // A window's query is not kept; an unknown name is not kept.
+    drive(&mut h, &agent, &mut rec, "app.windows", json!({}));
+    drive(&mut h, &agent, &mut rec, "app.nonesuch", json!({}));
+    assert_eq!(rec.len(), 2, "{:?}", rec.calls);
+    let err = rec.replay(&agent, &mut Host::new(), W, H, "default", "block", "light").unwrap_err();
+    println!("{err}");
+    assert_eq!(err, ReplayError::WindowOnly { step: 2, method: "app.quit".into() });
 }

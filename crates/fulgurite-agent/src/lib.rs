@@ -490,6 +490,88 @@ fn lost(before: Option<u32>, after: Option<u32>) -> Option<u32> {
     Some(after?.saturating_sub(before?))
 }
 const METHOD_NOT_FOUND: i64 = -32601;
+
+/// **What each method is** — M99/T99.6 (R-n-agent-6): whether it changes
+/// state, and whose it is. A recording keeps every step
+/// ([`session::Recording::note`]); a query changes nothing, and replaying
+/// one would assert on the recorder's answers rather than the app's.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum MethodClass {
+    /// Reads the tree, the frame or the host, and changes nothing.
+    Query,
+    /// Changes the application's or the host's state: a recording keeps it.
+    Step,
+    /// The window's (`fulgurite-winit` answers it before the session is
+    /// asked), and changes nothing. Any other host refuses it by name.
+    WindowQuery,
+    /// The window's, and changes it (closes it, ends the process). A
+    /// recording keeps it, and a replay against a host refuses it by name
+    /// ([`session::ReplayError::WindowOnly`]).
+    WindowStep,
+}
+
+/// **Every method this protocol routes, with its class** — M99/T99.6.
+///
+/// The one list: [`Agent::dispatch_input`] refuses a name it does not
+/// hold, and answers a window's method by name, from it; a recording
+/// keeps a method by its class. It was a prefix (`input.*`), so
+/// `app.setPalette` and `app.retry` were dropped from every recording.
+/// A `match` over `&str` always has a `_` arm and cannot be held
+/// exhaustive by the compiler, so `tools/source-index/tests/methods.rs`
+/// reads the routers' arms (`Agent::handle`, `Agent::handle_input`,
+/// `Agent::dispatch_input`'s comparisons, and the window's
+/// `answer_agent`) and holds them equal to this table.
+pub const METHODS: &[(&str, MethodClass)] = &[
+    ("ui.getTree", MethodClass::Query),
+    ("ui.getLayout", MethodClass::Query),
+    ("ui.resolve", MethodClass::Query),
+    ("ui.explain", MethodClass::Query),
+    ("ui.getAppliedStyles", MethodClass::Query),
+    ("ui.probe", MethodClass::Query),
+    ("ui.probeRegion", MethodClass::Query),
+    ("ui.lint", MethodClass::Query),
+    ("ui.lastChange", MethodClass::Query),
+    ("ui.lastDamage", MethodClass::Query),
+    ("ui.waitSettled", MethodClass::Query),
+    ("ui.contrast", MethodClass::Query),
+    ("ui.screenshot", MethodClass::Query),
+    ("ui.regionHash", MethodClass::Query),
+    ("app.logs", MethodClass::Query),
+    ("app.diagnostics", MethodClass::Query),
+    ("app.perf", MethodClass::Query),
+    ("app.failure", MethodClass::Query),
+    ("app.shadow", MethodClass::Query),
+    // Repaints what is already drawn: the frame it asks for is the same.
+    ("app.repaintAll", MethodClass::Query),
+    ("app.setPalette", MethodClass::Step),
+    ("app.retry", MethodClass::Step),
+    ("input.click", MethodClass::Step),
+    ("input.compose", MethodClass::Step),
+    ("input.fill", MethodClass::Step),
+    ("input.hover", MethodClass::Step),
+    ("input.invokeAction", MethodClass::Step),
+    ("input.key", MethodClass::Step),
+    ("input.paste", MethodClass::Step),
+    ("input.pointerDown", MethodClass::Step),
+    ("input.pointerUp", MethodClass::Step),
+    ("input.scroll", MethodClass::Step),
+    ("input.scrollIntoView", MethodClass::Step),
+    ("input.type", MethodClass::Step),
+    ("app.windows", MethodClass::WindowQuery),
+    ("app.tray", MethodClass::WindowQuery),
+    ("app.reloads", MethodClass::WindowQuery),
+    ("app.presents", MethodClass::WindowQuery),
+    ("app.fonts", MethodClass::WindowQuery),
+    ("app.imeArea", MethodClass::WindowQuery),
+    ("app.copy", MethodClass::WindowQuery),
+    ("app.close", MethodClass::WindowStep),
+    ("app.quit", MethodClass::WindowStep),
+];
+
+/// `method`'s class in [`METHODS`], or `None` for a name it does not hold.
+pub fn method_class(method: &str) -> Option<MethodClass> {
+    METHODS.iter().find(|(m, _)| *m == method).map(|&(_, c)| c)
+}
 const INVALID_REQUEST: i64 = -32600;
 
 /// Largest coordinate magnitude a method accepts (M39/T39.4). Far past
@@ -830,6 +912,20 @@ impl Agent {
             Ok(ok) => ok,
             Err(refused) => return refused,
         };
+        // **Routed from the table** (M99/T99.6): a name it does not hold is
+        // unknown, and a window's method is refused by name, since only
+        // `fulgurite-winit`'s `answer_agent` answers it.
+        let refused = match method_class(method) {
+            None => Some(format!("unknown method `{method}`")),
+            Some(MethodClass::WindowQuery | MethodClass::WindowStep) => {
+                Some(format!("`{method}` is the window's: `fulgurite-winit` answers it, and this host has no window"))
+            }
+            Some(MethodClass::Query | MethodClass::Step) => None,
+        };
+        if let Some(message) = refused {
+            return json!({ "jsonrpc": "2.0", "id": id, "error": {
+                "code": METHOD_NOT_FOUND, "message": message, "data": Value::Null } });
+        }
         // M36: a panic is host state, so these answer from the host.
         if method == "app.failure" {
             return json!({ "jsonrpc": "2.0", "id": id, "result": host.failure() });

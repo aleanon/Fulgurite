@@ -1499,6 +1499,20 @@ before it was applied (B1's `program.rs:1925–1931`, B3's
   `ScrollView` is 0 px tall laid out bare and still advertises a scroll;
   the sweep gives it 10 px, since nothing can be shown in no box.
 
+- **T99.6 was shown red, not `not-reproduced`**: R8's palette case,
+  recorded, held one step (the click), and the fix holds two and replays
+  dark. The table (`fulgurite_agent::METHODS`, 43 rows) has four classes,
+  not two: `Query`, `Step`, and the window's `WindowQuery` and
+  `WindowStep` (`app.close`, `app.quit`), since the window answers
+  `app.windows` and its peers before the session is asked and "steps that
+  a headless replay refuses" would have mis-classed nine queries.
+  `dispatch_input` routes its first decision from the table: a name it
+  does not hold is unknown, and a window's method is refused by name.
+  `app.repaintAll` is a query: it asks for the frame already drawn. The
+  index test is `tools/source-index/tests/methods.rs` in `just scans`
+  (43 routed: 30 agent arms, 8 agent comparisons, 9 window arms, 1
+  window comparison), with the plant `methods-unlisted-route`.
+
 ## Appendix — every finding, its task and its status
 
 <!-- ledger:start -->
