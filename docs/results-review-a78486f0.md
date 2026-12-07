@@ -954,3 +954,21 @@ Filed by T99.24.
   the last full run): "stack: sweep: cold frame, column with 2 children:
   fitted 334.2 B a level over depths 3-16, largest step 336 B, model slope
   336 B, least room 224 B", which the EXPECT matches.
+
+**R-n-close-3: The `stack-sibling-level-local` plant grows single-child
+levels too, so M97's single-child sweep alone could see it.** S4,
+confirmed, shown re-running the plant for R-n-close-2.
+`scripts/selftest/plants/build/stack-sibling-level-local.sh`. Filed by
+T99.24.
+
+- **Claim.** M98/T98.24's plant says its 64 B local is "kept where the
+  level has more than one child and folded away where it has one, so the
+  single-child column ... measures what it did, and only a sweep over
+  levels with siblings can see it". The array was made by `black_box`
+  before the branch, so every level kept it, and the plant did not show
+  that the sibling-bearing sweep is needed. The setup silently did not
+  happen.
+- **Showing.** Under the plant, check_stack.sh's single-child column read
+  "fitted 366.4 B a level ... model slope 312 B, least room -576 B" (green
+  302.4 B, least room 224 B), with 54 single-child `depth N used .. above
+  the model` lines.

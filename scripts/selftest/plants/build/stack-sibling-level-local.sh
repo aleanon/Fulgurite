@@ -5,6 +5,9 @@
 # sweep nested -- measures what it did, and only a sweep over levels with
 # siblings can see it. check_stack.sh judges each shape's series against
 # its own model and must name a sibling-bearing one.
+# M99/R-n-close-3: the array is made inside the branch. Made before it, as
+# it was, a single-child level kept it too (fitted 302.4 -> 366.4 B a
+# level), so M97's single-child sweep alone saw the plant.
 CHECK='./scripts/check_stack.sh'
 # M99/T99.24 (R-n-close-2): the EXPECT names the failing wording only.
 # Its `fitted [0-9.]+ B a level` alternative matched the line check_stack.sh
@@ -16,7 +19,9 @@ plant() {
                     let inner = inner_limits(limits, me.padding);' \
         '                    let axis = #axis_expr;
                     // PLANTED: 64 B more on a level with siblings only.
-                    let pad = ::core::hint::black_box([0u8; 64]);
-                    if #stack_children > 1 { ::core::hint::black_box(&pad); }
+                    if #stack_children > 1 {
+                        let pad = ::core::hint::black_box([0u8; 64]);
+                        ::core::hint::black_box(&pad);
+                    }
                     let inner = inner_limits(limits, me.padding);'
 }
