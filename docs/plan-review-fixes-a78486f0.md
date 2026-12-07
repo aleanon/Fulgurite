@@ -1376,9 +1376,9 @@ before it was applied (B1's `program.rs:1925–1931`, B3's
 | R-n-gates-1 | S2 | T99.21 | fixed | `479fd604` (inside T98.16, Q11): 16 B a frame by least squares through block troughs; a 64 B box a frame reads 75.9 (canvas) and 78.1 (GPU), red, where the 2x ratio read 1.200x and 1.319x, ok; clean 0.150 and 0.944 |
 | R-n-gates-2 | S3 | T99.22 | fixed | `220c7ece` (T98.7): the check reads the recipe closure from `just --dump`'s graph; re-run by T99.22, R8's plain `static: dep` reads "1 with neither" by name (plant `static-check-unplanted-dep`) and the tree "67 checks ... 0 with neither"; no code changed |
 | R-n-gates-3 | S3 | T99.23 | open | `check_retired_claims.py` reads whole-line `//` comments only |
-| R-n-gates-4 | S4 | T99.24 | open | `locks-stale`'s EXPECT matches its check's green output |
+| R-n-gates-4 | S4 | T99.24 | fixed | `ef34784a`: `run.sh` refuses an EXPECT the check's green output matches (locks-stale refused, then red by `lock STALE: benches-competitive --`); `runner_selftest.sh` red when the refusal is removed |
 | R-n-close-1 | S4 | T99.22 | fixed | `64f0e4b1`: bodies read from `just --dump`; `--selftest` accepts a planted continued-line dependency (68 checks, 0 with neither) and refuses an unplanted one by name; the text parse restored reads "1 with neither" on the good case |
-| R-n-close-2 | S4 | T99.24 | open | `stack-sibling-level-local`'s EXPECT matches `check_stack.sh`'s green `fitted .. B a level` line |
-| R-n-close-3 | S4 | T99.24 | open | `stack-sibling-level-local` grows single-child levels too: its array is made before the branch |
+| R-n-close-2 | S4 | T99.24 | fixed | `e2e04422`: the EXPECT names the failing wording; 5 green baseline lines matched before, 0 after, the plant red by name |
+| R-n-close-3 | S4 | T99.24 | fixed | `fb8e8aa7`: the array in the branch; single-child column 366.4 -> 302.4 B a level under the plant (its green value), red on the two-child column alone |
 | R-i-platform-3 | S3 | T99.16 | open | reopened by R8 §5: an adopt re-tells scale, size and insets, not the theme or held modifiers; also open in M95's ledger |
 <!-- ledger:end -->
