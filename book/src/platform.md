@@ -214,8 +214,9 @@ clipboard request fails.
 nothing calls it, and it has no test (`docs/plan-capabilities.md`
 T15.11). What follows is why it is gated the way it is.
 
-File, colour and font pickers, behind a **default-off** `dialogs`
-feature — and the measurement is the reason rather than a formality.
+File and folder pickers (open, save, pick a folder; T15.11 named colour
+and font pickers too, and none was built), behind a **default-off**
+`dialogs` feature — and the measurement is the reason rather than a formality.
 `rfd` costs seventy-nine crates against clipboard's eleven and
 accessibility's sixty-two (`docs/plan-capabilities.md` T15.11).
 

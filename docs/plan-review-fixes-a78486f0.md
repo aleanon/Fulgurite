@@ -1327,6 +1327,10 @@ before it was applied (B1's `program.rs:1925–1931`, B3's
   `just --dump` too now, and `check_static_plants.sh --selftest` (in `just
   static`) holds both directions on canned justfiles, since a plant that
   must stay green cannot be a plant.
+- **T99.28's sibling sweep found the same sentence twice more**:
+  `book/src/platform.md` ("File, colour and font pickers") and T15.11's
+  entry in `docs/plan-capabilities.md`, whose record is kept as written
+  with a note beside it.
 
 ## Appendix — every finding, its task and its status
 

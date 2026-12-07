@@ -552,6 +552,9 @@ gets re-budgeted" is what forced the question.
 > **Types shipped, never assembled — 2026-09-27** (M54/T54.7, R15-F5).
 > The within-application half (`fulgurite::Drag`) stands. The platform half does not: `translate::dropped` has no caller, `run` and `Program` translate no file event, so a `dnd` build of either discards every drop. `Dropped::Files(Vec)` is now `Dropped::File(PathBuf)`, one per event, as winit delivers them. `docs/plan-a11y-platform.md` §2.5 has the reasoning and §4 names
 > what would reopen it. The rest of this entry is the record as written.
+> Only the file and folder pickers were built: `Dialogs` has `open_file`,
+> `save_file` and `pick_folder`, and no colour or font picker
+> (M99/T99.28, R-n-shell-5).
 
 Two halves that should not be conflated:
 

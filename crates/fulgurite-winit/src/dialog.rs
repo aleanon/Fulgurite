@@ -1,5 +1,6 @@
-//! Platform file, colour and font pickers — `docs/plan-capabilities.md`
-//! T15.11.
+//! Platform file and folder pickers — `docs/plan-capabilities.md`
+//! T15.11. [`Dialogs`] opens a file, saves one and picks a folder; T15.11
+//! named colour and font pickers too, and none was built (M99/T99.28).
 //!
 //! Behind the default-off `dialogs` feature, and **the measurement is
 //! why rather than a formality**: `rfd` costs **79 crates**
