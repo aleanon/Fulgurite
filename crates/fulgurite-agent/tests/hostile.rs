@@ -211,6 +211,11 @@ mod input_limits {
         fn tree(&self) -> TreeRef<'_> {
             TreeRef::of_root(&self.app, &self.styles, &self.states)
         }
+        fn frame_to(&mut self, agent: &mut fulgurite_agent::Agent) -> bool {
+            let mut tree = fulgurite_agent::TreeMut::of_root(&mut self.app, &self.styles, &self.states, None);
+            agent.frame_done(&mut tree, Default::default());
+            true
+        }
         fn enqueue(&mut self, ev: Event) {
             self.queue.push(ev);
         }

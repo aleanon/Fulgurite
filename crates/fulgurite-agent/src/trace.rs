@@ -22,9 +22,9 @@
 //! what a tree can answer. [`Trace::collect_host`] reads an
 //! [`AgentHost`](crate::AgentHost) and adds the one fact only a host
 //! has, `ui.screenshot` (an error entry from a host that does not
-//! render). **`app.perf` is not collected**: it answers from the timings
-//! an [`Agent`](crate::Agent) was handed frame by frame, and the agent a
-//! harness holds was handed none.
+//! render). **`app.perf` is not collected**: the harness hands its agent
+//! each frame (`AgentHost::frame_to`, M99/T99.4) but not what it cost,
+//! so its timings would read zero.
 //!
 //! # The one addition over Lumen's trace
 //!
@@ -128,21 +128,47 @@ impl Trace {
     /// `ui.screenshot`. The picture is last because it is the longest
     /// line by far; a host that does not render leaves an error entry.
     /// Nothing here sends input or pumps.
+    ///
+    /// `framed` is whether `agent` was handed the host's frames
+    /// ([`AgentHost::frame_to`](crate::AgentHost::frame_to), M99/T99.4).
+    /// When it was not, `ui.lastChange` and `ui.lastDamage` would answer
+    /// empty and `ui.lint` would hold sheet findings only, which reads as
+    /// "nothing changed and nothing is wrong": so the two are left out,
+    /// and a [`Trace::ABSENT`] entry names them, says that `ui.lint` holds
+    /// no per-frame audit, and why.
     pub fn collect_host(
         &mut self,
         agent: &crate::Agent,
         host: &mut dyn crate::AgentHost,
         selector: Option<&str>,
+        framed: bool,
     ) -> &mut Self {
         if let Some(sel) = selector {
             self.ask_host(agent, host, "ui.explain", json!({ "selector": sel }));
             self.ask_host(agent, host, "ui.getAppliedStyles", json!({ "selector": sel }));
         }
+        if !framed {
+            self.entries.push((
+                Self::ABSENT.to_owned(),
+                Ok(json!({
+                    "absent": ["ui.lastChange", "ui.lastDamage"],
+                    "lint": "sheet findings only: no per-frame audit ran",
+                    "why": "this host lends no frame to the harness's agent (AgentHost::frame_to answered false)",
+                })),
+            ));
+        }
         for m in ["ui.lint", "ui.lastChange", "ui.lastDamage", "app.diagnostics", "ui.getTree", "ui.screenshot"] {
+            if !framed && matches!(m, "ui.lastChange" | "ui.lastDamage") {
+                continue;
+            }
             self.ask_host(agent, host, m, json!({}));
         }
         self
     }
+
+    /// The entry [`Trace::collect_host`] writes in place of the per-frame
+    /// answers a host without frames cannot give (M99/T99.4).
+    pub const ABSENT: &'static str = "trace.absent";
 
     /// Newline-delimited JSON — Lumen's format, so its tooling reads
     /// ours. A method that answered is `{"method", "result"}`; one that

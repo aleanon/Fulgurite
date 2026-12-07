@@ -28,6 +28,10 @@ struct Ui {
     #[widget_id("head")]
     head: Label,
     panel: Layered,
+    /// A control with no handler: the audit's `W1014` on every frame it
+    /// is handed (M99/T99.4).
+    #[widget_id("dead")]
+    dead: Button<App>,
 }
 
 #[derive(Default)]
@@ -71,7 +75,13 @@ impl Host {
         let mut app = App::default();
         app.ui.head.set("title");
         app.ui.panel.save.label = "save";
-        app.ui.panel.save.on_click = Some(|a: &mut App, _: &EventCtx| a.saves += 1);
+        // The click also writes `#head`, so a step changes the tree and the
+        // journal has a change to report (M99/T99.4).
+        app.ui.panel.save.on_click = Some(|a: &mut App, _: &EventCtx| {
+            a.saves += 1;
+            a.ui.head.set("saved");
+        });
+        app.ui.dead.label = "dead";
         app.ui.panel.cover = if covered { Fixed { w: 200.0, h: 120.0 } } else { Fixed { w: 0.0, h: 0.0 } };
         let styles = pass::default_styles(&app.ui);
         let mut h = Host {
@@ -93,6 +103,11 @@ impl AgentHost for Host {
     }
     fn tree(&self) -> TreeRef<'_> {
         TreeRef::of_root(&self.app.ui, &self.styles, &self.states)
+    }
+    fn frame_to(&mut self, agent: &mut fulgurite_agent::Agent) -> bool {
+        let mut tree = fulgurite_agent::TreeMut::of_root(&mut self.app.ui, &self.styles, &self.states, None);
+        agent.frame_done(&mut tree, Default::default());
+        true
     }
     fn enqueue(&mut self, ev: Event) {
         self.queue.push(ev);
@@ -184,6 +199,96 @@ fn a_failing_step_writes_its_trace_and_a_passing_run_writes_none() {
     app.click("#save").expect("setup: uncovered, the click lands");
     println!("after a passing run: trace exists = {}", file.exists());
     assert!(!file.exists(), "a passing run left the earlier run's trace in place");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+fn trace_lines(file: &std::path::Path) -> Vec<serde_json::Value> {
+    let text = std::fs::read_to_string(file).expect("the failing step wrote no trace file");
+    text.lines().map(|l| serde_json::from_str(l).expect("a JSON line")).collect()
+}
+
+/// **R-n-agent-4** (M99/T99.4): the trace's per-frame lines are what the
+/// frame knew. `TestApp`'s agent was never handed a frame, so `ui.lint`
+/// could hold no per-frame audit code and `ui.lastChange` and
+/// `ui.lastDamage` answered empty, while an agent handed one frame of the
+/// same tree reported `W1014` on `#dead`. Branch (a) of the gate: a host
+/// that lends its frame (`AgentHost::frame_to` answers true).
+#[test]
+fn a_failure_trace_carries_the_frames_findings_and_changes() {
+    let dir = std::path::Path::new(env!("CARGO_TARGET_TMPDIR")).join("harness-traces-framed");
+    let _ = std::fs::remove_dir_all(&dir);
+    let file = dir.join("framed.trace.jsonl");
+    let mut h = Host::new(false);
+    let mut app = TestApp::new(&mut h).trace_to(&dir, "framed");
+    app.click("#save").expect("setup: uncovered, the click lands");
+    app.expect_text("#head", "saved").expect("setup: the click wrote #head");
+    let e = app.expect_text("#head", "nope").expect_err("setup: the head does not read `nope`");
+    println!("failure: {e}");
+    let lines = trace_lines(&file);
+    let lint = lines.iter().find(|l| l["method"] == "ui.lint").expect("no ui.lint line");
+    let codes: Vec<&str> =
+        lint["result"]["findings"].as_array().into_iter().flatten().filter_map(|f| f["code"].as_str()).collect();
+    let change = lines.iter().find(|l| l["method"] == "ui.lastChange").expect("no ui.lastChange line");
+    let damage = lines.iter().find(|l| l["method"] == "ui.lastDamage").expect("no ui.lastDamage line");
+    println!("lint codes {codes:?}\nlastChange {}\nlastDamage {}", change["result"], damage["result"]);
+    assert!(codes.contains(&"W1014"), "the trace's lint line holds no W1014 for the unwired #dead: {codes:?}");
+    let head_changed = change["result"]["changed"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .any(|c| c["wid"] == "head" && c["change"] == "content");
+    assert!(head_changed, "the trace's last-change line does not name the step's change (#head's content): {}", change["result"]);
+    let regions = damage["result"]["regions"].as_array().map_or(0, |r| r.len());
+    assert!(regions > 0, "the trace's last-damage line holds no region for the step: {}", damage["result"]);
+    assert!(lines.iter().all(|l| l["method"] != "trace.absent"), "a host that lent its frame was traced as one that did not");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// A host that cannot lend its tree: everything forwarded to [`Host`]
+/// but [`AgentHost::frame_to`], which answers false.
+struct Unframed(Host);
+
+impl AgentHost for Unframed {
+    fn input_capacity(&self) -> usize {
+        self.0.input_capacity()
+    }
+    fn tree(&self) -> TreeRef<'_> {
+        self.0.tree()
+    }
+    fn frame_to(&mut self, _agent: &mut fulgurite_agent::Agent) -> bool {
+        false
+    }
+    fn enqueue(&mut self, ev: Event) {
+        self.0.enqueue(ev);
+    }
+    fn pump(&mut self) -> (u64, bool) {
+        self.0.pump()
+    }
+}
+
+/// Branch (b) of T99.4's gate: a host that lends no frame gets a trace
+/// that **says** the per-frame answers are absent and why, and holds no
+/// empty `ui.lastChange` or `ui.lastDamage` to read as "nothing changed".
+#[test]
+fn a_host_that_lends_no_frame_gets_a_trace_that_says_so() {
+    let dir = std::path::Path::new(env!("CARGO_TARGET_TMPDIR")).join("harness-traces-unframed");
+    let _ = std::fs::remove_dir_all(&dir);
+    let file = dir.join("unframed.trace.jsonl");
+    let mut h = Unframed(Host::new(false));
+    let mut app = TestApp::new(&mut h).trace_to(&dir, "unframed");
+    app.click("#save").expect("setup: uncovered, the click lands");
+    app.expect_text("#head", "nope").expect_err("setup: the head does not read `nope`");
+    let lines = trace_lines(&file);
+    let methods: Vec<&str> = lines.iter().filter_map(|l| l["method"].as_str()).collect();
+    println!("methods {methods:?}");
+    let absent = lines.iter().find(|l| l["method"] == "trace.absent").expect("the trace does not say what is absent");
+    println!("absent: {}", absent["result"]);
+    assert_eq!(absent["result"]["absent"], serde_json::json!(["ui.lastChange", "ui.lastDamage"]), "{absent}");
+    assert!(absent["result"]["why"].as_str().is_some_and(|w| w.contains("frame_to")), "the trace does not say why: {absent}");
+    for m in ["ui.lastChange", "ui.lastDamage"] {
+        assert!(!methods.contains(&m), "the trace wrote an empty {m} for a host with no frames: {methods:?}");
+    }
+    assert!(methods.contains(&"ui.lint"), "the sheet's findings are still the trace's: {methods:?}");
     let _ = std::fs::remove_dir_all(&dir);
 }
 

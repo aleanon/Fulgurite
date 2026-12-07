@@ -647,6 +647,48 @@ fn run_guarded<A: App, P: RecoverPolicy, I: Invalidation, R: Retention, T>(
     Some(f(host))
 }
 
+/// Hand `agent` the frame `host` just drew — the body of
+/// `Session::agent_frame_done`, and of `Live`'s
+/// [`AgentHost::frame_to`](fulgurite_agent::AgentHost::frame_to)
+/// (M99/T99.4), so the window's agent and a harness's agent are fed by
+/// one function. Guarded: the journal walks the tree through every
+/// widget's `observe` (M36).
+#[cfg(feature = "agent")]
+fn journal_frame<A: App, P: RecoverPolicy, I: Invalidation, R: Retention>(
+    host: &mut Host<A, R, I>,
+    metrics: &mut Option<Box<dyn TextMeasure>>,
+    agent: &mut fulgurite_agent::Agent,
+    timing: fulgurite_agent::FrameTiming,
+) {
+    let _ = run_guarded::<A, P, I, R, _>(host, |h| {
+        let scale = h.scale();
+        // The probe lays leaves out again at the frame's density
+        // (M92/T92.56).
+        agent.set_density(h.density());
+        // And under its palette (M64/T64.12): `Selectable` reads
+        // its highlight's role at layout.
+        agent.set_palette(*h.palette());
+        // M99/T99.2: the ring the frame drew, from the function
+        // the driver drew it with, so the journal reports a change
+        // of it (R-n-agent-2).
+        let ring = fulgurite::driver::focus_ring_of::<A>(h.app.tree(), &h.input, &h.states, &h.driver.overlays, h.palette());
+        // M82/T82.3: the journal paints leaves into its own list,
+        // so it is handed the table the frame resolved.
+        let mut tree = fulgurite_agent::TreeMut::of_root(h.app.tree_mut(), &h.styles, &h.states, ring)
+            .with_fills(&h.list.fills);
+        // The measure the host laid out with, so the audit's
+        // re-layout leaves every widget as the frame did (M57/A3)
+        // — **and its scale with no face too** (M95/T95.3,
+        // R-i-shell-1): the host measured with the block stand-in
+        // then, and `Agent::frame_done` lays out at scale 1, which
+        // left a `Divider` in a clean subtree snapped for 1.
+        match metrics {
+            Some(m) => agent.frame_done_measured(&mut tree, timing, &mut **m, scale),
+            None => agent.frame_done_measured(&mut tree, timing, &mut fulgurite::cx::BlockMetrics, scale),
+        }
+    });
+}
+
 /// Save a session, for a reload. A function pointer and not a bound, so
 /// `Local<A>` does not require `A: Reloadable` of an application that
 /// never reloads.
@@ -1377,45 +1419,17 @@ impl<A: App + 'static, P: RecoverPolicy, I: Invalidation, R: Retention> Session 
         // `observe` (M36).
         #[cfg(feature = "agent")]
         {
-            let agent = &mut self.agent;
-            let metrics = &mut self.metrics;
-            let _ = run_guarded::<A, P, I, R, _>(&mut self.host, |h| {
-                let timing = fulgurite_agent::FrameTiming {
-                    layout_ns: t.layout_ns,
-                    paint_ns: t.paint_ns,
-                    render_ns: t.render_ns,
-                    present_ns: t.present_ns,
-                    frame_ns: t.frame_ns,
-                    input_latency_ns: t.input_latency_ns,
-                    damaged_px: t.damaged_px,
-                    atlas_give_ups: t.atlas_give_ups,
-                };
-                let scale = h.scale();
-                // The probe lays leaves out again at the frame's density
-                // (M92/T92.56).
-                agent.set_density(h.density());
-                // And under its palette (M64/T64.12): `Selectable` reads
-                // its highlight's role at layout.
-                agent.set_palette(*h.palette());
-                // M99/T99.2: the ring the frame drew, from the function
-                // the driver drew it with, so the journal reports a change
-                // of it (R-n-agent-2).
-                let ring = fulgurite::driver::focus_ring_of::<A>(h.app.tree(), &h.input, &h.states, &h.driver.overlays, h.palette());
-                // M82/T82.3: the journal paints leaves into its own list,
-                // so it is handed the table the frame resolved.
-                let mut tree = fulgurite_agent::TreeMut::of_root(h.app.tree_mut(), &h.styles, &h.states, ring)
-                    .with_fills(&h.list.fills);
-                // The measure the host laid out with, so the audit's
-                // re-layout leaves every widget as the frame did (M57/A3)
-                // — **and its scale with no face too** (M95/T95.3,
-                // R-i-shell-1): the host measured with the block stand-in
-                // then, and `Agent::frame_done` lays out at scale 1, which
-                // left a `Divider` in a clean subtree snapped for 1.
-                match metrics {
-                    Some(m) => agent.frame_done_measured(&mut tree, timing, &mut **m, scale),
-                    None => agent.frame_done_measured(&mut tree, timing, &mut fulgurite::cx::BlockMetrics, scale),
-                }
-            });
+            let timing = fulgurite_agent::FrameTiming {
+                layout_ns: t.layout_ns,
+                paint_ns: t.paint_ns,
+                render_ns: t.render_ns,
+                present_ns: t.present_ns,
+                frame_ns: t.frame_ns,
+                input_latency_ns: t.input_latency_ns,
+                damaged_px: t.damaged_px,
+                atlas_give_ups: t.atlas_give_ups,
+            };
+            journal_frame::<A, P, I, R>(&mut self.host, &mut self.metrics, &mut self.agent, timing);
         }
     }
 
@@ -1718,6 +1732,13 @@ impl<A: App, P: RecoverPolicy, I: Invalidation, R: Retention> fulgurite_agent::A
 
     fn enqueue(&mut self, ev: Event) {
         self.host.post(ev);
+    }
+
+    /// M99/T99.4: the session's own journal function, on the harness's
+    /// agent. The timings are zero: the harness asks for no `app.perf`.
+    fn frame_to(&mut self, agent: &mut fulgurite_agent::Agent) -> bool {
+        journal_frame::<A, P, I, R>(self.host, self.metrics, agent, fulgurite_agent::FrameTiming::default());
+        true
     }
 
     fn input_capacity(&self) -> usize {

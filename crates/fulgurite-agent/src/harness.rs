@@ -96,13 +96,26 @@ pub struct TestApp<'h, H: AgentHost> {
     /// Where a failure's trace goes, and the test's name
     /// ([`TestApp::trace_to`]).
     trace: Option<(std::path::PathBuf, String)>,
+    /// Whether the host lent its last frame to `agent`
+    /// ([`AgentHost::frame_to`], M99/T99.4). A failure trace reads it:
+    /// `false` leaves the per-frame answers out and says why.
+    framed: bool,
 }
 
 impl<'h, H: AgentHost> TestApp<'h, H> {
     /// Drive `host`. It should already have been pumped once, so the
     /// first selector has a laid-out tree to resolve against.
+    ///
+    /// **Its agent is handed every frame** (M99/T99.4, R-n-agent-4): the
+    /// one `host` holds now, and the one after every step that pumps, as
+    /// [`AgentHost::frame_to`]. So a failure trace's `ui.lint` carries the
+    /// frame's audit findings and its `ui.lastChange` and `ui.lastDamage`
+    /// what the last step changed; before, the agent had seen frame 0 only
+    /// and all three answered empty.
     pub fn new(host: &'h mut H) -> Self {
-        TestApp { host, agent: Agent::new(), steps: Vec::new(), trace: None }
+        let mut agent = Agent::new();
+        let framed = host.frame_to(&mut agent);
+        TestApp { host, agent, steps: Vec::new(), trace: None, framed }
     }
 
     /// Write a trace for every failure from here on: the standard set of
@@ -135,6 +148,15 @@ impl<'h, H: AgentHost> TestApp<'h, H> {
     fn call(&mut self, method: &str, params: Value) -> Expect<Value> {
         let req = json!({"jsonrpc": "2.0", "id": 1, "method": method, "params": params});
         let r = self.agent.dispatch_input(self.host, &req);
+        // Every `input.*` method pumps (an error may have pumped too), and
+        // a query does not: handing a frame after a query would answer the
+        // next `ui.lastChange` with "nothing changed" (M99/T99.4).
+        // (The namespace is split off rather than matched as a prefix
+        // literal: `tests/harness.rs` reads every line naming an input
+        // method as a step that sends one.)
+        if method.split_once('.').is_some_and(|(ns, _)| ns == "input") {
+            self.framed = self.host.frame_to(&mut self.agent);
+        }
         if let Some(e) = r.get("error") {
             // **The protocol's own message, not a summary of it.** A
             // miss carries `nearest`; an ambiguity carries every
@@ -167,7 +189,7 @@ impl<'h, H: AgentHost> TestApp<'h, H> {
         let mut t = crate::trace::Trace::new(&test, &format!("{what}: {why}"));
         match (&dir, selector) {
             (Some(_), _) => {
-                t.collect_host(&self.agent, self.host, selector);
+                t.collect_host(&self.agent, self.host, selector, self.framed);
             }
             (None, Some(sel)) => {
                 t.ask_host(&self.agent, self.host, "ui.explain", json!({ "selector": sel }));

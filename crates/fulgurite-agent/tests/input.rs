@@ -97,6 +97,11 @@ impl AgentHost for Host {
     fn tree(&self) -> TreeRef<'_> {
         TreeRef::of_root(&self.app.ui, &self.styles, &self.states)
     }
+    fn frame_to(&mut self, agent: &mut fulgurite_agent::Agent) -> bool {
+        let mut tree = fulgurite_agent::TreeMut::of_root(&mut self.app.ui, &self.styles, &self.states, None);
+        agent.frame_done(&mut tree, Default::default());
+        true
+    }
 
     fn enqueue(&mut self, ev: Event) {
         self.trace.push(ev);
@@ -363,6 +368,11 @@ impl AgentHost for FormHost {
     fn tree(&self) -> TreeRef<'_> {
         TreeRef::of_root(&self.app.ui, &self.styles, &self.states)
     }
+    fn frame_to(&mut self, agent: &mut fulgurite_agent::Agent) -> bool {
+        let mut tree = fulgurite_agent::TreeMut::of_root(&mut self.app.ui, &self.styles, &self.states, None);
+        agent.frame_done(&mut tree, Default::default());
+        true
+    }
     fn enqueue(&mut self, ev: Event) {
         self.queue.push(ev);
     }
@@ -627,6 +637,11 @@ impl AgentHost for ScrolledHost {
     }
     fn tree(&self) -> TreeRef<'_> {
         TreeRef::of_root(&self.app.ui, &self.styles, &self.states)
+    }
+    fn frame_to(&mut self, agent: &mut fulgurite_agent::Agent) -> bool {
+        let mut tree = fulgurite_agent::TreeMut::of_root(&mut self.app.ui, &self.styles, &self.states, None);
+        agent.frame_done(&mut tree, Default::default());
+        true
     }
     fn enqueue(&mut self, ev: Event) {
         self.last = Some(ev);

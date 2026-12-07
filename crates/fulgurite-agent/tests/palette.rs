@@ -76,6 +76,11 @@ impl AgentHost for Host {
     fn tree(&self) -> TreeRef<'_> {
         TreeRef::of_root(&self.app.ui, &self.styles, &self.states)
     }
+    fn frame_to(&mut self, agent: &mut fulgurite_agent::Agent) -> bool {
+        let mut tree = fulgurite_agent::TreeMut::of_root(&mut self.app.ui, &self.styles, &self.states, None);
+        agent.frame_done(&mut tree, Default::default());
+        true
+    }
     fn enqueue(&mut self, ev: Event) {
         self.queue.push(ev);
     }
@@ -106,6 +111,9 @@ impl AgentHost for Bare {
     }
     fn tree(&self) -> TreeRef<'_> {
         self.0.tree()
+    }
+    fn frame_to(&mut self, agent: &mut fulgurite_agent::Agent) -> bool {
+        self.0.frame_to(agent)
     }
     fn enqueue(&mut self, ev: Event) {
         self.0.enqueue(ev)
@@ -166,6 +174,9 @@ impl AgentHost for Themed {
     fn tree(&self) -> TreeRef<'_> {
         self.0.tree()
     }
+    fn frame_to(&mut self, agent: &mut fulgurite_agent::Agent) -> bool {
+        self.0.frame_to(agent)
+    }
     fn enqueue(&mut self, ev: Event) {
         self.0.enqueue(ev)
     }
@@ -193,6 +204,9 @@ impl AgentHost for Forward<'_> {
     }
     fn tree(&self) -> TreeRef<'_> {
         self.inner.tree()
+    }
+    fn frame_to(&mut self, agent: &mut fulgurite_agent::Agent) -> bool {
+        self.inner.frame_to(agent)
     }
     fn enqueue(&mut self, ev: Event) {
         self.inner.enqueue(ev)

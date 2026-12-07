@@ -1468,6 +1468,20 @@ before it was applied (B1's `program.rs:1925–1931`, B3's
   (55: the session, which passes `driver::focus_ring_of`'s answer, and
   benches and tests, which draw no ring and pass `None`) had to say.
 
+- **T99.4's method is `AgentHost::frame_to(&mut self, &mut Agent) ->
+  bool`, required, over 19 impls, not 14**: 18 test hosts in
+  `fulgurite-agent/tests` and the shell's `Live`, whose body is the
+  session's own (`journal_frame`, which `Session::agent_frame_done` now
+  calls too), so the window's agent and a harness's are fed by one
+  function. `TestApp` hands its agent the host's frame at `new` and after
+  every `input.*` step, never after a query (a frame handed after a query
+  answers the next `ui.lastChange` with nothing). The two `protocol.rs`
+  hosts borrow a shared fixture and answer `false`: they are branch (b)'s
+  real members. Branch (b) keeps `ui.lint` (its sheet findings do not
+  need a frame) and writes a `trace.absent` entry in place of
+  `ui.lastChange` and `ui.lastDamage`; `Trace::collect_host` takes the
+  answer as a fourth argument (an API break).
+
 ## Appendix — every finding, its task and its status
 
 <!-- ledger:start -->

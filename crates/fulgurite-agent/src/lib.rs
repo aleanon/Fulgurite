@@ -2500,6 +2500,25 @@ pub trait AgentHost {
     /// trait over.
     fn pump(&mut self) -> (u64, bool);
 
+    /// **Hand `agent` the frame just pumped** — M99/T99.4 (R-n-agent-4):
+    /// call [`Agent::frame_done`] (or [`Agent::frame_done_measured`], with
+    /// the measure and scale the host laid out with) on a [`TreeMut`] over
+    /// this host's tree, and answer `true`. Answer `false` for a host that
+    /// cannot lend its tree mutably, and the caller says the per-frame
+    /// answers are absent rather than writing empty ones.
+    ///
+    /// [`harness::TestApp`] calls it after every step that pumps, on the
+    /// agent it holds. A window's own agent is fed by its loop
+    /// (`Session::agent_frame_done`), so the live endpoint never calls
+    /// this: a second call there would count each frame twice.
+    ///
+    /// **Required, not provided.** A provided `false` would leave every
+    /// host the harness drives answering "no frame", which is the defect
+    /// this method closes: the harness's agent was never handed a frame,
+    /// so a failure trace's `ui.lint` could hold no per-frame audit code
+    /// and its `ui.lastChange` and `ui.lastDamage` answered empty.
+    fn frame_to(&mut self, agent: &mut Agent) -> bool;
+
     /// Paste `text` into the focused node as one edit, then draw the
     /// frame — M45/T45.7, the `input.paste` method. Returns the frame's
     /// number and the characters the node kept (`Host::paste_with`).

@@ -256,6 +256,10 @@ impl fulgurite_agent::AgentHost for Hosted<'_> {
     fn tree(&self) -> TreeRef<'_> {
         TreeRef::of_root(&self.0.app, &self.0.styles, &self.0.states)
     }
+    /// Borrows a shared fixture, so it has no tree to lend mutably.
+    fn frame_to(&mut self, _agent: &mut fulgurite_agent::Agent) -> bool {
+        false
+    }
     fn enqueue(&mut self, _ev: fulgurite::Event) {}
     fn pump(&mut self) -> (u64, bool) {
         (1, false)
@@ -284,6 +288,10 @@ fn diagnostics_carries_the_hosts_process_block() {
         }
         fn tree(&self) -> TreeRef<'_> {
             TreeRef::of_root(&self.0.app, &self.0.styles, &self.0.states)
+        }
+        /// Borrows a shared fixture, so it has no tree to lend mutably.
+        fn frame_to(&mut self, _agent: &mut fulgurite_agent::Agent) -> bool {
+            false
         }
         fn enqueue(&mut self, _ev: fulgurite::Event) {}
         fn pump(&mut self) -> (u64, bool) {
