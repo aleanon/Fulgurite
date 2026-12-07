@@ -54,20 +54,13 @@ impl Tray {
     /// `proxy`. A service that cannot start — no session bus, no watcher —
     /// is reported once on stderr and kept as an error `app.tray` reads;
     /// the application runs on without a tray.
-    pub(crate) fn start(model: TrayModel, proxy: EventLoopProxy<UserEvent>, id: String) -> Tray {
+    pub(crate) fn start(model: TrayModel, proxy: EventLoopProxy<UserEvent>, id: String, say: fn(&str)) -> Tray {
         let registered = Arc::new(AtomicBool::new(false));
         let item = Item { model: model.clone(), mask: MenuMask::ALL, proxy, registered: registered.clone(), id };
-        let (handle, error) = match item.spawn() {
-            Ok(h) => {
-                registered.store(true, Ordering::Relaxed);
-                (Some(h), None)
-            }
-            Err(e) => {
-                let e = e.to_string();
-                eprintln!("fulgurite: no tray: {e}");
-                (None, Some(e))
-            }
-        };
+        let (handle, error) = started(item.spawn(), say);
+        if handle.is_some() {
+            registered.store(true, Ordering::Relaxed);
+        }
         Tray { handle, model, mask: MenuMask::ALL, registered, error }
     }
 
@@ -103,6 +96,20 @@ impl Tray {
             h.update(move |item| item.mask = mask);
         }
         self.mask = mask;
+    }
+}
+
+/// **What a start answered**: the running service, or the reason it did not
+/// start, reported once through `say`. A function of its own so a failed
+/// start can be handed to it without a session bus (M98/T98.34).
+fn started<H, E: std::fmt::Display>(spawned: Result<H, E>, _say: fn(&str)) -> (Option<H>, Option<String>) {
+    match spawned {
+        Ok(h) => (Some(h), None),
+        Err(e) => {
+            let e = e.to_string();
+            eprintln!("fulgurite: no tray: {e}");
+            (None, Some(e))
+        }
     }
 }
 
