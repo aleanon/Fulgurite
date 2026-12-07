@@ -246,3 +246,50 @@ both spreads' minimums but σ 40's frame row, whose median is under both
 and whose spread overlaps theirs: a cost no larger, which is the rule.
 The search is **13.8×** faster at σ 40 and runs once per blur value.
 `fulgurite-wgpu` and `full_res_windows` are linked by no firmware.
+
+## T98.26 — R-m-gpu-2: the glyph and path atlases never give back a peak
+
+**The claim.** The glyph atlas doubles to hold a frame's glyphs, and the
+path atlas a frame's path tiles, up to the device's limit; the image
+atlas has shrunk after quiet draws since M95/T95.27, and these two never
+did. One 4K frame of large text and a full-window path holds their peak
+for the renderer's life.
+
+**The arms (counts).** `crates/fulgurite-wgpu/tests/atlas_shrink.rs`, on a
+3840 × 2160 headless renderer with the pinned face:
+
+- *the peak*: one frame of 400 px text and a path that fills the window,
+  then 1,000 frames of one small label and one small path. At the base:
+  **glyph 2048² (4 MiB) and path 4096² (16 MiB), after the 1,000 frames
+  too**; the small page rasterised (10, 1) glyphs and tiles once and
+  nothing after.
+- *the refill*: the small page's own glyphs and tiles, on a renderer that
+  never saw the peak, against what the 1,000 frames rasterised.
+- *the thrash*: big and small frames alternating every 60 frames and
+  every 150, 1,440 frames each, growths and shrinks counted from the
+  edges. At the base: 2 growths and 0 shrinks; 0 and 0.
+- *partial draws*: the big page drawn whole, then 300 draws damaged over
+  a 300 × 200 corner, then the whole page again.
+
+**The arm (clock).** `gpu_costs runs` (M96/T96.11's): a 1080p page of 180
+distinct runs, unchanged, its draw to the submit on the thread's CPU
+clock, on the RTX 4070. At the base (one invocation): 0.4187 ms.
+
+**The bounds** (the gates, in `just gpu`): after the 1,000 small frames,
+glyph at its start edge and path at `GLYPH_ATLAS`; the page rasterised at
+most once plus once per shrink of its atlas, and nothing in the last 500
+frames; under the 60-frame period no shrink, and under any period at most
+one shrink per atlas per quiet window's worth of frames; the corner draws
+shrink nothing, and the whole page after them grows and rasterises
+nothing.
+
+**The fix.** `IMAGE_QUIET`'s rule carried to the mask atlases, judged over
+what is live on screen: each atlas entry keeps the last draw that used
+it, a draw of the whole surface counts the texels its entries take, and
+120 such draws in a row that fit a smaller edge (twice their texels, for
+the shelves' slack) remake the atlas at the edge the largest needs. A
+partial draw neither counts nor ends the run.
+
+**The kill rule.** At most one refill of the page per shrink and none
+after; the thrash arm at most one cycle per quiet window; the frame arm's
+fix inside rule 5's spread.
