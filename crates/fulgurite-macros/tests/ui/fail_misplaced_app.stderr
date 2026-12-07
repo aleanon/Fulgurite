@@ -1,0 +1,23 @@
+error: `#[app]` on a field is not read by `App`, so it would do nothing: it goes on the application struct
+  --> tests/ui/fail_misplaced_app.rs:21:5
+   |
+21 |     #[app(after_update = after)]
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+error: `#[tree]` on the type is not read by `App`, so it would do nothing: it goes on the field that holds the tree
+  --> tests/ui/fail_misplaced_app.rs:26:1
+   |
+26 | #[tree]
+   | ^^^^^^^
+
+error: `#[state]` on the type is not read by `App`, so it would do nothing: it goes on the field handlers are given
+  --> tests/ui/fail_misplaced_app.rs:33:1
+   |
+33 | #[state]
+   | ^^^^^^^^
+
+error: `#[bind]` on the type is not read by `App`, so it would do nothing: it goes on the field whose value it binds
+  --> tests/ui/fail_misplaced_app.rs:40:1
+   |
+40 | #[bind(ui.a)]
+   | ^^^^^^^^^^^^^

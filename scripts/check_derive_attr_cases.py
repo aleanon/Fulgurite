@@ -23,6 +23,16 @@ its `unknown` case's `.stderr` must say "takes no arguments", so a flag
 is a flag in the derive and not only in this table. A row for an
 attribute no derive declares is stale and fails too.
 
+A fourth cell, `misplaced` (M98/T98.22, R-m-agent-reload-macros-1): an
+attribute is legal on every position of the item (the type, a field, a
+variant, a variant's field), and a field-level `#[widget(column)]` or a
+struct-level `#[state]` compiled and did nothing. Each derive names the
+positions it reads in its `refuse_misplaced(..)` call, which this reads;
+every other position of every declared attribute must name a case in
+MISPLACED (it writes `#[name` and has a `.stderr`), and a position the
+derive reads must name none, so a refusal dropped from the derive (a
+position added to its list) is red here as well as in the `ui` test.
+
 This reads source (rule 1's last resort): which attributes a derive
 declares has no run-time property. Its plants
 (scripts/selftest/plants/static/derive-attr-*) add an attribute to a
@@ -57,6 +67,30 @@ CASES = {
 }
 
 KINDS = ("unknown", "duplicate", "empty")
+
+POSITIONS = {"Type": "type", "Field": "field", "Variant": "variant", "VariantField": "variant_field"}
+
+# Per attribute, per position its derive does not read: the case that
+# misplaces it there. Positions the derive reads are absent.
+MISPLACED = {
+    "widget": {"field": "fail_misplaced_static_tree", "variant": "fail_misplaced_static_tree",
+               "variant_field": "fail_misplaced_static_tree"},
+    "widget_id": {"type": "fail_widget_id_on_struct", "variant": "fail_enum_widget_attr",
+                  "variant_field": "fail_misplaced_static_tree"},
+    "widget_class": {"variant": "fail_misplaced_static_tree", "variant_field": "fail_misplaced_static_tree"},
+    "reload": {"variant": "fail_misplaced_reload", "variant_field": "fail_misplaced_reload"},
+    "app": {"field": "fail_misplaced_app", "variant": "fail_misplaced_app_enum",
+            "variant_field": "fail_misplaced_app_enum"},
+    "tree": {"type": "fail_misplaced_app", "variant": "fail_misplaced_app_enum",
+             "variant_field": "fail_misplaced_app_enum"},
+    "state": {"type": "fail_misplaced_app", "variant": "fail_misplaced_app_enum",
+              "variant_field": "fail_misplaced_app_enum"},
+    "bind": {"type": "fail_misplaced_app", "variant": "fail_misplaced_app_enum",
+             "variant_field": "fail_misplaced_app_enum"},
+}
+
+REFUSE = re.compile(r"refuse_misplaced\(\s*&input\s*,\s*\"(\w+)\"\s*,\s*&\[(.*?)\]\s*,?\s*\)\s*\?", re.S)
+READS = re.compile(r"\(\s*\"(\w+)\"\s*,\s*&\[([^\]]*)\]")
 
 DERIVE = re.compile(r"#\[\s*proc_macro_derive\s*\(\s*(\w+)\s*,\s*attributes\s*\(([^)]*)\)", re.S)
 
@@ -94,16 +128,52 @@ def main():
                 bad.append(f"`#[{attr}]` {kind}: {case}.rs never writes `#[{attr}`")
     for attr in sorted(set(CASES) - set(declared)):
         bad.append(f"`#[{attr}]` has a row but no derive declares it: a stale row")
+    # The misplaced cell: the positions each derive reads, from its call.
+    reads = {}
+    for m in REFUSE.finditer(src):
+        for r in READS.finditer(m.group(2)):
+            ps = {POSITIONS[p.strip().removeprefix("At::")] for p in r.group(2).split(",") if p.strip()}
+            reads[(m.group(1), r.group(1))] = ps
+    misplaced_cells = 0
+    for attr, derives in sorted(declared.items()):
+        for d in derives:
+            got = reads.get((d, attr))
+            if got is None:
+                bad.append(f"`#[{attr}]` ({d}): the derive's `refuse_misplaced` call lists no positions for it")
+                continue
+            row = MISPLACED.get(attr, {})
+            for pos in POSITIONS.values():
+                case = row.get(pos)
+                if pos in got:
+                    if case is not None:
+                        bad.append(f"`#[{attr}]` on {pos}: {d} reads it there, and MISPLACED names {case}: "
+                                   f"the refusal was dropped, or the row is stale")
+                    continue
+                misplaced_cells += 1
+                if case is None:
+                    bad.append(f"`#[{attr}]` on {pos}: {d} does not read it there, and no misplaced case refuses it")
+                    continue
+                rs, stderr = UI / f"{case}.rs", UI / f"{case}.stderr"
+                if not rs.exists() or not stderr.exists():
+                    bad.append(f"`#[{attr}]` misplaced on {pos}: {case}.rs or its .stderr is missing")
+                elif not re.search(r"#\[\s*" + re.escape(attr) + r"\b", rs.read_text(encoding="utf-8")):
+                    bad.append(f"`#[{attr}]` misplaced on {pos}: {case}.rs never writes `#[{attr}`")
+    for attr in sorted(set(MISPLACED) - set(declared)):
+        bad.append(f"`#[{attr}]` has a misplaced row but no derive declares it: a stale row")
     for b in bad:
         print(f"derive-attr-cases: {b}")
     cells = sum(1 for a in declared if a in CASES for k in KINDS)
     flags = sum(1 for a in declared if CASES.get(a, {}).get("empty") == FLAG)
     print(f"derive-attr-cases: {len(declared)} attributes declared by {len(set(DERIVE.findall(src)))} derives "
           f"({', '.join(sorted(declared))}); {cells} cells, {flags} of them a bare flag's empty; "
-          f"{len(bad)} missing or wrong (bound 0)")
+          f"{misplaced_cells} misplaced cells over {len(reads)} read lists; {len(bad)} missing or wrong (bound 0)")
     # Positive control: a parse that found no derive would pass.
     if len(declared) < 8:
         print(f"derive-attr-cases: read {len(declared)} attributes -- the parse is blind", file=sys.stderr)
+        return 1
+    if len(reads) < len(declared):
+        print(f"derive-attr-cases: read {len(reads)} position lists for {len(declared)} attributes -- the parse is blind",
+              file=sys.stderr)
         return 1
     return 1 if bad else 0
 

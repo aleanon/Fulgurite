@@ -1,0 +1,5 @@
+error: App derives a struct with named fields
+ --> tests/ui/fail_misplaced_app_enum.rs:8:6
+  |
+8 | enum Counter {
+  |      ^^^^^^^

@@ -1,0 +1,35 @@
+error: `#[widget]` on a field is not read by `StaticTree`, so it would do nothing: it goes on the container struct
+  --> tests/ui/fail_misplaced_static_tree.rs:13:5
+   |
+13 |     #[widget(column)]
+   |     ^^^^^^^^^^^^^^^^^
+
+error: an enum widget takes no `#[widget]`, `#[widget_id]` or `#[widget_class]`: it has no axis, and its id and classes go on the field that holds it (`#[widget(crate = path)]` alone is the exception)
+  --> tests/ui/fail_misplaced_static_tree.rs:19:5
+   |
+19 |     #[widget(row)]
+   |     ^^^^^^^^^^^^^^
+
+error: an enum widget takes no `#[widget]`, `#[widget_id]` or `#[widget_class]`: it has no axis, and its id and classes go on the field that holds it (`#[widget(crate = path)]` alone is the exception)
+  --> tests/ui/fail_misplaced_static_tree.rs:25:7
+   |
+25 |     A(#[widget(row)] Label),
+   |       ^^^^^^^^^^^^^^
+
+error: an enum widget takes no `#[widget]`, `#[widget_id]` or `#[widget_class]`: it has no axis, and its id and classes go on the field that holds it (`#[widget(crate = path)]` alone is the exception)
+  --> tests/ui/fail_misplaced_static_tree.rs:30:7
+   |
+30 |     A(#[widget_id("a")] Label),
+   |       ^^^^^^^^^^^^^^^^^
+
+error: an enum widget takes no `#[widget]`, `#[widget_id]` or `#[widget_class]`: it has no axis, and its id and classes go on the field that holds it (`#[widget(crate = path)]` alone is the exception)
+  --> tests/ui/fail_misplaced_static_tree.rs:35:5
+   |
+35 |     #[widget_class("c")]
+   |     ^^^^^^^^^^^^^^^^^^^^
+
+error: an enum widget takes no `#[widget]`, `#[widget_id]` or `#[widget_class]`: it has no axis, and its id and classes go on the field that holds it (`#[widget(crate = path)]` alone is the exception)
+  --> tests/ui/fail_misplaced_static_tree.rs:41:7
+   |
+41 |     A(#[widget_class("c")] Label),
+   |       ^^^^^^^^^^^^^^^^^^^^

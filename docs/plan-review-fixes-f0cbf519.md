@@ -2151,6 +2151,23 @@ decision.
   and every non-pointer row says it is routed by no point. Plant
   (build): `hit-toast-local`.
 
+- **T98.22, R-m-agent-reload-macros-1: one refusal for every derive, and
+  the matrix reads its positions from the derive.** `refuse_misplaced`
+  (`crates/fulgurite-macros/src/lib.rs`) takes, per attribute a derive
+  declares, the positions it reads (type, field, variant, variant field)
+  and a sentence saying where it goes, and runs after the derives' own
+  position checks (`refuse_struct_wid`, `refuse_enum_attrs`,
+  `refuse_type_level_reload`, whose sentences are kept). Red: at the
+  parent, `fail_misplaced_app.rs` and `fail_misplaced_reload.rs`
+  compiled and `fail_misplaced_static_tree.rs` was missing its
+  field-level error; the enum cases already failed, `StaticTree`'s by
+  `refuse_enum_attrs` and `App`'s whole. The matrix's `misplaced` cell
+  reads each derive's position lists from its `refuse_misplaced` call:
+  22 cells over 8 lists, each naming a case that writes the attribute
+  and has a `.stderr`, and a position the derive reads must name none.
+  Plant (static): `derive-attr-misplaced-dropped`. Firmware +0 on all
+  seven binaries; `just stack` green and unchanged.
+
 ## Appendix — every finding, its task and its status
 
 <!-- ledger:start -->

@@ -1,0 +1,11 @@
+error: `#[reload]` on a variant is not read by `Reloadable`, so it would do nothing: a mode goes on a struct's field, and the type takes `crate = path` only
+  --> tests/ui/fail_misplaced_reload.rs:10:5
+   |
+10 |     #[reload(keep)]
+   |     ^^^^^^^^^^^^^^^
+
+error: `#[reload]` on a variant's field is not read by `Reloadable`, so it would do nothing: a mode goes on a struct's field, and the type takes `crate = path` only
+  --> tests/ui/fail_misplaced_reload.rs:16:7
+   |
+16 |     A(#[reload(keep)] Label),
+   |       ^^^^^^^^^^^^^^^

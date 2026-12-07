@@ -619,6 +619,80 @@ fn generic_parts(
     Ok(g)
 }
 
+/// Where a helper attribute can sit on the item a derive is given.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum At {
+    /// The struct, enum or union itself.
+    Type,
+    /// A struct's (or union's) field.
+    Field,
+    /// An enum's variant.
+    Variant,
+    /// A field of an enum's variant.
+    VariantField,
+}
+
+impl At {
+    fn name(self) -> &'static str {
+        match self {
+            At::Type => "the type",
+            At::Field => "a field",
+            At::Variant => "a variant",
+            At::VariantField => "a variant's field",
+        }
+    }
+}
+
+/// **A derive's attribute where that derive does not read it is refused**
+/// — M98/T98.22 (R-m-agent-reload-macros-1). `attributes(..)` makes a
+/// helper legal on *every* position of the item, so a field-level
+/// `#[widget(column)]`, a field-level `#[app(after_update = f)]`, a
+/// struct-level `#[state]` or `#[bind(..)]`, and a `#[reload(keep)]` on a
+/// `Reloadable` enum's variant or its field all compiled and did nothing.
+/// Each derive lists, per attribute it declares, the positions it reads
+/// and where the attribute goes, in words; any other position is an
+/// error at the attribute. It runs after a derive's own
+/// position checks (`refuse_struct_wid`, `refuse_enum_attrs`,
+/// `refuse_type_level_reload`), whose sentences are the more specific.
+/// Only a derive's own attributes are judged: another derive on the same
+/// item reads its own.
+fn refuse_misplaced(input: &DeriveInput, derive: &str, reads: &[(&str, &[At], &str)]) -> syn::Result<()> {
+    let check = |attrs: &[syn::Attribute], at: At| -> syn::Result<()> {
+        for a in attrs {
+            let Some((name, ok, goes)) = reads.iter().find(|(n, _, _)| a.path().is_ident(n)) else { continue };
+            if !ok.contains(&at) {
+                return Err(syn::Error::new_spanned(
+                    a,
+                    format!("`#[{name}]` on {} is not read by `{derive}`, so it would do nothing: {goes}", at.name()),
+                ));
+            }
+        }
+        Ok(())
+    };
+    check(&input.attrs, At::Type)?;
+    match &input.data {
+        Data::Struct(d) => {
+            for f in &d.fields {
+                check(&f.attrs, At::Field)?;
+            }
+        }
+        Data::Enum(d) => {
+            for v in &d.variants {
+                check(&v.attrs, At::Variant)?;
+                for f in &v.fields {
+                    check(&f.attrs, At::VariantField)?;
+                }
+            }
+        }
+        Data::Union(d) => {
+            for f in &d.fields.named {
+                check(&f.attrs, At::Field)?;
+            }
+        }
+    }
+    Ok(())
+}
+
 fn expand(input: DeriveInput) -> syn::Result<Ts2> {
     let name = &input.ident;
     let name_str = name.to_string();
@@ -632,6 +706,15 @@ fn expand(input: DeriveInput) -> syn::Result<Ts2> {
         return expand_enum(name, &name_str, e, line);
     }
     refuse_struct_wid(&input.attrs)?;
+    refuse_misplaced(
+        &input,
+        "StaticTree",
+        &[
+            ("widget", &[At::Type], "it goes on the container struct"),
+            ("widget_id", &[At::Field], "it goes on the field that holds the node"),
+            ("widget_class", &[At::Type, At::Field], "it goes on the container struct or a field"),
+        ],
+    )?;
 
     // ---- #[widget(row|column|stack, spacing = <f32>, fuse)] ----
     //
@@ -2218,6 +2301,13 @@ fn refuse_type_level_reload(attrs: &[syn::Attribute]) -> syn::Result<()> {
 
 fn expand_reloadable(input: DeriveInput) -> syn::Result<Ts2> {
     refuse_type_level_reload(&input.attrs)?;
+    // A mode is a struct field's; an enum's variants are saved whole, by
+    // name (`expand_reloadable_enum` reads no attribute).
+    refuse_misplaced(
+        &input,
+        "Reloadable",
+        &[("reload", &[At::Type, At::Field], "a mode goes on a struct's field, and the type takes `crate = path` only")],
+    )?;
     let name = &input.ident;
     let name_str = name.to_string();
     if let Data::Enum(data) = &input.data {
@@ -3051,6 +3141,16 @@ fn expand_app(input: DeriveInput) -> syn::Result<Ts2> {
     let Fields::Named(fields) = &data.fields else {
         return Err(syn::Error::new_spanned(name, "App needs named fields"));
     };
+    refuse_misplaced(
+        &input,
+        "App",
+        &[
+            ("app", &[At::Type], "it goes on the application struct"),
+            ("tree", &[At::Field], "it goes on the field that holds the tree"),
+            ("state", &[At::Field], "it goes on the field handlers are given"),
+            ("bind", &[At::Field], "it goes on the field whose value it binds"),
+        ],
+    )?;
 
     // Struct-level `#[app(after_update = path)]`, `#[app(tick = path)]`,
     // `#[app(wake = path)]` (M84/T84.3), `#[app(images = path)]`
