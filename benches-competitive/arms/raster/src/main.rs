@@ -95,11 +95,11 @@ fn main() {
                 gpu_name = g.adapter().to_owned();
                 let page = fulgurite_shell::CLEAR;
                 best_of(5, || {
-                    g.draw(&list, None, Some((page, area)));
+                    g.draw(&list, Some(area), Some((page, area)));
                     g.wait();
                 });
                 Some(best_of(30, || {
-                    g.draw(&list, None, Some((page, area)));
+                    g.draw(&list, Some(area), Some((page, area)));
                     g.wait();
                 }))
             }

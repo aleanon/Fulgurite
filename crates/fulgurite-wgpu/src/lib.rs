@@ -2112,17 +2112,23 @@ impl Gpu {
     /// Draw `list` into the target.
     ///
     /// `damage` limits every command to a region, exactly as
-    /// `Canvas::render_within` does; `page` clears that region first.
+    /// `Canvas::render_within` does, and a `None` damage is the whole
+    /// surface; `page` clears its own rect, inside the damage, first.
     /// Both in one call because both are one render pass — the clear is
     /// an opaque quad at the head of the instance stream, not a separate
     /// submission.
+    ///
+    /// **The damage is never the page's rect** (M98/T98.35, R-m-gpu-5,
+    /// Q10 (a)): this computed `damage.or(page_rect)`, so a `None` damage
+    /// with a small page clipped the whole list to the page, and a page
+    /// smaller than the damage cleared all of the damage
+    /// (`tests/parity.rs`).
     pub fn draw(&mut self, list: &DisplayList, damage: Option<Rect>, page: Option<(Color, Rect)>) {
-        // The single-rect form, kept for callers that have one: a
-        // `None` damage is the whole surface, which is a clip that
-        // clips nothing.
         let (w, h) = self.size();
-        let one = [damage.or(page.map(|(_, r)| r)).unwrap_or([0.0, 0.0, w as f32, h as f32])];
-        self.draw_regions(list, &one, page.map(|(c, _)| c));
+        let one = [damage.unwrap_or([0.0, 0.0, w as f32, h as f32])];
+        let mut fr = std::mem::take(&mut self.frame);
+        self.draw_regions_into(&mut fr, list, &one, page.map(|(c, r)| (c, Some(r))), None, None);
+        self.frame = fr;
     }
 
     /// Draw, clipped to **each** damage region (M26/T26.12).
@@ -2179,7 +2185,7 @@ impl Gpu {
             return;
         }
         let mut fr = std::mem::take(&mut self.frame);
-        self.draw_regions_into(&mut fr, list, regions, page, app, None);
+        self.draw_regions_into(&mut fr, list, regions, page.map(|c| (c, None)), app, None);
         self.frame = fr;
     }
 
@@ -2231,13 +2237,15 @@ impl Gpu {
         self.frame = fr;
     }
 
-    /// [`Gpu::draw_regions`], into the frame scratch it lends.
+    /// [`Gpu::draw_regions`], into the frame scratch it lends. A page
+    /// with a rect clears that rect inside each region ([`Gpu::draw`]'s
+    /// form); with none, the whole region.
     fn draw_regions_into(
         &mut self,
         fr: &mut FrameScratch,
         list: &DisplayList,
         regions: &[Rect],
-        page: Option<Color>,
+        page: Option<(Color, Option<Rect>)>,
         app: Option<&dyn ImageSource>,
         mut lent: Option<&mut (dyn TextPaint + Send + Sync)>,
     ) {
@@ -2295,14 +2303,22 @@ impl Gpu {
             let mut outcome = Ok(());
             for region in regions {
                 let r = snap_out(*region);
-                if let Some(c) = page {
+                let clear = page.and_then(|(c, within)| match within {
+                    None => Some((c, r)),
+                    Some(p) => {
+                        let p = snap_out(p);
+                        let q = [r[0].max(p[0]), r[1].max(p[1]), r[2].min(p[2]), r[3].min(p[3])];
+                        (q[2] > q[0] && q[3] > q[1]).then_some((c, q))
+                    }
+                });
+                if let Some((c, cr)) = clear {
                     // One clear per region, at the head of that
                     // region's instances — opaque, like
                     // `Canvas::clear_within`: a page colour with alpha
                     // is a page colour that lets the last frame through.
                     fr.quads.push(Quad {
-                        rect: r,
-                        clip: r,
+                        rect: cr,
+                        clip: cr,
                         color: linear(Color(c.0, c.1, c.2, 255)),
                         params: [0.0; 4],
                         uv: [0.0; 4],
@@ -3693,7 +3709,7 @@ impl Renderer for Gpu {
             return;
         }
         let mut fr = std::mem::take(&mut self.frame);
-        self.draw_regions_into(&mut fr, scene.list, &regions[..n], scene.page, scene.images, scene.text);
+        self.draw_regions_into(&mut fr, scene.list, &regions[..n], scene.page.map(|c| (c, None)), scene.images, scene.text);
         self.frame = fr;
     }
 }

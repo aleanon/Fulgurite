@@ -2453,3 +2453,38 @@ fn images_and_shadows_at_fractional_rects_agree_across_the_backends() {
     }
     assert!(wrong.is_empty(), "{}", wrong.join("; "));
 }
+
+/// **`Gpu::draw`'s damage and page, as its rustdoc says** — M98/T98.35
+/// (R-m-gpu-5, Q10 (a)). The single-rect form computed
+/// `damage.or(page_rect)`, so a `None` damage with a small page rect
+/// clipped every command to the page rect, and a full damage with a small
+/// page rect cleared the whole damage. Under Q10 (a) a `None` damage is the
+/// whole surface, and the page clears its own rect inside the damage.
+///
+/// Both readings at (70, 70) of a 100 × 100 target painted white first,
+/// with a page rect of [0, 0, 10, 10] in blue: (1) damage `None` and a red
+/// rect over (70, 70) must read red; (2) full damage and an empty list must
+/// read white there (not cleared), and blue at (5, 5) (cleared).
+#[test]
+fn draw_takes_none_damage_as_the_surface_and_clears_only_the_page_rect() {
+    let Some(mut g) = gpu_sized(100, 100) else { return };
+    let white = Color(255, 255, 255, 255);
+    let blue = Color(0, 0, 255, 255);
+    let at = |px: &[u8], x: usize, y: usize| px[(y * 100 + x) * 4..(y * 100 + x) * 4 + 3].to_vec();
+    g.clear(white);
+    let mut l = DisplayList::new();
+    l.rect([50.0, 50.0, 90.0, 90.0], Color(255, 0, 0, 255));
+    g.draw(&l, None, Some((blue, [0.0, 0.0, 10.0, 10.0])));
+    let px = g.read_rgba();
+    let (a, a0) = (at(&px, 70, 70), at(&px, 5, 5));
+    println!("damage None, page [0,0,10,10]: (70,70) {a:?} (want red [255, 0, 0]); (5,5) {a0:?} (want blue)");
+    g.clear(white);
+    g.draw(&DisplayList::new(), Some([0.0, 0.0, 100.0, 100.0]), Some((blue, [0.0, 0.0, 10.0, 10.0])));
+    let px = g.read_rgba();
+    let (b, b0) = (at(&px, 70, 70), at(&px, 5, 5));
+    println!("damage whole, page [0,0,10,10]: (70,70) {b:?} (want white, not cleared); (5,5) {b0:?} (want blue)");
+    assert_eq!(a0, vec![0, 0, 255], "setup: the page rect was not cleared");
+    assert_eq!(a, vec![255, 0, 0], "a None damage clipped the list to the page rect");
+    assert_eq!(b0, vec![0, 0, 255], "setup: the page rect was not cleared under a full damage");
+    assert_eq!(b, vec![255, 255, 255], "the page cleared the whole damage, not its own rect");
+}
