@@ -3340,7 +3340,23 @@ fn step_split(selector: &str) -> Option<(&str, &str)> {
     None
 }
 
+/// Resolve `selector` to one entry, or the error that names it **once**
+/// (M98/T98.29, R-m-agent-reload-macros-3): the steps below name only
+/// their own term, and a selector with a step is named here, as the
+/// prefix of whatever its failing step said. Each level used to wrap its
+/// inner error in its whole remaining selector, so a selector of k
+/// resolving steps drew a reply of about k + 2 times the request.
 fn resolve_one<'e>(ix: &'e Index<'_>, selector: &str) -> Result<&'e Entry, (i64, String, Value)> {
+    if step_split(selector).is_none() {
+        return resolve_step(ix, selector, false);
+    }
+    resolve_step(ix, selector, false).map_err(|(c, m, d)| (c, format!("in `{selector}`: {m}"), d))
+}
+
+/// One level of [`resolve_one`]: `nested` is set below a `>`, where an
+/// error names only the failing term and the outermost level names the
+/// whole selector.
+fn resolve_step<'e>(ix: &'e Index<'_>, selector: &str, nested: bool) -> Result<&'e Entry, (i64, String, Value)> {
     // **`>` is a descendant step** — M27/T27.0's third landing.
     //
     // A part id lives on a *type's* table, so a composite instantiated
@@ -3368,14 +3384,11 @@ fn resolve_one<'e>(ix: &'e Index<'_>, selector: &str) -> Result<&'e Entry, (i64,
         // recurse into "empty selector", and the error was then garbled by
         // the substitution below.
         if head.trim().is_empty() || tail.trim().is_empty() {
-            return Err((
-                INVALID_PARAMS,
-                format!("descendant step `>` needs a selector on both sides, in `{selector}`"),
-                Value::Null,
-            ));
+            // Named by the outermost level when this is it; below a `>`,
+            // the empty side is the step's own.
+            return Err((INVALID_PARAMS, "descendant step `>` needs a selector on both sides".into(), Value::Null));
         }
-        let outer = resolve_one(ix, head.trim())
-            .map_err(|(c, m, d)| (c, format!("in `{selector}`: {m}"), d))?;
+        let outer = resolve_step(ix, head.trim(), true)?;
         let entries = match (outer.idx, instance_of(outer.id)) {
             (Some(oi), _) => ix.entries.iter().filter(|e| entry_is_inside(ix.tree, oi, e)).cloned().collect(),
             // **A row's root owns the rest of its row** (M91, R-agent-1):
@@ -3398,20 +3411,19 @@ fn resolve_one<'e>(ix: &'e Index<'_>, selector: &str) -> Result<&'e Entry, (i64,
             }
         };
         let inner = Index { tree: ix.tree, entries };
-        // Resolved against the subtree, so the error names the whole
-        // selector **as a prefix** — not by `m.replace(tail, selector)`,
-        // which put the selector in place of every occurrence of the tail
-        // in the message: every character of it for an empty tail (a
-        // 1,079 B request drew a 15,192 B reply), every `e` for `#x > e`
-        // (M39/T39.6, R14-F6).
-        return match resolve_one(&inner, tail.trim()) {
-            Ok(e) => ix
-                .entries
-                .iter()
-                .find(|x| x.id == e.id)
-                .ok_or((NOT_FOUND, format!("selector `{selector}` matched nothing"), Value::Null)),
-            Err((c, m, d)) => Err((c, format!("in `{selector}`: {m}"), d)),
-        };
+        // Resolved against the subtree, and the error passed up as it is:
+        // [`resolve_one`] names the whole selector **once, as a prefix** —
+        // not by `m.replace(tail, selector)`, which put the selector in
+        // place of every occurrence of the tail in the message: every
+        // character of it for an empty tail (a 1,079 B request drew a
+        // 15,192 B reply), every `e` for `#x > e` (M39/T39.6, R14-F6) —
+        // and not once a level, which grew with the steps (M98/T98.29).
+        let e = resolve_step(&inner, tail.trim(), true)?;
+        return ix
+            .entries
+            .iter()
+            .find(|x| x.id == e.id)
+            .ok_or((NOT_FOUND, format!("`{}` matched nothing", tail.trim()), Value::Null));
     }
     let terms = parse_selector(selector).map_err(|e| (INVALID_PARAMS, e, Value::Null))?;
     // **A kind no node carries is refused** (M95/T95.18, R-i-agent-2).
@@ -3424,11 +3436,14 @@ fn resolve_one<'e>(ix: &'e Index<'_>, selector: &str) -> Result<&'e Entry, (i64,
     for t in &terms {
         if let Term::Kind(k) = t {
             if !ix.tree.seeds.iter().any(|s| s.kind == *k) {
-                return Err((
-                    INVALID_PARAMS,
-                    format!("`{k}` in `{selector}` is no kind a node of this tree carries"),
-                    nearest(ix.tree, t),
-                ));
+                // Below a `>`, the bad term alone: the outermost level
+                // names the selector (M98/T98.29).
+                let m = if nested {
+                    format!("`{k}` is no kind a node of this tree carries")
+                } else {
+                    format!("`{k}` in `{selector}` is no kind a node of this tree carries")
+                };
+                return Err((INVALID_PARAMS, m, nearest(ix.tree, t)));
             }
         }
     }

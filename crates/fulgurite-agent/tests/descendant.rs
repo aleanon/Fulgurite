@@ -208,6 +208,41 @@ fn a_descendant_error_names_the_selector_once() {
         }
     }
     assert!(failed.is_empty(), "garbled or amplified descendant errors: {failed:?}");
+
+    // **Steps do not multiply the reply** (M98/T98.29,
+    // R-m-agent-reload-macros-3). Each level of the recursion wrapped its
+    // inner error in its whole remaining selector, and the kind refusal
+    // named the selector again, so a selector of k resolving steps ending
+    // in a long bad term drew a reply of about k + 2 times the request
+    // (2.00x bare, 5.00x after three steps, at the base). Zero to four
+    // steps, the last two longer than the tree is deep, so a step past the
+    // leaf is in the sweep too; the tail is 100,000 bytes, so the constant
+    // is small beside it.
+    let tail = "K".repeat(100_000);
+    let mut amplified = Vec::new();
+    for steps in ["", "#first > ", "#first > #mid > ", "#first > #mid > #part-label > ", "#first > #mid > #part-label > #part-label > "] {
+        let sel = format!("{steps}{tail}");
+        let r = resolve(&sel);
+        let req = json!({ "jsonrpc": "2.0", "id": 1, "method": "ui.resolve",
+                          "params": { "selector": sel } })
+            .to_string();
+        let reply = r.to_string();
+        let ratio = reply.len() as f64 / req.len() as f64;
+        let bound = 2 * req.len() + 512;
+        let n = steps.matches('>').count();
+        println!(
+            "{n} step(s) + {} B tail: reply {} B / request {} B = {ratio:.2}x (bound 2.00x + 512 B = {bound} B); code {}",
+            tail.len(),
+            reply.len(),
+            req.len(),
+            r["error"]["code"]
+        );
+        assert!(r.get("error").is_some(), "setup: `{steps}<tail>` resolved: {r}");
+        if reply.len() > bound {
+            amplified.push((n, ratio));
+        }
+    }
+    assert!(amplified.is_empty(), "a descendant error grows with its steps: (steps, reply/request) {amplified:?}");
 }
 
 /// The accept direction of T39.6: a genuinely missing inner id still

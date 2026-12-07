@@ -116,3 +116,14 @@ once, no garbling) unchanged.
 the outermost level names the whole selector once, as the prefix.
 
 **The kill rule.** None (plan §2, T98.29): an error path, no hot path.
+
+**Verdict: fixed.** `resolve_one` names a selector with a step once, as
+the prefix of what its failing step said; `resolve_step`, below a `>`,
+names only its own term (the kind refusal says ``` `K` is no kind ``` there,
+and an empty side of a step says only that). The gate: 2.00× at zero to
+three steps (200,163 to 200,194 B of reply for 100,071 to 100,101 B of
+request; bound 2 × request + 512 B), 1.00× at four. Injections: the kind
+refusal naming the selector below a `>` again, 3.00× at one to three
+steps, red by name; each level wrapping its inner error in its remaining
+selector again, red on the earlier `#first > e` case (the selector named
+twice).

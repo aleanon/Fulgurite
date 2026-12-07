@@ -2243,6 +2243,16 @@ decision.
   module is not feature-gated, so it needs no crate-alone allowance
   (`scripts/test_crates.sh fulgurite-text`: 17 passed).
 
+- **T98.29, R-m-agent-reload-macros-3: the outermost level names the
+  selector.** `resolve_one` is now a wrapper over `resolve_step(ix,
+  selector, nested)`: it prefixes ``in `{selector}`: `` once when the
+  selector has a step, and a level below a `>` names only its own term.
+  The plan said the recursion "carries the step index"; it carries a
+  `nested` flag instead, since no message names a step by number. A bare
+  selector's kind refusal is unchanged (it names its selector, 2.00×).
+  Reply over request at one to three steps 3.00/4.00/5.00× to 2.00×
+  (bound 2× + 512 B), `docs/results-costs-m98c.md`.
+
 ## Appendix — every finding, its task and its status
 
 <!-- ledger:start -->
