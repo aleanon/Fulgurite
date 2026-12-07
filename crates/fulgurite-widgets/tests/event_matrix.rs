@@ -2927,13 +2927,16 @@ fn hit_pages<I: Invalidation>(s: &mut Side<I>, tag: &str, nodes: &[usize], out: 
 #[derive(Clone, Copy)]
 enum HitOpener {
     Act(usize, Action),
-    Direct(&'static str, fn(&mut catalogue::Ui)),
+    Direct(&'static str, UiEdit),
     /// The pointer rests on the node: hover, then the host's `Linger`.
     Rest(usize),
 }
 
+/// Something an application does to the catalogue by hand.
+type UiEdit = fn(&mut catalogue::Ui);
+
 /// The popups an application opens, by hand.
-const DIRECT_OPENERS: &[(&str, fn(&mut catalogue::Ui))] = &[
+const DIRECT_OPENERS: &[(&str, UiEdit)] = &[
     ("select opened", |u| u.select.open()),
     ("modal opened", |u| {
         u.modal.open();
