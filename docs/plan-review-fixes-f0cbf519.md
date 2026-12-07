@@ -2263,8 +2263,8 @@ decision.
 | R-m-gates-6 | S3 | T98.28 | open | a `NumberInput` step allocates every time |
 | R-m-gates-7 | S3 | T98.9 | fixed | `4ef041e5`: containers found from the program (catalogue) and the index (core, slots); `check_wrappers.sh` retired; Toast and `Option` gained their cases |
 | R-m-gates-8 | S3 | T98.16 | fixed | `ba7318ac`: every `Vec` is a store (`RunStore.placed` unbounded stayed green under `8bf3db21`'s rule, red now) |
-| R-m-embedded-docs-goals-1 | S2 | T98.24 | open | the stack model under-predicts a sibling-bearing level (Q1) |
-| R-m-embedded-docs-goals-2 | S3 | T98.24 | open | the stack slope gate fits only the shape the constant came from |
+| R-m-embedded-docs-goals-1 | S2 | T98.24 | fixed | `fd3aaeca`: `Widget::STACK` prices each level by its shape and child count over its largest child (Q1); R12 is refused at 4 KB and the claim stands |
+| R-m-embedded-docs-goals-2 | S3 | T98.24 | fixed | `fd3aaeca`: `just stack` sweeps twelve cold and four partial series by shape, each judged against its own trees' model |
 | R-m-critic-1 | S2 | T98.1 | fixed | shown red by T98.0's matrix, fixed in `663f6103`: a context request ends at the modal's root; ContextRequest 24, Touch 24, Key 54, ContextMenu 44 to 0 |
 | R-m-critic-2 | S3 | T98.0 | fixed | shown red (a planted `Event` variant left the matrix green), fixed in `248dfedc`: rows are core's kinds (Q6) |
 | R-m-close-1 | S3 | T98.1 | fixed | `2f2c7b5a`: `reveal` stops at the modal's root; trap Key 36, Default 6 to 0 |
