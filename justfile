@@ -81,6 +81,7 @@ static:
     ./scripts/check_skip_records.sh     # M94/T94.14: FULGURITE_ALLOW_SKIP is read by scripts/requirement.sh alone, which records every skip for `just ci`
     ./scripts/check_filtered_tests.sh   # M94/T94.15: a `cargo test` line that selects by name checks it ran a test (scripts/tests_ran.sh)
     ./scripts/check_static_plants.sh    # M91/T91.53: every check above has a planted self-test, or is a self-test of canned input
+    ./scripts/check_static_plants.sh --selftest # M99/R-n-close-1: it follows a dependency spelled on a continued line, accepting a planted check there and refusing an unplanted one by name
 
 # The structural scans, over one parsed index of the source (M98/T98.7,
 # docs/plan-review-fixes-f0cbf519.md Q2): `tools/source-index`, a dev tool

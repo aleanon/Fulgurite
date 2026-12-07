@@ -912,3 +912,29 @@ under its own id (`docs/results-review-7536906f.md`).
   - **R-n-core-1 beside M27/T27.10's clamp.** The raw offset kept past the
     end is T27.10's design; the wheel arm is the one reader that compares
     against it rather than the used offset.
+
+## 8. Found while closing
+
+Defects found while building or closing M99's fixes
+(`docs/plan-review-fixes-a78486f0.md`) are filed here as `R-n-close-<n>`,
+each with a ledger row in the plan's appendix, under the plan's Q12 cap.
+
+**R-n-close-1: `check_static_plants.sh` refuses a planted check whose
+recipe `static:` names on a continued line: it reads the continuation as a
+command.** S4, confirmed, shown by T99.22's second case.
+`scripts/check_static_plants.sh`. Filed by T99.22.
+
+- **Claim.** T98.7 read the recipe closure from `just --dump`'s graph "so a
+  dependency spelled on a continued line is not missed", and read each
+  recipe's body from the justfile's text: every indented line after
+  `static:` up to the next recipe. With `static: \` and `    planted-dep` on
+  the next line, the text parse took `planted-dep` for a command and
+  refused it as an unplanted check. The hole direction held (the dependency
+  was followed and its unplanted check named); the accepting direction did
+  not, so a correct justfile failed `just static`.
+- **Showing.** In the selftest copy, `static: \` then `    planted-dep`,
+  and `planted-dep:` running `./scripts/check_no_unsafe.sh` (planted):
+  `just --dry-run static` lists `./scripts/check_no_unsafe.sh` first, and
+  the check answers "`planted-dep` is in `just static` or `just scans` with
+  no plant ... 69 checks ... 63 planted, 5 self-tests of canned input, 1
+  with neither", exit 1.

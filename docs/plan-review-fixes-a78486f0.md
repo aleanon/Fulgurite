@@ -1320,6 +1320,13 @@ before it was applied (B1's `program.rs:1925–1931`, B3's
   runs an unplanted check, which `just --dry-run static` lists first)
   reads "68 checks ... 1 with neither", by name, and the tree "67 checks
   ... 0 with neither", in one session.
+- **T99.22's second case found R-n-close-1** (1 of Q12's 10 for M99d):
+  a dependency on a continued line (`static: \`, then `    planted-dep`)
+  was followed, but its name was read from the text as a command and
+  refused, so the accepting direction failed. The bodies are read from
+  `just --dump` too now, and `check_static_plants.sh --selftest` (in `just
+  static`) holds both directions on canned justfiles, since a plant that
+  must stay green cannot be a plant.
 
 ## Appendix — every finding, its task and its status
 
@@ -1353,5 +1360,6 @@ before it was applied (B1's `program.rs:1925–1931`, B3's
 | R-n-gates-2 | S3 | T99.22 | fixed | `220c7ece` (T98.7): the check reads the recipe closure from `just --dump`'s graph; re-run by T99.22, R8's plain `static: dep` reads "1 with neither" by name (plant `static-check-unplanted-dep`) and the tree "67 checks ... 0 with neither"; no code changed |
 | R-n-gates-3 | S3 | T99.23 | open | `check_retired_claims.py` reads whole-line `//` comments only |
 | R-n-gates-4 | S4 | T99.24 | open | `locks-stale`'s EXPECT matches its check's green output |
+| R-n-close-1 | S4 | T99.22 | open | `check_static_plants.sh` reads a continued line after `static: \` as a command, and refuses a planted dependency |
 | R-i-platform-3 | S3 | T99.16 | open | reopened by R8 §5: an adopt re-tells scale, size and insets, not the theme or held modifiers; also open in M95's ledger |
 <!-- ledger:end -->
