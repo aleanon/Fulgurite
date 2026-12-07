@@ -42,9 +42,10 @@
 //! which compares full renders of the window and not this file's own
 //! account of itself. **It does not hold yet**: that gate's `KNOWN` list
 //! names every member it found red, each with its finding (-2, the focus
-//! ring; -3, damage taken from the box rather than the ink). R-n-agent-1,
-//! a container signed by fields rather than by its paint, is fixed
-//! (M99/T99.1).
+//! ring). R-n-agent-1, a container signed by fields rather than by its
+//! paint, is fixed (M99/T99.1), and -3, damage taken from the box rather
+//! than from what the commands ink ([`fulgurite::display::cmd_ink`]), by
+//! M99/T99.3.
 
 use std::collections::VecDeque;
 
@@ -65,7 +66,7 @@ use crate::TreeRef;
 /// unallocated `Vec`.
 const DEFAULT_CAPACITY: usize = 256;
 
-#[derive(Clone, Copy, PartialEq)]
+#[derive(Clone, Copy)]
 pub(crate) struct Geom {
     pub size: Size,
     pub pos: Point,
@@ -76,6 +77,35 @@ pub(crate) struct Geom {
     /// rect. Part of the equality: a clip that moved changed what the node
     /// shows, though its own box did not.
     pub clip: [f32; 4],
+    /// **The union of what its commands ink** — M99/T99.3 (R-n-agent-3,
+    /// `fulgurite::display::cmd_ink`): a shadow past its box, a line's
+    /// half-width, and, for a faded container, everything under it. Empty
+    /// ([`NO_INK`]) for a node that drew nothing. **Not** part of the
+    /// equality: what a node inks is its content, which its signature
+    /// already carries, and a change of it alone is a `content` change.
+    pub ink: [f32; 4],
+}
+
+/// Two frames' geometry is the same when the box and the clip are: see
+/// [`Geom::ink`] for why the ink is left out.
+impl PartialEq for Geom {
+    fn eq(&self, o: &Geom) -> bool {
+        self.size == o.size && self.pos == o.pos && self.clip == o.clip
+    }
+}
+
+/// [`Geom::ink`] for a node that drew nothing: the empty rect `union`
+/// starts from.
+const NO_INK: [f32; 4] = [f32::INFINITY, f32::INFINITY, f32::NEG_INFINITY, f32::NEG_INFINITY];
+
+/// The smallest rect holding both.
+fn union(a: [f32; 4], b: [f32; 4]) -> [f32; 4] {
+    [a[0].min(b[0]), a[1].min(b[1]), a[2].max(b[2]), a[3].max(b[3])]
+}
+
+/// The union of the ink of `list`'s commands from `from` on.
+fn ink_from(list: &fulgurite::DisplayList, from: usize) -> [f32; 4] {
+    list.cmds[from..].iter().filter_map(fulgurite::display::cmd_ink).fold(NO_INK, union)
 }
 
 /// [`Geom::clip`] for a node under no clipping ancestor.
@@ -83,7 +113,7 @@ const NO_CLIP: [f32; 4] = [f32::NEG_INFINITY, f32::NEG_INFINITY, f32::INFINITY, 
 
 impl Default for Geom {
     fn default() -> Self {
-        Geom { size: Size::default(), pos: Point::default(), clip: NO_CLIP }
+        Geom { size: Size::default(), pos: Point::default(), clip: NO_CLIP, ink: NO_INK }
     }
 }
 
@@ -98,10 +128,18 @@ impl Geom {
         [self.pos.x, self.pos.y, self.pos.x + self.size.w, self.pos.y + self.size.h]
     }
 
-    /// The part of [`Geom::rect`] its clip lets through — what a change of
-    /// the node can damage (M64/T64.11).
-    pub fn ink(&self) -> [f32; 4] {
+    /// The part of [`Geom::rect`] its clip lets through: what a clipping
+    /// node's children are drawn under (M64/T64.11).
+    pub fn shown(&self) -> [f32; 4] {
         meet(self.rect(), self.clip)
+    }
+
+    /// **What a change of the node can damage**: what its commands ink,
+    /// as far as its clip lets it through — M99/T99.3 (R-n-agent-3). It was
+    /// [`Geom::shown`], the box, so a shadow's spread past it was never
+    /// reported though the window repaints it (M64/T64.11 for the clip).
+    pub fn ink(&self) -> [f32; 4] {
+        meet(self.ink, self.clip)
     }
 }
 
@@ -307,10 +345,10 @@ fn measure_into(
             fulgurite::desc::NO_PARENT => NO_CLIP,
             p => {
                 let p = p as usize;
-                if clips[p] { geom[p].ink() } else { geom[p].clip }
+                if clips[p] { geom[p].shown() } else { geom[p].clip }
             }
         };
-        geom.push(Geom { size: st.size, pos: st.pos, clip });
+        geom.push(Geom { size: st.size, pos: st.pos, clip, ink: NO_INK });
         // Asked of a container that answers for itself, and of nothing
         // else: a leaf has no children to clip.
         clips.push(d.child_count > 0 && live[i] && fulgurite::ops::clips_at(tree.root.node(i), &st));
@@ -326,6 +364,7 @@ fn measure_into(
             fulgurite::ops::paint_child(tree.root.node(i), tree.states, i, list);
             *sum = list.hash_from(from);
             paints[i] = list.len() > from;
+            geom[i].ink = ink_from(list, from);
             if paints[i] {
                 sign_rows(tree, i, &st, list, from, bands, rows);
             }
@@ -359,6 +398,7 @@ fn measure_into(
             fulgurite::ops::paint_child(tree.root.node(i), tree.states, i, list);
             sums[i] = list.hash_from(from);
             paints[i] = list.len() > from;
+            geom[i].ink = ink_from(list, from);
             continue;
         }
         // **Signed by its own paint** — M99/T99.1 (R-n-agent-1): the
@@ -392,6 +432,23 @@ fn measure_into(
         // though it may draw nothing itself: its fade is in every
         // descendant's pixels, so a change of it is a change over its box.
         paints[i] = fade != 0 || list.cmds[from..].iter().any(|c| !matches!(c, fulgurite::display::Cmd::PushClip { .. } | fulgurite::display::Cmd::PopClip));
+        geom[i].ink = ink_from(list, from);
+        if fade != 0 {
+            geom[i].ink = union(geom[i].ink, geom[i].rect());
+        }
+    }
+    // **A faded container inks everything under it** (M63/T63.4 with
+    // M99/T99.3): its fade is in every descendant's pixels, a child's
+    // shadow past the container's box included. Children follow their
+    // parent in the table, so walking backwards folds each subtree into
+    // its root before the root reaches its own parent.
+    for i in (1..n).rev() {
+        let p = tree.table[i].parent;
+        if p == fulgurite::desc::NO_PARENT || !paints[p as usize] || fulgurite::ops::fade_of(&tree.states[p as usize]) == 0 {
+            continue;
+        }
+        let ink = geom[i].ink();
+        geom[p as usize].ink = union(geom[p as usize].ink, ink);
     }
 }
 
@@ -426,21 +483,33 @@ fn sign_rows(
             (a == b && a >= 0.0 && r[3] > r[1]).then_some(a as u64)
         });
         match band {
-            Some(row) => match rows[start..].iter_mut().find(|s| s.row == row) {
-                Some(s) => s.hash = mix(s.hash, h),
-                None => {
-                    let y = st.pos.y + row as f32 * e - off;
-                    rows.push(RowSig { row, rect: [st.pos.x, y, st.pos.x + st.size.w, y + e], hash: mix(0, h) });
+            // A row damages its band and whatever its commands ink past it
+            // (M99/T99.3): a row's shadow is banded by its box and drawn
+            // by its spread.
+            Some(row) => {
+                let ink = fulgurite::display::cmd_ink(&list.cmds[k]).unwrap_or(NO_INK);
+                match rows[start..].iter_mut().find(|s| s.row == row) {
+                    Some(s) => {
+                        s.hash = mix(s.hash, h);
+                        s.rect = union(s.rect, ink);
+                    }
+                    None => {
+                        let y = st.pos.y + row as f32 * e - off;
+                        rows.push(RowSig { row, rect: union([st.pos.x, y, st.pos.x + st.size.w, y + e], ink), hash: mix(0, h) });
+                    }
                 }
-            },
+            }
             None => own = mix(own, h),
         }
     }
     bands.push(Bands { node: i as u32, own, from: start as u32, to: rows.len() as u32 });
 }
 
-/// The rect a command draws in, for [`sign_rows`]; `None` for one that
-/// draws nothing of its own (a clip's end).
+/// The rect a command is **banded** by, for [`sign_rows`]: its box, so a
+/// row's shadow falls in the row it belongs to. What it damages is its
+/// ink (`fulgurite::display::cmd_ink`, M99/T99.3), which `sign_rows`
+/// unions into the row's rect. `None` for one that draws nothing of its
+/// own (a clip's end).
 fn cmd_rect(c: &fulgurite::display::Cmd) -> Option<[f32; 4]> {
     use fulgurite::display::Cmd;
     Some(match c {
@@ -712,9 +781,13 @@ pub(crate) fn damage_regions(changed: &[Coalesced]) -> fulgurite::retain::Region
     set
 }
 
-/// Each rect `c` damages: its rows' boxes inside its ink, for a repeater
-/// whose rows alone changed (M64/T64.15, [`Change::rows`]), and its old
-/// and new ink otherwise. An empty rect is skipped: a zero-area node
+/// Each rect `c` damages: its rows' boxes inside its box as its clip lets
+/// it through, for a repeater whose rows alone changed (M64/T64.15,
+/// [`Change::rows`]), and its old and new ink otherwise. **A row is cut
+/// by the box, not by the repeater's ink** (M99/T99.3): a repeater draws
+/// its rows under a clip of its box, and its ink is only what it draws
+/// now, so a row that stopped drawing (hidden, or moved off by a margin)
+/// would be cut to nothing where it used to be. An empty rect is skipped: a zero-area node
 /// contributes nothing, but a node that *became* zero-area still damages
 /// where it used to be — hence both rects, each filtered on its own.
 fn each_damaged(c: &Coalesced, mut f: impl FnMut([f32; 4])) {
@@ -726,7 +799,7 @@ fn each_damaged(c: &Coalesced, mut f: impl FnMut([f32; 4])) {
     match c.rows {
         Some(rows) => {
             for r in rows.as_slice() {
-                put(meet(*r, c.new.ink()));
+                put(meet(*r, union(c.old.shown(), c.new.shown())));
             }
         }
         None => {

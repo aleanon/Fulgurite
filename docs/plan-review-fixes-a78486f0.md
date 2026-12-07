@@ -1414,6 +1414,25 @@ before it was applied (B1's `program.rs:1925–1931`, B3's
   pull-to-refresh's text colour, whose ink lies past its container's box
   and which T99.3 closes; it is in `KNOWN` for the commit between.
 
+- **T99.3 found its own first build wrong, and the gate as T99.0 left it
+  could not show two of its three mechanisms.** The first build cut a
+  repeater's changed rows by the repeater's *new ink*, which is what it
+  draws now, so a row that stopped drawing (hidden, moved by a margin)
+  was cut to nothing where it had been: a regression, since the old
+  rule cut by the box. Rows are drawn under a clip of the repeater's
+  box, so they are cut by that (`Geom::shown`, old and new). Neither it
+  nor the row-ink union could fail on T99.0's fixtures: the catalogue's
+  repeaters fill their boxes, where every band changes together and
+  covers any spread; a `Label` row paints no shadow at all; and every
+  shadow step had a 2 px offset, which crosses a row's shadow into the
+  next band, where it is the repeater's own and damages the whole node.
+  So the `Extra` fixture gained a two-row repeater of derived `Cell`s in
+  an 80 px box (and one `Cell` in the table, so the property steps reach
+  the kind), and `box-shadow:spread` moves with no offset. Three plants
+  hold the three mechanisms (`damage-covers-ink-is-box`,
+  `-row-ink`, `-row-clamp`). `cmd_ink`'s match names every `Cmd`
+  variant, so a new drawing command must say what it inks.
+
 ## Appendix — every finding, its task and its status
 
 <!-- ledger:start -->

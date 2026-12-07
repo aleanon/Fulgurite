@@ -1356,8 +1356,50 @@ pub fn shadow_drop(rect: Rect, spread: f32, offset: Option<Point>) -> Rect {
 /// list that draws the shadow and the recording that damages it, so the
 /// two cannot drift apart again.
 pub fn shadow_ink(rect: Rect, spread: f32, offset: Option<Point>) -> Rect {
-    let r = shadow_drop(rect, spread, offset);
-    [r[0] - spread, r[1] - spread, r[2] + spread, r[3] + spread]
+    spread_ink(shadow_drop(rect, spread, offset), spread)
+}
+
+/// What a shadow already dropped to `rect` inks: `spread` past it on every
+/// side. The one widening [`shadow_ink`] (for a painter's call) and
+/// [`cmd_ink`] (for a recorded [`Cmd::Shadow`], whose rect is the dropped
+/// one) both answer through, M99/T99.3.
+#[inline]
+fn spread_ink(rect: Rect, spread: f32) -> Rect {
+    [rect[0] - spread, rect[1] - spread, rect[2] + spread, rect[3] + spread]
+}
+
+/// **Everything one command can touch**, in the list's own pixels —
+/// M99/T99.3 (`docs/plan-review-fixes-a78486f0.md`, R-n-agent-3): a
+/// shadow's rect (already dropped) widened by its spread, through the
+/// same widening [`shadow_ink`] gives retention's recording; a line's box widened by its
+/// half-width ([`crate::raster::line_box`], what retention damages); every
+/// other drawing command its rect. `None` for a command that draws
+/// nothing of its own (a clip's bracket, a shader's end).
+///
+/// The agent's journal damages a node by the union of its commands' ink,
+/// so it reports what a repaint would cover, not the node's box; the two
+/// rules a shadow and a line are inked by are retention's own functions,
+/// so the journal and the renderer cannot disagree about them.
+pub fn cmd_ink(c: &Cmd) -> Option<Rect> {
+    Some(match c {
+        Cmd::Shadow { rect, spread, .. } => spread_ink(*rect, *spread),
+        Cmd::Line { a, b, width, .. } => crate::raster::line_box(*a, *b, *width),
+        Cmd::Rect { rect, .. }
+        | Cmd::Text { rect, .. }
+        | Cmd::RoundedRect { rect, .. }
+        | Cmd::StrokedRect { rect, .. }
+        | Cmd::Gradient { rect, .. }
+        | Cmd::Image { rect, .. }
+        | Cmd::Glass { rect, .. }
+        | Cmd::Path { rect, .. } => *rect,
+        #[cfg(feature = "shader")]
+        Cmd::Shader { rect, .. } => *rect,
+        // Named, not a wildcard: a new drawing command must say what it
+        // inks, or the journal would report none of it.
+        Cmd::PushClip { .. } | Cmd::PopClip => return None,
+        #[cfg(feature = "shader")]
+        Cmd::ShaderEnd => return None,
+    })
 }
 
 /// Where a widget's `paint` puts what it draws — M10a.

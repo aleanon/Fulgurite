@@ -249,7 +249,8 @@ is answered from the oldest frame held, `reset: true` (M95/T95.18). A
 too (M94/T94.21), the one foreign cursor a number can show.
 
 **The two damages are different quantities.** `ui.lastDamage` is which
-nodes the journal saw change, in logical pixels; `app.perf { since }`
+nodes the journal saw change, over what each one's commands ink (a
+shadow past its box included, M99/T99.3), in logical pixels; `app.perf { since }`
 answers what the surface actually presented over those frames, in
 physical pixels. The widget drive prints both for every action, and an
 action that repaints must show some of each (M48/T48.4).
