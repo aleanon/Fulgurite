@@ -2142,7 +2142,7 @@ decision.
 | R-m-core-style-lss-3 | S3 | T98.18 | fixed | `866b4ba0`: every `STATES` row and both schemes compared; the swapped arms red at rule 87 and block 3; an unknown state a load error, not a panic |
 | R-m-widgets-text-1 | S2 | T98.6 | fixed | `771e2308`: one predicate, `ends_line`; measurers off it 2 to 0 of 4 (63,488 scalars each), filter column 40 to 0, ellipsis 6 to 0 |
 | R-m-widgets-text-2 | S3 | T98.25 | open | `place_line` quadratic in a line's runs |
-| R-m-widgets-text-3 | S3 | T98.20 | open | the `selectable` exemption's reason is false (Q7) |
+| R-m-widgets-text-3 | S3 | T98.20 | fixed | `2482564e`: Q7 (a), Shift with the arrows, Home and End selects; the reach Key cell asks who took the key, exemption row gone |
 | R-m-widgets-text-4 | S3 | T98.12 | fixed | `c98407ea`: the caller scan is the index's (4 callers, R7's four spellings red); the pixel sweep over 8 Ctrl+A members, ink past the tint 1 px clean against 4 to 13 with `&[]` (bound 2) |
 | R-m-widgets-text-5 | S4 | T98.31 | open | the stand-in's end caret at the byte width |
 | R-m-widgets-other-1 | S3 | T98.3 | fixed | `f3ac38fb`: the captured release is judged against the ×'s band, both axes and bounds; matrix drag off x PointerUp 6 to 0 (the video track's 4 by design) |
