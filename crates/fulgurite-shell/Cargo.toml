@@ -443,6 +443,11 @@ required-features = ["session"]
 name = "audit_scale"
 required-features = ["agent", "session"]
 
+# M99/T99.5: `input.scrollIntoView` on every axis, through the reveal.
+[[test]]
+name = "reveal_axes"
+required-features = ["agent", "session"]
+
 [[test]]
 name = "tray_seam"
 required-features = ["fonts", "reload"]

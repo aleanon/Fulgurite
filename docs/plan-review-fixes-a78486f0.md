@@ -1482,6 +1482,23 @@ before it was applied (B1's `program.rs:1925–1931`, B3's
   `ui.lastChange` and `ui.lastDamage`; `Trace::collect_host` takes the
   answer as a fourth argument (an API break).
 
+- **T99.5 adds no `Session` entry**: the window's agent reaches the host
+  through `Live`, an `AgentHost`, so the new entry is `Host::reveal`
+  (public, the body `reveal_edited` had, which now calls it) and a
+  provided `AgentHost::reveal` answering `None`, as `paste` and `compose`
+  do, which `Live` implements guarded (`run_guarded`). `pass::reveal`
+  takes the rect to show (`None` is the node's own), so a row is revealed
+  by naming its repeater and the row's bounds; that is the plan's "cannot
+  name a row" settled without a new pass entry. **The sweep found
+  R-n-close-4** (1 of Q12's 10): `Repeat` had no `Event::Reveal` arm, so
+  `#list > %2` and the grid's `#grid > %4` answered unreachable; it has
+  one now, and `docs/reveal-decision.md` §4's exclusion is struck. A
+  `DataGrid` arm forwarding to its rows was built and removed: an
+  injection deleting it left the sweep green, because a grid row's
+  container is the inner `Repeat`, which answers first. The catalogue's
+  `ScrollView` is 0 px tall laid out bare and still advertises a scroll;
+  the sweep gives it 10 px, since nothing can be shown in no box.
+
 ## Appendix — every finding, its task and its status
 
 <!-- ledger:start -->
@@ -1517,5 +1534,6 @@ before it was applied (B1's `program.rs:1925–1931`, B3's
 | R-n-close-1 | S4 | T99.22 | fixed | `64f0e4b1`: bodies read from `just --dump`; `--selftest` accepts a planted continued-line dependency (68 checks, 0 with neither) and refuses an unplanted one by name; the text parse restored reads "1 with neither" on the good case |
 | R-n-close-2 | S4 | T99.24 | fixed | `e2e04422`: the EXPECT names the failing wording; 5 green baseline lines matched before, 0 after, the plant red by name |
 | R-n-close-3 | S4 | T99.24 | fixed | `fb8e8aa7`: the array in the branch; single-child column 366.4 -> 302.4 B a level under the plant (its green value), red on the two-child column alone |
+| R-n-close-4 | S3 | T99.5 | open | `Repeat` declines the reveal request, so a row half past its box cannot be revealed |
 | R-i-platform-3 | S3 | T99.16 | open | reopened by R8 §5: an adopt re-tells scale, size and insets, not the theme or held modifiers; also open in M95's ledger |
 <!-- ledger:end -->

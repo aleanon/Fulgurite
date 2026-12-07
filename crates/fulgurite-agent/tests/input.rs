@@ -647,6 +647,14 @@ impl AgentHost for ScrolledHost {
         self.last = Some(ev);
         self.queue.push(ev);
     }
+    /// The framework's reveal, then a layout: this host lays out only when
+    /// it dispatches (M99/T99.5).
+    fn reveal(&mut self, node: usize, rect: Option<[f32; 4]>) -> Option<bool> {
+        let mut consumed = pass::Consumed::default();
+        let moved = pass::reveal(&mut self.app, &self.states, node as u32, rect, self.input.mods, None, &mut consumed);
+        self.layout();
+        Some(moved)
+    }
     fn pump(&mut self) -> (u64, bool) {
         let mut handled = false;
         while let Some(ev) = self.queue.pop() {
@@ -726,7 +734,7 @@ fn scroll_into_view_brings_a_control_back_within_reach() {
     let r = scall(&mut h, &agent, "input.scrollIntoView", json!({ "selector": "#field" }));
     assert!(r.get("error").is_none(), "{r}");
     assert_eq!(r["result"]["reachable"], true, "and now it is: {r}");
-    assert!(r["result"]["steps"].as_u64().unwrap() >= 1);
+    assert_eq!(r["result"]["moved"], true, "{r}");
 
     // The point of getting it back: it can be filled.
     let f = scall(&mut h, &agent, "input.fill", json!({ "selector": "#field", "text": "typed" }));
@@ -739,23 +747,20 @@ fn scroll_into_view_on_something_already_visible_does_nothing() {
     let mut h = ScrolledHost::new();
     let agent = Agent::new();
     let r = scall(&mut h, &agent, "input.scrollIntoView", json!({ "selector": "#top" }));
-    assert_eq!(r["result"]["steps"], 0, "no gesture was needed");
+    assert_eq!(r["result"]["moved"], false, "no scroller needed to move: {r}");
     assert_eq!(r["result"]["reachable"], true);
     assert_eq!(h.app.ui.sc.scroll, 0.0, "and nothing moved");
 }
 
+/// A host that cannot reveal says so: the method answers an error, never
+/// "already in view" (M99/T99.5). `FormHost` keeps the provided `reveal`.
 #[test]
-fn scroll_into_view_terminates_when_a_target_cannot_be_shown() {
-    // A scroller clamped at its end cannot move further. The loop is
-    // bounded so a target it can never reveal ends the call rather than
-    // spinning — and reports `reachable: false` honestly.
-    let mut h = ScrolledHost::new();
+fn scroll_into_view_on_a_host_that_cannot_reveal_is_an_error() {
+    let mut h = FormHost::new();
     let agent = Agent::new();
-    h.states[2].size = fulgurite::Size::default(); // collapse the content
-    h.states[3].size = fulgurite::Size::default(); // and the target
-    let r = scall(&mut h, &agent, "input.scrollIntoView", json!({ "selector": "#field" }));
-    assert!(r.get("error").is_none(), "{r}");
-    assert_eq!(r["result"]["reachable"], false, "reported, not spun on");
+    let r = fcall(&mut h, &agent, "input.scrollIntoView", json!({ "selector": "#submit" }));
+    println!("{r}");
+    assert!(r["error"]["message"].as_str().is_some_and(|m| m.contains("cannot reveal")), "{r}");
 }
 
 #[test]

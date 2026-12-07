@@ -40,7 +40,7 @@
 //!
 //! Timing is deliberately absent: there is no frame clock. The residue
 //! is that an exported test must not assert on frame numbers, `app.perf`
-//! figures, or `input.scrollIntoView`'s step count.
+//! figures, or `input.scrollIntoView`'s `host_frame`.
 //!
 //! # A replay that diverges is an error (M48/T48.10)
 //!

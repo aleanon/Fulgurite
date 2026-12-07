@@ -1467,51 +1467,64 @@ impl Agent {
                     "chars": n,
                 }))
             }
-            // Scroll a control into its scroller's viewport, through the
-            // queue — the same reasoning as `input.fill`, and the
-            // prerequisite for it: `input.click` resolves a selector to
-            // the node's *centre*, and a centre outside the viewport is
-            // a point the hit test correctly rejects, so a control that
-            // has scrolled away cannot be reached at all.
+            // Scroll a control into its scrollers' viewports — the
+            // prerequisite for `input.fill` and `input.click`, which aim at
+            // a node's *centre*: a centre outside the viewport is a point
+            // the hit test correctly rejects, so a control that has
+            // scrolled away cannot be reached at all.
             //
-            // Named `input.` rather than `ui.` because it synthesizes
-            // input: it is a recorded gesture, not a query.
+            // **Through the framework's reveal request** (M99/T99.5,
+            // R-n-agent-5; `AgentHost::reveal`, `pass::reveal`), which
+            // every scroller answers on its own axis. It synthesized
+            // vertical wheels over every `scrollview` ancestor until M99,
+            // so a horizontal `ScrollView` never moved, and a repeater
+            // row could not be named at all. A row is shown by naming its
+            // repeater and the row's bounds. It is not a recorded gesture
+            // a user could replay by hand: it is the reveal a focus move
+            // or an edit makes.
             "input.scrollIntoView" => {
                 let selector = selector_param(params)?.to_owned();
-                let mut steps = 0u32;
-                // Nearest scroller first, then outwards: an inner list
-                // may have to move before the page can see the row at
-                // all. Bounded, because each pass re-lays-out and a
-                // clamped scroller that cannot move must not spin.
-                for _ in 0..8 {
-                    let step = {
-                        let tree = host.tree();
-                        let tree = &tree;
-                        let ix = Index::build(tree);
-                        let e = resolve_one(&ix, &selector)?;
-                        let i = e.idx.ok_or((
-                            NOT_FOUND,
-                            "selector resolved to virtualized content".into(),
-                            Value::Null,
-                        ))?;
-                        scroll_step(tree, i)
-                    };
-                    let Some((sx, sy, dy)) = step else { break };
-                    host.enqueue(Event::Scroll { x: sx, y: sy, dx: fulgurite::Pan::ZERO, dy });
-                    host.pump();
-                    steps += 1;
-                }
+                let (node, rect) = {
+                    let tree = host.tree();
+                    let ix = Index::build(&tree);
+                    let e = resolve_one(&ix, &selector)?;
+                    match (e.idx, instance_of(e.id)) {
+                        (Some(i), _) => (i, None),
+                        (None, Some((container, _))) if e.id & fulgurite::observe::INSTANCE_NESTED == 0 => {
+                            (container, Some(entry_rect(&tree, e)))
+                        }
+                        _ => {
+                            return Err((
+                                NOT_FOUND,
+                                "selector resolved to a nested instance, whose row cannot be named".into(),
+                                Value::Null,
+                            ))
+                        }
+                    }
+                };
+                let moved = host.reveal(node, rect).ok_or((
+                    METHOD_NOT_FOUND,
+                    "this host cannot reveal a node (`AgentHost::reveal`)".into(),
+                    Value::Null,
+                ))?;
+                let frame = host.pump().0;
                 let tree = host.tree();
-                let tree = &tree;
-                let ix = Index::build(tree);
+                let ix = Index::build(&tree);
                 let e = resolve_one(&ix, &selector)?;
-                let i = e.idx.unwrap_or(0);
-                let st = &tree.states[i];
-                let (cx, cy) = (st.pos.x + st.size.w / 2.0, st.pos.y + st.size.h / 2.0);
+                let b = entry_rect(&tree, e);
+                let (cx, cy) = ((b[0] + b[2]) / 2.0, (b[1] + b[3]) / 2.0);
+                let reachable = match (e.idx, instance_of(e.id)) {
+                    (Some(i), _) => reaches_hit(&tree, i, host.hit_at(cx, cy)),
+                    (None, Some((container, row))) => host
+                        .hit_at(cx, cy)
+                        .is_some_and(|h| h.node as usize == container && h.inner.is_some_and(|inner| inner.row == row)),
+                    _ => false,
+                };
                 Ok(json!({
-                    "steps": steps,
-                    "reachable": reaches_hit(tree, i, host.hit_at(cx, cy)),
-                    "bounds": [st.pos.x, st.pos.y, st.pos.x + st.size.w, st.pos.y + st.size.h],
+                    "moved": moved,
+                    "host_frame": frame,
+                    "reachable": reachable,
+                    "bounds": b,
                 }))
             }
             "input.type" => {
@@ -2532,6 +2545,22 @@ pub trait AgentHost {
         None
     }
 
+    /// **Show node `node`, or `rect` from it, in every scroller around
+    /// it** — M99/T99.5 (R-n-agent-5), the `input.scrollIntoView` method:
+    /// the framework's reveal request (`pass::reveal`), which each
+    /// scroller answers on its own axis. `rect` is a repeater row's bounds
+    /// in logical window coordinates, with `node` its repeater. `Some`
+    /// whether any scroller moved; the caller pumps to lay them out.
+    ///
+    /// `None` by default, for a host that cannot, which the method reports
+    /// as an error rather than as "already in view". The method scrolled
+    /// by synthesized vertical wheels until M99, so a horizontal scroller
+    /// never moved and answered unreachable. **A forwarding host must
+    /// forward this**, or every reveal through it is refused.
+    fn reveal(&mut self, _node: usize, _rect: Option<[f32; 4]>) -> Option<bool> {
+        None
+    }
+
     /// Swap the palette looks are resolved against — M25/T25.3, the
     /// `app.setPalette` method.
     ///
@@ -3135,35 +3164,17 @@ fn nearest(tree: &TreeRef, term: &Term) -> Value {
     }
 }
 
-/// One scroll gesture that brings `i` closer to being visible, as
-/// `(x, y, dy)` for a `Scroll` event — or `None` when every enclosing
-/// scroller already shows it.
-///
-/// Only the *nearest* scroller that still needs to move is returned, and
-/// the caller re-lays-out between steps: a scroll changes every position
-/// below it, so computing a whole plan up front would be computing it
-/// against geometry the first step invalidates.
-fn scroll_step(tree: &TreeRef, i: usize) -> Option<(f32, f32, f32)> {
-    let target = &tree.states[i];
-    let (top, bottom) = (target.pos.y, target.pos.y + target.size.h);
-    for s in scrolling_ancestors(tree, i) {
-        let v = &tree.states[s];
-        let (vt, vb) = (v.pos.y, v.pos.y + v.size.h);
-        // `dy` is the wheel's sign: the offset moves *against* it, so
-        // revealing content below needs a negative `dy`.
-        let dy = if top < vt {
-            vt - top
-        } else if bottom > vb {
-            vb - bottom
-        } else {
-            continue;
-        };
-        if dy.abs() < 0.5 {
-            continue;
+/// A resolved entry's bounds as `[x0, y0, x1, y1]`, logical: a table
+/// node's from its state, a synthesized row's from what `observe`
+/// published for it (M99/T99.5).
+fn entry_rect(tree: &TreeRef, e: &Entry) -> [f32; 4] {
+    match e.idx {
+        Some(i) => {
+            let st = &tree.states[i];
+            [st.pos.x, st.pos.y, st.pos.x + st.size.w, st.pos.y + st.size.h]
         }
-        return Some((v.pos.x + v.size.w / 2.0, v.pos.y + v.size.h / 2.0, dy));
+        None => e.bounds().map_or([0.0; 4], |b| [b.x0 as f32, b.y0 as f32, b.x1 as f32, b.y1 as f32]),
     }
-    None
 }
 
 /// Where a pointer method aims, and what its selector named — M95/T95.18
@@ -3268,20 +3279,6 @@ fn is_at_or_inside(tree: &TreeRef, i: usize, mut k: usize) -> bool {
         }
         k = tree.table[k].parent as usize;
     }
-}
-
-/// Scroll regions enclosing `i`, nearest first.
-fn scrolling_ancestors(tree: &TreeRef, i: usize) -> Vec<usize> {
-    let mut out = Vec::new();
-    let mut p = tree.table[i].parent;
-    while p != fulgurite::desc::NO_PARENT {
-        let k = p as usize;
-        if tree.seeds[k].kind == "scrollview" {
-            out.push(k);
-        }
-        p = tree.table[k].parent;
-    }
-    out
 }
 
 /// The container node and row an [`fulgurite::observe::instance_id`]

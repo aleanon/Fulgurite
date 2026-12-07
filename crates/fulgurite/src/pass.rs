@@ -1052,7 +1052,7 @@ fn reveal_owed<S: crate::event::App>(
     let Some(f) = input.focus else { return };
     let moved = before != input.focus && input.focus_visible;
     if moved || consumed.taker_since(mark) == Some(f) {
-        reveal(state, st, f, input.mods, trap, consumed);
+        reveal(state, st, f, None, input.mods, trap, consumed);
     }
 }
 
@@ -1071,10 +1071,18 @@ fn reveal_owed<S: crate::event::App>(
 /// there by the least distance and the walk goes on with it. Each
 /// consumer is recorded, so the host lays it out. Answers whether any
 /// scroller moved.
+///
+/// `rect` is the rect to show, in window coordinates; `None` is `node`'s
+/// own ([`Node::reveal_rect`], or its focus ring's). **A repeater row is
+/// shown by naming its repeater and the row's rect** (M99/T99.5,
+/// R-n-agent-5): a row is no table node, so the walk starts at the
+/// repeater, whose own `Event::Reveal` arm scrolls it into view, and goes
+/// on outwards as for any node.
 pub fn reveal<S: crate::event::App>(
     state: &mut S,
     st: &[NodeState],
     node: u32,
+    rect: Option<[f32; 4]>,
     mods: crate::event::Mods,
     trap: Option<core::ops::Range<usize>>,
     consumed: &mut Consumed,
@@ -1085,7 +1093,10 @@ pub fn reveal<S: crate::event::App>(
     if n >= table.len() || n >= st.len() {
         return false;
     }
-    let mut r = state.tree().node(n).reveal_rect(st, n).unwrap_or_else(|| crate::ops::ring_rect(&st[n]));
+    let mut r = match rect {
+        Some(r) => r,
+        None => state.tree().node(n).reveal_rect(st, n).unwrap_or_else(|| crate::ops::ring_rect(&st[n])),
+    };
     let mut any = false;
     let root = walk_root(&trap, n);
     let mut i = n;

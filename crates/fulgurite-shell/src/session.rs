@@ -1790,6 +1790,12 @@ impl<A: App, P: RecoverPolicy, I: Invalidation, R: Retention> fulgurite_agent::A
         self.host.palettes()
     }
 
+    /// M99/T99.5: [`Host::reveal`](crate::Host::reveal), guarded, since
+    /// every scroller's `on_event` is application code.
+    fn reveal(&mut self, node: usize, rect: Option<[f32; 4]>) -> Option<bool> {
+        Some(run_guarded::<A, P, I, R, _>(self.host, |h| h.reveal(node, rect)).unwrap_or(false))
+    }
+
     /// The window's own route (`Session::compose`): `Host::compose`,
     /// guarded, with the session's measurer untouched — M48/T48.13.
     fn compose(&mut self, c: fulgurite::event::Composition<'_>) -> Option<bool> {

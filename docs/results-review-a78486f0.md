@@ -972,3 +972,21 @@ T99.24.
   "fitted 366.4 B a level ... model slope 312 B, least room -576 B" (green
   302.4 B, least room 224 B), with 54 single-child `depth N used .. above
   the model` lines.
+
+**R-n-close-4: `Repeat` declines the reveal request, so a row half past
+its box cannot be revealed.** S3, confirmed, shown by T99.5's sweep.
+`crates/fulgurite/src/repeat.rs` (`Repeat::on_event`). Filed by T99.5
+(1 of Q12's 10 for M99a).
+
+- **Claim.** `docs/reveal-decision.md` §1: "a node that scrolls answers
+  it". A repeater scrolls (its wheel arm, its keyboard) and had no
+  `Event::Reveal` arm, so once `input.scrollIntoView` reveals a row through
+  the framework (naming the repeater and the row's rect), nothing moved.
+  The decision doc's §4 had excluded it because no focusable node lives in
+  a row; the agent's method is the second asker, which the exclusion did
+  not foresee.
+- **Showing.** `reveal_axes.rs`'s fixture, a 6-row repeater of 34 px rows
+  in an 80 px box, row 2 at y 204..238 against the box's 136..216: with the
+  arm removed, `#list > %2` answers moved false, reachable false, bounds
+  unchanged; the `DataGrid`'s row `#grid > %4` (348..372 against
+  224..352) the same, since its rows are a `Repeat`.

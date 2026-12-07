@@ -2600,14 +2600,31 @@ impl<A: App, R: Retention, I: Invalidation> Host<A, R, I> {
     /// composition unseen. The same request the pass makes, and its
     /// consumers marked, as the pass marks them.
     fn reveal_edited(&mut self, i: usize) {
+        self.reveal(i, None);
+    }
+
+    /// **Show node `i`, or `rect` from it, in every scroller around it**
+    /// — the framework's reveal request (`pass::reveal`, M95/T95.8),
+    /// computed as the pass computes it: not out of an open modal
+    /// (M98/T98.1, R-m-close-1), its consumers marked, and a re-hover owed,
+    /// since the page moved under a still pointer (R-k-core-frame-4). The
+    /// next frame lays the scrollers out. Answers whether any moved.
+    ///
+    /// Public for the agent's `input.scrollIntoView` (M99/T99.5,
+    /// R-n-agent-5), which scrolled by synthesized vertical wheels and so
+    /// never moved a horizontal scroller. `rect` names a repeater's row:
+    /// `i` is then the repeater and `rect` the row's bounds, in logical
+    /// window coordinates. Application code runs (each scroller's
+    /// `on_event`), so a session calls it guarded.
+    pub fn reveal(&mut self, i: usize, rect: Option<[f32; 4]>) -> bool {
         let mut consumed = pass::Consumed::default();
-        // Not out of an open modal (M98/T98.1, R-m-close-1), as the pass's.
         let trap = pass::modal_span(&self.app, &self.states, &self.driver.overlays);
-        if pass::reveal(&mut self.app, &self.states, i as u32, self.input.mods, trap, &mut consumed) {
+        let moved = pass::reveal(&mut self.app, &self.states, i as u32, rect, self.input.mods, trap, &mut consumed);
+        if moved {
             self.driver.mark_handled::<A>(&consumed);
-            // The page moved under a still pointer (R-k-core-frame-4).
             self.driver.owe_rehover();
         }
+        moved
     }
 
     /// The pointer shape for whatever the pointer is currently over —
