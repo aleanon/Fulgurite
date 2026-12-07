@@ -2561,3 +2561,72 @@ fn a_non_finite_value_in_any_command_draws_nothing_on_either_backend() {
     }
     assert!(wrong.is_empty(), "{} non-finite cases drew or panicked: {wrong:#?}", wrong.len());
 }
+
+/// **Finite but odd values: the backends agree** — M98/T98.33's sweep at
+/// -40 and 1e9, filed as R-m-close-7. Every float field of every command
+/// kind (`fulgurite-shell/tests/support/nonfinite.rs`) at those values;
+/// the inked counts within 2% of the larger plus 8 px (antialiased edges).
+/// Not a text size or a glass blur of 1e9, whose cost is in proportion.
+///
+/// It found the GPU losing a far edge at a coordinate of 1e9: the quad
+/// carries the whole rect to the shader, whose `f32` coverage arithmetic
+/// near 1e9 has a step of 64 px, so a rect from x 40 to 1e9 inked 192 of
+/// the canvas's 200 columns.
+#[test]
+fn finite_odd_values_agree_across_backends() {
+    let Some(mut g) = gpu() else { return };
+    let bases = nonfinite::bases(CARD_ID, &[]);
+    // Not a text size or a glass blur of 1e9: both backends do work in
+    // proportion to them (a glyph rasterised whole, a blur kernel), which
+    // is a question of cost and not of agreement (plan section 7).
+    const COSTLY: [&str; 2] = ["Text.size = 1e9", "Glass.material.blur = 1e9"];
+    let odd: Vec<_> = nonfinite::cases(&bases, &nonfinite::ODD).into_iter().filter(|(n, _)| !COSTLY.contains(&n.as_str())).collect();
+    let mut apart = Vec::new();
+    for (name, l) in &odd {
+        let (c, p) = ink_both(&mut g, l);
+        match (c, p) {
+            (Ok(c), Ok(p)) => {
+                let bound = c.max(p) / 50 + 8;
+                if c.abs_diff(p) > bound {
+                    apart.push(format!("{name}: cpu {c} px, gpu {p} px, {} apart (bound {bound})", c.abs_diff(p)));
+                }
+            }
+            (c, p) => apart.push(format!("{name}: cpu {c:?}, gpu {p:?}")),
+        }
+    }
+    println!("odd: {} kinds, {} cases (every float field x -40, 1e9), {} apart (bound 0)", bases.len(), odd.len(), apart.len());
+    for w in &apart {
+        println!("  {w}");
+    }
+    assert!(apart.is_empty(), "the backends disagree on finite values: {apart:#?}");
+}
+
+/// **An edge at 1e9 draws what an edge at 4,000 draws, on the GPU** —
+/// R-m-close-7. The canvas and the GPU agreed on a shadow reaching 1e9
+/// because both lost precision there; each is held to itself with the edge
+/// just past the surface (`fulgurite-shell/tests/support/nonfinite.rs`'s
+/// `far_cases`; the canvas's half is `fulgurite-shell/tests/nonfinite.rs`).
+#[test]
+fn an_edge_far_past_the_surface_draws_as_one_just_past_it_on_the_gpu() {
+    let Some(mut g) = gpu() else { return };
+    let cases = nonfinite::far_cases(&nonfinite::bases(CARD_ID, &[]));
+    let mut wrong = Vec::new();
+    for (name, near, far) in &cases {
+        let mut draw = |l: &DisplayList| {
+            g.clear(PAGE);
+            g.render_scene(Scene::whole(l, W, H));
+            g.read_rgba()
+        };
+        let (a, b) = (draw(near), draw(far));
+        let px = a.chunks_exact(4).zip(b.chunks_exact(4)).filter(|(x, y)| x != y).count();
+        if px > 0 {
+            wrong.push(format!("{name}: {px} px differ from the edge at 4,000"));
+        }
+    }
+    println!("gpu: {} far-edge cases, {} differ (bound 0)", cases.len(), wrong.len());
+    for w in &wrong {
+        println!("  {w}");
+    }
+    assert!(cases.len() >= 20, "setup: only {} cases", cases.len());
+    assert!(wrong.is_empty(), "{wrong:#?}");
+}

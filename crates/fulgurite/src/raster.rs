@@ -241,6 +241,33 @@ pub fn finite_clip(rect: Rect) -> Rect {
     }
 }
 
+/// **A shape's edges brought near what it inks** — R-m-close-7
+/// (M98/T98.33's odd-value sweep). Every raster measures a pixel's
+/// coverage from the shape's edges in `f32`, which is exact only near the
+/// pixels it tests: an edge at 1e9 is a step of 64 px there, so a rect or
+/// border reaching that far lost its far side on the GPU, and a border on
+/// the canvas and a band inked the wrong rows. Each edge is clamped to
+/// `bounds` (the shape clipped) plus `reach` (its corner radius and border
+/// width) plus [`NEAR`] px; past `reach` and two pixels of antialiasing,
+/// moving an edge changes no pixel inside `bounds`. The radius and the
+/// border's width are taken from the shape before it is clamped.
+///
+/// **`NEAR` and not two pixels**, so an ordinary shape is not touched at
+/// all: a band's `bounds` are its own rows, and clamping to them moved a
+/// corner's arithmetic by an ulp per band, which broke "a frame does not
+/// depend on the band" (`fulgurite-device/tests/parity.rs`) by one level on
+/// 14 px. A shape reaching more than `NEAR` past what it inks is clamped,
+/// and there an ulp is a ten-thousandth of a pixel.
+#[inline]
+pub fn near(shape: Rect, bounds: Rect, reach: f32) -> Rect {
+    let m = reach + NEAR;
+    [shape[0].max(bounds[0] - m), shape[1].max(bounds[1] - m), shape[2].min(bounds[2] + m), shape[3].min(bounds[3] + m)]
+}
+
+/// How far past what it inks a shape's edge may lie before [`near`]
+/// clamps it.
+pub const NEAR: f32 = 1024.0;
+
 pub const MAX_CLIPS: usize = 9;
 
 /// The open clip scopes of a raster pass, at a fixed depth.

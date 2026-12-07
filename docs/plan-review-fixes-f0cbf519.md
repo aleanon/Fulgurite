@@ -2315,6 +2315,25 @@ decision.
   lines it did not name (`in your code: …` and a hook's note) give way
   first, since the location they qualify is already on screen.
 
+- **T98.33 is one commit for its two findings.** R-m-shell-3 (a NaN clip
+  edge) and R-m-gpu-4 (non-finite commands past strokes and lines) are Q11's
+  one rule with one mechanism in core (`raster::finite_clip`,
+  `Cmd::is_finite`/`refused`), which all three rasters call; split, each
+  half's gate would have been red on the other's cases.
+- **T98.33's odd values found R-m-close-7** (Q9: the second of M98c and
+  M98d's five). At -40 and 1e9 the backends were held to each other, and
+  three cases at 1e9 disagreed; the GPU's fix then showed the canvas and
+  a band wrong in the same place, agreeing with each other, so the gate
+  for it holds each raster to itself (an edge at 1e9 against one at
+  4,000), not to another. `raster::near` clamps an edge reaching more than
+  1,024 px past what the shape inks; two pixels broke "a frame does not
+  depend on the band" by one level on 14 px, because a band's bounds are
+  its own rows.
+- **The odd-value sweep leaves out a text size and a glass blur of 1e9**,
+  where both backends do work in proportion (a glyph rasterised whole, a
+  blur kernel) and the run did not finish in minutes. It is a cost, not a
+  disagreement, and is recorded here rather than filed.
+
 ## Appendix — every finding, its task and its status
 
 <!-- ledger:start -->
@@ -2369,4 +2388,5 @@ decision.
 | R-m-close-4 | S3 | T98.6 | fixed | `15f90d3b`: `edit::line_breaks` on `set_str` and `insert`; a `TextInput` set to `"a\nb"` 2 lines to 1, a `TextArea`'s Home on a set U+2028 at 0 to the second line's start |
 | R-m-close-5 | S4 | T98.6 | fixed | `31efe68b`: `rich::source_lines` splits at `\n`, `\r\n` and a lone `\r`; `"# Title\rbody"`'s body out of the heading |
 | R-m-close-6 | S4 | T98.28 | fixed | `fc1e73dc`: the labels written into the strings the list kept; Collapse/Expand 20/20 to 0/0 |
+| R-m-close-7 | S4 | T98.33 | open | a shape's edge at 1e9 measured in `f32` on every raster |
 <!-- ledger:end -->

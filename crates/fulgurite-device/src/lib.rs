@@ -402,6 +402,8 @@ impl<'a, P: Pixel, T: TextPaint> Band<'a, P, T> {
             return;
         }
         let rad = radius.min((r[2] - r[0]) / 2.0).min((r[3] - r[1]) / 2.0);
+        // Edges near the pixels tested (R-m-close-7), as the desktop's.
+        let r = fulgurite::raster::near(r, bounds, rad);
         let (x0, y0, x1, y1) = self.span_of(bounds);
         // The corner bands, in pixel rows and columns.
         let (top, bottom) = (ce(r[1] + rad), fl(r[3] - rad));
@@ -445,6 +447,8 @@ impl<'a, P: Pixel, T: TextPaint> Band<'a, P, T> {
         let bw = width.min(half_w).min(half_h);
         let rad_o = radius.min(half_w).min(half_h).max(0.0);
         let rad_i = (rad_o - bw).max(0.0);
+        // Edges near the pixels tested (R-m-close-7), as the desktop's.
+        let r = fulgurite::raster::near(r, bounds, rad_o + bw);
         let inner = [r[0] + bw, r[1] + bw, r[2] - bw, r[3] - bw];
         // A zero-area inner rect covers nothing.
         let hollow = inner[2] > inner[0] && inner[3] > inner[1];
@@ -567,6 +571,8 @@ impl<'a, P: Pixel, T: TextPaint> Band<'a, P, T> {
             return;
         }
         let rad = radius.min((shape[2] - shape[0]).min(shape[3] - shape[1]) / 2.0).max(0.0);
+        // Edges near the pixels tested (R-m-close-7), as the desktop's.
+        let shape = fulgurite::raster::near(shape, bounds, rad + spread.max(0.0));
         let (cx, cy) = ((shape[0] + shape[2]) / 2.0, (shape[1] + shape[3]) / 2.0);
         let (hx, hy) = ((shape[2] - shape[0]) / 2.0 - rad, (shape[3] - shape[1]) / 2.0 - rad);
         let (x0, y0, x1, y1) = self.span_of(bounds);

@@ -482,6 +482,8 @@ impl Surface<'_> {
             return;
         }
         let rad = radius.min((r[2] - r[0]) / 2.0).min((r[3] - r[1]) / 2.0);
+        // Edges near the pixels tested (R-m-close-7): `f32` far out.
+        let r = fulgurite::raster::near(r, bounds, rad);
         let (w, h) = (self.width as i64, self.y_hi());
         let (x0, y0) = ((bounds[0].floor() as i64).max(0), (bounds[1].floor() as i64).max(self.y0));
         let (x1, y1) = ((bounds[2].ceil() as i64).min(w), (bounds[3].ceil() as i64).min(h));
@@ -555,6 +557,9 @@ impl Surface<'_> {
         let bw = width.min(half_w).min(half_h);
         let rad_o = radius.min(half_w).min(half_h).max(0.0);
         let rad_i = (rad_o - bw).max(0.0);
+        // Edges near the pixels tested (R-m-close-7): an edge at 1e9 is a
+        // step of 64 px in `f32`, and the border inked the wrong rows.
+        let r = fulgurite::raster::near(r, bounds, rad_o + bw);
         let inner = [r[0] + bw, r[1] + bw, r[2] - bw, r[3] - bw];
         // **A zero-area inner rect covers nothing** (M91/T91.84,
         // R-close-6). Clamped to fill an odd-width box, the inner rect has
@@ -1175,6 +1180,9 @@ impl Surface<'_> {
         // negative, and `clamp` panics on `min > max` (M91/T91.6,
         // R-shell-raster-4). The radius is never negative.
         let rad = radius.min((shape[2] - shape[0]).min(shape[3] - shape[1]) / 2.0).max(0.0);
+        // Edges near the pixels tested (R-m-close-7): the centre of a shape
+        // reaching 1e9 is 5e8, where `f32`'s step is 32 px.
+        let shape = fulgurite::raster::near(shape, bounds, rad + spread.max(0.0));
         let (cx, cy) = ((shape[0] + shape[2]) / 2.0, (shape[1] + shape[3]) / 2.0);
         let (hx, hy) = ((shape[2] - shape[0]) / 2.0 - rad, (shape[3] - shape[1]) / 2.0 - rad);
         let (w, h) = (self.width as i64, self.y_hi());

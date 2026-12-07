@@ -2568,7 +2568,7 @@ impl Gpu {
             match c {
                 Cmd::Rect { rect, color } => {
                     if let Some(r) = clipped(*rect, clip) {
-                        out.push(shape(*rect, r, *color, 0.0, KIND_ROUNDED));
+                        out.push(shape(fulgurite::raster::near(*rect, r, 0.0), r, *color, 0.0, KIND_ROUNDED));
                     }
                 }
                 Cmd::RoundedRect { rect, color, radius } => {
@@ -2578,7 +2578,7 @@ impl Gpu {
                         // box gives a stadium on both backends rather
                         // than a different artefact on each.
                         let rad = radius.min((rect[2] - rect[0]) / 2.0).min((rect[3] - rect[1]) / 2.0);
-                        out.push(shape(*rect, r, *color, rad, KIND_ROUNDED));
+                        out.push(shape(fulgurite::raster::near(*rect, r, rad.max(0.0)), r, *color, rad, KIND_ROUNDED));
                     }
                 }
                 Cmd::StrokedRect { rect, color, radius, width } => {
@@ -2600,7 +2600,7 @@ impl Gpu {
                         // on each (`just gpu-parity`).
                         let bw = width.min(half_w).min(half_h);
                         let rad = radius.min(half_w).min(half_h).max(0.0);
-                        let mut q = shape(*rect, r, *color, rad, KIND_STROKE);
+                        let mut q = shape(fulgurite::raster::near(*rect, r, rad + bw), r, *color, rad, KIND_STROKE);
                         q.params[1] = bw;
                         out.push(q);
                     }
@@ -2737,12 +2737,14 @@ impl Gpu {
                         // (M91/T91.6, R-shell-raster-4).
                         let rad =
                             radius.min((rect[2] - rect[0]).min(rect[3] - rect[1]) / 2.0).max(0.0);
+                        // Edges near the pixels tested (R-m-close-7).
+                        let s = fulgurite::raster::near(*rect, r, rad + spread.max(0.0));
                         out.push(Quad {
-                            rect: reach,
+                            rect: [s[0] - spread, s[1] - spread, s[2] + spread, s[3] + spread],
                             clip: r,
                             color: linear(*color),
                             params: [rad, *spread, 0.0, 0.0],
-                            uv: *rect,
+                            uv: s,
                             kind: KIND_SHADOW,
                             _pad: [0; 3],
                         });

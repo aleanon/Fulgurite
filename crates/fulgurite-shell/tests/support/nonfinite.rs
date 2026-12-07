@@ -236,3 +236,28 @@ pub fn cases(bases: &[Base], values: &[(&str, f32)]) -> Vec<(String, DisplayList
     }
     v
 }
+
+/// **An edge moved from far to farther changes no pixel** — R-m-close-7.
+/// For the kinds whose rect is the shape itself (not a gradient's or an
+/// image's frame of reference), each edge set past the surface at 4,000 px
+/// and at 1e9, outward: a raster that measures coverage from the edge in
+/// `f32` loses it at 1e9 (a step of 64 px there), and both lists must
+/// render to the same bytes. Answers (name, at 4,000, at 1e9).
+pub fn far_cases(bases: &[Base]) -> Vec<(String, DisplayList, DisplayList)> {
+    const KINDS: [&str; 5] = ["Rect", "RoundedRect", "StrokedRect", "Shadow", "PushClip"];
+    let mut v = Vec::new();
+    for b in bases.iter().filter(|b| KINDS.contains(&b.name)) {
+        for i in 0..4 {
+            let sign = if i < 2 { -1.0 } else { 1.0 };
+            let set = |x: f32| {
+                let mut l = b.list.clone();
+                if let Some((_, c)) = each_float(b.list.cmds[b.at], sign * x).into_iter().nth(i) {
+                    l.cmds[b.at] = c;
+                }
+                l
+            };
+            v.push((format!("{}.rect[{i}] = {}", b.name, if i < 2 { "-1e9" } else { "1e9" }), set(4000.0), set(1.0e9)));
+        }
+    }
+    v
+}

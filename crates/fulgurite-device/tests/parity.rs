@@ -674,6 +674,12 @@ mod nonfinite;
 /// over the page.
 #[cfg(feature = "alloc")]
 fn band_inks(list: &DisplayList) -> usize {
+    inked(&band_frame(list))
+}
+
+/// A list through `Band`'s `Renderer`, bands of 7 rows, over the page.
+#[cfg(feature = "alloc")]
+fn band_frame(list: &DisplayList) -> Vec<u8> {
     let mut frame = vec![Rgba8([PAGE.0, PAGE.1, PAGE.2, 255]); (W * H) as usize];
     let mut text = BakedPaint::new(faces());
     #[cfg(feature = "image")]
@@ -685,7 +691,51 @@ fn band_inks(list: &DisplayList) -> usize {
         let mut band = band;
         band.render_scene(Scene { page: Some(PAGE), ..Scene::whole(list, W, H) });
     }
-    inked(&frame.iter().flat_map(|p| p.0).collect::<Vec<u8>>())
+    frame.iter().flat_map(|p| p.0).collect()
+}
+
+/// **Finite but odd values: a band draws the desktop's bytes** —
+/// R-m-close-7, from M98/T98.33's sweep. The kinds a band carries, every
+/// float field at -40 and 1e9, through `render_scene` and through the
+/// desktop canvas: the same bytes, or one level at an antialiased edge (the
+/// two square roots, as `random_single_commands_are_the_desktops_bytes`
+/// allows). A border reaching x 1e9 measured its coverage from an edge
+/// whose `f32` step there is 64 px, on both rasters.
+#[cfg(feature = "alloc")]
+#[test]
+fn finite_odd_values_are_the_desktops_bytes_on_a_band() {
+    let mut kinds = vec!["Rect", "RoundedRect", "StrokedRect", "Text", "PushClip"];
+    if cfg!(feature = "shadow") {
+        kinds.push("Shadow");
+    }
+    if cfg!(feature = "line") {
+        kinds.push("Line");
+    }
+    if cfg!(feature = "image") {
+        kinds.push("Image");
+    }
+    let bases = nonfinite::bases(fulgurite::display::ImageId(1), &kinds);
+    // Not a text size of 1e9: a glyph rasterised whole, a cost question.
+    let cases: Vec<_> = nonfinite::cases(&bases, &nonfinite::ODD).into_iter().filter(|(n, _)| n != "Text.size = 1e9").collect();
+    let mut wrong = Vec::new();
+    for (name, l) in &cases {
+        let mut c = Canvas::with_painter(W, H, Box::new(BakedPaint::new(faces())));
+        #[cfg(feature = "image")]
+        {
+            c.images = Some(Box::new(Checker::new()));
+        }
+        c.clear(PAGE);
+        c.render_scene(Scene { page: Some(PAGE), ..Scene::whole(l, W, H) });
+        let (px, worst) = differ(&band_frame(l), &c.pixels);
+        if worst > 1 {
+            wrong.push(format!("{name}: {px} px differ, by up to {worst}"));
+        }
+    }
+    println!("band against desktop: {} kinds, {} odd cases, {} differ by more than one level (bound 0)", bases.len(), cases.len(), wrong.len());
+    for w in &wrong {
+        println!("  {w}");
+    }
+    assert!(wrong.is_empty(), "{wrong:#?}");
 }
 
 /// **A non-finite value draws nothing on a band, clips included** —
@@ -728,4 +778,33 @@ fn a_non_finite_value_draws_nothing_on_a_band() {
         println!("  {w}");
     }
     assert!(wrong.is_empty(), "{} non-finite cases drew on a band: {wrong:#?}", wrong.len());
+}
+
+/// **An edge at 1e9 draws what an edge at 4,000 draws, on a band** —
+/// R-m-close-7. The desktop comparison above cannot see it: the band and
+/// the canvas share their arithmetic, so both measured a border's and a
+/// shadow's coverage from an edge whose `f32` step at 1e9 is 64 px, and
+/// agreed. Here the band is held to itself with the edge just past the
+/// surface (`support/nonfinite.rs`'s `far_cases`).
+#[cfg(feature = "alloc")]
+#[test]
+fn an_edge_far_past_the_surface_draws_as_one_just_past_it_on_a_band() {
+    let mut kinds = vec!["Rect", "RoundedRect", "StrokedRect", "PushClip"];
+    if cfg!(feature = "shadow") {
+        kinds.push("Shadow");
+    }
+    let cases = nonfinite::far_cases(&nonfinite::bases(fulgurite::display::ImageId(1), &kinds));
+    let wrong: Vec<String> = cases
+        .iter()
+        .filter_map(|(name, near, far)| {
+            let (px, worst) = differ(&band_frame(near), &band_frame(far));
+            (px > 0).then(|| format!("{name}: {px} px differ from the edge at 4,000, by up to {worst}"))
+        })
+        .collect();
+    println!("band: {} far-edge cases, {} differ (bound 0)", cases.len(), wrong.len());
+    for w in &wrong {
+        println!("  {w}");
+    }
+    assert!(cases.len() >= 16, "setup: only {} cases", cases.len());
+    assert!(wrong.is_empty(), "{wrong:#?}");
 }

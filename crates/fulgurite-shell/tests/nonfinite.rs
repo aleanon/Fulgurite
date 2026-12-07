@@ -30,16 +30,42 @@ impl ImageSource for Card {
     }
 }
 
+fn render(l: &DisplayList) -> Vec<u8> {
+    // The block stand-in for text: the guard is before any face.
+    let mut c = Canvas::new(W, H);
+    c.images = Some(Box::new(Card([200, 40, 40, 255].repeat(64))));
+    c.clear(PAGE);
+    c.render_scene(Scene::whole(l, W, H));
+    c.pixels
+}
+
 fn inked(l: &DisplayList) -> Result<usize, String> {
-    std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-        // The block stand-in for text: the guard is before any face.
-        let mut c = Canvas::new(W, H);
-        c.images = Some(Box::new(Card([200, 40, 40, 255].repeat(64))));
-        c.clear(PAGE);
-        c.render_scene(Scene::whole(l, W, H));
-        c.pixels.chunks_exact(4).filter(|p| p[..3] != [PAGE.0, PAGE.1, PAGE.2]).count()
-    }))
-    .map_err(|_| "PANICKED".to_string())
+    std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| render(l).chunks_exact(4).filter(|p| p[..3] != [PAGE.0, PAGE.1, PAGE.2]).count()))
+        .map_err(|_| "PANICKED".to_string())
+}
+
+/// **An edge at 1e9 draws what an edge at 4,000 draws** — R-m-close-7,
+/// found by T98.33's odd-value sweep. Both are past the surface; a raster
+/// measuring coverage from the edge in `f32` loses it at 1e9, where the
+/// step is 64 px. Every edge of a rect, a rounded rect, a border, a shadow
+/// and a clip, outward; the bytes must be equal. Prints each difference.
+#[test]
+fn an_edge_far_past_the_surface_draws_as_one_just_past_it() {
+    let cases = nonfinite::far_cases(&nonfinite::bases(ImageId(1), &[]));
+    let mut wrong = Vec::new();
+    for (name, near, far) in &cases {
+        let (a, b) = (render(near), render(far));
+        let px = a.chunks_exact(4).zip(b.chunks_exact(4)).filter(|(x, y)| x != y).count();
+        if px > 0 {
+            wrong.push(format!("{name}: {px} px differ from the edge at 4,000"));
+        }
+    }
+    println!("canvas: {} far-edge cases, {} differ (bound 0)", cases.len(), wrong.len());
+    for w in &wrong {
+        println!("  {w}");
+    }
+    assert!(cases.len() >= 20, "setup: only {} cases", cases.len());
+    assert!(wrong.is_empty(), "{wrong:#?}");
 }
 
 #[test]
