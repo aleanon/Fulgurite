@@ -1474,7 +1474,7 @@ before it was applied (B1's `program.rs:1925–1931`, B3's
 | R-n-reload-4 | S4 | T99.19 | open | the stamp's source hashes collapse outside this layout (Q10) |
 | R-n-reload-5 | S3 | T99.18 | open | read only: a refused WGSL reaches stderr, not the bar |
 | R-n-agent-1 | S2 | T99.1 | fixed | `b6b2a93f`: a container is signed by its own paint, children elided (`Painter::elides_children`, observe only; §7); T99.0's gate red on 35 members only it closes (`color on scrollview` 320 px at the thumb) and green with them removed; K99.1 1.109x against 22,061 ns, +0 B firmware |
-| R-n-agent-2 | S2 | T99.2 | open | the focus ring is nobody's paint, so a Tab reports nothing (Q1) |
+| R-n-agent-2 | S2 | T99.2 | fixed | `94171a25`: the ring is data (`driver::focus_ring_of`), carried by `TreeMut::ring` and recorded as a `"focusRing"` change; T99.0's gate red on its 82 members (Tab chain 35,765 of 85,945 px outside) and green with `KNOWN` empty; the control reports 0 for a ring drawn at width 0 |
 | R-n-agent-3 | S3 | T99.3 | fixed | `497ae718`, `338c8d6c`: damage is the union of the commands' ink (`display::cmd_ink`), each cut by the node's own clips (the live drive read 8.06x before the second), rows cut by the repeater's box; T99.0's gate red on 800 members against `b6b2a93f` (spread on card 13,488 of 16,134 px outside) and green with KNOWN holding only T99.2's ring; +0 B firmware |
 | R-n-agent-4 | S3 | T99.4 | open | `TestApp`'s trace is answered by an agent never handed a frame |
 | R-n-agent-5 | S3 | T99.5 | open | `input.scrollIntoView` reads the vertical axis only |
