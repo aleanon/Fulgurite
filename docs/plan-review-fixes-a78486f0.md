@@ -1534,6 +1534,6 @@ before it was applied (B1's `program.rs:1925–1931`, B3's
 | R-n-close-1 | S4 | T99.22 | fixed | `64f0e4b1`: bodies read from `just --dump`; `--selftest` accepts a planted continued-line dependency (68 checks, 0 with neither) and refuses an unplanted one by name; the text parse restored reads "1 with neither" on the good case |
 | R-n-close-2 | S4 | T99.24 | fixed | `e2e04422`: the EXPECT names the failing wording; 5 green baseline lines matched before, 0 after, the plant red by name |
 | R-n-close-3 | S4 | T99.24 | fixed | `fb8e8aa7`: the array in the branch; single-child column 366.4 -> 302.4 B a level under the plant (its green value), red on the two-child column alone |
-| R-n-close-4 | S3 | T99.5 | open | `Repeat` declines the reveal request, so a row half past its box cannot be revealed |
+| R-n-close-4 | S3 | T99.5 | fixed | `953c3d58`: a `Reveal` arm on `Repeat`'s axis; `#list > %2` and `#grid > %4` answered moved false, reachable false, and are revealed now; plant `reveal-axes-repeat-declines` |
 | R-i-platform-3 | S3 | T99.16 | open | reopened by R8 §5: an adopt re-tells scale, size and insets, not the theme or held modifiers; also open in M95's ledger |
 <!-- ledger:end -->
