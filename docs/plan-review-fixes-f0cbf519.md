@@ -2302,6 +2302,14 @@ decision.
   (`docs/results-costs-m98c.md` T98.30); until then the cost stays
   recorded and nothing is built.
 
+- **T98.31's gate is in the shell crate, not `caret_rect.rs`.** The
+  stand-in's caret tests live in `fulgurite-shell/tests` beside
+  M95/T95.19's (`input_stand_in_caret.rs`), on a no-face `Host`; the
+  widgets crate's catalogue host has a face, so its clusters would never
+  reach the stand-in branch. The sweep found the end's sibling in
+  `offset_at`, the inverse map, which used the same byte-width end: fixed
+  in the same commit, red on its own (a press past the run, byte 9 for 13).
+
 ## Appendix — every finding, its task and its status
 
 <!-- ledger:start -->
@@ -2317,7 +2325,7 @@ decision.
 | R-m-widgets-text-2 | S3 | T98.25 | fixed | `0d3fbb37`: two bisections a run; visits per byte ratio 7.99 to 1.25 (bound 2), 13 KB unwrapped 17.26 to 1.30 ms, the kill rule's rows inside the spread |
 | R-m-widgets-text-3 | S3 | T98.20 | fixed | `2482564e`: Q7 (a), Shift with the arrows, Home and End selects; the reach Key cell asks who took the key, exemption row gone |
 | R-m-widgets-text-4 | S3 | T98.12 | fixed | `c98407ea`: the caller scan is the index's (4 callers, R7's four spellings red); the pixel sweep over 8 Ctrl+A members, ink past the tint 1 px clean against 4 to 13 with `&[]` (bound 2) |
-| R-m-widgets-text-5 | S4 | T98.31 | open | the stand-in's end caret at the byte width |
+| R-m-widgets-text-5 | S4 | T98.31 | fixed | `58738fa4`: the end is a column in `x_of` and its inverse `offset_at`; a 6-character, 13-byte run's end x 104 to 48, a press past it byte 9 to 13 |
 | R-m-widgets-other-1 | S3 | T98.3 | fixed | `f3ac38fb`: the captured release is judged against the ×'s band, both axes and bounds; matrix drag off x PointerUp 6 to 0 (the video track's 4 by design) |
 | R-m-widgets-other-2 | S3 | T98.2 | fixed | `fc81ca0d`: `Collapse` takes `cx.target == cx.node`; matrix bubble x Collapse 2 to 0, the column red on a guardless `SplitPane` |
 | R-m-widgets-other-3 | S3 | T98.36 | open | the combobox filter folds ASCII only |
