@@ -962,8 +962,8 @@ fn expand(input: DeriveInput) -> syn::Result<Ts2> {
             quote! { let d: &dyn ::fulgurite::Node = &self.#m; }
         }
     };
-    let mut_calls: Vec<Ts2> = field_ident.iter().map(|f| call_child(f)).collect();
-    let ref_calls: Vec<Ts2> = field_ident.iter().map(|f| call_child_ref(f)).collect();
+    let mut_calls: Vec<Ts2> = field_ident.iter().map(call_child).collect();
+    let ref_calls: Vec<Ts2> = field_ident.iter().map(call_child_ref).collect();
     // Each child's start index as a `const` expression, so the hit walk
     // can run in **reverse** without accumulating `at` forward. A stack
     // paints in field order, so the last field is on top and must be
