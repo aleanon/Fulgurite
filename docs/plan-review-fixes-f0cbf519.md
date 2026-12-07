@@ -2288,7 +2288,7 @@ decision.
 | R-m-gpu-5 | S4 | T98.35 | open | `Gpu::draw`'s damage and page against its rustdoc (Q10) |
 | R-m-agent-reload-macros-1 | S3 | T98.22 | fixed | `43ca6db5`: `refuse_misplaced` in every derive; the attribute matrix's misplaced cell, 22 cases read from the derives |
 | R-m-agent-reload-macros-2 | S3 | T98.23 | fixed | `293e00ac`: the derive keeps the field's `Ident`; a raw pass case per derive, and every `Ident::new` from a string gives its reason |
-| R-m-agent-reload-macros-3 | S4 | T98.29 | open | a descendant selector's error grows with its steps |
+| R-m-agent-reload-macros-3 | S4 | T98.29 | fixed | `c35e6678`: the outermost level names the selector once; reply over request at one to three steps 3.00/4.00/5.00x to 2.00x (bound 2x + 512 B) |
 | R-m-gates-1 | S3 | T98.17 | fixed | `eb8f6ac9`: the sweep presses at five points (thumbs included) and presses again inside the receiver; grid cancel arm dropped 0 to 2 failures |
 | R-m-gates-2 | S3 | T98.8 | fixed | `63b946b3`: the parsed index holds every `impl Node` to a catalogue row; the line scan's three missed spellings red by name |
 | R-m-gates-3 | S3 | T98.13 | fixed | `7791bddd`: the index finds a release receiver by what it is handed and a release by its name; the script's 22 sites, R7's tuple, `Option` and `matches!` red |
