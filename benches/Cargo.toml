@@ -24,13 +24,16 @@ gif = { workspace = true, optional = true }
 # beside other work is not a reading of that work (docs/plan-lss-selectors.md
 # §7.2 item 9).
 libc = { workspace = true }
+# M98/T98.25: `--bin costs-m98c place` times the shaper itself, which the
+# shell reaches only through its own `shaping` feature.
+fulgurite-text = { path = "../crates/fulgurite-text", optional = true }
 
 [features]
 # M50/T50.4: `--bin banded_pool` measures the threaded rasteriser.
 threads = ["fulgurite-shell/threads"]
 # M81/T81.1: the shell's default-off shaper, so K3's arms can be run with
 # it compiled in and `Basic` selected, and T81.3's `--shaping` rows built.
-shaping = ["fulgurite-shell/shaping"]
+shaping = ["fulgurite-shell/shaping", "dep:fulgurite-text"]
 # M82/T82.8: K82e's arm of `--bin vocabulary` -- a `VectorText` drawn from
 # outlines, which the shell's measurer answers only under its default-off
 # `vector-text`. Off by default, so K3's arms build as before.
@@ -136,3 +139,9 @@ path = "src/bin/reshape.rs"
 [[bin]]
 name = "costs-m97d"
 path = "src/bin/costs_m97d.rs"
+
+# M98c's CPU-clock arms (docs/results-costs-m98c.md): T98.25's shaper rows
+# (under `shaping`), and the arms the later M98c tasks add.
+[[bin]]
+name = "costs-m98c"
+path = "src/bin/costs_m98c.rs"

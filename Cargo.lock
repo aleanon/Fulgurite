@@ -451,6 +451,7 @@ dependencies = [
  "fulgurite",
  "fulgurite-agent",
  "fulgurite-shell",
+ "fulgurite-text",
  "fulgurite-widgets",
  "gif",
  "libc",
