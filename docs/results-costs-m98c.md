@@ -83,3 +83,36 @@ both spreads; the Hebrew row's is inside the base's (2,217,987–2,296,500).
 The unwrapped 13 KB line is **13.3×** faster. The three binaries fold the
 same layout on every row. `tests/alloc_gate.rs` is green under
 `fonts,shaping` (32 arms). `fulgurite-text` is linked by no firmware.
+
+## T98.29 — R-m-agent-reload-macros-3: a selector error grows with its steps
+
+**The claim.** `resolve_one` recurses once per `>`, and each level
+wrapped its inner error as ``in `{selector}`: {m}``, where `selector` is
+that level's whole remaining selector; the kind refusal at the bottom
+named the selector again. So a selector whose steps resolve and whose
+last term is long draws a reply of about (steps + 2) times the request.
+
+**The arm (count).** `crates/fulgurite-agent/tests/descendant.rs`,
+`a_descendant_error_names_the_selector_once`, extended: `ui.resolve` on
+the test's `Ui > Mid > Part` tree with zero to four steps (`#first >`,
+`#mid >`, `#part-label >`, then `#part-label >` again, past the leaf)
+before a 100,000-byte unknown kind; reply bytes over request bytes. At
+the base (the extended test, red):
+
+| steps | reply / request |
+|---:|---:|
+| 0 | 200,163 / 100,071 = 2.00× |
+| 1 | 300,179 / 100,080 = 3.00× |
+| 2 | 400,200 / 100,087 = 4.00× |
+| 3 | 500,249 / 100,101 = 5.00× |
+| 4 | 400,330 / 100,115 = 4.00× (the fourth step matches nothing) |
+
+**The bound** (the gate, in `just ci` through the agent's tests): the
+reply at most **2 × the request + 512 B** at every step count, printed
+beside the ratio; the test's earlier cases (the selector named exactly
+once, no garbling) unchanged.
+
+**The fix.** The recursion's levels name only their own failing term, and
+the outermost level names the whole selector once, as the prefix.
+
+**The kill rule.** None (plan §2, T98.29): an error path, no hot path.
