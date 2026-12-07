@@ -1375,5 +1375,6 @@ before it was applied (B1's `program.rs:1925–1931`, B3's
 | R-n-gates-3 | S3 | T99.23 | open | `check_retired_claims.py` reads whole-line `//` comments only |
 | R-n-gates-4 | S4 | T99.24 | open | `locks-stale`'s EXPECT matches its check's green output |
 | R-n-close-1 | S4 | T99.22 | fixed | `64f0e4b1`: bodies read from `just --dump`; `--selftest` accepts a planted continued-line dependency (68 checks, 0 with neither) and refuses an unplanted one by name; the text parse restored reads "1 with neither" on the good case |
+| R-n-close-2 | S4 | T99.24 | open | `stack-sibling-level-local`'s EXPECT matches `check_stack.sh`'s green `fitted .. B a level` line |
 | R-i-platform-3 | S3 | T99.16 | open | reopened by R8 §5: an adopt re-tells scale, size and insets, not the theme or held modifiers; also open in M95's ledger |
 <!-- ledger:end -->

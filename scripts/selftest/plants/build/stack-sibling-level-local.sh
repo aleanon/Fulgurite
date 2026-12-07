@@ -6,7 +6,10 @@
 # siblings can see it. check_stack.sh judges each shape's series against
 # its own model and must name a sibling-bearing one.
 CHECK='./scripts/check_stack.sh'
-EXPECT='sweep: cold frame, (column|row) with ([2-9]|1[0-9]) children: (depth [0-9]+ used|fitted [0-9.]+ B a level)'
+# M99/T99.24 (R-n-close-2): the EXPECT names the failing wording only.
+# Its `fitted [0-9.]+ B a level` alternative matched the line check_stack.sh
+# prints for every series, green or red.
+EXPECT='sweep: cold frame, (column|row) with ([2-9]|1[0-9]) children: (depth [0-9]+ used [0-9]+ B, above the model|fitted [0-9.]+ B a level.* -- raise the term)'
 plant() {
     replace crates/fulgurite-macros/src/lib.rs \
         '                    let axis = #axis_expr;

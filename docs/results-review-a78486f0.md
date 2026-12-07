@@ -938,3 +938,19 @@ command.** S4, confirmed, shown by T99.22's second case.
   the check answers "`planted-dep` is in `just static` or `just scans` with
   no plant ... 69 checks ... 63 planted, 5 self-tests of canned input, 1
   with neither", exit 1.
+
+**R-n-close-2: The `stack-sibling-level-local` plant's EXPECT matches
+`check_stack.sh`'s green output.** S4, confirmed, shown by T99.24's runner
+refusal. `scripts/selftest/plants/build/stack-sibling-level-local.sh`.
+Filed by T99.24.
+
+- **Claim.** M98/T98.24's plant names a sibling-bearing series going red:
+  `sweep: cold frame, (column|row) with ([2-9]|1[0-9]) children: (depth
+  [0-9]+ used|fitted [0-9.]+ B a level)`. Its second alternative is the
+  wording `check_stack.sh` prints for every series, green or red, so any
+  red run of the check (a budget, a headline, any series) read as this
+  plant's by name. R-n-gates-4's shape, in the build tier.
+- **Showing.** The check's green baseline (`target/selftest/logs/build`,
+  the last full run): "stack: sweep: cold frame, column with 2 children:
+  fitted 334.2 B a level over depths 3-16, largest step 336 B, model slope
+  336 B, least room 224 B", which the EXPECT matches.
