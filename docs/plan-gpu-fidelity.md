@@ -217,7 +217,8 @@ logged.
 
 **What it breaks:** nothing public. A grown atlas uses more VRAM, and
 only a frame that needed it pays. The atlas never shrinks within a
-session. That is recorded, not fixed.
+session. That is recorded, not fixed. *(Fixed by M98/T98.26: it shrinks
+after 120 quiet whole-surface draws, `docs/results-costs-m98c.md`.)*
 
 ### 2.2 Parity becomes per-region, in one restructure
 

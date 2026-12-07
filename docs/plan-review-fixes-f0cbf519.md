@@ -2280,6 +2280,16 @@ decision.
   plans σ 0 to 200 by halves times the scales 1 to 3 reach, not the 1,203
   σ values, since equal plans answer alike.
 
+- **T98.26, R-m-gpu-2: "live on screen" is a draw of the whole
+  surface.** Each atlas entry keeps the last draw that used it, and only a
+  draw that covers the surface is judged; a partial draw neither counts
+  nor ends the quiet run, so a window that only ever draws partially
+  keeps its atlas (memory kept, never a wrong frame). The smaller edge is
+  judged at twice the texels drawn, for the shelves' slack. The path
+  atlas's floor is `GLYPH_ATLAS`, not its 1² placeholder. The refill
+  bound is per atlas (the page once plus once per shrink of its own
+  atlas), which is tighter than the plan's.
+
 ## Appendix — every finding, its task and its status
 
 <!-- ledger:start -->

@@ -481,8 +481,10 @@ already exceptional.
 > `max_texture_dimension_2d` (32,768 on the RTX, 16,384 on llvmpipe). Only past
 > that limit, or with an image set larger than the image atlas, is
 > anything dropped, and then `Gpu::atlas_stats().give_ups` counts it and
-> the first one is logged. The atlas never shrinks within a renderer's
-> life. `tests/parity.rs`, both adapters identically:
+> the first one is logged. The atlas never shrank within a renderer's
+> life until M98/T98.26, which gives a peak back after 120 quiet
+> whole-surface draws (`docs/results-costs-m98c.md` T98.26).
+> `tests/parity.rs`, both adapters identically:
 >
 > | corpus | resets / growths / give-ups, frame 1 then 2 | atlas | ink software / GPU |
 > |---|---|---|---|

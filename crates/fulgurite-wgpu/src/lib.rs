@@ -223,6 +223,25 @@ const IMAGE_ATLAS: u32 = 1024;
 /// region is next drawn: the memory back for one re-upload.
 const IMAGE_QUIET: u32 = 120;
 
+/// **Draws of the whole surface a glyph or path atlas larger than it
+/// needs is kept for** — M98/T98.26 (R-m-gpu-2, `docs/results-costs-m98c.md`).
+/// [`IMAGE_QUIET`]'s rule carried to the mask atlases, which grew to hold
+/// one frame's glyphs or path tiles and until T98.26 never shrank: one
+/// 4K frame of 400 px text and a full-window path left 2048² of glyphs
+/// and 4096² of path masks behind every frame after it.
+///
+/// **Quiet is judged over what is live on screen, not what one draw
+/// touched.** Only a draw of the whole surface says what the screen
+/// shows: under partial damage a draw touches few glyphs, and a shrink
+/// judged on it would regrow on the next full repaint. So a draw of
+/// the whole surface whose glyphs (or tiles) fit a smaller edge is quiet
+/// ([`Atlas::texels_drawn`], at most half the smaller edge's texels: the
+/// shelves' slack); one that needs the edge ends the quiet period; a
+/// partial draw does neither. After this many quiet draws in a row the
+/// atlas is remade at the edge the largest of them needs, and the next
+/// draw rasterises what it shows again: one refill per shrink.
+const MASK_QUIET: u32 = 120;
+
 /// A glass blur's three `(left, right)` windows
 /// (`software::full_res_windows`), as [`Gpu`] keeps them per blur value
 /// (M98/T98.27).
@@ -452,6 +471,16 @@ pub struct Gpu {
     /// Quiet draws in a row ([`IMAGE_QUIET`]), and the largest side any of
     /// them asked for.
     image_quiet: (u32, u32),
+    /// Quiet whole-surface draws in a row ([`MASK_QUIET`]), and the most
+    /// texels any of them drew, for the glyph and the path atlas
+    /// (M98/T98.26).
+    glyph_quiet: (u32, u64),
+    path_quiet: (u32, u64),
+    /// The last draw covered the whole surface: only such a draw is
+    /// judged for [`MASK_QUIET`] (M98/T98.26).
+    drew_whole: bool,
+    /// The glyph atlas's start edge, which it never shrinks below.
+    glyph_start: u32,
     /// **A glass blur's windows, kept per blur value** (M98/T98.27,
     /// R-m-gpu-3): `software::blur_plan` and `software::full_res_windows`
     /// answer from the blur alone, and `collect` asked them for every glass
@@ -568,9 +597,15 @@ pub struct AtlasStats {
     pub resets: u64,
     pub growths: u64,
     pub give_ups: u64,
-    /// The glyph atlas's edge, in texels, now. It never shrinks within a
-    /// renderer's life.
+    /// The glyph atlas's edge, in texels, now. **It shrinks** after
+    /// `MASK_QUIET` (120) whole-surface draws in a row whose glyphs fit a
+    /// smaller edge, never below its start (M98/T98.26, R-m-gpu-2); it
+    /// never shrank until then.
     pub glyph_size: u32,
+    /// Times the glyph atlas was remade smaller (M98/T98.26).
+    pub glyph_shrinks: u64,
+    /// Times the path atlas was remade smaller (M98/T98.26).
+    pub path_shrinks: u64,
     /// The image atlas's edge, in texels, now: 0 until the first image,
     /// then 1,024 or the next power of two that holds the largest image
     /// drawn, at most the device's limit (M91/T91.66). **It shrinks** after
@@ -602,7 +637,9 @@ pub struct AtlasStats {
     /// counts those atlases' resets.
     pub path_resets: u64,
     /// The path atlas's edge, in texels: 0 until the first path, then
-    /// [`GLYPH_ATLAS`] or more, doubling to the device's limit.
+    /// [`GLYPH_ATLAS`] or more, doubling to the device's limit, and back
+    /// to the edge its tiles need, [`GLYPH_ATLAS`] at least, after
+    /// `MASK_QUIET` (120) quiet draws (M98/T98.26).
     pub path_size: u32,
     /// Glyphs written into the glyph atlas since this renderer was made —
     /// M92/T92.82 (R-g-gpu-4): one per miss, so an idle frame adds 0, and
@@ -1783,6 +1820,10 @@ impl Gpu {
             image_gave_up: false,
             image_side_seen: 0,
             image_quiet: (0, 0),
+            glyph_quiet: (0, 0),
+            path_quiet: (0, 0),
+            drew_whole: false,
+            glyph_start,
             glass_plans: [None; 4],
             glass_next: 0,
             glass_searches: 0,
@@ -1972,6 +2013,26 @@ impl Gpu {
             self.image_quiet = (0, 0);
             self.make_image_atlas(to);
             self.atlas_stats.image_shrinks += 1;
+        }
+    }
+
+    /// **Give back a glyph or path atlas larger than the screen needs** —
+    /// M98/T98.26 (R-m-gpu-2): [`MASK_QUIET`]'s rule, judged on the last
+    /// draw if it covered the whole surface. An atlas at its floor has
+    /// nothing to give and costs no walk.
+    fn settle_mask_atlases(&mut self) {
+        if !std::mem::take(&mut self.drew_whole) {
+            return;
+        }
+        let (start, max) = (self.glyph_start, self.max_atlas);
+        if let Some(to) = quiet_edge(&self.glyph_atlas, start, max, &mut self.glyph_quiet) {
+            self.make_glyph_atlas(to);
+            self.atlas_stats.glyph_shrinks += 1;
+        }
+        let floor = GLYPH_ATLAS.min(max);
+        if let Some(to) = quiet_edge(&self.path_atlas, floor, max, &mut self.path_quiet) {
+            self.make_path_atlas(to);
+            self.atlas_stats.path_shrinks += 1;
         }
     }
 
@@ -2192,6 +2253,14 @@ impl Gpu {
         // The last draw's images decide whether the image atlas is kept at
         // its edge (M95/T95.27): settled before this draw asks for any.
         self.settle_image_atlas();
+        // And the last whole-surface draw's glyphs and tiles whether the
+        // mask atlases are (M98/T98.26); then this draw's own count.
+        self.settle_mask_atlases();
+        self.glyph_atlas.begin_draw();
+        self.path_atlas.begin_draw();
+        let (sw, sh) = self.size;
+        self.drew_whole =
+            regions.iter().any(|r| r[0] <= 0.0 && r[1] <= 0.0 && r[2] >= sw as f32 && r[3] >= sh as f32);
         // An atlas that fills is reset and the frame is built again from
         // an empty one; a glyph set that does not fit an empty glyph
         // atlas grows it and is built again, once per doubling, up to the
@@ -2358,12 +2427,18 @@ impl Gpu {
         if next > self.max_atlas {
             return false;
         }
-        self.glyph_tex = make_atlas_texture(&self.device, next, wgpu::TextureFormat::R8Unorm);
-        self.glyph_atlas = Atlas::new(next);
-        self.bind_dirty = true;
+        self.make_glyph_atlas(next);
         self.atlas_stats.growths += 1;
-        self.atlas_stats.glyph_size = next;
         true
+    }
+
+    /// A new, empty glyph atlas of edge `edge`: the texture is replaced and
+    /// the bind group rebuilt before the next draw.
+    fn make_glyph_atlas(&mut self, edge: u32) {
+        self.glyph_tex = make_atlas_texture(&self.device, edge, wgpu::TextureFormat::R8Unorm);
+        self.glyph_atlas = Atlas::new(edge);
+        self.atlas_stats.glyph_size = edge;
+        self.bind_dirty = true;
     }
 
     /// Double the path atlas, empty, as [`Gpu::grow_glyph_atlas`] does the
@@ -2861,7 +2936,7 @@ impl Gpu {
                 out.push(Quad { rect: dst, clip: r, color: col, params: [0.0; 4], uv: [0.0; 4], kind: KIND_ROUNDED, _pad: [0; 3] });
                 continue;
             }
-            let uv = match self.glyph_atlas.get(&MaskKey::Glyph(pen.key)) {
+            let uv = match self.glyph_atlas.use_slot(&MaskKey::Glyph(pen.key)) {
                 Some(slot) => slot.uv(self.glyph_atlas.size()),
                 None => {
                     // Asked of the painter once per key; the atlas keeps
@@ -2965,7 +3040,7 @@ impl Gpu {
                     continue;
                 }
                 let key = MaskKey::Path { hash, paint, frac, tile: [tx as u16, ty as u16], size: [tw as u16, th as u16] };
-                let uv = match self.path_atlas.get(&key) {
+                let uv = match self.path_atlas.use_slot(&key) {
                     Some(slot) => slot.uv(self.path_atlas.size()),
                     None => {
                         // The first path makes the atlas (M92/T92.82).
@@ -3720,6 +3795,40 @@ fn make_mat_buffer(device: &wgpu::Device, cap: usize) -> wgpu::Buffer {
         usage: wgpu::BufferUsages::STORAGE | wgpu::BufferUsages::COPY_DST,
         mapped_at_creation: false,
     })
+}
+
+/// The edge a mask atlas is remade at, if the draw just finished was its
+/// [`MASK_QUIET`]th quiet one in a row — M98/T98.26. `quiet` is the run's
+/// length and the most texels any of its draws used. An atlas at `floor`
+/// or below, or none yet, has nothing to give and is not walked.
+fn quiet_edge<K: Eq + std::hash::Hash>(a: &Atlas<K>, floor: u32, max: u32, quiet: &mut (u32, u64)) -> Option<u32> {
+    let edge = a.size();
+    if edge <= floor {
+        *quiet = (0, 0);
+        return None;
+    }
+    let used = a.texels_drawn();
+    if mask_edge(used, floor, max) >= edge {
+        *quiet = (0, 0);
+        return None;
+    }
+    *quiet = (quiet.0 + 1, quiet.1.max(used));
+    if quiet.0 < MASK_QUIET {
+        return None;
+    }
+    let to = mask_edge(quiet.1, floor, max);
+    *quiet = (0, 0);
+    Some(to)
+}
+
+/// The smallest power-of-two edge, `floor` at least and `max` at most,
+/// whose texels are at least twice `texels`: the shelves' slack.
+fn mask_edge(texels: u64, floor: u32, max: u32) -> u32 {
+    let mut e = floor.max(1);
+    while e < max && (e as u64 * e as u64) < 2 * texels {
+        e = e.saturating_mul(2);
+    }
+    e.min(max)
 }
 
 /// The image atlas's edge for an image whose larger side is `side`:

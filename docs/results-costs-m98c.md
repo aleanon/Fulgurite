@@ -293,3 +293,34 @@ partial draw neither counts nor ends the run.
 **The kill rule.** At most one refill of the page per shrink and none
 after; the thrash arm at most one cycle per quiet window; the frame arm's
 fix inside rule 5's spread.
+
+**Verdict: fixed; the kill rule holds.** After the 1,000 small frames the
+glyph atlas is **1024²** and the path atlas **1024²** (from 2048² and 4096²,
+20 MiB of R8 back), one shrink each. The page rasterised **(20, 2)**, once
+and once more after its atlas's shrink (bound (20, 2)), and **(0, 0)** in the
+last 500 frames. Thrash: under the 60-frame period 2 growths and **0**
+shrinks; under the 150-frame period 8 growths and **8** shrinks over 1,440
+frames, one per atlas per 300-frame cycle (bound 24). The corner draws
+shrink nothing, and the whole page after them grows and rasterises
+nothing. Green under twice the core count of busy loops; `just gpu` green
+(89 tests on the RTX 4070, 36 on the Vulkan-only build under lavapipe).
+
+Injections, each red by name: the settle step never run (the base's
+reading); every draw counted as whole, "partial draws shrank an atlas the
+screen needs"; a quiet window of 1, 24 shrinks under the 60-frame period;
+the atlas remade at its floor every quiet window, the page refilled
+(90, 9) against (10, 1) a fill. A unit test holds `Atlas::texels_drawn` to
+the entries the draw used or inserted.
+
+| `gpu_costs runs`, ms (eight a side, interleaved; min / median / max) | base | fix | control |
+|---|---:|---:|---:|
+| first interleave | 0.3975 / 0.4012 / 0.4188 | 0.4030 / **0.4070** / 0.4096 | 0.3974 / 0.4004 / 0.4022 |
+| second interleave | 0.3973 / 0.4018 / 0.4031 | 0.4025 / **0.4036** / 0.4063 | 0.3971 / 0.4012 / 0.4099 |
+
+The control is the base with a never-taken early return in `glyphs`,
+which moves `draw_regions_into` (−0x10; the first attempt, `placed.len()
+== usize::MAX`, the compiler proved false and dropped, `nm` showing no
+move). The fix's median is inside the larger spread both times (the
+base's first, the control's second): +0.4% to +1.4% of the steady page,
+the stamp each glyph lookup writes. At its start edge an atlas is not
+walked. `fulgurite-wgpu` is linked by no firmware.

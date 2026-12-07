@@ -48,9 +48,12 @@ pub struct Atlas<K> {
     shelf_h: u32,
     /// Next free x on that shelf.
     pen: u32,
+    /// The draw in progress, by count ([`Atlas::begin_draw`]); each entry
+    /// keeps the last draw that used it (M98/T98.26).
+    drawn: u32,
     // bound: fixed-size entries, at most one a packed slot, so the atlas's
     // texels; emptied by `reset`.
-    map: HashMap<K, Slot>,
+    map: HashMap<K, (Slot, u32)>,
 }
 
 /// One texel of gutter between entries, never written.
@@ -72,7 +75,7 @@ const GUTTER: u32 = 1;
 
 impl<K: Eq + Hash> Atlas<K> {
     pub fn new(size: u32) -> Self {
-        Atlas { size, shelf_y: 0, shelf_h: 0, pen: 0, map: HashMap::new() }
+        Atlas { size, shelf_y: 0, shelf_h: 0, pen: 0, drawn: 0, map: HashMap::new() }
     }
 
     pub fn size(&self) -> u32 {
@@ -88,7 +91,38 @@ impl<K: Eq + Hash> Atlas<K> {
     }
 
     pub fn get(&self, key: &K) -> Option<Slot> {
-        self.map.get(key).copied()
+        self.map.get(key).map(|e| e.0)
+    }
+
+    /// [`Atlas::get`], and mark the entry used by the draw in progress —
+    /// M98/T98.26 (R-m-gpu-2): what [`Atlas::texels_drawn`] counts. The
+    /// glyph and path atlases look their entries up through this.
+    pub fn use_slot(&mut self, key: &K) -> Option<Slot> {
+        let now = self.drawn;
+        self.map.get_mut(key).map(|e| {
+            e.1 = now;
+            e.0
+        })
+    }
+
+    /// A new draw begins: entries it uses (or inserts) are its own, and
+    /// [`Atlas::texels_drawn`] counts those (M98/T98.26).
+    pub fn begin_draw(&mut self) {
+        self.drawn = self.drawn.wrapping_add(1);
+    }
+
+    /// The texels, gutter included, of the entries the draw in progress
+    /// used or inserted — **what is live on screen** after a draw of the
+    /// whole surface, however much more the atlas holds (M98/T98.26).
+    /// A walk over every entry: the renderer asks only of an atlas larger
+    /// than its start.
+    pub fn texels_drawn(&self) -> u64 {
+        let now = self.drawn;
+        self.map
+            .values()
+            .filter(|e| e.1 == now)
+            .map(|e| (e.0.w + GUTTER) as u64 * (e.0.h + GUTTER) as u64)
+            .sum()
     }
 
     /// The texels held by entries whose key satisfies `keep` — how the
@@ -96,7 +130,7 @@ impl<K: Eq + Hash> Atlas<K> {
     /// K82d; the glyph atlas they shared until M92/T92.82). Counted from
     /// the entries, so a reset needs no bookkeeping to forget them.
     pub fn texels_where(&self, keep: impl Fn(&K) -> bool) -> u64 {
-        self.map.iter().filter(|(k, _)| keep(k)).map(|(_, s)| s.w as u64 * s.h as u64).sum()
+        self.map.iter().filter(|(k, _)| keep(k)).map(|(_, e)| e.0.w as u64 * e.0.h as u64).sum()
     }
 
     /// Forget everything. The caller must re-upload whatever it still
@@ -131,7 +165,7 @@ impl<K: Eq + Hash> Atlas<K> {
         let slot = Slot { x: self.pen, y: self.shelf_y, w, h };
         self.pen += w + GUTTER;
         self.shelf_h = self.shelf_h.max(h);
-        self.map.insert(key, slot);
+        self.map.insert(key, (slot, self.drawn));
         Some(slot)
     }
 }
@@ -174,6 +208,22 @@ mod tests {
         a.reset();
         assert!(a.insert(2, 4, 4).is_some(), "a reset atlas takes entries again");
         assert!(a.get(&0).is_none(), "and has forgotten the old ones");
+    }
+
+    /// M98/T98.26: a draw counts the entries it used or inserted, gutter
+    /// included, and none it did not.
+    #[test]
+    fn a_draw_counts_only_the_entries_it_used() {
+        let mut a: Atlas<u32> = Atlas::new(64);
+        a.insert(0, 7, 3);
+        a.insert(1, 4, 4);
+        assert_eq!(a.texels_drawn(), 8 * 4 + 5 * 5, "the inserting draw uses both");
+        a.begin_draw();
+        assert_eq!(a.texels_drawn(), 0, "a new draw has used nothing");
+        assert_eq!(a.use_slot(&1).map(|s| (s.w, s.h)), Some((4, 4)));
+        a.insert(2, 2, 9);
+        assert_eq!(a.texels_drawn(), 5 * 5 + 3 * 10, "the entry it used and the one it inserted");
+        assert!(a.get(&0).is_some() && a.texels_drawn() == 55, "`get` marks nothing");
     }
 
     #[test]
