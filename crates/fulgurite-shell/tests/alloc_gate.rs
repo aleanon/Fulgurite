@@ -621,7 +621,8 @@ struct NumApp {
 #[test]
 fn a_number_input_step_allocates_nothing() {
     type H = Host<NumApp>;
-    let arms: [(&str, fn(&mut H, usize)); 3] = [
+    type Step = fn(&mut H, usize);
+    let arms: [(&str, Step); 3] = [
         ("Increment/Decrement", |h, k| {
             h.action(1, if k.is_multiple_of(2) { fulgurite::Action::Increment } else { fulgurite::Action::Decrement });
             h.pump();
