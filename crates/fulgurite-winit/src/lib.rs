@@ -1224,7 +1224,7 @@ impl Win {
         // **A daemon's session is windowless** (M89/T89.6): key 0, which
         // opens no window; its table's windows take keys from 1.
         let first = if config.daemon { windows::WINDOWLESS } else { windows::PRIMARY };
-        let mut primary = WindowSlot::new(first, session, images, config.fonts_with.as_mut());
+        let mut primary = WindowSlot::new(first, session, images, config.fonts_with.as_mut(), config.diagnostic);
         primary.spec = (config.width, config.height, config.page, config.backend);
         Win {
             slots: vec![primary],
@@ -1867,7 +1867,7 @@ impl Win {
         }
         let key = self.next_key;
         self.next_key += 1;
-        let mut slot = WindowSlot::new(key, session, spec.images, self.config.fonts_with.as_mut());
+        let mut slot = WindowSlot::new(key, session, spec.images, self.config.fonts_with.as_mut(), self.config.diagnostic);
         slot.program = program;
         slot.opener = Some((from, tag));
         slot.spec = (spec.width, spec.height, spec.page, spec.backend);
@@ -2024,7 +2024,7 @@ impl Win {
             // already holds, and nothing is parsed (M92/T92.11); a
             // different one reaches this slot's backend, and only this
             // slot is repainted.
-            let font = fulgurite_shell::fonts::lend_with(&mut *slot.session, self.config.fonts_with.as_mut());
+            let font = fulgurite_shell::fonts::lend_with(&mut *slot.session, self.config.fonts_with.as_mut(), self.config.diagnostic);
             // A build whose source resolves to no face is passed on too
             // (M92/T92.16, R-g-close-17): its session measures with the
             // block stand-in, and its backend is told to draw it.
@@ -2083,8 +2083,8 @@ impl Win {
     /// a daemon gets at start as a window does, when the program declares
     /// one. Built from the primary session's model; its mask arrives with
     /// the next frame's `menu_state`. Without the `tray` feature (or off
-    /// Linux) a program that declares one is told once on stderr that the
-    /// window shows none.
+    /// Linux) a program that declares one is told once, through the
+    /// program's diagnostic hook, that the window shows none.
     fn start_tray(&mut self) {
         if !self.config.tray {
             return;
@@ -3200,6 +3200,7 @@ impl Win {
                 font: slot.font.clone(),
                 accept_cpu: false,
                 gpu: self.config.gpu,
+                diagnostic: self.config.diagnostic,
             };
             match pick_backend(&target, Prefer::Software, None, None, &mut self.gpu_share, self.config.diagnostic) {
                 Some(b) => {
@@ -3345,6 +3346,7 @@ impl Win {
             font: slot.font.clone(),
             accept_cpu: prefer == Prefer::Gpu,
             gpu: self.config.gpu,
+            diagnostic: self.config.diagnostic,
         };
         let custom = self.config.backend_with.as_mut();
         let raster = self.config.renderer_with.as_mut();
@@ -3793,7 +3795,7 @@ fn run_program<A: App + 'static, I: Invalidation + 'static, R: Retention + 'stat
     if let Ok(path) = std::env::var("FULGURITE_SHOT") {
         let (w, h, page) = (program.width, program.height, program.page);
         let mut renderer = program.renderer_with.take();
-        let font = fulgurite_shell::fonts::fonts_for(&program.font_source(), program.fonts_with.as_mut());
+        let font = fulgurite_shell::fonts::fonts_for(&program.font_source(), program.fonts_with.as_mut(), program.diagnostic);
         hooks::shot(program.host::<R, I>(), w, h, page, font, renderer.as_mut(), &path);
         return Ok(());
     }

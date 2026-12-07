@@ -220,7 +220,7 @@ pub fn headless(count: i64) -> (u32, u32, Vec<u8>) {
     use fulgurite_shell::fonts::Fonts;
     use fulgurite_shell::text::{FontMetrics, FontStack};
     let p = program(count);
-    let font = FontStack::shared(&p.font_source());
+    let font = FontStack::shared(&p.font_source(), fulgurite_shell::program::stderr_diagnostic);
     let mut metrics = font.as_deref().cloned().map(FontMetrics::new);
     let mut paint: Option<Box<dyn TextPaint + Send + Sync>> = font.as_deref().map(|f| f.painter());
     let mut host = p.host::<fulgurite::retain::Rebuild, fulgurite::Everything>();

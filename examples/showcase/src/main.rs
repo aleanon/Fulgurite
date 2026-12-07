@@ -817,7 +817,7 @@ fn build(entry: usize, open: bool) -> Show {
 /// `FontStack::system()` directly, a `Complex` window's `--demo`, or one
 /// of a program that ships a face, would differ from it by construction.
 fn stack_of(p: &Program<Show>) -> Option<fulgurite_shell::text::FontStack> {
-    fulgurite_shell::text::FontStack::shared(&p.font_source()).as_deref().cloned()
+    fulgurite_shell::text::FontStack::shared(&p.font_source(), fulgurite_shell::program::stderr_diagnostic).as_deref().cloned()
 }
 
 /// **A headless frame as the window draws it** — the application's images

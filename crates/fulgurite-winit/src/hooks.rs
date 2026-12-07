@@ -185,6 +185,7 @@ pub(crate) fn shot<A, I, R>(
             font: font.clone(),
             accept_cpu: false,
             gpu: fulgurite_shell::program::GpuOptions::DEFAULT,
+            diagnostic: fulgurite_shell::program::stderr_diagnostic,
         };
         f(&target)
     });

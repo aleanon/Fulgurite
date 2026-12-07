@@ -84,7 +84,7 @@ impl Software {
     ) -> Result<Self, crate::surface::SurfaceError> {
         raster.resize(target.width.max(1), target.height.max(1));
         Ok(Software {
-            surface: crate::Surface::new(target.window.clone())?,
+            surface: crate::Surface::new(target.window.clone())?.on_diagnostic(target.diagnostic),
             raster,
             images: None,
             paint: target.font.as_deref().map(|f| f.painter()),

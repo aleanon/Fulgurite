@@ -657,8 +657,10 @@ const FALLBACKS: &[(&str, u32)] = &[
 /// [`FontStack::system`] tries **before** its candidate list —
 /// M92/T92.10 (R-g-text-1): the answer for a machine whose fonts are
 /// somewhere the list does not look, without a rebuild. A path that
-/// cannot be read or parsed is said so on stderr, once, and the list is
-/// tried as if it were unset.
+/// cannot be read or parsed is said so once, through the hook
+/// [`FontStack::shared`] is handed (the program's diagnostic hook in a
+/// window), and the list is tried as if it were unset; a direct
+/// [`FontStack::system`] call says nothing.
 pub const FONT_ENV: &str = "FULGURITE_FONT";
 
 /// [`FONT_ENV`]'s bold face. Read only when [`FONT_ENV`] gave a face;
@@ -937,19 +939,20 @@ impl FontStack {
     /// layouts, macOS, Windows, Android and iOS; only the first three
     /// entries have been read on a machine that has them.
     pub fn system() -> Option<Self> {
-        Self::from_env()
+        Self::from_env(|_| {})
             .or_else(|| CANDIDATES.iter().find_map(|&(r, b)| Self::from_collection_files(r, Some(b))))
             .map(|s| s.with_fallbacks(FALLBACKS))
     }
 
-    /// The stack [`FONT_ENV`] names, if it is set and names a face.
-    fn from_env() -> Option<Self> {
+    /// The stack [`FONT_ENV`] names, if it is set and names a face. One
+    /// that names no face is said once per process through `say`.
+    fn from_env(say: fn(&str)) -> Option<Self> {
         let regular = std::env::var(FONT_ENV).ok().filter(|p| !p.is_empty())?;
         let bold = std::env::var(FONT_BOLD_ENV).ok().filter(|p| !p.is_empty());
         let stack = Self::from_files(&regular, bold.as_deref());
         if stack.is_none() {
             static SAID: std::sync::Once = std::sync::Once::new();
-            SAID.call_once(|| eprintln!("fulgurite: {FONT_ENV}={regular} is not a face this build can read; trying the system's"));
+            SAID.call_once(|| say(&format!("fulgurite: {FONT_ENV}={regular} is not a face this build can read; trying the system's")));
         }
         stack
     }
@@ -973,6 +976,12 @@ impl FontStack {
     /// session, a window and a headless drive want
     /// [`FontStack::shared`], which builds one per source per process.
     pub fn from_source(source: &FontSource) -> Option<Self> {
+        Self::from_source_saying(source, |_| {})
+    }
+
+    /// [`FontStack::from_source`], saying through `say` that
+    /// [`FONT_ENV`] names no face (M98/T98.34).
+    fn from_source_saying(source: &FontSource, say: fn(&str)) -> Option<Self> {
         let read = |f: &FaceRef| -> Option<(Given<'static>, Origin)> {
             Some(match f {
                 FaceRef::File { path, index } => (Given::Held(file_bytes(path)?), Origin::File(path.clone(), *index)),
@@ -983,7 +992,7 @@ impl FontStack {
         };
         let stack = match &source.primary {
             Primary::System => {
-                let found = Self::from_env()
+                let found = Self::from_env(say)
                     .or_else(|| CANDIDATES.iter().find_map(|&(r, b)| Self::from_collection_files(r, Some(b))));
                 #[cfg(feature = "bundled-font")]
                 let found = found.or_else(|| Some(Self::bundled()));
@@ -1014,9 +1023,10 @@ impl FontStack {
     ///
     /// Held weakly: when the last session and renderer drop it, its faces
     /// go with it. `None` as [`FontStack::from_source`] answers it, said
-    /// once per process on stderr; a source that found nothing is asked
+    /// once per process through `say` (the program's diagnostic hook in a
+    /// window, M98/T98.34); a source that found nothing is asked
     /// again next time, since a face may have been installed since.
-    pub fn shared(source: &FontSource) -> Option<Arc<Self>> {
+    pub fn shared(source: &FontSource, say: fn(&str)) -> Option<Arc<Self>> {
         let mut table = SHARED.lock().unwrap_or_else(|e| e.into_inner());
         table.retain(|(_, w)| w.strong_count() > 0);
         if let Some(stack) = table.iter().find(|(s, _)| s == source).and_then(|(_, w)| w.upgrade()) {
@@ -1029,11 +1039,11 @@ impl FontStack {
             .find(|(s, _)| s.primary == source.primary && s.fallbacks == source.fallbacks)
             .and_then(|(_, w)| w.upgrade())
             .map(|stack| Arc::new((*stack).clone().with_shaping(source.shaping)));
-        let Some(stack) = other_mode.or_else(|| Self::from_source(source).map(Arc::new)) else {
+        let Some(stack) = other_mode.or_else(|| Self::from_source_saying(source, say).map(Arc::new)) else {
             if !NO_FACE_SAID.swap(true, std::sync::atomic::Ordering::Relaxed) {
                 // A machine with no face we recognise still gets a window;
                 // it gets the block stand-in, which is honest about it.
-                eprintln!("fulgurite: no face for {:?} — falling back to block glyphs", source.primary);
+                say(&format!("fulgurite: no face for {:?} — falling back to block glyphs", source.primary));
             }
             return None;
         };

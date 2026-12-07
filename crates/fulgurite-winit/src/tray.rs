@@ -52,8 +52,10 @@ pub(crate) struct Tray {
 impl Tray {
     /// **Start the service** for `model`, with clicks sent through
     /// `proxy`. A service that cannot start — no session bus, no watcher —
-    /// is reported once on stderr and kept as an error `app.tray` reads;
-    /// the application runs on without a tray.
+    /// is reported once through `say`, the program's diagnostic hook
+    /// (`Program::on_diagnostic`, stderr by default; M98/T98.34), and kept
+    /// as an error `app.tray` reads; the application runs on without a
+    /// tray.
     pub(crate) fn start(model: TrayModel, proxy: EventLoopProxy<UserEvent>, id: String, say: fn(&str)) -> Tray {
         let registered = Arc::new(AtomicBool::new(false));
         let item = Item { model: model.clone(), mask: MenuMask::ALL, proxy, registered: registered.clone(), id };
@@ -102,12 +104,12 @@ impl Tray {
 /// **What a start answered**: the running service, or the reason it did not
 /// start, reported once through `say`. A function of its own so a failed
 /// start can be handed to it without a session bus (M98/T98.34).
-fn started<H, E: std::fmt::Display>(spawned: Result<H, E>, _say: fn(&str)) -> (Option<H>, Option<String>) {
+fn started<H, E: std::fmt::Display>(spawned: Result<H, E>, say: fn(&str)) -> (Option<H>, Option<String>) {
     match spawned {
         Ok(h) => (Some(h), None),
         Err(e) => {
             let e = e.to_string();
-            eprintln!("fulgurite: no tray: {e}");
+            say(&format!("fulgurite: no tray: {e}"));
             (None, Some(e))
         }
     }
@@ -177,5 +179,34 @@ impl ksni::Tray for Item {
         // Keep the service: a watcher that comes back (a restarted
         // panel) registers the item again.
         true
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::sync::Mutex;
+
+    static HEARD: Mutex<Vec<String>> = Mutex::new(Vec::new());
+
+    fn hook(line: &str) {
+        HEARD.lock().unwrap().push(line.to_string());
+    }
+
+    /// **A tray that cannot start says so through the program's hook** —
+    /// M98/T98.34 (R-m-platform-3). A failed spawn, as `ksni` answers with
+    /// no session bus, handed to `started` with a recording hook: the
+    /// reason is kept for `app.tray` and reaches the hook once, and a
+    /// started service reaches it not at all.
+    #[test]
+    fn a_failed_start_is_reported_through_the_hook() {
+        let (handle, error) = super::started::<(), _>(Err("no session bus"), hook);
+        let failed: Vec<String> = std::mem::take(&mut *HEARD.lock().unwrap());
+        let (ok, none) = super::started::<u8, &str>(Ok(7), hook);
+        let quiet = HEARD.lock().unwrap().len();
+        println!("failed start -> handle {handle:?}, error {error:?}, hook heard {failed:?}; started -> {ok:?}, {none:?}, hook heard {quiet} line(s)");
+        assert_eq!((handle, error.as_deref()), (None, Some("no session bus")), "the reason is kept for app.tray");
+        assert_eq!((ok, none), (Some(7), None), "a started service is kept");
+        assert_eq!(failed, ["fulgurite: no tray: no session bus"], "the hook heard {} line(s) of a failed start (want 1)", failed.len());
+        assert_eq!(quiet, 0, "a started service said something");
     }
 }

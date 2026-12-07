@@ -242,14 +242,15 @@ impl<A> SheetKey<A> for MtimeKey<A> {
 }
 
 /// The sheet at `path`, or — when it cannot be read or does not lower —
-/// the one this build compiled in, with the errors on stderr. `read` is
+/// the one this build compiled in, with the errors said through `say`, the
+/// program's diagnostic hook (M98/T98.34, R-m-close-8). `read` is
 /// the reader the window handed over ([`crate::lss::Reader`]), so nothing
 /// here names it.
-fn read_lss(read: crate::lss::Reader, path: &str, block: Option<&str>, compiled: &'static [Rule]) -> Vec<Rule> {
+fn read_lss(read: crate::lss::Reader, path: &str, block: Option<&str>, compiled: &'static [Rule], say: fn(&str)) -> Vec<Rule> {
     match read(path, block) {
         Ok(rules) => rules,
         Err(e) => {
-            eprintln!("fulgurite: {e}\n  (drawing with the sheet this build compiled in)");
+            say(&format!("fulgurite: {e}\n  (drawing with the sheet this build compiled in)"));
             compiled.to_vec()
         }
     }
@@ -1121,7 +1122,8 @@ impl<A: App, I: Invalidation, R: Retention> Program<A, I, R> {
         A: 'static,
     {
         if let Some(LssSource { path, block, compiled }) = self.lss.take() {
-            self.sheet = Some(Rc::new(move |a: &A| read_lss(read, path, block(a), compiled(a))));
+            let say = self.diagnostic;
+            self.sheet = Some(Rc::new(move |a: &A| read_lss(read, path, block(a), compiled(a), say)));
             let inner = self.sheet_key.take();
             self.sheet_key = Some(Rc::new(move || {
                 Box::new(MtimeKey { inner: inner.as_ref().map(|m| m()), path, last: None }) as Box<dyn SheetKey<A>>
@@ -1680,9 +1682,16 @@ impl<A: App, I: Invalidation, R: Retention> Program<A, I, R> {
     /// **Send the window's diagnostics to `hook`** instead of stderr —
     /// M92/T92.68 (R-g-desk-13). One line each, without a trailing
     /// newline, prefixed `fulgurite: ` as stderr shows them. The window
-    /// crate's own lines go here; what the shell prints once while it
-    /// resolves a font source does not, since it is said before any
-    /// program is running.
+    /// crate's own lines go here, its backends' (a dropped present, the
+    /// GPU's path-mask line, `BackendTarget::diagnostic`) and its tray's
+    /// included; and so do the shell's window-time lines, a live `.lss`
+    /// that does not read and a font source with no face (M98/T98.34,
+    /// R-m-platform-3 and R-m-close-8; `tests/window_diagnostics.rs`). A
+    /// live `.lss` takes the hook set before `Program::live_lss`, which
+    /// the window calls after the program is built.
+    /// `tools/source-index/tests/diagnostic_lines.rs` holds both crates to
+    /// it: no print to stdout or stderr outside the default hook,
+    /// measurement tools and tests.
     pub fn on_diagnostic(mut self, hook: fn(&str)) -> Self {
         self.diagnostic = hook;
         self
@@ -2052,6 +2061,7 @@ pub type WindowTable = fn(u16) -> Option<Box<dyn OpenProgram>>;
 /// **The default for [`Program::on_diagnostic`]**: the line on stderr, as
 /// the window always printed it.
 pub fn stderr_diagnostic(line: &str) {
+    // stderr: the default hook itself.
     eprintln!("{line}");
 }
 

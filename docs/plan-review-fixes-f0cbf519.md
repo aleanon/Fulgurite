@@ -2334,6 +2334,26 @@ decision.
   blur kernel) and the run did not finish in minutes. It is a cost, not a
   disagreement, and is recorded here rather than filed.
 
+- **T98.34's siblings are R-m-close-8** (Q9: the third of M98c and
+  M98d's five): the live `.lss` error and the two font lines, each shown
+  red (0 of 3 lines reached a recording hook). The font lines needed the
+  hook carried to where a window resolves a source: `fonts::lend_with`,
+  `fonts::fonts_for` and `FontStack::shared` take `say`, and
+  `BackendTarget` gained `diagnostic` for the two backends. A direct
+  `FontStack::system` call no longer says that `FULGURITE_FONT` names no
+  face; `FontStack::shared` does, through the hook. The shadow oracle's
+  abort line keeps stderr, with a `// stderr:` reason: the process aborts
+  on the next line.
+- **T98.34's tray step clears no session bus.** The plan named a `just
+  ci` step run with `DBUS_SESSION_BUS_ADDRESS` cleared and an allowance in
+  `zero-tests-alone.allow`. The test is a unit test of `tray::started`,
+  handed a failed spawn, so no bus is reached either way; and it is in
+  the crate's lib binary, which lists tests alone, so no allowance
+  applies. The step is a `tests_ran.sh --passed 1` line in `dev-shape`,
+  beside the tray's clippy and doc lines, with K82d's pin under `gpu`. The
+  live leg (a real `resumed` with no bus) is not built: the unit test and
+  the scan hold the routing, and the hook test's child has no display.
+
 ## Appendix — every finding, its task and its status
 
 <!-- ledger:start -->
@@ -2389,4 +2409,5 @@ decision.
 | R-m-close-5 | S4 | T98.6 | fixed | `31efe68b`: `rich::source_lines` splits at `\n`, `\r\n` and a lone `\r`; `"# Title\rbody"`'s body out of the heading |
 | R-m-close-6 | S4 | T98.28 | fixed | `fc1e73dc`: the labels written into the strings the list kept; Collapse/Expand 20/20 to 0/0 |
 | R-m-close-7 | S4 | T98.33 | fixed | `3368f581`: `raster::near` on every raster; far-edge cases 15/8/8 of 20 (GPU, canvas, band) to 0, odd values 3 apart to 0 |
+| R-m-close-8 | S4 | T98.34 | open | the shell's window-time lines (live `.lss`, two font lines) bypass the hook |
 <!-- ledger:end -->

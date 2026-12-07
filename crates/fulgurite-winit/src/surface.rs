@@ -191,8 +191,11 @@ pub struct Surface<S: PresentSurface = Softbuffer> {
     /// The last present failed, so no buffer is known to hold anything:
     /// the next frame is copied whole, whatever age its buffer reports.
     lost: bool,
-    /// Failures in a row, so the reason is printed once per streak.
+    /// Failures in a row, so the reason is said once per streak.
     failing: u32,
+    /// Where the reason is said: the program's diagnostic hook
+    /// ([`Surface::on_diagnostic`]; M98/T98.34, R-m-platform-3).
+    say: fn(&str),
     /// The renderer's size when this surface last had it draw, or `None`
     /// before the first frame: a renderer this surface has not drawn
     /// through, or one resized since, holds no frame of the host's, so
@@ -250,7 +253,21 @@ impl<S: PresentSurface> Surface<S> {
     /// A surface over `surface`: softbuffer's in a window
     /// ([`Surface::new`]), any other in a test.
     pub fn over(surface: S) -> Self {
-        Surface { surface, lost: false, failing: 0, drawn: None, copies: [Damage::All; COPY_AGES] }
+        Surface {
+            surface,
+            lost: false,
+            failing: 0,
+            say: fulgurite_shell::program::stderr_diagnostic,
+            drawn: None,
+            copies: [Damage::All; COPY_AGES],
+        }
+    }
+
+    /// **Say a failed present through `hook`** — the program's
+    /// `Program::on_diagnostic` (M98/T98.34). Stderr until it is set.
+    pub fn on_diagnostic(mut self, hook: fn(&str)) -> Self {
+        self.say = hook;
+        self
     }
 
     /// The surface it presents to.
@@ -290,11 +307,12 @@ impl<S: PresentSurface> Surface<S> {
         // (`pacing::present_retry`), and the next frame is drawn whole.
         // The fields, not `self`: a failed `buffer_mut` still borrows the
         // surface in its arm.
+        let say = self.say;
         let dropped = |lost: &mut bool, failing: &mut u32, e: SurfaceError| {
             *lost = true;
             *failing += 1;
             if *failing == 1 {
-                eprintln!("fulgurite: {e}; the frame is dropped");
+                say(&format!("fulgurite: {e}; the frame is dropped"));
             }
             Frame { layout_ns, paint_ns, frame_ns: frame_start.elapsed().as_nanos() as u64, dropped: true, ..Default::default() }
         };

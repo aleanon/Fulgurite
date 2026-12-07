@@ -37,6 +37,9 @@ pub struct GpuBackend {
     /// atlas since M92/T92.82, which built K82d's fallback (their own R8
     /// atlas) for another reason: a moving path reset the glyphs.
     masks_logged: bool,
+    /// Where that line goes: the program's diagnostic hook (M98/T98.34,
+    /// R-m-platform-3), from [`BackendTarget::diagnostic`].
+    say: fn(&str),
     /// The target read back by the last [`Backend::frame_rgba`] call —
     /// M88/T88.2. Owned here so the call can lend it out; **re-read on
     /// every call**, never on a frame nobody asked about.
@@ -74,6 +77,7 @@ impl GpuBackend {
             gpu,
             name,
             masks_logged: false,
+            say: target.diagnostic,
             shot: Vec::new(),
             fresh: true,
         })
@@ -116,6 +120,7 @@ impl GpuBackend {
             gpu,
             name,
             masks_logged: false,
+            say: target.diagnostic,
             shot: Vec::new(),
             fresh: true,
         })
@@ -243,14 +248,7 @@ impl Backend for GpuBackend {
         let stats = self.gpu.atlas_stats();
         if !self.masks_logged && stats.path_texels > 0 {
             self.masks_logged = true;
-            let start = fulgurite_wgpu::GLYPH_ATLAS as u64 * fulgurite_wgpu::GLYPH_ATLAS as u64;
-            eprintln!(
-                "fulgurite: path masks {} texels in {} tile(s), {:.2}% of the path atlas's start ({}²) -- K82d, bound 25%",
-                stats.path_texels,
-                stats.path_masks,
-                stats.path_texels as f64 / start as f64 * 100.0,
-                fulgurite_wgpu::GLYPH_ATLAS
-            );
+            (self.say)(&k82d_line(stats.path_texels, stats.path_masks));
         }
 
         Frame {
@@ -321,3 +319,37 @@ impl Backend for GpuBackend {
     }
 }
 
+
+/// **K82d's line** (M82/T82.6): what share of the path atlas's starting
+/// size path masks take. Its text is parsed by `scripts/gpu_parity.sh`
+/// (`^fulgurite: path masks`, then `([0-9.]+)% of the path atlas`), so it is
+/// pinned by a test here; it goes through the program's hook since
+/// M98/T98.34, and the default hook prints it unchanged.
+fn k82d_line(texels: u64, masks: u64) -> String {
+    let start = fulgurite_wgpu::GLYPH_ATLAS as u64 * fulgurite_wgpu::GLYPH_ATLAS as u64;
+    format!(
+        "fulgurite: path masks {} texels in {} tile(s), {:.2}% of the path atlas's start ({}²) -- K82d, bound 25%",
+        texels,
+        masks,
+        texels as f64 / start as f64 * 100.0,
+        fulgurite_wgpu::GLYPH_ATLAS
+    )
+}
+
+#[cfg(test)]
+mod tests {
+    /// **K82d's text is what `gpu_parity.sh` parses** — M98/T98.34. The
+    /// line is moved behind the hook, and the script greps the log for its
+    /// start and reads the share before "% of the path atlas".
+    #[test]
+    fn the_k82d_line_keeps_the_text_the_live_leg_parses() {
+        let start = fulgurite_wgpu::GLYPH_ATLAS as u64 * fulgurite_wgpu::GLYPH_ATLAS as u64;
+        let line = super::k82d_line(start / 8, 3);
+        println!("{line}");
+        assert!(line.starts_with("fulgurite: path masks "), "the live leg greps '^fulgurite: path masks': {line}");
+        let share = line.split(" ").collect::<Vec<_>>();
+        let at = share.iter().position(|w| *w == "of").expect("'% of the path atlas'");
+        assert_eq!(share[at - 1], "12.50%", "the share the live leg reads: {line}");
+        assert!(line.contains("% of the path atlas's start (") && line.ends_with("-- K82d, bound 25%"), "{line}");
+    }
+}

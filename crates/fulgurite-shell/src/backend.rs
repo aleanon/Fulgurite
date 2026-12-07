@@ -150,6 +150,11 @@ pub struct BackendTarget {
     /// GPU backend opens its device and configures its surface with. A
     /// backend that opens no device ignores them.
     pub gpu: crate::program::GpuOptions,
+    /// Where the backend's own lines go — M98/T98.34 (R-m-platform-3):
+    /// the program's diagnostic hook (`Program::on_diagnostic`), so a
+    /// dropped present or the GPU's path-mask line reaches the program's
+    /// log and not stderr behind its back.
+    pub diagnostic: fn(&str),
 }
 
 /// One way of getting a frame onto a window.

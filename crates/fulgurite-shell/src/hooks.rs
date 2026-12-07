@@ -1063,6 +1063,8 @@ impl<A: App> HostHooks<'_, A> {
             let d = crate::Divergence { frame: self.frame, node, field };
             crate::shadow_tally(Some(&d));
             if std::env::var_os("FULGURITE_SHADOW_ABORT").is_some() {
+                // stderr: the process aborts on the next line, at a test
+                // hook's request; a program's hook may not flush first.
                 eprintln!("shadow oracle: {d:?}");
                 std::process::abort();
             }

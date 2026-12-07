@@ -105,6 +105,7 @@ scans:
     cargo test -q -p fulgurite-source-index --test lss_setters # M61/T61.2, M98/T98.11: every Patch setter, in any `impl Patch` block, has a .lss declaration and every declaration a setter; every mirror! enum matches the core's
     cargo test -q -p fulgurite-source-index --test ident_from_string # M98/T98.23: every `Ident::new` and `format_ident!` in the macros crate says, in an `// ident:` comment, why its string is always an identifier (a raw field's name is not: R-m-agent-reload-macros-2)
     cargo test -q -p fulgurite-source-index --test case_fold # M98/T98.36: every case fold in the widgets (eq_ignore_ascii_case, to_[ascii_]lowercase, to_[ascii_]uppercase) is the shared `same_fold` or has a `// fold:` reason (the behaviour: fulgurite-widgets/tests/choose.rs)
+    cargo test -q -p fulgurite-source-index --test diagnostic_lines # M98/T98.34: no print to stdout or stderr in the window crate or the shell's src (profile.rs excluded) outside tests, but the default hook and lines with a `// stderr:` reason (the behaviour: fulgurite-winit's tray unit test, fulgurite-shell/tests/window_diagnostics.rs)
 
 # Default features == the shipped shape. This is the ONLY build that compiles
 # what docs/verification-notes.md scopes its argument to; `--workspace` cannot
@@ -229,6 +230,12 @@ dev-shape:
     cargo clippy -q -p fulgurite-winit --features tray,hot,agent --all-targets -- -D warnings
     cargo clippy -q -p tray --features tray,everything --all-targets -- -D warnings
     RUSTDOCFLAGS="-D warnings" cargo doc -q -p fulgurite-winit --no-deps --features tray
+    # M98/T98.34 (R-m-platform-3): a tray that cannot start says so through
+    # the program's diagnostic hook, not stderr (a unit test under `tray`,
+    # which no other run builds); and K82d's line, now said through the
+    # hook, keeps the text `scripts/gpu_parity.sh` parses (under `gpu`).
+    ./scripts/tests_ran.sh --passed 1 cargo test -q -p fulgurite-winit --features tray --lib tray::tests
+    ./scripts/tests_ran.sh --passed 1 cargo test -q -p fulgurite-winit --features gpu --lib gpu::tests
     # M83/T83.6: `ShaderView` -- its role row in a build that has it (the
     # `a11y`-alone run above excuses it through FEATURE_GATED), and its
     # damage gates through a `Host` and the journal, behind the agent's

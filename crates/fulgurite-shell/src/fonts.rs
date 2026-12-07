@@ -293,11 +293,14 @@ pub type FontLender = Box<dyn FnMut(&FontSource) -> Option<Arc<dyn Fonts>>>;
 /// ([`Session::set_fonts`](crate::session::Session::set_fonts)) and
 /// returned, for the renderer to draw with. What the window crate calls,
 /// so a window without `fonts` has a path to a face at all.
+/// `say` hears what the stack says while it resolves (a source with no
+/// face): the program's diagnostic hook (M98/T98.34).
 pub fn lend_with(
     session: &mut dyn crate::session::Session,
     lender: Option<&mut FontLender>,
+    say: fn(&str),
 ) -> Option<Arc<dyn Fonts>> {
-    let fonts = fonts_for(&session.font_source(), lender);
+    let fonts = fonts_for(&session.font_source(), lender, say);
     session.set_fonts(fonts.clone());
     fonts
 }
@@ -306,12 +309,14 @@ pub fn lend_with(
 /// session to lend it to (M92/T92.26): what `lender` builds, or with none
 /// the shell's fontdue stack under `fonts` and the block stand-in
 /// (`None`) without it. A headless frame of a window's program (its shot)
-/// is drawn with it.
-pub fn fonts_for(source: &FontSource, lender: Option<&mut FontLender>) -> Option<Arc<dyn Fonts>> {
+/// is drawn with it. `say` as [`lend_with`]'s.
+pub fn fonts_for(source: &FontSource, lender: Option<&mut FontLender>, say: fn(&str)) -> Option<Arc<dyn Fonts>> {
+    #[cfg(not(feature = "fonts"))]
+    let _ = say;
     match lender {
         Some(f) => f(source),
         #[cfg(feature = "fonts")]
-        None => crate::text::FontStack::shared(source).map(|s| s as Arc<dyn Fonts>),
+        None => crate::text::FontStack::shared(source, say).map(|s| s as Arc<dyn Fonts>),
         #[cfg(not(feature = "fonts"))]
         None => None,
     }
@@ -341,7 +346,7 @@ pub fn fonts_for(source: &FontSource, lender: Option<&mut FontLender>) -> Option
 /// [`Session::set_fonts`](crate::session::Session::set_fonts) itself.
 #[cfg(feature = "fonts")]
 pub fn lend(session: &mut dyn crate::session::Session) -> Option<Arc<dyn Fonts>> {
-    lend_with(session, None)
+    lend_with(session, None, crate::program::stderr_diagnostic)
 }
 
 /// Whether two lent objects are one: the same allocation, not merely
