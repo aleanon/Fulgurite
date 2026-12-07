@@ -96,8 +96,11 @@
 //!   action path (M97/T97.0's column, built for T97.7): every press point
 //!   (a node's middle, and 6 px in from its right edge) whose press and
 //!   release are handled and change the frame has a focusable node there
-//!   that some key changes the frame from, and an action that does. Kinds
-//!   decided pointer-only are listed with the reason (`REACH_EXEMPT`).
+//!   that some key, alone or with Shift, changes the frame from while the
+//!   control takes it and keeps focus (M98/T98.20: a key that walked focus
+//!   away passed), and an action that does. Kinds decided pointer-only are
+//!   listed with the reason (`REACH_EXEMPT`), and kinds with no action
+//!   path by design in `REACH_ACT_EXEMPT`.
 //! - **bubble** — an action its target declined (M98/T98.2,
 //!   R-m-widgets-other-2): every action kind but `Focus` (which walks
 //!   nothing) posted to every catalogue node the pass would deliver to,
