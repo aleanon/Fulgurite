@@ -1360,6 +1360,6 @@ before it was applied (B1's `program.rs:1925–1931`, B3's
 | R-n-gates-2 | S3 | T99.22 | fixed | `220c7ece` (T98.7): the check reads the recipe closure from `just --dump`'s graph; re-run by T99.22, R8's plain `static: dep` reads "1 with neither" by name (plant `static-check-unplanted-dep`) and the tree "67 checks ... 0 with neither"; no code changed |
 | R-n-gates-3 | S3 | T99.23 | open | `check_retired_claims.py` reads whole-line `//` comments only |
 | R-n-gates-4 | S4 | T99.24 | open | `locks-stale`'s EXPECT matches its check's green output |
-| R-n-close-1 | S4 | T99.22 | open | `check_static_plants.sh` reads a continued line after `static: \` as a command, and refuses a planted dependency |
+| R-n-close-1 | S4 | T99.22 | fixed | `64f0e4b1`: bodies read from `just --dump`; `--selftest` accepts a planted continued-line dependency (68 checks, 0 with neither) and refuses an unplanted one by name; the text parse restored reads "1 with neither" on the good case |
 | R-i-platform-3 | S3 | T99.16 | open | reopened by R8 §5: an adopt re-tells scale, size and insets, not the theme or held modifiers; also open in M95's ledger |
 <!-- ledger:end -->
