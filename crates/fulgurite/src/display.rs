@@ -1074,6 +1074,67 @@ pub trait ImageSource {
 }
 
 impl Cmd {
+    /// **Whether every float this command carries is finite** —
+    /// M98/T98.33 (R-m-shell-3, R-m-gpu-4, Q11). An exhaustive match that
+    /// names every field: a new command or a new float field does not
+    /// compile until it is decided here. A path's points and a shader's
+    /// uniforms are the list's pools, not the command's, and are not read.
+    pub fn is_finite(&self) -> bool {
+        #[inline]
+        fn all(v: &[f32]) -> bool {
+            v.iter().all(|x| x.is_finite())
+        }
+        match self {
+            Cmd::Rect { rect, color: _ } => all(rect),
+            Cmd::Text { rect, text: _, size, weight, line_height: _, look: _, color: _ } => all(rect) && all(&[*size, *weight]),
+            Cmd::RoundedRect { rect, color: _, radius } => all(rect) && radius.is_finite(),
+            Cmd::StrokedRect { rect, color: _, radius, width } => all(rect) && all(&[*radius, *width]),
+            Cmd::Shadow { rect, color: _, radius, spread } => all(rect) && all(&[*radius, *spread]),
+            Cmd::Line { a, b, width, color: _ } => all(&[a.x, a.y, b.x, b.y, *width]),
+            Cmd::Gradient { rect, stops: _, kind: _, geom, corner } => all(rect) && all(geom) && corner.is_finite(),
+            Cmd::Image { rect, id: _, tint: _, frame: _ } => all(rect),
+            Cmd::Glass { rect, radius, material } => {
+                let Material {
+                    blur,
+                    tint: _,
+                    rim,
+                    refraction,
+                    specular,
+                    light,
+                    shadow: _,
+                    morph_x: _,
+                    morph_y: _,
+                    adapt: _,
+                    tint_over_light: _,
+                    dispersion: _,
+                    saturation: _,
+                } = material;
+                all(rect) && all(&[*radius, *blur, *rim, *refraction, *specular, *light])
+            }
+            Cmd::PushClip { rect } => all(rect),
+            Cmd::PopClip => true,
+            Cmd::Path { rect, els: _, fill: _, stroke: _, width } => all(rect) && width.is_finite(),
+            #[cfg(feature = "shader")]
+            Cmd::Shader { rect, id: _, uniforms: _ } => all(rect),
+            #[cfg(feature = "shader")]
+            Cmd::ShaderEnd => true,
+        }
+    }
+
+    /// **Whether a raster draws nothing for this command under Q11**: a
+    /// drawing command holding a non-finite value. A bracket (a clip, a
+    /// shader's) is never refused: it is opened through
+    /// [`crate::raster::finite_clip`], empty, so the list stays balanced.
+    #[inline]
+    pub fn refused(&self) -> bool {
+        match self {
+            Cmd::PushClip { .. } | Cmd::PopClip => false,
+            #[cfg(feature = "shader")]
+            Cmd::Shader { .. } | Cmd::ShaderEnd => false,
+            _ => !self.is_finite(),
+        }
+    }
+
     /// Content hash. Floats are hashed by bit pattern, which is what
     /// makes a command list comparable frame to frame — the change
     /// journal's "did this node's content change" signal.
@@ -1743,9 +1804,10 @@ impl DisplayList {
         self.cmds.push(Cmd::Text { rect, text: range, size, weight, line_height, look, color });
     }
 
-    /// Record a filled rect with rounded corners.
+    /// Record a filled rect with rounded corners. A non-finite radius is
+    /// refused as an empty area is (M98/T98.33, Q11).
     pub fn rounded_rect(&mut self, rect: Rect, color: Color, radius: f32) {
-        if has_area(rect) && color.3 != 0 {
+        if has_area(rect) && color.3 != 0 && radius.is_finite() {
             self.cmds.push(Cmd::RoundedRect { rect, color, radius });
         }
     }
@@ -1815,8 +1877,12 @@ impl DisplayList {
         }
     }
 
+    /// Open a clip. A non-finite edge records an empty clip
+    /// ([`crate::raster::finite_clip`], M98/T98.33, Q11): the scope is
+    /// still opened, so the list stays balanced, and it admits nothing on
+    /// any backend, whether or not that backend guards.
     pub fn push_clip(&mut self, rect: Rect) {
-        self.cmds.push(Cmd::PushClip { rect });
+        self.cmds.push(Cmd::PushClip { rect: crate::raster::finite_clip(rect) });
     }
 
     pub fn pop_clip(&mut self) {

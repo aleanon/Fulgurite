@@ -2488,3 +2488,76 @@ fn draw_takes_none_damage_as_the_surface_and_clears_only_the_page_rect() {
     assert_eq!(b0, vec![0, 0, 255], "setup: the page rect was not cleared under a full damage");
     assert_eq!(b, vec![255, 255, 255], "the page cleared the whole damage, not its own rect");
 }
+
+#[path = "../../fulgurite-shell/tests/support/nonfinite.rs"]
+mod nonfinite;
+
+/// Each list alone on both backends, under `catch_unwind`: what each inked
+/// over the page, or that it panicked.
+fn ink_both(g: &mut Gpu, l: &DisplayList) -> (Result<usize, String>, Result<usize, String>) {
+    let page = |px: &[u8]| px.chunks_exact(4).filter(|p| p[..3] != [PAGE.0, PAGE.1, PAGE.2]).count();
+    let cpu = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        let mut c = canvas();
+        c.clear(PAGE);
+        c.render_scene(Scene::whole(l, W, H));
+        page(&c.pixels)
+    }))
+    .map_err(|_| "PANICKED".to_string());
+    let gp = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        g.clear(PAGE);
+        g.render_scene(Scene::whole(l, W, H));
+        page(&g.read_rgba())
+    }))
+    .map_err(|_| "PANICKED".to_string());
+    if gp.is_err() {
+        // A panic mid-frame may leave the device half-way; start over.
+        *g = gpu().expect("the adapter was there a moment ago");
+    }
+    (cpu, gp)
+}
+
+/// **A non-finite value draws nothing on either backend, clips included**
+/// — M98/T98.33 (R-m-shell-3, R-m-gpu-4, Q11). T91.68 set the rule for a
+/// stroke's width and radius and a line's width; R7 found the rest open in
+/// both directions (`RoundedRect { radius: -inf }` 6,000 px on the canvas
+/// and 0 on the GPU, a radial gradient with a NaN geometry the reverse, a
+/// NaN clip edge admitting a guessed region).
+///
+/// Every command kind and every float field it carries
+/// (`fulgurite-shell/tests/support/nonfinite.rs`, an exhaustive match),
+/// set in turn to NaN, inf and -inf: **each backend is held to 0 px on its
+/// own**, since two backends inking the same wrong region agree. The setup
+/// asserts each finite base inks on both.
+#[test]
+fn a_non_finite_value_in_any_command_draws_nothing_on_either_backend() {
+    let Some(mut g) = gpu() else { return };
+    let bases = nonfinite::bases(CARD_ID, &[]);
+    for b in &bases {
+        let (c, p) = ink_both(&mut g, &b.list);
+        println!("setup: {:>12} finite: cpu {c:?}, gpu {p:?}", b.name);
+        assert!(matches!((&c, &p), (Ok(x), Ok(y)) if *x > 0 && *y > 0), "setup: the finite {} does not ink on both", b.name);
+    }
+    let cases = nonfinite::cases(&bases, &nonfinite::NON_FINITE);
+    let mut wrong = Vec::new();
+    for (name, l) in &cases {
+        let (c, p) = ink_both(&mut g, l);
+        for (side, r) in [("cpu", c), ("gpu", p)] {
+            match r {
+                Ok(0) => {}
+                Ok(n) => wrong.push(format!("{name}/{side}: inked {n} px")),
+                Err(e) => wrong.push(format!("{name}/{side}: {e}")),
+            }
+        }
+    }
+    println!(
+        "non-finite: {} kinds ({}), {} cases x 2 backends, {} inked or panicked (bound 0)",
+        bases.len(),
+        bases.iter().map(|b| b.name).collect::<Vec<_>>().join(", "),
+        cases.len(),
+        wrong.len()
+    );
+    for w in &wrong {
+        println!("  {w}");
+    }
+    assert!(wrong.is_empty(), "{} non-finite cases drew or panicked: {wrong:#?}", wrong.len());
+}

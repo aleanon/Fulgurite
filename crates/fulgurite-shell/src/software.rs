@@ -256,6 +256,11 @@ impl TextState {
         self.kept.begin();
         let mut clip = ClipStack::new(outer);
         for (i, c) in list.cmds.iter().enumerate() {
+            // The raster loop's refusal (M98/T98.33): a run it will not draw
+            // is not shaped.
+            if c.refused() {
+                continue;
+            }
             match c {
                 Cmd::PushClip { rect } => clip.push(*rect),
                 Cmd::PopClip => clip.pop(),
@@ -1582,6 +1587,13 @@ impl Surface<'_> {
         // Where this band is in the frame's shaped runs (M50/T50.3).
         let mut cursor = 0usize;
         for (index, c) in list.cmds.iter().enumerate() {
+            // **A non-finite value draws nothing** (M98/T98.33, Q11): a
+            // command built directly or decoded from the wire is not
+            // trusted to have come through the builders. A clip is never
+            // refused; `ClipStack::push` opens it empty.
+            if c.refused() {
+                continue;
+            }
             match c {
                 Cmd::Rect { rect, color } => {
                     if let Some(r) = clipped(*rect, clip.as_slice()) {

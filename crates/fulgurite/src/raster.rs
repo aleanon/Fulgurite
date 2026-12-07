@@ -227,6 +227,20 @@ pub fn segment_cov<M: Math>(px: f32, py: f32, a: crate::desc::Point, b: crate::d
 /// Slot 0 is the band and is never one of the eight. A `Repeat` inside a
 /// `Popup` inside a `Card` is three; the deepest tree in this repository
 /// reaches four.
+/// **A clip with a non-finite edge is an empty one** — M98/T98.33
+/// (R-m-shell-3, Q11). Every raster pushes its clips through this
+/// ([`ClipStack::push`], and the GPU's own stack), and
+/// `DisplayList::push_clip` records through it, so a scope is still opened
+/// and closed (the list stays balanced) and admits nothing.
+#[inline]
+pub fn finite_clip(rect: Rect) -> Rect {
+    if rect.iter().all(|v| v.is_finite()) {
+        rect
+    } else {
+        [0.0; 4]
+    }
+}
+
 pub const MAX_CLIPS: usize = 9;
 
 /// The open clip scopes of a raster pass, at a fixed depth.
@@ -259,8 +273,13 @@ impl ClipStack {
         ClipStack { stack, n: 1, deep: 0 }
     }
 
+    /// Open a scope. **A clip with a non-finite edge admits nothing**
+    /// ([`finite_clip`], M98/T98.33, Q11): pushed as it came, `f32::max`
+    /// and `min` replace a NaN edge with the enclosing bound, so a NaN clip
+    /// admitted a guessed region.
     #[inline]
     pub fn push(&mut self, rect: Rect) {
+        let rect = finite_clip(rect);
         if self.n < MAX_CLIPS {
             self.stack[self.n] = rect;
             self.n += 1;

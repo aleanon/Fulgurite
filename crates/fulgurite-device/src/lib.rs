@@ -831,6 +831,12 @@ impl<P: Pixel, T: TextPaint> fulgurite::display::Renderer for Band<'_, P, T> {
             }
             let list = scene.list;
             for cmd in &list.cmds {
+                // **A non-finite value draws nothing** (M98/T98.33, Q11),
+                // the canvas's and the GPU's rule. A clip is never refused;
+                // `ClipStack::push` opens it empty.
+                if cmd.refused() {
+                    continue;
+                }
                 match cmd {
                     Cmd::Rect { rect, color } => {
                         if let Some(r) = clipped(*rect, self.clip.as_slice()) {

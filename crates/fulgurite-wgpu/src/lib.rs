@@ -2558,6 +2558,13 @@ impl Gpu {
                 }
                 continue;
             }
+            // **A non-finite value draws nothing** (M98/T98.33, R-m-gpu-4,
+            // Q11), the canvas's and `Band`'s rule: a raw or decoded list
+            // is not trusted to have come through the builders. A clip is
+            // never refused; it is opened empty (`finite_clip`).
+            if c.refused() {
+                continue;
+            }
             match c {
                 Cmd::Rect { rect, color } => {
                     if let Some(r) = clipped(*rect, clip) {
@@ -2866,7 +2873,7 @@ impl Gpu {
                         }
                     }
                 }
-                Cmd::PushClip { rect } => clip.push(*rect),
+                Cmd::PushClip { rect } => clip.push(fulgurite::raster::finite_clip(*rect)),
                 Cmd::PopClip => {
                     // Never pop the damage scope; an unbalanced list
                     // must not let a later command escape the region.
@@ -2883,14 +2890,18 @@ impl Gpu {
                 // the rect, as the software canvas does.
                 #[cfg(fulgurite_shader)]
                 Cmd::Shader { rect, id, uniforms } => {
+                    // A non-finite rect runs no shader: its fallback, in an
+                    // empty clip, draws nothing (M98/T98.33).
                     #[cfg(feature = "shader")]
-                    if self.shader_split(list, *rect, *id, *uniforms, clip, out.len() as u32, splits, slots) {
+                    if rect.iter().all(|v| v.is_finite())
+                        && self.shader_split(list, *rect, *id, *uniforms, clip, out.len() as u32, splits, slots)
+                    {
                         skip = 1;
                         continue;
                     }
                     #[cfg(not(feature = "shader"))]
                     let _ = (id, uniforms);
-                    clip.push(*rect)
+                    clip.push(fulgurite::raster::finite_clip(*rect))
                 }
                 #[cfg(fulgurite_shader)]
                 Cmd::ShaderEnd => {

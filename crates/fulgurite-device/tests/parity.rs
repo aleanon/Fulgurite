@@ -665,3 +665,67 @@ fn random_single_commands_are_the_desktops_bytes() {
     );
     assert_eq!(past, 0, "the device band is past a level from the desktop's bytes: first {}", first.unwrap_or_default());
 }
+
+#[cfg(feature = "alloc")]
+#[path = "../../fulgurite-shell/tests/support/nonfinite.rs"]
+mod nonfinite;
+
+/// A list through `Band`'s `Renderer`, bands of 7 rows: the pixels inked
+/// over the page.
+#[cfg(feature = "alloc")]
+fn band_inks(list: &DisplayList) -> usize {
+    let mut frame = vec![Rgba8([PAGE.0, PAGE.1, PAGE.2, 255]); (W * H) as usize];
+    let mut text = BakedPaint::new(faces());
+    #[cfg(feature = "image")]
+    let images = Checker::new();
+    for (i, px) in frame.chunks_mut((W * 7) as usize).enumerate() {
+        let band = Band::new(px, W, i as u32 * 7, &mut text);
+        #[cfg(feature = "image")]
+        let band = band.with_images(&images);
+        let mut band = band;
+        band.render_scene(Scene { page: Some(PAGE), ..Scene::whole(list, W, H) });
+    }
+    inked(&frame.iter().flat_map(|p| p.0).collect::<Vec<u8>>())
+}
+
+/// **A non-finite value draws nothing on a band, clips included** —
+/// M98/T98.33 (R-m-shell-3, Q11). `Band` is the firmware's raster, the
+/// third beside the canvas and the GPU, and pushed a clip as it came, so a
+/// NaN edge admitted what `f32::max` and `min` guessed. The kinds a band
+/// carries in this build, each float field set in turn to NaN, inf and
+/// -inf (`fulgurite-shell/tests/support/nonfinite.rs`), through
+/// `render_scene`: 0 px each. The setup asserts each finite base inks.
+#[cfg(feature = "alloc")]
+#[test]
+fn a_non_finite_value_draws_nothing_on_a_band() {
+    let mut kinds = vec!["Rect", "RoundedRect", "StrokedRect", "Text", "PushClip"];
+    if cfg!(feature = "shadow") {
+        kinds.push("Shadow");
+    }
+    if cfg!(feature = "line") {
+        kinds.push("Line");
+    }
+    if cfg!(feature = "image") {
+        kinds.push("Image");
+    }
+    let bases = nonfinite::bases(fulgurite::display::ImageId(1), &kinds);
+    for b in &bases {
+        let n = band_inks(&b.list);
+        println!("setup: {:>12} finite inks {n} px", b.name);
+        assert!(n > 0, "setup: the finite {} inks nothing on a band", b.name);
+    }
+    let cases = nonfinite::cases(&bases, &nonfinite::NON_FINITE);
+    let wrong: Vec<String> =
+        cases.iter().filter_map(|(name, l)| Some(band_inks(l)).filter(|n| *n > 0).map(|n| format!("{name}: inked {n} px"))).collect();
+    println!(
+        "band: {} kinds ({}), {} cases, {} inked (bound 0)",
+        bases.len(),
+        bases.iter().map(|b| b.name).collect::<Vec<_>>().join(", "),
+        cases.len(),
+        wrong.len()
+    );
+    for w in &wrong {
+        println!("  {w}");
+    }
+    assert!(wrong.is_empty(), "{} non-finite cases drew on a band: {wrong:#?}", wrong.len());
+}
