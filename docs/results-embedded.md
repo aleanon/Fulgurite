@@ -156,6 +156,16 @@ R-m-close-4): 61,498 to 62,266 B (+1.25%, past the 1%).**
 commit. Its gated `size` figure moved 36,632 to 36,810 B (+178, `just
 firmware-delta 7d1e3c36`), inside the 1% of 36,544, and is left.
 
+**`firmware_partial` re-recorded 2026-12-08 (M98/T98.33, R-m-shell-3,
+R-m-gpu-4, R-m-close-7): 38,718 to 39,136 B on `size` (+1.08%, past the
+1%), and 70,264 to 70,952 B on `release`.** `just check`'s firmware step
+read the row stale. `just firmware-delta` per commit: `8d011bbd` (a
+non-finite command draws nothing on a band: `Cmd::refused` in
+`Band::render_scene`, `raster::finite_clip` on every clip push) +48, and
+`3368f581` (`raster::near` in the band's rounded fill, border and shadow)
++168; the other +202 moved before `486fda35` and is not attributed per
+commit. The other five firmwares read +0 for both commits.
+
 | binary | `size` (gated) | of 46 KB | left under 47,104 B | `release` (recorded) |
 |---|---:|---:|---:|---:|
 | `firmware` | **17,230** | 36.6% | 29,874 | 34,826 |
@@ -163,7 +173,7 @@ firmware-delta 7d1e3c36`), inside the 1% of 36,544, and is left.
 | `firmware_bind` | **21,882** | 46.5% | 25,222 | 40,230 |
 | `firmware_cascade` | **19,330** | 41.0% | 27,774 | 38,274 |
 | `firmware_timer` | **21,190** | 45.0% | 25,914 | 40,790 |
-| `firmware_partial` | **38,718** | 82.2% | 8,386 | 70,264 |
+| `firmware_partial` | **39,136** | 83.1% | 7,968 | 70,952 |
 
 ### `node_count` in every build — M92/T92.23 (2026-11-19)
 
