@@ -137,3 +137,22 @@ over a spinning window's first three frames:
 And a build without the feature links none of it: `just agent-symbols`
 counts 0 `fulgurite_agent` and 0 `serde_json` symbols in a release
 showcase, against 66 and 192 with `agent` (the positive control).
+
+## K99.1 — the journal's cost of signing what a container paints — M99/T99.1
+
+The arm comes before the fix (`docs/plan-review-fixes-a78486f0.md`
+T99.1, rule 19): `cargo run --release -p benches --features observe --bin
+agent -- k99` times `Agent::frame_done` on the thread's CPU clock over
+261 nodes: 64 derived panels, each with a shadow (spread, colour and
+offset), a border, a radius and a fill, each holding a label and a
+`ScrollView` (a hand-written container that paints its own track and
+thumb). Every container branch the journal signs is on that path.
+
+**Bound:** the fix's median at most the base's × 1.10, beyond the larger
+of the base's spread and a placement control's (an inert rebuild with a
+never-taken branch beside the journal's container branch), eight
+invocations a side, interleaved one at a time.
+
+| build | median per frame (one invocation) |
+|---|---:|
+| base (`048e8938`) | 18,245 ns; 18,275 ns |
