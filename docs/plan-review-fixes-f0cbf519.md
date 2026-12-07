@@ -8,6 +8,10 @@
 > **M98a DONE 2026-12-06: `just ci-verify db37929e` green** (38 steps, 0
 > failed, 0 skipped) on its first run. Filed R-m-close-1..3 (3 of Q9's 15).
 > Its trigger for the targeted round over R7 §5's unread list (§3) fired.
+> **M98b DONE 2026-12-07: `just ci-verify 2ccfb4de` green** (39 steps, 0
+> failed, 0 skipped) on its first run. Filed R-m-close-4, -5 (5 of Q9's 15
+> in all); built M99's T99.21 inside T98.16 (Q11). Ledger: 36 fixed, 12
+> open (M98c, M98d).
 > **Revised 2026-12-06 after three adversarial reviews of this plan (red
 > showings and gates; mechanisms against the code; completeness and
 > process): 71 findings, 11 blocking (9 distinct), 44 should-fix, 16 nits

@@ -1511,6 +1511,20 @@ found" section rather than silently replacing itself.
     characters `fulgurite::text::ends_line` names. API breaks:
     `Session::cursor` and `copy` take `&mut self`; `deliver`, `tell_focus`
     and `reveal` take the modal span. Filed R-m-close-1..3.
+  - **M98b DONE 2026-12-07: `just ci-verify 2ccfb4de` green** (39 steps, 0
+    failed, 0 skipped) on its first run. The structural scans read one
+    parsed index (`tools/source-index`, `just scans`), so a member in
+    another spelling is still found; renderer stores are found by declared
+    type, every `Vec` among them, and the churn gates bound growth at 16 B
+    a frame by least squares (M99's T99.21, built here); the cancel sweep
+    presses again, the reader compares every state and scheme, a role that
+    needs a name can be given one, a hit answers in its own node's frame,
+    and a misplaced derive attribute or a raw-identifier field is refused
+    or taken. The stack model prices each level by its shape and children
+    (`Widget::STACK`), and R7's sibling-bearing level is refused at 4 KB.
+    API breaks: `stack_bytes` and its per-level constants give way to
+    `tree_stack_bytes`; a value set with a line break a field cannot lay
+    out is filtered. Filed R-m-close-4, -5.
 
 - **`docs/results-review-a78486f0.md`** ("R8", 2026-12-08): the targeted
   round M98's plan §3 triggers at M98a's close, over R7 §5's unread list
