@@ -1315,7 +1315,11 @@ before it was applied (B1's `program.rs:1925–1931`, B3's
 
 ## 7. What building found
 
-Nothing yet: nothing is built.
+- **T99.22 (R-n-gates-2) changed no code.** T98.7's `220c7ece` had
+  closed it: R8's own shape (a plain `static: planted-dep` whose recipe
+  runs an unplanted check, which `just --dry-run static` lists first)
+  reads "68 checks ... 1 with neither", by name, and the tree "67 checks
+  ... 0 with neither", in one session.
 
 ## Appendix — every finding, its task and its status
 
@@ -1346,7 +1350,7 @@ Nothing yet: nothing is built.
 | R-n-shell-4 | S4 | T99.26 | open | `GifFeed` sums delays in `u32` |
 | R-n-shell-5 | S4 | T99.28 | open | read only: `dialog.rs` promises colour and font pickers |
 | R-n-gates-1 | S2 | T99.21 | fixed | `479fd604` (inside T98.16, Q11): 16 B a frame by least squares through block troughs; a 64 B box a frame reads 75.9 (canvas) and 78.1 (GPU), red, where the 2x ratio read 1.200x and 1.319x, ok; clean 0.150 and 0.944 |
-| R-n-gates-2 | S3 | T99.22 | open | very likely closed by T98.7's `220c7ece` (plant `static-check-unplanted-dep`); T99.22 verifies and cites it |
+| R-n-gates-2 | S3 | T99.22 | fixed | `220c7ece` (T98.7): the check reads the recipe closure from `just --dump`'s graph; re-run by T99.22, R8's plain `static: dep` reads "1 with neither" by name (plant `static-check-unplanted-dep`) and the tree "67 checks ... 0 with neither"; no code changed |
 | R-n-gates-3 | S3 | T99.23 | open | `check_retired_claims.py` reads whole-line `//` comments only |
 | R-n-gates-4 | S4 | T99.24 | open | `locks-stale`'s EXPECT matches its check's green output |
 | R-i-platform-3 | S3 | T99.16 | open | reopened by R8 §5: an adopt re-tells scale, size and insets, not the theme or held modifiers; also open in M95's ledger |
