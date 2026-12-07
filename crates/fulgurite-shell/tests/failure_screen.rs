@@ -150,3 +150,82 @@ fn a_long_message_is_cut_and_the_location_and_hint_stay_on_screen() {
         );
     }
 }
+
+/// **A window too short for every line gives way in a fixed order** —
+/// M98/T98.32 (R-m-shell-2, Q12). The lines after the message were laid out
+/// first and the message got what they left, so at 400 × 160 and 140 the
+/// message vanished with no marker (the marker was guarded by `room > 0`),
+/// and at 120 the hint ran past the window's bottom.
+///
+/// The order, as Q12 decided it: the title, the location, the "… N more
+/// lines" marker, the hint; each is shown whole or left out, and the
+/// message's own lines fill what is left in front of the marker. The
+/// expected lines are computed here from the screen's constants (a 24 px
+/// margin above and below, the title 22 px and the body 15 px, lines 1.4
+/// times their size, a gap of 0.6 body sizes before the message, the
+/// location and the hint), not asked of the code, and printed beside what
+/// it drew.
+#[test]
+fn a_short_window_keeps_the_lines_in_priority_order() {
+    let r = PanicReport {
+        message: "assertion failed: the important part\nleft: 1\nright: 2".into(),
+        location: Some(("src/lib.rs".into(), 10, 5)),
+        app_frame: None,
+        note: None,
+    };
+    let (margin, title_lh, body_lh, gap) = (24.0f32, 22.0f32 * 1.4, 15.0f32 * 1.4, 15.0f32 * 0.6);
+    let message: Vec<&str> = r.message.lines().collect();
+    for h in [200u32, 160, 140, 120, 40] {
+        // The model: the whole screen if it fits, else the priority order.
+        let budget = h as f32 - 2.0 * margin;
+        let whole = title_lh + gap + message.len() as f32 * body_lh + 2.0 * (gap + body_lh);
+        let mut want: Vec<String> = Vec::new();
+        if whole <= budget {
+            want.push("The application panicked".into());
+            want.extend(message.iter().map(|s| s.to_string()));
+            want.push("at src/lib.rs:10:5".into());
+            want.push("Press R to retry".into());
+        } else {
+            let mut rem = budget;
+            let mut take = |need: f32| {
+                let ok = need <= rem;
+                if ok {
+                    rem -= need;
+                }
+                ok
+            };
+            let title = take(title_lh);
+            let location = take(gap + body_lh);
+            let marker = take(gap + body_lh);
+            let hint = take(gap + body_lh);
+            if title {
+                want.push("The application panicked".into());
+            }
+            if marker {
+                let extra = (rem / body_lh).floor() as usize;
+                let shown = extra.min(message.len() - 1);
+                want.extend(message[..shown].iter().map(|s| s.to_string()));
+                let more = message.len() - shown;
+                want.push(format!("… {more} more line{}", if more == 1 { "" } else { "s" }));
+            }
+            if location {
+                want.push("at src/lib.rs:10:5".into());
+            }
+            if hint {
+                want.push("Press R to retry".into());
+            }
+        }
+        let list = failure_frame(&r, 400, h, 1.0, &mut BlockMetrics);
+        let all = texts(&list);
+        let got: Vec<String> = all.iter().map(|t| t.2.clone()).collect();
+        println!("400x{h} (budget {budget:.1} px, whole screen {whole:.1}): want {want:?}\n           drew {got:?}");
+        for (x, y, s, px) in &all {
+            let w = BlockMetrics.measure(s, *px, f32::INFINITY).w;
+            assert!(
+                *x >= 0.0 && *y >= 0.0 && x + w <= 400.0 && y + px * 1.4 <= h as f32,
+                "400x{h}: `{s}` at ({x}, {y}) runs past the window"
+            );
+        }
+        assert_eq!(got, want, "400x{h}: the lines shown are not the priority order's");
+    }
+}

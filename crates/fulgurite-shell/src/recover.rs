@@ -218,11 +218,21 @@ const BODY_PX: f32 = 15.0;
 /// frame when the location is inside the framework, and the hint. The
 /// width is measured with `measure`, the same measurer the frame uses.
 ///
-/// **The location and the hint are always on screen** (M97/T97.28,
-/// R-k-shell-5, Q10): the lines after the message are laid out first and
-/// the message gets the height they leave, so a long message is cut, with
-/// a last line saying how many of its own lines are not shown, and never
-/// pushes the line to open and the way out below the window. It used to
+/// **A long message is cut, and never pushes the location and the hint
+/// below the window** (M97/T97.28, R-k-shell-5, Q10): the lines after the
+/// message are laid out first and the message gets the height they leave,
+/// with a last line saying how many of its own lines are not shown.
+///
+/// **A window too short for every fixed line gives way in a fixed order**
+/// (M98/T98.32, R-m-shell-2, Q12): the title, the location, the "… N more
+/// lines" marker (shown even when no line of the message fits beside
+/// it), the hint, then the application frame and the note. Each is shown
+/// whole while it fits between the margins or left out whole, and the
+/// message's own lines fill what is left in front of the marker; nothing is
+/// drawn past the window's edge, so on a window shorter than its margins
+/// and the title nothing is drawn at all. The first version kept the
+/// fixed lines whatever the height, so the message went with no marker
+/// and the hint ran below the window (`tests/failure_screen.rs`). It used to
 /// wrap and emit every line of the message, so what an `assert_eq!` on
 /// two 20,000-element vectors prints was thousands of commands at
 /// 800 × 600, where about 26 lines fit, and the location and the hint
@@ -274,27 +284,72 @@ pub fn failure_frame(
         }
     }
     let body_lh = BODY_PX * k * 1.4;
+    let budget = h - 2.0 * margin;
+    let group_h = |ls: &[String], kind: Line| gap(kind) + ls.len() as f32 * style(kind).0 * 1.4;
+    let fixed: f32 = wrapped.iter().filter(|(_, kind)| *kind != Line::Message).map(|(ls, kind)| group_h(ls, *kind)).sum();
+    let mut keep = vec![true; wrapped.len()];
     if let Some((text, at)) = message {
-        let fixed: f32 =
-            wrapped.iter().map(|(ls, kind)| gap(*kind) + ls.len() as f32 * style(*kind).0 * 1.4).sum::<f32>() + gap(Line::Message);
-        let room = ((h - 2.0 * margin - fixed) / body_lh).floor().max(0.0) as usize;
-        let (mut shown, rest) = wrap_at_most(&text, avail, BODY_PX * k, measure, room);
-        if rest.is_some() {
-            // The last line that fits says what is not shown, so the cut is
-            // never silent: the message's own lines from the one the cut is
-            // in, counted, not wrapped. Wrapped again one line shorter, so
-            // the cut is where the shown lines end.
-            let (fewer, rest) = wrap_at_most(&text, avail, BODY_PX * k, measure, room.saturating_sub(1));
-            shown = fewer;
-            let more = text.lines().count() - rest.unwrap_or(0);
-            if room > 0 {
-                shown.push(format!("… {more} more line{}", if more == 1 { "" } else { "s" }));
+        // Everything first: a message that fits, with every other line,
+        // is laid out exactly as before.
+        let left = budget - fixed - gap(Line::Message);
+        let room = if left >= 0.0 { (left / body_lh).floor() as usize } else { 0 };
+        let (all, rest) = if left >= 0.0 { wrap_at_most(&text, avail, BODY_PX * k, measure, room) } else { (Vec::new(), Some(0)) };
+        if rest.is_none() {
+            wrapped[at].0 = all;
+        } else {
+            // **The priority order** (M98/T98.32, R-m-shell-2, Q12): the
+            // title, the location, the marker, the hint, then the
+            // application frame and the note; each is taken whole while it
+            // fits, and the message's own lines fill what is left in front
+            // of the marker.
+            let mut rem = budget;
+            keep.iter_mut().for_each(|k| *k = false);
+            let mut marker = false;
+            for want in [Some(Line::Title), Some(Line::Location), None, Some(Line::Hint), Some(Line::Detail), Some(Line::Note)] {
+                match want {
+                    None => {
+                        let need = gap(Line::Message) + body_lh;
+                        if need <= rem {
+                            rem -= need;
+                            marker = true;
+                        }
+                    }
+                    Some(kind) => {
+                        for (i, (ls, kd)) in wrapped.iter().enumerate() {
+                            let need = group_h(ls, *kd);
+                            if *kd == kind && need <= rem {
+                                rem -= need;
+                                keep[i] = true;
+                            }
+                        }
+                    }
+                }
+            }
+            if marker {
+                keep[at] = true;
+                let room = 1 + (rem / body_lh).floor() as usize;
+                let (whole, rest) = wrap_at_most(&text, avail, BODY_PX * k, measure, room);
+                if rest.is_none() {
+                    keep[at] = !whole.is_empty();
+                    wrapped[at].0 = whole;
+                } else {
+                    // The marker says what is not shown, so the cut is never
+                    // silent: the message's own lines from the one the cut
+                    // is in, counted, not wrapped. Wrapped again one line
+                    // shorter, so the cut is where the shown lines end.
+                    let (mut shown, rest) = wrap_at_most(&text, avail, BODY_PX * k, measure, room - 1);
+                    let more = text.lines().count() - rest.unwrap_or(0);
+                    shown.push(format!("… {more} more line{}", if more == 1 { "" } else { "s" }));
+                    wrapped[at].0 = shown;
+                }
             }
         }
-        wrapped[at].0 = shown;
     }
     let mut y = margin;
-    for (ls, kind) in wrapped {
+    for ((ls, kind), kept) in wrapped.into_iter().zip(keep) {
+        if !kept {
+            continue;
+        }
         y += gap(kind);
         let (px, weight, color) = style(kind);
         let lh = px * 1.4;
