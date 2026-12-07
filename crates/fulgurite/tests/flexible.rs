@@ -30,6 +30,7 @@ impl Widget for CountingLeaf {
     const ARENA_NAMES: fulgurite::widget::ArenaNames = fulgurite::widget::ArenaNames::NONE;
     const NODE_COUNT: usize = 1;
     const DEPTH: usize = 1;
+    const STACK: usize = ::fulgurite::desc::LEAF_STACK_BYTES;
     const IS_RIGID: bool = false;
     const SUB_TABLE: &'static [fulgurite::desc::NodeDesc] =
         &[fulgurite::desc::NodeDesc::new(0, fulgurite::desc::NO_PARENT, 0, 0, 0)];

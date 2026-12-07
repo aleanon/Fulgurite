@@ -17,7 +17,7 @@ framebuffer.
 | Framework `.bss` + `.data` | **zero symbols**, exemptions named | The framework's *own* statics. **Tightened from "≤ 2 KB" on 2026-09-07**: a bound nothing had approached told nobody anything, and what the number was standing in for is a *shape* — no allocator arena, no lazily-initialised registry, no static caches, nothing claiming RAM before `main`. `scripts/check_bss.sh` checks that, and `scripts/bss.allow` names what is allowed and why. |
 | RAM for a 100-node tree | **≤ 24 KB** | T13.0's budget said ~19 KB for state + style + widget structs. 24 KB leaves headroom and still fits with the 8 KB stack in well under half of RAM. |
 | RAM, a partial update of the 12-node device tree | **≤ 24 KB** | **Its own row since 2026-12-04** (M96/T96.18, R-j-embedded-6; the owner's Q6): the tree, the session's input and invalidation state, `Streaming<18>` and the line buffer of the fixture's `Partial`, which updates `Device`'s tree. The number is the one M92/T92.43 judged the session against, written before it was measured, when it borrowed the row above; that row's 100-node tree alone fills it, so the one budget was counted twice. Stated for the tree it measures: a 100-node screen updated in part is under neither row (the review estimated about 32 KB, not built). `scripts/check_stack.sh` reads this row, and fails when its node count is not the measured tree's. |
-| Stack, actual depth | **≤ 4 KB** | T13.0 measured 256–272 B per level and a real screen at 4–5 deep (~1.6 KB). 4 KB is generous for that and half the 8 KB budgeted. Since M97/T97.16 the slope is 304 B a level, measured to depth 16 ("The stack, swept to depth 16" below): a cold frame at depth 5 is 1,856 B, a partial update 2,680 B, and the model admits a cold frame to depth 12 and a partial update to depth 8 under this row. |
+| Stack, actual depth | **≤ 4 KB** | T13.0 measured 256–272 B per level and a real screen at 4–5 deep (~1.6 KB). 4 KB is generous for that and half the 8 KB budgeted. Since M98/T98.24 a level is priced by its shape and child count, swept to depth 16 over twelve shapes ("The stack model per derived type" below): the fixture's tree nested in single-child columns is admitted under this row to depth 11 (a cold frame; 4,280 B by the model at 12, 3,984 measured) and in three-child rows to depth 10, and the device tree's partial update to depth 8 and 7. The one-slope model's "to depth 12" admitted a three-child tree that used 4,424 B at 12 (R-m-embedded-docs-goals-1). |
 | `f64` in the frame path | **zero** | The FPU is single-precision, so any `f64` becomes soft-float calls. A symbol count in `scripts/check_text.sh` since M52/T52.2, not prose (R11-F2). |
 | The fixture builds and runs | **yes** | The binary answer to "zero allocation, no allocator required". |
 
@@ -64,7 +64,7 @@ that produces real sections.
 | Flash image (`.text` + `.rodata` + `.ARM.exidx`) | ≤ 512 KB flash | **28,730 B** (28.1 KB) | 47,090 B | 5.5% of the part; re-measured 2026-12-04 (M96/T96.18, R-j-embedded-3), when `scripts/check_text.sh` began holding this row to the paint-only firmware's own three sections within 1%: it read 29,222 B, which no build's sections summed to (29,308 B at T92.42). `size -A`'s own total, which this row carried until D15 (44,167 B at M82/T82.7, on `release`), also counts `.comment`, `.ARM.attributes` and, in the gates' unstripped `size` build, 30.6 KB of `.debug_*` that never reaches the device |
 | RAM, a partial update of the 12-node device tree | ≤ 24 KB | **10,032 B**: tree 3,656 + session 304 + `Streaming<18>` 952 + line buffer 5,120 | the same | **pass**, at 40.8% of its own row; judged by `just stack` under qemu (`fwq`'s `partial: RAM` line), "Partial update, assembled" below |
 | RAM, 100 nodes | ≤ 24 KB | **23,992 B** (23.4 KB): a 100-node tree of real widgets, structs 3,992 B + 100 × 200 B of state and style | the same | **pass**, at 97.6% of the row (584 B left); since M95/T95.29 (2026-12-02, R-h-embedded-1, D3) judged on `embedded::FormUi`, nine rows of ten alloc-free controls under one column with one `TextInput<InlineText<64>>`, asserted on the target at compile time (`embedded::sizes::RAM_100`) and printed and judged by `just stack` (`ram:`). Until then the row read 19.5 KB, state + style alone, and held the structs to nothing. `Style` 104 B and `NodeState` 96 B, measured at M63/T63.6 (2026-11-25) and unchanged on the target at M63/T63.3 (2026-11-26), below; a type's size, which no profile moves (a host build with `rich-style` has `Style` 108 B since T63.3, and the host's tree is 4,592 B) |
-| Stack | ≤ 4 KB | **1,328 B** a cold frame (model 1,328), at the model with 0 B to spare: corrected 2026-12-02 by M95/T95.16 (R-i-embedded-1, the owner's Q3), when `scripts/check_stack.sh` began holding this row to its reading. The frame read 1,328 B since M63 (1,320 → 1,328 at T63.6, below) while this row still said 1,288 B, read at M92/T92.96's close (2026-11-20, not attributed to a commit; 1,232 B before). Bytes are recovered only when a commit needs the room (M85's precedent) | 1,344 B, **16 B over the model** (re-measured 2026-12-04, M96/T96.18, R-j-embedded-1: the model is claimed for `size` only, "The stack, under each" below) | **pass**, measured under qemu by `just stack` since M52/T52.6, on `size` since D15 (2026-11-18), and 8 B more since M92/T92.90, the state `LayoutCx` lends a row bind (1,224 B before it); the `release` figure is M96/T96.18's ("The stack, under each" below; it read 1,296 B at M92/T92.2, 1,216 B at the T85.1 stack fix, 2026-10-06, and 1,408 B before that fix, over the model); dev 6,996 B at M52, recorded not gated — below |
+| Stack | ≤ 4 KB | **1,328 B** a cold frame (model 1,496), 168 B under the per-type model since M98/T98.24 (R-m-embedded-docs-goals-1; "The stack model per derived type" below: the device tree's eight-child column and three-child row are priced by their children now, and its leaves by the largest leaf measured); before it 1,328 B at the one-slope model with 0 B to spare: corrected 2026-12-02 by M95/T95.16 (R-i-embedded-1, the owner's Q3), when `scripts/check_stack.sh` began holding this row to its reading. The frame read 1,328 B since M63 (1,320 → 1,328 at T63.6, below) while this row still said 1,288 B, read at M92/T92.96's close (2026-11-20, not attributed to a commit; 1,232 B before). Bytes are recovered only when a commit needs the room (M85's precedent) | 1,344 B, **16 B over the model** (re-measured 2026-12-04, M96/T96.18, R-j-embedded-1: the model is claimed for `size` only, "The stack, under each" below) | **pass**, measured under qemu by `just stack` since M52/T52.6, on `size` since D15 (2026-11-18), and 8 B more since M92/T92.90, the state `LayoutCx` lends a row bind (1,224 B before it); the `release` figure is M96/T96.18's ("The stack, under each" below; it read 1,296 B at M92/T92.2, 1,216 B at the T85.1 stack fix, 2026-10-06, and 1,408 B before that fix, over the model); dev 6,996 B at M52, recorded not gated — below |
 | `f64` in the frame path | zero | **0 soft-f64 symbols**, and 0 float-formatting | the same | in all six binaries (the timer firmware's arithmetic included, since M92/T92.31, and the partial update's since M92/T92.43), counted by `scripts/check_text.sh` (M52/T52.2) in both builds; the only `f64` is `observe`'s accesskit call, which needs `std` |
 | Fixture builds and runs | yes | **yes** | yes | links for the target; runs on the host with an aborting allocator |
 
@@ -1514,6 +1514,86 @@ actual depth: a cold frame to depth 12 (4,064 B by the model, 3,984
 measured) and a partial update to depth 8 (3,944 B, 3,592 measured). What
 changed is how deep a tree the model admits: 13 levels at 4 KB before, 12
 now; 19 for a partial update before, 8 now, and 8 is what it measures.
+
+### The stack model per derived type — M98/T98.24 (2026-12-07)
+
+R-m-embedded-docs-goals-1 and -2 (`docs/results-review-f0cbf519.md`; the
+owner's Q1). M97/T97.16's sweep nested one shape, a column holding only
+the tree below it, and that shape costs exactly the 304 B slope it was
+fitted to. **A level's frame grows with its number of children**: a
+column whose nested child sits between two labels grew 360 B a level,
+and R7's probe measured a 12-deep tree of them at 4,424 B while
+its `assert_stack_budget!` at 4,096 B compiled. The 4c slope gate fitted
+`fwq`'s and `fwq_deep`'s single-child series only, so no change to a
+sibling-bearing level could turn it red.
+
+**Red, re-measured first** (`size`, qemu mps2-an386, calibration 2,032 B;
+a probe nesting the fixture's `Ui` over each shape, depths 4-16): under
+the one-slope model (416 + 304 a level) a three-child column read 4,496 B
+at depth 12 against 4,064, a two-child one 4,280, a sixteen-child one
+6,840 at depth 12 and 7,464 at 13 against 4,368. The fitted slopes:
+
+| shape, children | 1 | 2 | 3 | 4 | 8 | 16 | 32 |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| column or row, B a level | 304 | 336 | 360 | 376 | 456 | 616-624 | 856 |
+| `stack`, B a level | 240 | | 264 | | 288 | 288-296 | |
+| `wrap`, B a level | 232 | | 280 | | 288 | 288 | |
+| `grid`, B a level | | | 264 | | 264 | 280 | |
+
+A derived enum of two variants 176 B a level; hand-written containers
+`Card` 208, `ScrollView` 296, `Glass` 200, `Labelled` 296, `Pin` 232,
+`Pop` 192, `PullToRefresh` 208, `Tooltip` 80, `SplitPane` 240, `PaneGrid`
+264, `AppBar` 288 (a closed `Popup`, `Modal` or `Collapsible` lays out
+nothing below it, so theirs read 0; they are priced as wrappers). Leaves
+measured as trees of their own: the leaf tier from 80 B (`Spacer`) to
+624 B (`TextArea`); with `alloc`, `Selectable` 792 B, `NumberInput` 740 B,
+`RichTextEditor` 1,152 B, every other widget under 640 B (`TextArea`,
+the largest of the rest). A partial update grows by the same bytes a
+level as a cold frame on every shape swept (column 1, 3, 8; row 3).
+
+**The model** (`fulgurite::desc`): `Widget::STACK`, required on every
+impl, is a subtree's cost beyond `STACK_BASE_BYTES` (416 B, kept), and a
+level's cost is its own plus the largest child's. A derived row or column
+costs 288 + 24 B a child; a derived `stack`, `wrap`, `grid` or enum 288 +
+2 B a child or variant; a hand-written container 304 B over its largest
+child; a leaf 240 B (the largest leaf measured, 224 B over the base, plus
+16), and the three that measured more declare theirs (`Selectable` 400,
+`NumberInput` 352, `RichTextEditor` 752). 288 + 24k meets the two- and
+three-child levels exactly and bounds 1 to 32 children. The partial
+path's intercept is refitted with the levels, 1,512 → 1,344 B, which keeps
+the device's partial update at 2,424 B by the model (2,384 measured).
+
+**The gate** (`scripts/check_stack.sh`, `just stack`): `fwq` sweeps twelve
+series at depths 3-16 (columns with 1, 2, 4, 8 and 16 children, a row,
+`stack`, `wrap` and `grid` with three, a two-variant enum, `Card`,
+`ScrollView`) and `fwq_deep` the partial path on four (columns with 1, 3
+and 8, a row with 3); every line is held to `tree_stack_bytes` or
+`partial_tree_stack_bytes` of its own tree, and each series' fitted slope
+to its model's, printed with the shape, the child count and the least
+room. Measured now, every series fits: the cold sweep's least room is
+224 B on every shape (at depth 3, the leaf's headroom), the fits 173.9
+(enum) to 618.9 (sixteen children) against model slopes 292 to 672; the
+partial sweep's least room is 272 B. The device's cold frame is
+1,328 B against 1,496 B by the model. Plants:
+`build/stack-sibling-level-local` (a 64 B local on a derived level with
+siblings only, folded away on a one-child level: red on the two-child
+column at depth 5, 2,176 B against 2,144) and
+`build/stack-slope-under-measured` (the per-child term 24 → 8: red on the
+sixteen-child column's fit, 618.9 against 416).
+
+**The stop rule did not fire.** Every in-tree `assert_stack_budget!`
+holds: `DeviceUi` at 2 KB (1,496 B by the model), `pass_stack_budget_shallow`'s
+41-level `L39` at 16 KB (14,072 B) and still refused at 8 KB. The 4 KB row
+holds for what the model admits: the fixture's tree in single-child
+columns to depth 11 (3,968 B by the model, 3,680 measured), in
+three-child rows to depth 10 (3,992 B, 3,768 measured), and the device's
+partial update in single-child columns to depth 8. R7's twelve-deep row tree is refused
+at 4 KB now (4,712 B by the model; 4,488 measured on the same shape in
+`fwq`). No budget moved. **The limit**: the alloc-tier leaves were
+measured once, by a probe outside the tree (the fixture's firmwares
+refuse an allocator), and the gate sweeps the leaf tier; a std-only
+widget (`MenuBar`, `Video`) is priced by the model's terms and never
+measured, since no firmware can hold one.
 
 ## Wrapper tables — M92/T92.91 (2026-11-19)
 

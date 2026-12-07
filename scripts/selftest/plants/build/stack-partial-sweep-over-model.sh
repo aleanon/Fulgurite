@@ -3,7 +3,7 @@
 # 512 B local in `embedded::update_tree` (the generic copy fwq_deep runs)
 # must be named against the partial model at some depth.
 CHECK='./scripts/check_stack.sh'
-EXPECT='partial sweep depth [0-9]+ (label change|caret toggle) used [0-9]+ B, above the partial-path model'
+EXPECT='partial sweep [A-Za-z]+ children [0-9]+ depth [0-9]+ (label change|caret toggle) used [0-9]+ B, above the partial-path model'
 plant() {
     replace fixtures/embedded/src/lib.rs \
         '    pass::layout_with(ui, &mut cx, sty, st, VIEW);

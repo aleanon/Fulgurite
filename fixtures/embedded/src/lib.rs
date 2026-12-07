@@ -1641,21 +1641,23 @@ pub mod sizes {
     #[cfg(all(target_pointer_width = "32", feature = "alloc-tier"))]
     const _: () = assert!(UI == 1448, "the alloc-tier Ui is no longer 1448 B on the target; re-budget docs/results-embedded.md");
 
-    // **A depth backstop, not the stack budget's measurement** — M52/T52.6.
+    // **A model of the tree's levels, not the stack budget's measurement**
+    // — M52/T52.6, per derived type since M98/T98.24.
     //
     // `docs/results-embedded.md` has budgeted 4 KB of stack since T13.9.
-    // This asserts the *model* `stack_bytes(DEPTH)` against it at compile
-    // time, so a tree that got deeper fails the build. It cannot see a
-    // widget whose own frame grew — a 4 KB local in `TextInput::layout`
-    // leaves `DEPTH`, and so this, unchanged (R11-F3) — which is what
+    // This asserts the *model* `tree_stack_bytes` against it at compile
+    // time, so a tree that got deeper or wider fails the build. It cannot
+    // see a widget whose own frame grew — a 4 KB local in
+    // `TextInput::layout` leaves the consts, and so this, unchanged
+    // (R11-F3) — which is what
     // `just stack` is for: `src/bin/fwq.rs` runs under qemu and measures
     // the real stack of a frame, a keystroke and a bound update, on the
     // gated profile (`size`, `scripts/lib/firmware.sh`), against the same
     // 4 KB.
     //
-    // Against the tree's *actual* `DEPTH`, not `MAX_DEPTH` — those are
+    // Against the tree's *actual* levels, not `MAX_DEPTH` — those are
     // different numbers and conflating them was the bug this closed on
-    // 2026-09-07. `MAX_DEPTH` is 64 and would want ~18 KB, which is why
+    // 2026-09-07. `MAX_DEPTH` is 64 and would want ~20 KB, which is why
     // it is a runaway-recursion backstop and not this.
     // **The RAM row, structs included, on a 100-node tree** — M95/T95.29
     // (R-h-embedded-1, D3). `PER_NODE_RAM` counts a node's state and
@@ -1681,7 +1683,7 @@ pub mod sizes {
         "a 100-node tree, structs included, is over docs/results-embedded.md's 24 KB RAM row"
     );
 
-    pub const STACK: usize = fulgurite::stack_bytes(<super::Ui as fulgurite::Widget>::DEPTH);
+    pub const STACK: usize = fulgurite::tree_stack_bytes::<super::Ui>();
     const _: () = assert!(
         STACK <= 4096,
         "the tree is deeper than docs/results-embedded.md's 4 KB stack budget allows by the model (a depth backstop; `just stack` measures)"

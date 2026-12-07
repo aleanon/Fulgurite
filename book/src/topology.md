@@ -49,10 +49,10 @@ nodes there are.
 `#[global_allocator]` in the test suite, not asserted in prose
 (`docs/results-allocation.md`). That includes the truetype rasteriser and
 measurer a window uses, since M50's glyph cache (same file, "The truetype
-path, covered"). A tree's depth is a constant of its type, so a
+path, covered"). A tree's levels are constants of its type, so a
 firmware that asks (`fulgurite::assert_stack_budget!`) gets a compile
 error rather than a crash for a tree whose cold frame, by the model, is
-deeper than its stack; the derive
+over its stack; the derive
 alone refuses only a runaway one, past `MAX_DEPTH`. And the node table can be walked as a flat
 array instead of chased as a pointer graph
 (`docs/00-handoff-static-tree.md` §5).

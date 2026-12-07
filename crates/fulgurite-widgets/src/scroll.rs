@@ -260,6 +260,7 @@ impl<W: Widget> ScrollView<W> {
 impl<W: Widget> Widget for ScrollView<W> {
     const NODE_COUNT: usize = 1 + W::NODE_COUNT;
     const DEPTH: usize = 1 + W::DEPTH;
+    const STACK: usize = ::fulgurite::desc::WRAPPER_STACK_BYTES + W::STACK;
     /// A scroller's size comes from its parent, never from its content —
     /// that is what it is for. Rigid on both axes, so a content change
     /// inside can never resize anything above it.

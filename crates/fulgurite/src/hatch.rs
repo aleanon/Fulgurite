@@ -44,6 +44,7 @@ fn hide(st: &mut [NodeState], i: usize, limits: Constraints, count: usize) -> Si
 impl<W: Widget + Default> Widget for Option<W> {
     const NODE_COUNT: usize = W::NODE_COUNT;
     const DEPTH: usize = W::DEPTH;
+    const STACK: usize = W::STACK;
     const IS_RIGID: bool = W::IS_RIGID;
     const SUB_TABLE: &'static [NodeDesc] = W::SUB_TABLE;
 
@@ -313,6 +314,7 @@ impl<A: Widget, B: Widget> Either<A, B> {
 impl<A: Widget, B: Widget> Widget for Either<A, B> {
     const NODE_COUNT: usize = 1 + A::NODE_COUNT + B::NODE_COUNT;
     const DEPTH: usize = 1 + if A::DEPTH > B::DEPTH { A::DEPTH } else { B::DEPTH };
+    const STACK: usize = crate::desc::WRAPPER_STACK_BYTES + if A::STACK > B::STACK { A::STACK } else { B::STACK };
     const IS_RIGID: bool = A::IS_RIGID && B::IS_RIGID;
     const SUB_TABLE: &'static [NodeDesc] = EitherTable::<A, B>::SLICE;
 
@@ -605,6 +607,7 @@ impl<W: Widget> List<W> {
 impl<W: Widget> Widget for List<W> {
     const NODE_COUNT: usize = 1;
     const DEPTH: usize = 1 + W::DEPTH;
+    const STACK: usize = crate::desc::WRAPPER_STACK_BYTES + W::STACK;
     const IS_RIGID: bool = false;
     const SUB_TABLE: &'static [NodeDesc] =
         &[NodeDesc::new(0, NO_PARENT, 0, 0, NodeDesc::CONTAINER)];
@@ -1127,6 +1130,7 @@ struct Vacant;
 impl Widget for Vacant {
     const NODE_COUNT: usize = 1;
     const DEPTH: usize = 1;
+    const STACK: usize = crate::desc::LEAF_STACK_BYTES;
     const IS_RIGID: bool = true;
     const SUB_TABLE: &'static [NodeDesc] = &[NodeDesc::new(0, NO_PARENT, 0, 0, 0)];
     const KIND: &'static str = "vacant";
@@ -1196,6 +1200,7 @@ impl<S> Widget for Dyn<S> {
     /// is left for the recursion budget work. `docs/plan-review-fixes.md`
     /// F1.1.
     const DEPTH: usize = 2;
+    const STACK: usize = crate::desc::WRAPPER_STACK_BYTES + crate::desc::LEAF_STACK_BYTES;
     const IS_RIGID: bool = false;
     const SUB_TABLE: &'static [NodeDesc] =
         &[NodeDesc::new(0, NO_PARENT, 0, 0, NodeDesc::CONTAINER)];

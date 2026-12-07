@@ -63,6 +63,7 @@ impl Widget for Meter {
     // on a share of its parent's leftover space.
     const NODE_COUNT: usize = 1;
     const DEPTH: usize = 1;
+    const STACK: usize = ::fulgurite::desc::LEAF_STACK_BYTES;
     const IS_RIGID: bool = true;
     // Its table is its own entry: no parent yet (the container that
     // splices it sets one), no children, no flags.

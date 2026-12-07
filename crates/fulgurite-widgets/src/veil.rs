@@ -260,6 +260,7 @@ impl<W: Widget, const KIND: u8> Widget for Veil<W, KIND> {
         fulgurite::widget::ArenaNames::union(&[<W as Widget>::ARENA_NAMES]);
     const NODE_COUNT: usize = 1 + W::NODE_COUNT;
     const DEPTH: usize = 1 + W::DEPTH;
+    const STACK: usize = ::fulgurite::desc::WRAPPER_STACK_BYTES + W::STACK;
     /// **Rigid**: a veil is the box its style gives it (`Fill`, the
     /// window, by default; a `width` or `height` rule sizes the scrim, and
     /// the panel is placed inside it, M94/T94.12), whatever is on it. Its

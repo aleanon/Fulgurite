@@ -237,6 +237,7 @@ impl<const KIND: u8, const N: usize, S: TextStorage> Widget for Strip<KIND, N, S
     const ARENA_NAMES: fulgurite::widget::ArenaNames = fulgurite::widget::ArenaNames::NONE;
     const NODE_COUNT: usize = 1;
     const DEPTH: usize = 1;
+    const STACK: usize = ::fulgurite::desc::LEAF_STACK_BYTES;
     const IS_RIGID: bool = false;
     const SUB_TABLE: &'static [NodeDesc] =
         &[NodeDesc::new(0, NO_PARENT, 0, 0, NodeDesc::FOCUSABLE)];
@@ -727,6 +728,7 @@ impl<S: fulgurite::text::TextStorage, L: Widget, A: Widget> Widget for AppBar<S,
         fulgurite::widget::ArenaNames::union(&[<L as Widget>::ARENA_NAMES, <A as Widget>::ARENA_NAMES]);
     const NODE_COUNT: usize = AppBarTable::<L, A>::N;
     const DEPTH: usize = 1 + if L::DEPTH > A::DEPTH { L::DEPTH } else { A::DEPTH };
+    const STACK: usize = ::fulgurite::desc::WRAPPER_STACK_BYTES + if L::STACK > A::STACK { L::STACK } else { A::STACK };
     /// **Rigid.** An app bar's height is its style's, never its title's
     /// — a longer title is cut with an ellipsis rather than making the bar
     /// taller, which is what every platform's bar does and what stops a
@@ -1043,6 +1045,7 @@ impl<W: Widget> Widget for PullToRefresh<W> {
         fulgurite::widget::ArenaNames::union(&[<W as Widget>::ARENA_NAMES]);
     const NODE_COUNT: usize = 1 + W::NODE_COUNT;
     const DEPTH: usize = 1 + W::DEPTH;
+    const STACK: usize = ::fulgurite::desc::WRAPPER_STACK_BYTES + W::STACK;
     const IS_RIGID: bool = W::IS_RIGID;
     const SUB_TABLE: &'static [NodeDesc] = PullTable::<W>::SLICE;
     const KIND: &'static str = "pulltorefresh";

@@ -169,17 +169,19 @@ the firmware asks**: the derive refuses only a runaway tree, past
 `MAX_DEPTH`'s 64 levels, about 20 KB by the model and more than twice the device's
 whole stack, so a 40-deep tree builds for thumb. The asking is one line,
 `fulgurite::assert_stack_budget!(Ui, 8 * 1024)`, which fails the build
-when the model of `Ui`'s depth is over the budget (M94/T94.23; it is one
+when the model of `Ui`'s levels is over the budget (M94/T94.23; it is one
 of the two things [Topology in the type](./topology.md) said the static
 shape buys). The model is a **cold frame's**, painted whole: a firmware
 that updates its panel in bands uses more, about 1.8x on the fixture's
-device tree, and holds `fulgurite::partial_stack_bytes` to its budget
-too (M95/T95.16; `docs/results-embedded.md`, "The partial path's
-model"). Both grow 304 B a level, measured to depth 16 under qemu
-(M97/T97.16; `docs/results-embedded.md`, "The stack, swept to depth 16").
+device tree, and holds `fulgurite::partial_tree_stack_bytes` to its
+budget too (M95/T95.16; `docs/results-embedded.md`, "The partial path's
+model"). Both price a level by its shape and number of children — a
+column grows with each child it holds, a wrapper does not — measured to
+depth 16 over twelve shapes under qemu (M98/T98.24;
+`docs/results-embedded.md`, "The stack model per derived type").
 Both models hold on the `size` profile, the one a firmware
 ships and `just stack` gates; Cargo's `release` profile is measured and
-runs over them (M96/T96.18). That check is on *depth*, through a model; a widget
+runs over them (M96/T96.18). That check is on the tree's *levels*, through a model; a widget
 with a large local of its own overflows at any depth, so the stack a
 frame really uses is measured under qemu by `just stack`, and
 `docs/results-embedded.md` has the figures.

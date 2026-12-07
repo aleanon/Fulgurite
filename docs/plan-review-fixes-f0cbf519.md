@@ -2187,6 +2187,38 @@ decision.
   `r#` are left alone, as the plan says; the pass case's `Saved` derives
   one. Firmware +0.
 
+- **T98.24, R-m-embedded-docs-goals-1, -2: the model stands, per derived
+  type, and the claim is kept.** Measured first, on `size` under qemu,
+  over columns and rows with 1 to 32 children, `stack`, `wrap` and `grid`
+  to 16, a derived enum, every hand-written container and every widget
+  as a tree of its own (`docs/results-embedded.md`, "The stack model per
+  derived type"). Red under the one slope: a three-child column 4,496 B
+  at depth 12 against 4,064, a sixteen-child one 7,464 B at 13 against
+  4,368; R7's `assert_stack_budget!(R12, 4096)` compiled. The affine
+  terms bound every series (288 + 24 B a child for a row or column, 288 +
+  2 for the rest, 304 B a hand-written container, 240 B a leaf), so the
+  stop did not fire and nothing was withdrawn: the in-tree asserts hold
+  (`DeviceUi` 1,496 B at 2 KB; `L39` 14,072 B at 16 KB, refused at 8) and
+  R12 is refused at 4 KB now. `Widget::STACK` is required; the derive
+  emits it, every hand-written impl names its terms (a script added the
+  line after each `DEPTH` and the multi-child ones were read by hand), and
+  three widgets that measured over the leaf term declare their own.
+  `stack_bytes(depth)` and the two per-level constants are gone for
+  `tree_stack_bytes::<W>()` and `partial_tree_stack_bytes::<W>()` (an API
+  break, D4). **Departures from the plan**: the plan's per-shape terms
+  collapse to two per-child figures, because `stack`, `wrap`, `grid` and
+  an enum grow at most 2 B a child; `fwq`'s sweep states live in `.bss`,
+  since 219 nodes of state and style overflowed the stack below a 16-deep
+  frame and read garbage; and the alloc-tier leaves were measured by a
+  probe outside the tree, once, because the firmwares refuse an
+  allocator, so the gate sweeps the leaf tier and the alloc figures are a
+  record. Gate: twelve cold and four partial series, each named, each
+  line held to its own tree's model and each fit to its model's slope.
+  Plants (build, qemu): `stack-sibling-level-local` (64 B on a level with
+  siblings only), and `stack-slope-under-measured` retargeted at the
+  per-child term. Firmware +0 on all seven binaries; `fwq`'s own figures
+  unmoved (cold 1,328 B, partial 2,384 / 2,264 / 2,384 B).
+
 ## Appendix — every finding, its task and its status
 
 <!-- ledger:start -->

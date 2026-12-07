@@ -70,6 +70,7 @@ impl Widget for Divider {
     const ARENA_NAMES: fulgurite::widget::ArenaNames = fulgurite::widget::ArenaNames::NONE;
     const NODE_COUNT: usize = 1;
     const DEPTH: usize = 1;
+    const STACK: usize = ::fulgurite::desc::LEAF_STACK_BYTES;
     /// Its size is its style's. Nothing about a divider comes from
     /// content.
     const IS_RIGID: bool = true;
@@ -207,6 +208,7 @@ impl<S: TextStorage> Widget for Badge<S> {
     const ARENA_NAMES: fulgurite::widget::ArenaNames = fulgurite::widget::ArenaNames::NONE;
     const NODE_COUNT: usize = 1;
     const DEPTH: usize = 1;
+    const STACK: usize = ::fulgurite::desc::LEAF_STACK_BYTES;
     /// **False**, and that is the interesting one. A badge's width comes
     /// from its text, so a text change is a relayout boundary — saying
     /// `true` here would let a changed count keep the old box and clip.
@@ -413,6 +415,7 @@ impl<T: TextStorage, S: 'static> Widget for Chip<T, S> {
     const ARENA_NAMES: fulgurite::widget::ArenaNames = fulgurite::widget::ArenaNames::NONE;
     const NODE_COUNT: usize = 1;
     const DEPTH: usize = 1;
+    const STACK: usize = ::fulgurite::desc::LEAF_STACK_BYTES;
     const IS_RIGID: bool = false;
     const SUB_TABLE: &'static [NodeDesc] =
         &[NodeDesc::new(0, NO_PARENT, 0, 0, NodeDesc::FOCUSABLE)];
@@ -637,6 +640,7 @@ impl<S: TextStorage> Widget for Avatar<S> {
     const ARENA_NAMES: fulgurite::widget::ArenaNames = fulgurite::widget::ArenaNames::NONE;
     const NODE_COUNT: usize = 1;
     const DEPTH: usize = 1;
+    const STACK: usize = ::fulgurite::desc::LEAF_STACK_BYTES;
     /// Rigid: an avatar is a fixed circle whatever is in it.
     const IS_RIGID: bool = true;
     const SUB_TABLE: &'static [NodeDesc] = LEAF;
@@ -790,6 +794,7 @@ impl Widget for Icon {
     const ARENA_NAMES: fulgurite::widget::ArenaNames = fulgurite::widget::ArenaNames::NONE;
     const NODE_COUNT: usize = 1;
     const DEPTH: usize = 1;
+    const STACK: usize = ::fulgurite::desc::LEAF_STACK_BYTES;
     const IS_RIGID: bool = true;
     const SUB_TABLE: &'static [NodeDesc] = LEAF;
 

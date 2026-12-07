@@ -313,6 +313,10 @@ impl<S: TextStorage> Widget for Selectable<S> {
     const ARENA_NAMES: fulgurite::widget::ArenaNames = fulgurite::widget::ArenaNames::NONE;
     const NODE_COUNT: usize = 1;
     const DEPTH: usize = 1;
+    /// Measured over [`fulgurite::desc::LEAF_STACK_BYTES`]: 792 B as a tree of
+    /// its own under qemu with `alloc`, 376 B over the base (M98/T98.24,
+    /// `docs/results-embedded.md`, "The stack model per derived type").
+    const STACK: usize = 400;
     const IS_RIGID: bool = false;
     const SUB_TABLE: &'static [NodeDesc] = &[NodeDesc::new(0, NO_PARENT, 0, 0, NodeDesc::FOCUSABLE)];
 

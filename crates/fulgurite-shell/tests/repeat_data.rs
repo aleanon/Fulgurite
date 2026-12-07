@@ -375,6 +375,7 @@ impl fulgurite::Widget for Grow {
     const ARENA_NAMES: fulgurite::widget::ArenaNames = fulgurite::widget::ArenaNames::NONE;
     const NODE_COUNT: usize = 1;
     const DEPTH: usize = 1;
+    const STACK: usize = ::fulgurite::desc::LEAF_STACK_BYTES;
     const IS_RIGID: bool = true;
     const SUB_TABLE: &'static [fulgurite::NodeDesc] =
         &[fulgurite::NodeDesc::new(0, fulgurite::NO_PARENT, 0, 0, 0)];

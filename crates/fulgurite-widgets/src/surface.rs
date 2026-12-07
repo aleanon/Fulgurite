@@ -130,6 +130,7 @@ impl<W: Widget> Widget for Card<W> {
         fulgurite::widget::ArenaNames::union(&[<W as Widget>::ARENA_NAMES]);
     const NODE_COUNT: usize = 1 + W::NODE_COUNT;
     const DEPTH: usize = 1 + W::DEPTH;
+    const STACK: usize = ::fulgurite::desc::WRAPPER_STACK_BYTES + W::STACK;
     /// A card is as rigid as what is on it — `Glass`'s answer, for the
     /// same reason: its height is `Shrink`, so taller content makes a
     /// taller card and a content change *does* need the relayout.
@@ -354,6 +355,7 @@ impl<W: Widget> Widget for Pin<W> {
         fulgurite::widget::ArenaNames::union(&[<W as Widget>::ARENA_NAMES]);
     const NODE_COUNT: usize = 1 + W::NODE_COUNT;
     const DEPTH: usize = 1 + W::DEPTH;
+    const STACK: usize = ::fulgurite::desc::WRAPPER_STACK_BYTES + W::STACK;
     /// As rigid as its content, `Card`'s answer: a `Shrink` pin is its
     /// content plus the offset.
     const IS_RIGID: bool = W::IS_RIGID;
@@ -567,6 +569,7 @@ impl<S: 'static, W: Widget> Widget for Pop<S, W> {
         fulgurite::widget::ArenaNames::union(&[<W as Widget>::ARENA_NAMES]);
     const NODE_COUNT: usize = 1 + W::NODE_COUNT;
     const DEPTH: usize = 1 + W::DEPTH;
+    const STACK: usize = ::fulgurite::desc::WRAPPER_STACK_BYTES + W::STACK;
     /// Its box is its content's, so it is as rigid as its content.
     const IS_RIGID: bool = W::IS_RIGID;
     const SUB_TABLE: &'static [NodeDesc] = PopTable::<S, W>::SLICE;
@@ -872,6 +875,7 @@ impl<S: TextStorage> Widget for Toast<S> {
     const ARENA_NAMES: fulgurite::widget::ArenaNames = fulgurite::widget::ArenaNames::NONE;
     const NODE_COUNT: usize = 2;
     const DEPTH: usize = 2;
+    const STACK: usize = ::fulgurite::desc::WRAPPER_STACK_BYTES + ::fulgurite::desc::LEAF_STACK_BYTES;
     const IS_RIGID: bool = false;
     // No id on the ×: a part id lives on the type's table, so a toast and
     // a tooltip's tip in one tree would carry it twice (`W1011`). A sheet
@@ -1246,6 +1250,7 @@ impl<W: Widget, S: TextStorage> Widget for Tooltip<W, S> {
     const NODE_COUNT: usize = TooltipTable::<W, S>::N;
     const DEPTH: usize =
         1 + max_of(W::DEPTH, <crate::popup::Popup<Toast<S>> as Widget>::DEPTH);
+    const STACK: usize = ::fulgurite::desc::WRAPPER_STACK_BYTES + max_of(W::STACK, <crate::popup::Popup<Toast<S>> as Widget>::STACK);
     /// As rigid as its content: the tip is out of flow and cannot change
     /// this node's size.
     const IS_RIGID: bool = W::IS_RIGID;

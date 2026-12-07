@@ -290,6 +290,10 @@ impl Widget for NumberInput {
     const ARENA_NAMES: fulgurite::widget::ArenaNames = fulgurite::widget::ArenaNames::NONE;
     const NODE_COUNT: usize = 1;
     const DEPTH: usize = 1;
+    /// Measured over [`fulgurite::desc::LEAF_STACK_BYTES`]: 740 B as a tree of
+    /// its own under qemu, 324 B over the base (M98/T98.24,
+    /// `docs/results-embedded.md`, "The stack model per derived type").
+    const STACK: usize = 352;
     const IS_RIGID: bool = false;
     const SUB_TABLE: &'static [NodeDesc] =
         &[NodeDesc::new(0, NO_PARENT, 0, 0, NodeDesc::FOCUSABLE)];
@@ -723,6 +727,7 @@ impl Widget for SearchField {
     const ARENA_NAMES: fulgurite::widget::ArenaNames = fulgurite::widget::ArenaNames::NONE;
     const NODE_COUNT: usize = SearchFieldTable::N;
     const DEPTH: usize = 2;
+    const STACK: usize = ::fulgurite::desc::WRAPPER_STACK_BYTES + ::fulgurite::desc::LEAF_STACK_BYTES;
     const IS_RIGID: bool = false;
     const SUB_TABLE: &'static [NodeDesc] = SearchFieldTable::SLICE;
     const KIND: &'static str = "searchfield";

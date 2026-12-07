@@ -792,6 +792,24 @@ pub trait Widget: Node {
     /// instead; a shallow island nested deeply is not caught. See its
     /// `DEPTH` for what that does and does not cover.
     const DEPTH: usize;
+    /// Stack this subtree's levels cost on a cold frame, in bytes, beyond
+    /// the frame's own [`crate::desc::STACK_BASE_BYTES`] — M98/T98.24
+    /// (R-m-embedded-docs-goals-1; the owner's Q1). **Required, not
+    /// provided**: a default would be right for a leaf and wrong for every
+    /// container, which must add its own level to the largest of its
+    /// children's ([`crate::desc::max_stack`]), as `DEPTH` takes a maximum.
+    ///
+    /// The derive emits it from the container's shape and child count
+    /// ([`crate::desc::level_stack_bytes`]); a hand-written leaf names
+    /// [`crate::desc::LEAF_STACK_BYTES`] or the figure it measured over
+    /// that, and a hand-written container adds
+    /// [`crate::desc::WRAPPER_STACK_BYTES`] to its children's.
+    /// [`crate::desc::tree_stack_bytes`] reads it, and so does
+    /// [`crate::assert_stack_budget!`]; `just stack` judges it under qemu.
+    ///
+    /// `Dyn` is the exception `DEPTH` has: its content's type is erased, so
+    /// it reports a wrapper over a leaf.
+    const STACK: usize;
     /// Size provably independent of content (handoff §2's relayout boundary).
     const IS_RIGID: bool;
     /// Structural descriptors for this subtree — index addressing for the

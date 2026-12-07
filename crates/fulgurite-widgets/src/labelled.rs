@@ -120,6 +120,7 @@ impl<W: Widget> LabelledTable<W> {
 impl<W: Widget> Widget for Labelled<W> {
     const NODE_COUNT: usize = 1 + W::NODE_COUNT;
     const DEPTH: usize = 1 + W::DEPTH;
+    const STACK: usize = ::fulgurite::desc::WRAPPER_STACK_BYTES + W::STACK;
     /// Its width follows its text.
     const IS_RIGID: bool = false;
     const SUB_TABLE: &'static [NodeDesc] = LabelledTable::<W>::SLICE;

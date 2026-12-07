@@ -253,10 +253,11 @@ struct L39 {
 }
 
 fulgurite::assert_stack_budget!(Shallow, 8 * 1024);
-// 41 levels, 12,880 B by the model (304 B a level since M97/T97.16): over
-// 8 KB, under 16 KB.
+// 41 levels, 14,072 B by the model (since M98/T98.24 a two-child column is
+// 288 + 2 x 24 B a level, the innermost one-child column 312 B over a
+// 240 B leaf, and the base 416 B): over 8 KB, under 16 KB.
 const _: () = assert!(<L39 as fulgurite::Widget>::DEPTH == 41);
-const _: () = assert!(fulgurite::stack_bytes(41) == 12_880);
+const _: () = assert!(fulgurite::tree_stack_bytes::<L39>() == 14_072);
 fulgurite::assert_stack_budget!(L39, 16 * 1024);
 
 fn main() {}

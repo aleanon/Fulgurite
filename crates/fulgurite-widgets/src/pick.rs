@@ -595,6 +595,7 @@ impl<const KIND: u8, const N: usize, S: TextStorage> Widget for Pad<KIND, N, S> 
     const ARENA_NAMES: fulgurite::widget::ArenaNames = fulgurite::widget::ArenaNames::NONE;
     const NODE_COUNT: usize = 1;
     const DEPTH: usize = 1;
+    const STACK: usize = ::fulgurite::desc::LEAF_STACK_BYTES;
     const IS_RIGID: bool = false;
     // **Not focusable**: the trigger keeps focus and walks the pad with
     // the arrows (M44/T44.10). M57/A12 had made the pad focusable so focus
@@ -1150,6 +1151,7 @@ impl<const KIND: u8, const N: usize, S: TextStorage> Widget for Picker<KIND, N, 
         fulgurite::widget::ArenaNames::union(&[<Popup<Pad<KIND, 0, &'static str>> as Widget>::ARENA_NAMES]);
     const NODE_COUNT: usize = PickerTable::<KIND>::N;
     const DEPTH: usize = 1 + <Popup<Pad<KIND, 0, &'static str>> as Widget>::DEPTH;
+    const STACK: usize = ::fulgurite::desc::WRAPPER_STACK_BYTES + <Popup<Pad<KIND, 0, &'static str>> as Widget>::STACK;
     const IS_RIGID: bool = false;
     const SUB_TABLE: &'static [NodeDesc] = PickerTable::<KIND>::SLICE;
     const KIND: &'static str = match KIND {

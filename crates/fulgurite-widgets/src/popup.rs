@@ -143,6 +143,7 @@ impl<W: Widget> Popup<W> {
 impl<W: Widget> Widget for Popup<W> {
     const NODE_COUNT: usize = 1 + W::NODE_COUNT;
     const DEPTH: usize = 1 + W::DEPTH;
+    const STACK: usize = ::fulgurite::desc::WRAPPER_STACK_BYTES + W::STACK;
     /// Zero-sized in flow, so its parent never asks it to stretch.
     const IS_RIGID: bool = true;
     const SUB_TABLE: &'static [NodeDesc] = PopupTable::<W>::SLICE;

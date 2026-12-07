@@ -474,6 +474,7 @@ impl Widget for RichText {
     const ARENA_NAMES: fulgurite::widget::ArenaNames = fulgurite::widget::ArenaNames::NONE;
     const NODE_COUNT: usize = 1;
     const DEPTH: usize = 1;
+    const STACK: usize = ::fulgurite::desc::LEAF_STACK_BYTES;
     const IS_RIGID: bool = false;
     const SUB_TABLE: &'static [NodeDesc] = &[NodeDesc::new(0, NO_PARENT, 0, 0, 0)];
     const KIND: &'static str = "richtext";
@@ -1651,6 +1652,7 @@ impl<S: 'static, const LINKS: bool> Widget for Markdown<S, LINKS> {
     const ARENA_NAMES: fulgurite::widget::ArenaNames = fulgurite::widget::ArenaNames::NONE;
     const NODE_COUNT: usize = 1;
     const DEPTH: usize = 1;
+    const STACK: usize = ::fulgurite::desc::LEAF_STACK_BYTES;
     const IS_RIGID: bool = false;
     const SUB_TABLE: &'static [NodeDesc] = if LINKS { &MD_TABLE_LINKED } else { &MD_TABLE };
     const KIND: &'static str = "markdown";
@@ -2027,6 +2029,10 @@ impl Widget for RichTextEditor {
     const ARENA_NAMES: fulgurite::widget::ArenaNames = fulgurite::widget::ArenaNames::NONE;
     const NODE_COUNT: usize = MAX_EDITOR_NODES;
     const DEPTH: usize = 2;
+    /// Measured over a wrapper and a leaf: 1,152 B as a tree of its own under
+    /// qemu, 736 B over the base (M98/T98.24, `docs/results-embedded.md`,
+    /// "The stack model per derived type").
+    const STACK: usize = 752;
     const IS_RIGID: bool = false;
     const SUB_TABLE: &'static [NodeDesc] = EditorTable::SLICE;
     const KIND: &'static str = "richtexteditor";
@@ -2205,6 +2211,7 @@ impl Widget for PaintBox {
     const ARENA_NAMES: fulgurite::widget::ArenaNames = fulgurite::widget::ArenaNames::NONE;
     const NODE_COUNT: usize = 1;
     const DEPTH: usize = 1;
+    const STACK: usize = ::fulgurite::desc::LEAF_STACK_BYTES;
     const IS_RIGID: bool = false;
     const SUB_TABLE: &'static [NodeDesc] = &[NodeDesc::new(0, NO_PARENT, 0, 0, 0)];
     const KIND: &'static str = "paintbox";

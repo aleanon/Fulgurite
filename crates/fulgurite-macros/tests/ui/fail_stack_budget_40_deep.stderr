@@ -1,4 +1,4 @@
-error[E0080]: evaluation panicked: `L39` is deeper than its stack budget `8 * 1024` allows by the model (`fulgurite::stack_bytes(DEPTH)`; `just stack` measures)
+error[E0080]: evaluation panicked: `L39` is deeper than its stack budget `8 * 1024` allows by the model (`fulgurite::tree_stack_bytes`; `just stack` measures)
    --> tests/ui/fail_stack_budget_40_deep.rs:250:1
     |
 250 | fulgurite::assert_stack_budget!(L39, 8 * 1024);

@@ -115,6 +115,7 @@ impl<S: 'static, const SHAPE: u8> Widget for Toggle<S, SHAPE> {
     const ARENA_NAMES: fulgurite::widget::ArenaNames = fulgurite::widget::ArenaNames::NONE;
     const NODE_COUNT: usize = 1;
     const DEPTH: usize = 1;
+    const STACK: usize = ::fulgurite::desc::LEAF_STACK_BYTES;
     /// Its size comes from its style, never from content.
     const IS_RIGID: bool = true;
     const SUB_TABLE: &'static [NodeDesc] =

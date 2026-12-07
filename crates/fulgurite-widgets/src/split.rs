@@ -196,6 +196,7 @@ impl<A: Widget, B: Widget, const V: bool> Widget for SplitPane<A, B, V> {
         fulgurite::widget::ArenaNames::union(&[<A as Widget>::ARENA_NAMES, <B as Widget>::ARENA_NAMES]);
     const NODE_COUNT: usize = SplitTable::<A, B, V>::N;
     const DEPTH: usize = 1 + if A::DEPTH > B::DEPTH { A::DEPTH } else { B::DEPTH };
+    const STACK: usize = ::fulgurite::desc::WRAPPER_STACK_BYTES + if A::STACK > B::STACK { A::STACK } else { B::STACK };
     /// **Rigid.** A split pane's size is its own; moving the divider
     /// resizes its panes and never itself.
     const IS_RIGID: bool = true;
@@ -562,6 +563,7 @@ impl<W: Widget, S: TextStorage> Widget for Collapsible<W, S> {
         fulgurite::widget::ArenaNames::union(&[<W as Widget>::ARENA_NAMES]);
     const NODE_COUNT: usize = 1 + W::NODE_COUNT;
     const DEPTH: usize = 1 + W::DEPTH;
+    const STACK: usize = ::fulgurite::desc::WRAPPER_STACK_BYTES + W::STACK;
     /// **Not rigid**: opening one changes its height, and the column
     /// above it has to know.
     const IS_RIGID: bool = false;
@@ -1081,6 +1083,7 @@ impl<A: Widget, B: Widget, C: Widget, D: Widget> Widget for PaneGrid<A, B, C, D>
         fulgurite::widget::ArenaNames::union(&[<A as Widget>::ARENA_NAMES, <B as Widget>::ARENA_NAMES, <C as Widget>::ARENA_NAMES, <D as Widget>::ARENA_NAMES]);
     const NODE_COUNT: usize = PaneTable::<A, B, C, D>::N;
     const DEPTH: usize = 1 + max4(A::DEPTH, B::DEPTH, C::DEPTH, D::DEPTH);
+    const STACK: usize = ::fulgurite::desc::WRAPPER_STACK_BYTES + max4(A::STACK, B::STACK, C::STACK, D::STACK);
     const IS_RIGID: bool = true;
     const SUB_TABLE: &'static [NodeDesc] = PaneTable::<A, B, C, D>::SLICE;
     const KIND: &'static str = "panegrid";

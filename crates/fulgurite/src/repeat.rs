@@ -595,6 +595,7 @@ impl<T: Widget + Default + 'static, S: 'static> Widget for Repeat<T, S> {
     const NODE_COUNT: usize = 1;
     /// The template's depth counts: a repeater recurses into instances.
     const DEPTH: usize = 1 + T::DEPTH;
+    const STACK: usize = crate::desc::WRAPPER_STACK_BYTES + T::STACK;
     const IS_RIGID: bool = false;
     /// One entry: no *table* children (the template is not spliced in),
     /// but CONTAINER, because it places off-table content.

@@ -165,3 +165,5 @@ RUSTC_WRAPPER                  # Cargo's own environment variable, which no Rust
 unused_must_use                # rustc lint name, not ours: a bare call over a `#[must_use]` dispatch answer (M97/T97.9)
 GPU_IMAGE_ATLAS                # examples/glasswall's restated 1024 px image-atlas limit, removed by M97/T97.20 (R-k-gpu-3); the plan's T97.20 text names it
 FEATURE_GATED                  # the role table's feature excusal, retired by M98/T98.8 with its line scan; docs/plan-gpu-extension.md keeps the history
+STACK_BYTES_PER_LEVEL          # the one-slope stack model's constants, withdrawn by M98/T98.24 for a cost
+PARTIAL_STACK_BYTES_PER_LEVEL  # per derived type (desc::level_stack_bytes); the plans and reviews that fitted them cite them

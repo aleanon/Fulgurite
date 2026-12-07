@@ -247,6 +247,7 @@ impl<const KIND: u8, const N: usize> Widget for Chart<KIND, N> {
     const ARENA_NAMES: fulgurite::widget::ArenaNames = fulgurite::widget::ArenaNames::NONE;
     const NODE_COUNT: usize = 1;
     const DEPTH: usize = 1;
+    const STACK: usize = ::fulgurite::desc::LEAF_STACK_BYTES;
     /// Its box is its style's; the data changes what is *drawn* in it,
     /// never how big it is.
     const IS_RIGID: bool = true;

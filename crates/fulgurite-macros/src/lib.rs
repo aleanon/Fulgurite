@@ -18,7 +18,9 @@
 //!
 //! Every field is a child widget — a leaf from `fulgurite::ops`, or
 //! another derived struct. What `StaticTree` emits is all const:
-//! `NODE_COUNT` and `DEPTH` summed over the field types, and a
+//! `NODE_COUNT` and `DEPTH` summed over the field types, `STACK` priced
+//! by the container's shape and child count over its costliest field
+//! (M98/T98.24, `fulgurite::desc::level_stack_bytes`), and a
 //! `SUB_TABLE` of `NodeDesc` entries spliced at compile time from the
 //! fields' own sub-tables, carrying parent/child/sibling links plus the
 //! `#[widget_id]` and `#[widget_class]` selector inputs.
@@ -864,6 +866,13 @@ fn expand(input: DeriveInput) -> syn::Result<Ts2> {
 
     let field_ident: Vec<_> = fields.named.iter().map(|f| f.ident.clone().unwrap()).collect();
     let field_ty: Vec<_> = fields.named.iter().map(|f| f.ty.clone()).collect();
+    // M98/T98.24: a row or column keeps a run per child, so its level grows
+    // with them; a stack, wrap or grid barely does (`desc::level_stack_bytes`).
+    let stack_per_child = match axis {
+        Axis::Row | Axis::Column => quote! { ::fulgurite::desc::LINE_CHILD_STACK_BYTES },
+        Axis::Stack | Axis::Flow(_) => quote! { ::fulgurite::desc::CHILD_STACK_BYTES },
+    };
+    let stack_children = field_ty.len();
     // **A generic struct** — M92/T92.98. `Row<S>` holding a `CheckBox<S>`
     // is one component for every application's state type. Each field's
     // type is bounded `Widget` on the impls, and the tables are built
@@ -1802,6 +1811,13 @@ fn expand(input: DeriveInput) -> syn::Result<Ts2> {
                     #( if <#field_ty as ::fulgurite::widget::Widget>::DEPTH > d { d = <#field_ty as ::fulgurite::widget::Widget>::DEPTH; } )*
                     d
                 };
+                // M98/T98.24: this level's own cost by shape and child
+                // count, plus the largest child's, as `DEPTH` takes a max.
+                const STACK: usize = ::fulgurite::desc::level_stack_bytes(#stack_per_child, #stack_children) + {
+                    let mut d = 0usize;
+                    #( if <#field_ty as ::fulgurite::widget::Widget>::STACK > d { d = <#field_ty as ::fulgurite::widget::Widget>::STACK; } )*
+                    d
+                };
                 const IS_RIGID: bool = true #(&& <#field_ty as ::fulgurite::widget::Widget>::IS_RIGID)*;
                 const SUB_TABLE: &'static [::fulgurite::desc::NodeDesc] = #sub_table;
 
@@ -2649,6 +2665,13 @@ fn expand_enum(
                 const DEPTH: usize = 1 + {
                     let mut d = 0usize;
                     #( if <#var_ty as ::fulgurite::widget::Widget>::DEPTH > d { d = <#var_ty as ::fulgurite::widget::Widget>::DEPTH; } )*
+                    d
+                };
+                // M98/T98.24: an enum lays out one variant, so its level
+                // keeps no per-child run; the largest variant's cost on top.
+                const STACK: usize = ::fulgurite::desc::level_stack_bytes(::fulgurite::desc::CHILD_STACK_BYTES, #nvars) + {
+                    let mut d = 0usize;
+                    #( if <#var_ty as ::fulgurite::widget::Widget>::STACK > d { d = <#var_ty as ::fulgurite::widget::Widget>::STACK; } )*
                     d
                 };
                 const IS_RIGID: bool = true #(&& <#var_ty as ::fulgurite::widget::Widget>::IS_RIGID)*;

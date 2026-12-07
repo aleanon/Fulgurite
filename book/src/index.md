@@ -5,9 +5,10 @@ its values live in memory. A `#[derive(StaticTree)]` struct *is* the tree:
 `NODE_COUNT` and the node table are computed at compile time, so the tree's
 passes allocate nothing, truetype text included since M50
 (`docs/results-allocation.md`), and a cold frame's modelled stack is
-known at compile time, so a firmware can refuse a tree deeper than its
-budget with `fulgurite::assert_stack_budget!` (a partial update has a
-model of its own, `fulgurite::partial_stack_bytes`).
+known at compile time, each level priced by its shape and child count,
+so a firmware can refuse a tree its budget does not fit with
+`fulgurite::assert_stack_budget!` (a partial update has a model of its
+own, `fulgurite::partial_tree_stack_bytes`).
 
 ```rust,no_run
 # extern crate fulgurite;

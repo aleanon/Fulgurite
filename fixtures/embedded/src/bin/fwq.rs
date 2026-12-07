@@ -1,8 +1,8 @@
 //! **The stack, measured** — M52/T52.6 (`docs/plan-embedded-footprint.md`
 //! §2.6, R11-F3).
 //!
-//! `docs/results-embedded.md` reported `stack_bytes(DEPTH)` — depth × a
-//! per-level constant — as "Measured", and `fixtures/embedded` asserted
+//! `docs/results-embedded.md` reported a stack model — depth × a
+//! per-level constant, until M98/T98.24 — as "Measured", and `fixtures/embedded` asserted
 //! that model at compile time. A 4 KB local in a widget's `layout` left the
 //! assert green, because `DEPTH` did not change. This runs the fixture
 //! under qemu (`-M mps2-an386`, a Cortex-M4F), paints the stack with a
@@ -59,6 +59,7 @@
 #![no_main]
 
 use core::hint::black_box;
+use core::mem::MaybeUninit;
 
 use embedded::{
     clock_session, frame_changed, Checksum, Clock, Device, DeviceUi, Ui, WideClock, CLOCK_NODES, DEVICE_NODES,
@@ -67,7 +68,8 @@ use embedded::{
 use fulgurite::event::InputState;
 use fulgurite::invalidate::{Boundaries, Changed, Invalidation};
 use fulgurite::prelude::*;
-use fulgurite::{partial_stack_bytes, pass, stack_bytes, wid_index, NodeState, Style};
+use fulgurite::{partial_tree_stack_bytes, pass, tree_stack_bytes, wid_index, NodeState, Style};
+use fulgurite_widgets::{Card, Label, ScrollView};
 
 /// The chain [`run`] cascades (M62/T62.6): `DeviceUi * button`, a kind
 /// two descendant steps below the root.
@@ -87,103 +89,166 @@ const CHAIN_SHEET: fulgurite::Stylesheet<'static> = fulgurite::Stylesheet::new(&
 mod qemu;
 use qemu::{bottom, calibrate, exit, measure, say, sp};
 
-// ---- the depth sweep: the same tree, nested deeper ----------------------
+// ---- the shape sweep: the same tree, nested deeper, by shape ------------
 //
-// Depths 3 to 16 since M97/T97.16 (R-k-embedded-docs-goals-1): the sweep
-// stopped at 6, where the model's intercept still covered a slope it
-// under-stated, so `scripts/check_stack.sh` fits the slope of every line
-// and judges each against `stack_bytes(depth)`.
+// Depths 3 to 16 since M97/T97.16 (R-k-embedded-docs-goals-1), and since
+// M98/T98.24 (R-m-embedded-docs-goals-1, -2) over every shape the model
+// prices: a column with its nested child alone and between 1, 3, 7 and 15
+// labels, a row and a `stack`, `wrap` and `grid` with siblings, a derived
+// enum, and the hand-written `Card` and `ScrollView`. The sweep had nested
+// one shape, a single-child column, which costs exactly the slope it was
+// fitted to, so no other shape could turn it red. `scripts/check_stack.sh`
+// judges every line against `tree_stack_bytes` of its own tree, fits each
+// series' slope against its model's, and prints the shapes it swept.
 
-#[derive(StaticTree, Default)]
-#[widget(column, spacing = 0.0)]
-struct D4 {
-    inner: Ui,
+/// `$n` levels of `$attr`, each holding the one below as `inner` between
+/// `$pre` and `$post` labels, from the fixture's `Ui` up.
+macro_rules! chain {
+    ($m:ident, $attr:meta, [$($pre:ident),*], [$($post:ident),*]) => {
+        mod $m {
+            use super::*;
+            chain!(@level $attr, [$($pre),*], [$($post),*];
+                T4: Ui, T5: T4, T6: T5, T7: T6, T8: T7, T9: T8, T10: T9, T11: T10, T12: T11, T13: T12,
+                T14: T13, T15: T14, T16: T15);
+        }
+    };
+    (@level $attr:meta, $pre:tt, $post:tt; $($n:ident : $inner:ty),*) => {
+        $( chain!(@one $attr, $pre, $post, $n, $inner); )*
+    };
+    (@one $attr:meta, [$($pre:ident),*], [$($post:ident),*], $n:ident, $inner:ty) => {
+        #[derive(StaticTree, Default)]
+        #[$attr]
+        pub struct $n {
+            $($pre: Label,)*
+            inner: $inner,
+            $($post: Label,)*
+        }
+    };
 }
 
-#[derive(StaticTree, Default)]
-#[widget(column, spacing = 0.0)]
-struct D5 {
-    inner: D4,
+/// The same, for a hand-written container `$w<_>`.
+macro_rules! wrapped {
+    ($m:ident, $w:ident) => {
+        mod $m {
+            use super::*;
+            pub type T4 = $w<Ui>;
+            pub type T5 = $w<T4>;
+            pub type T6 = $w<T5>;
+            pub type T7 = $w<T6>;
+            pub type T8 = $w<T7>;
+            pub type T9 = $w<T8>;
+            pub type T10 = $w<T9>;
+            pub type T11 = $w<T10>;
+            pub type T12 = $w<T11>;
+            pub type T13 = $w<T12>;
+            pub type T14 = $w<T13>;
+            pub type T15 = $w<T14>;
+            pub type T16 = $w<T15>;
+        }
+    };
 }
 
-#[derive(StaticTree, Default)]
-#[widget(column, spacing = 0.0)]
-struct D6 {
-    inner: D5,
+chain!(col1, widget(column, spacing = 0.0), [], []);
+chain!(col2, widget(column, spacing = 0.0), [a], []);
+chain!(col4, widget(column, spacing = 0.0), [a, b], [c]);
+chain!(col8, widget(column, spacing = 0.0), [a, b, c, d], [e, f, g]);
+chain!(col16, widget(column, spacing = 0.0), [a, b, c, d, e, f, g, h], [i, j, k, l, m, n, o]);
+chain!(row3, widget(row, spacing = 0.0), [a], [b]);
+chain!(stack3, widget(stack), [a], [b]);
+chain!(wrap3, widget(wrap, spacing = 0.0), [a], [b]);
+chain!(grid3, widget(grid, columns = 2, spacing = 0.0), [a], [b]);
+wrapped!(card, Card);
+wrapped!(scroll, ScrollView);
+
+/// A derived enum over the chain: one level whose active variant is the
+/// tree below and whose other is a label.
+mod enum2 {
+    use super::*;
+    macro_rules! levels {
+        ($($n:ident : $inner:ty),*) => {
+            $(
+                #[derive(StaticTree)]
+                #[allow(dead_code)] // `B` is never built: the deep variant is the one measured.
+                pub enum $n {
+                    A($inner),
+                    B(Label),
+                }
+                impl Default for $n {
+                    fn default() -> Self {
+                        $n::A(<$inner>::default())
+                    }
+                }
+            )*
+        };
+    }
+    levels!(T4: Ui, T5: T4, T6: T5, T7: T6, T8: T7, T9: T8, T10: T9, T11: T10, T12: T11, T13: T12, T14: T13,
+        T15: T14, T16: T15);
 }
 
-#[derive(StaticTree, Default)]
-#[widget(column, spacing = 0.0)]
-struct D7 {
-    inner: D6,
+/// The most nodes a swept tree has: `col16` at depth 16, 11 + 13 × 16.
+const SWEEP_NODES: usize = 219;
+
+/// The sweep's state and styles, in `.bss` and not on the measured stack:
+/// 219 nodes of both are about 43 KB, more than the stack has below a
+/// 16-deep frame.
+static mut SWEEP_STATES: [MaybeUninit<NodeState>; SWEEP_NODES] = [const { MaybeUninit::uninit() }; SWEEP_NODES];
+static mut SWEEP_STYLES: [MaybeUninit<Style>; SWEEP_NODES] = [const { MaybeUninit::uninit() }; SWEEP_NODES];
+
+/// `n` fresh states and styles from the statics. Only [`sweep`] calls it,
+/// once per tree and one at a time, so no two borrows of them overlap.
+fn sweep_buffers(n: usize) -> (&'static mut [NodeState], &'static mut [Style]) {
+    assert!(n <= SWEEP_NODES, "a swept tree has {n} nodes, over SWEEP_NODES");
+    // SAFETY: the statics are only reached here, the harness is one
+    // thread, and the previous borrow ended with the previous `sweep`.
+    // Every element handed out is written first.
+    unsafe {
+        let st = &mut *core::ptr::addr_of_mut!(SWEEP_STATES);
+        let sty = &mut *core::ptr::addr_of_mut!(SWEEP_STYLES);
+        for k in 0..n {
+            st[k].write(NodeState::default());
+            sty[k].write(Style::default());
+        }
+        (
+            core::slice::from_raw_parts_mut(st.as_mut_ptr().cast::<NodeState>(), n),
+            core::slice::from_raw_parts_mut(sty.as_mut_ptr().cast::<Style>(), n),
+        )
+    }
 }
 
-#[derive(StaticTree, Default)]
-#[widget(column, spacing = 0.0)]
-struct D8 {
-    inner: D7,
-}
-
-#[derive(StaticTree, Default)]
-#[widget(column, spacing = 0.0)]
-struct D9 {
-    inner: D8,
-}
-
-#[derive(StaticTree, Default)]
-#[widget(column, spacing = 0.0)]
-struct D10 {
-    inner: D9,
-}
-
-#[derive(StaticTree, Default)]
-#[widget(column, spacing = 0.0)]
-struct D11 {
-    inner: D10,
-}
-
-#[derive(StaticTree, Default)]
-#[widget(column, spacing = 0.0)]
-struct D12 {
-    inner: D11,
-}
-
-#[derive(StaticTree, Default)]
-#[widget(column, spacing = 0.0)]
-struct D13 {
-    inner: D12,
-}
-
-#[derive(StaticTree, Default)]
-#[widget(column, spacing = 0.0)]
-struct D14 {
-    inner: D13,
-}
-
-#[derive(StaticTree, Default)]
-#[widget(column, spacing = 0.0)]
-struct D15 {
-    inner: D14,
-}
-
-#[derive(StaticTree, Default)]
-#[widget(column, spacing = 0.0)]
-struct D16 {
-    inner: D15,
-}
-
-/// A cold frame of `W`, measured. Arrays are sized for the deepest.
 #[inline(never)]
-fn sweep<W: fulgurite::Widget + Default>() -> (usize, usize) {
+fn sweep<W: fulgurite::Widget + Default>(shape: &str, children: usize) {
     let mut w = W::default();
-    let mut st = [NodeState::default(); 48];
-    let mut sty = [Style::default(); 48];
     let n = W::NODE_COUNT;
-    pass::default_styles_into(&w, &mut sty[..n]);
+    let (st, sty) = sweep_buffers(n);
+    pass::default_styles_into(&w, sty);
     let mut out = Checksum::default();
-    let used = measure(&mut || frame_changed(&mut w, &mut st[..n], &sty[..n], Changed::ALL, &mut out));
+    let used = measure(&mut || frame_changed(&mut w, st, sty, Changed::ALL, &mut out));
     black_box(out.hash);
-    (W::DEPTH, used)
+    say(format_args!(
+        "sweep: {shape} children {children} depth {} cold frame {used} B (model {})",
+        W::DEPTH,
+        tree_stack_bytes::<W>()
+    ));
+}
+
+/// Every depth of one series, from the fixture's own tree up.
+macro_rules! series {
+    ($shape:literal, $children:literal, $m:ident) => {
+        sweep::<Ui>($shape, $children);
+        sweep::<$m::T4>($shape, $children);
+        sweep::<$m::T5>($shape, $children);
+        sweep::<$m::T6>($shape, $children);
+        sweep::<$m::T7>($shape, $children);
+        sweep::<$m::T8>($shape, $children);
+        sweep::<$m::T9>($shape, $children);
+        sweep::<$m::T10>($shape, $children);
+        sweep::<$m::T11>($shape, $children);
+        sweep::<$m::T12>($shape, $children);
+        sweep::<$m::T13>($shape, $children);
+        sweep::<$m::T14>($shape, $children);
+        sweep::<$m::T15>($shape, $children);
+        sweep::<$m::T16>($shape, $children);
+    };
 }
 
 // ---- a timer, below std -------------------------------------------------
@@ -328,7 +393,7 @@ fn run() -> ! {
     // Which Cargo profile built this is the script's to say (it chose);
     // all the binary knows is whether its debug assertions are on.
     let profile = if cfg!(debug_assertions) { "dev" } else { "optimised" };
-    let model = stack_bytes(<DeviceUi as fulgurite::Widget>::DEPTH);
+    let model = tree_stack_bytes::<DeviceUi>();
     say(format_args!("fwq: profile {profile}, depth {}, stack region {} B", <DeviceUi as fulgurite::Widget>::DEPTH, sp() - bottom()));
 
     let cal = measure(&mut || calibrate());
@@ -387,24 +452,18 @@ fn run() -> ! {
         out.cmds
     ));
 
-    for (depth, used) in [
-        sweep::<Ui>(),
-        sweep::<D4>(),
-        sweep::<D5>(),
-        sweep::<D6>(),
-        sweep::<D7>(),
-        sweep::<D8>(),
-        sweep::<D9>(),
-        sweep::<D10>(),
-        sweep::<D11>(),
-        sweep::<D12>(),
-        sweep::<D13>(),
-        sweep::<D14>(),
-        sweep::<D15>(),
-        sweep::<D16>(),
-    ] {
-        say(format_args!("sweep: depth {depth} cold frame {used} B (model {})", stack_bytes(depth)));
-    }
+    series!("column", 1, col1);
+    series!("column", 2, col2);
+    series!("column", 4, col4);
+    series!("column", 8, col8);
+    series!("column", 16, col16);
+    series!("row", 3, row3);
+    series!("stack", 3, stack3);
+    series!("wrap", 3, wrap3);
+    series!("grid", 3, grid3);
+    series!("enum", 2, enum2);
+    series!("Card", 1, card);
+    series!("ScrollView", 1, scroll);
 
     // A timer below std (M92/T92.31): the fixture's own session, on a
     // fake clock, with the period and the span opaque to the optimiser.
@@ -466,7 +525,7 @@ fn run() -> ! {
     // Judged against the partial path's own model (M95/T95.16), which
     // `just stack` reads from the `partial model` these lines name.
     let (first_stack, label_stack, caret_stack) = partial_stack();
-    let pmodel = partial_stack_bytes(<DeviceUi as fulgurite::Widget>::DEPTH);
+    let pmodel = partial_tree_stack_bytes::<DeviceUi>();
     say(format_args!("stack: partial update, first frame {first_stack} B / 4096 (partial model {pmodel})"));
     say(format_args!("stack: partial update, label change {label_stack} B / 4096 (partial model {pmodel})"));
     say(format_args!("stack: partial update, caret toggle {caret_stack} B / 4096 (partial model {pmodel})"));

@@ -244,6 +244,7 @@ impl<W: Widget> Widget for Catch<W> {
     const ARENA_NAMES: fulgurite::widget::ArenaNames = fulgurite::widget::ArenaNames::union(&[<W as Widget>::ARENA_NAMES]);
     const NODE_COUNT: usize = 1 + W::NODE_COUNT;
     const DEPTH: usize = 1 + W::DEPTH;
+    const STACK: usize = ::fulgurite::desc::WRAPPER_STACK_BYTES + W::STACK;
     const IS_RIGID: bool = W::IS_RIGID;
     const SUB_TABLE: &'static [fulgurite::desc::NodeDesc] = CatchTable::<W>::NODES;
     const KIND: &'static str = "catch";

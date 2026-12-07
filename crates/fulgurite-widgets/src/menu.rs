@@ -324,6 +324,7 @@ impl Widget for CommandList {
     const ARENA_NAMES: fulgurite::widget::ArenaNames = fulgurite::widget::ArenaNames::NONE;
     const NODE_COUNT: usize = 1;
     const DEPTH: usize = 1;
+    const STACK: usize = ::fulgurite::desc::LEAF_STACK_BYTES;
     const IS_RIGID: bool = false;
     const SUB_TABLE: &'static [NodeDesc] = &[NodeDesc::new(0, NO_PARENT, 0, 0, 0)];
     const KIND: &'static str = "commandlist";
@@ -677,6 +678,14 @@ impl<W: Widget> Widget for ContextMenu<W> {
             b
         }
     };
+    const STACK: usize = ::fulgurite::desc::WRAPPER_STACK_BYTES + {
+        let (a, b) = (W::STACK, <Popup<CommandList> as Widget>::STACK);
+        if a > b {
+            a
+        } else {
+            b
+        }
+    };
     /// As rigid as its content: the menu is out of flow.
     const IS_RIGID: bool = W::IS_RIGID;
     const SUB_TABLE: &'static [NodeDesc] = ContextMenuTable::<W>::SLICE;
@@ -1015,6 +1024,7 @@ impl Widget for MenuBar {
         fulgurite::widget::ArenaNames::union(&[<Popup<CommandList> as Widget>::ARENA_NAMES]);
     const NODE_COUNT: usize = 1 + <Popup<CommandList> as Widget>::NODE_COUNT;
     const DEPTH: usize = 1 + <Popup<CommandList> as Widget>::DEPTH;
+    const STACK: usize = ::fulgurite::desc::WRAPPER_STACK_BYTES + <Popup<CommandList> as Widget>::STACK;
     const IS_RIGID: bool = false;
     const SUB_TABLE: &'static [NodeDesc] = MenuBarTable::SLICE;
     const KIND: &'static str = "menubar";

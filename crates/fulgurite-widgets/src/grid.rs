@@ -367,6 +367,7 @@ impl<R: Widget + Default + 'static, D: 'static, const C: usize, H: TextStorage> 
         fulgurite::widget::ArenaNames::union(&[<fulgurite::repeat::Repeat<R, D> as Widget>::ARENA_NAMES]);
     const NODE_COUNT: usize = 2;
     const DEPTH: usize = 1 + <fulgurite::repeat::Repeat<R, D> as Widget>::DEPTH;
+    const STACK: usize = ::fulgurite::desc::WRAPPER_STACK_BYTES + <fulgurite::repeat::Repeat<R, D> as Widget>::STACK;
     const IS_RIGID: bool = false;
     const SUB_TABLE: &'static [NodeDesc] = GridTable::<R>::SLICE;
     const KIND: &'static str = "datagrid";

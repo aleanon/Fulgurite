@@ -47,6 +47,7 @@ fulgurite::wrapper_tables! {
 impl<W: Widget> Widget for Framed<W> {
     const NODE_COUNT: usize = 1 + W::NODE_COUNT;
     const DEPTH: usize = 1 + W::DEPTH;
+    const STACK: usize = ::fulgurite::desc::WRAPPER_STACK_BYTES + W::STACK;
     // As rigid as what it holds: a `Shrink` frame is its content plus the gap.
     const IS_RIGID: bool = W::IS_RIGID;
     const SUB_TABLE: &'static [NodeDesc] = FramedTable::<W>::NODES;

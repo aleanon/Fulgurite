@@ -220,161 +220,203 @@ pub const NO_PARENT: u32 = u32::MAX;
 /// the two were conflated until 2026-09-07. It exists so a runaway
 /// recursion does not compile; it says nothing about how
 /// much stack a *given* tree uses, because that depends on the tree's
-/// actual `DEPTH` and not on this cap. At [`stack_bytes`]'s rate a
+/// own levels and not on this cap. At [`WRAPPER_STACK_BYTES`] a level a
 /// 64-deep tree would want ~20 KB, which is nothing on a desktop and
 /// more than twice `docs/results-embedded.md`'s whole 8 KB budget — so reading
 /// this constant as the embedded budget would be wrong in both
 /// directions.
 ///
-/// The budget is enforced separately, by [`stack_bytes`] against a
-/// tree's own `DEPTH`, and only where an application asks:
+/// The budget is enforced separately, by [`tree_stack_bytes`] over a
+/// tree's own levels (M98/T98.24), and only where an application asks:
 /// [`assert_stack_budget!`](crate::assert_stack_budget) names it, and
 /// `fixtures/embedded` does it at compile time. A tree deeper than a
 /// device's stack but under this cap compiles without that ask
 /// (M94/T94.23, R-h-embedded-2).
 pub const MAX_DEPTH: usize = 64;
 
-/// Stack a single level of recursive descent costs, in bytes — the
-/// model's **slope**, for a cold frame and for a partial update alike.
+/// **The stack model, per derived type** — M98/T98.24
+/// (R-m-embedded-docs-goals-1 and -2; the owner's Q1).
 ///
-/// **304 B, the largest slope measured, since M97/T97.16**
-/// (R-k-embedded-docs-goals-1, the owner's Q3: one constant at or above
-/// the largest measured slope, whatever the profile). It was 272, "the
-/// upper end" of T13.0's 256–272 B, and M52/T52.6's sweep stopped at depth
-/// 6, where the intercept's headroom still covered the difference: swept
-/// to depth 16 under qemu on the `size` profile, a cold frame grows 304 B
-/// a level, and a 13-deep tree used 4,288 B while `stack_bytes(13)` said
-/// 4,048, so `assert_stack_budget!(D13, 4096)` compiled. `just stack`
-/// fits the slope of every depth it measures and fails when the fit
-/// exceeds this (`docs/results-embedded.md`, "The stack, swept to depth
-/// 16").
+/// Every [`Widget`](crate::Widget) carries [`Widget::STACK`](crate::Widget::STACK),
+/// the stack its subtree's levels cost on a cold frame **beyond**
+/// [`STACK_BASE_BYTES`], and a level's cost is **its own plus the largest
+/// of its children's**, as `DEPTH` takes a maximum: a shallow path of
+/// expensive levels can cost more than the deepest path of cheap ones.
 ///
-/// **A level's frame does vary with the tree.** It is the widget's own
-/// locals plus the call, and a widget with a large local — the review's
-/// 4 KB array in `TextInput::layout` — costs what it costs at whatever
-/// depth it sits. So this is a model to assert a *shape* against, not a
-/// measurement; `just stack` measures.
-pub const STACK_BYTES_PER_LEVEL: usize = 304;
+/// Until M98 the model was one slope, `depth × 304`, fitted to one shape
+/// (a column with a single child). A level's frame grows with its number
+/// of children — the derive's layout keeps a size per child — so a column
+/// whose nested child sits between two labels grows about 360 B a level,
+/// and R7 measured a 12-deep tree of them at 4,424 B while the slope
+/// admitted it under 4,096. Swept under qemu on the `size` profile over
+/// columns and rows with 1 to 32 children, `stack`, `wrap`, `grid`, a
+/// derived enum and every hand-written container
+/// (`docs/results-embedded.md`, "The stack model per derived type"), a
+/// derived row or column costs [`LEVEL_STACK_BYTES`] plus
+/// [`LINE_CHILD_STACK_BYTES`] per child, every other derived level
+/// [`LEVEL_STACK_BYTES`] plus [`CHILD_STACK_BYTES`] per child or variant,
+/// a hand-written container [`WRAPPER_STACK_BYTES`], and a leaf
+/// [`LEAF_STACK_BYTES`] unless it measured more and says so.
+///
+/// **A model to assert a budget against, not a measurement.** A widget
+/// whose own frame grew is caught by `just stack`'s qemu run, which judges
+/// every series it sweeps against this model and fails when one measures
+/// over it, or grows faster than it; nothing at compile time can see a
+/// frame.
+pub const LEVEL_STACK_BYTES: usize = 288;
+
+/// What each child adds to a derived **row or column**'s level —
+/// [`LEVEL_STACK_BYTES`]' per-child term (M98/T98.24).
+///
+/// Swept from 1 to 32 children, a level grows 304, 336, 360, 376, 456,
+/// 624 and 856 B; 288 + 24 per child meets the two- and three-child
+/// levels exactly and bounds the rest (`docs/results-embedded.md`, "The
+/// stack model per derived type").
+pub const LINE_CHILD_STACK_BYTES: usize = 24;
+
+/// What each child or variant adds to a derived `stack`, `wrap`, `grid` or
+/// enum level (M98/T98.24): their layouts keep no per-child run, and from
+/// 1 to 16 children they grow at most 304 B a level.
+pub const CHILD_STACK_BYTES: usize = 2;
+
+/// A hand-written container's own level — `Card`, `ScrollView`, `Popup`,
+/// `Repeat`, `Either` and the rest (M98/T98.24): the largest measured is
+/// 296 B (`ScrollView`, `Labelled`), and it is the old single slope's
+/// figure, so every level that model admitted it still admits.
+pub const WRAPPER_STACK_BYTES: usize = 304;
+
+/// A leaf's frame, beyond [`STACK_BASE_BYTES`] (M98/T98.24): the largest
+/// any leaf of the leaf tier measured as a tree of its own, in either
+/// tier (`TextArea`, 224 B over the base with `alloc`), plus 16 B. A leaf
+/// that measured more (`Selectable`, `NumberInput`) declares its own
+/// figure beside its impl.
+pub const LEAF_STACK_BYTES: usize = 240;
+
+/// A derived level's own cost: `per_child` × `children` over
+/// [`LEVEL_STACK_BYTES`]. The derive passes [`LINE_CHILD_STACK_BYTES`]
+/// for a row or column and [`CHILD_STACK_BYTES`] otherwise.
+pub const fn level_stack_bytes(per_child: usize, children: usize) -> usize {
+    LEVEL_STACK_BYTES + per_child * children
+}
+
+/// The larger of two subtree costs — what a container with two children
+/// adds to its own level. `const`, for hand-written impls.
+pub const fn max_stack(a: usize, b: usize) -> usize {
+    if a > b {
+        a
+    } else {
+        b
+    }
+}
 
 /// Stack a frame costs before any level of the tree — the model's
 /// **intercept**, M52/T52.6 (R11-F3).
 ///
-/// The model was `depth × STACK_BYTES_PER_LEVEL` alone, and the real
+/// The model was a slope per level alone, and the real
 /// stack exceeded it at every depth: a frame also pays for the layout
 /// and paint entry points, the measurer and the painter's own calls,
-/// none of which is a level. Fitted from the depth sweep in
-/// `docs/results-embedded.md` (M52/T52.6), whose largest residual over
-/// the slope is rounded up for toolchain headroom; `just stack` fails if
-/// a frame on the `size` profile stops fitting under the model (Cargo's
-/// `release` profile is not held to it, [`stack_bytes`]).
+/// none of which is a level. `just stack` fails if a frame on the `size`
+/// profile stops fitting under the model (Cargo's `release` profile is
+/// not held to it, [`tree_stack_bytes`]).
 ///
-/// **416 B since M97/T97.16**, refitted with the slope, not instead of it:
-/// 512 B carried a 272 B slope, and kept with 304 it would have given the
-/// device tree (depth 3) 96 B of room its cold frame does not use, room a
-/// frame that grew could hide in. 416 keeps depth 3 at the 1,328 B T52.6
-/// and M95/T95.16 judged; every depth from 3 to 16 measures at or under it
-/// (`docs/results-embedded.md`, "The stack, swept to depth 16").
+/// **416 B since M97/T97.16**, kept by M98/T98.24's per-type model: the
+/// levels and leaves are what changed, and every swept tree measures at
+/// or under the base plus its levels (`docs/results-embedded.md`, "The
+/// stack model per derived type").
 pub const STACK_BASE_BYTES: usize = 416;
 
-/// Stack a tree of `depth` levels costs, in bytes: a base plus a slope
-/// per level, **on the `size` profile** — the root manifest's
+/// Stack a cold frame of `W` costs, in bytes, by the model:
+/// [`STACK_BASE_BYTES`] plus [`Widget::STACK`](crate::Widget::STACK)
+/// (M98/T98.24) — **on the `size` profile**, the root manifest's
 /// `[profile.size]`, D15's shipping profile, which `just stack` gates.
 ///
 /// **Not on Cargo's `release` profile** (M96/T96.18, R-j-embedded-1; the
 /// owner's Q1): there the frames are measured and recorded, and they run
-/// over this model, by more at each depth; the dev profile's are several
-/// times larger. `docs/results-embedded.md`, "The stack, under each",
-/// has all three. A firmware that holds this model to its stack ships the
-/// `size` profile, or measures its own.
+/// over this model; the dev profile's are several times larger.
+/// `docs/results-embedded.md`, "The stack, under each", has all three. A
+/// firmware that holds this model to its stack ships the `size` profile,
+/// or measures its own.
 ///
 /// `const`, so an application can assert its own budget at compile time
 /// rather than discovering an overflow on a device:
 ///
 /// ```
-/// use fulgurite::desc::stack_bytes;
-/// # struct Ui;
-/// # impl Ui { const DEPTH: usize = 5; }
-/// // A real screen is 4-5 deep; 4 KB is the embedded budget.
-/// const _: () = assert!(stack_bytes(Ui::DEPTH) <= 4096);
+/// use fulgurite::desc::tree_stack_bytes;
+/// # use fulgurite::StaticTree;
+/// # use fulgurite_widgets::ops::Label;
+/// #[derive(StaticTree, Default)]
+/// #[widget(column)]
+/// struct Ui { title: Label, body: Label }
+/// // 416 + (288 + 2 × 24) + 240 = 992 B by the model; 4 KB is the budget.
+/// assert_eq!(tree_stack_bytes::<Ui>(), 992);
+/// const _: () = assert!(tree_stack_bytes::<Ui>() <= 4096);
 /// ```
 ///
-/// **A backstop on depth, not a measurement of stack.** It cannot see a
-/// widget whose own frame grew, because `DEPTH` does not change; that is
-/// what `just stack`'s qemu run is for. The number that matters here is
-/// a tree's **actual** `DEPTH`, not [`MAX_DEPTH`] — which is why this
-/// takes one.
+/// **An estimate checked by measurement, not a measurement.** It cannot
+/// see a widget whose own frame grew, because the consts do not change;
+/// that is what `just stack`'s qemu run is for.
 ///
 /// **A cold frame, painted whole** (M95/T95.16, R-i-embedded-2; the
-/// owner's Q2): layout and paint into a painter that draws nowhere, which
-/// is what it was fitted to. A panel without a framebuffer runs a
-/// partial update — `Recording` over `Streaming` into a band — which
-/// costs about 1.8x this on the fixture's device tree
-/// (`docs/results-embedded.md`, "The partial path's model"); that path
-/// has a model of its own, [`partial_stack_bytes`].
-pub const fn stack_bytes(depth: usize) -> usize {
-    STACK_BASE_BYTES + depth * STACK_BYTES_PER_LEVEL
+/// owner's Q2): layout and paint into a painter that draws nowhere. A
+/// panel without a framebuffer runs a partial update — `Recording` over
+/// `Streaming` into a band — whose fixed cost is larger; that path has a
+/// model of its own, [`partial_tree_stack_bytes`].
+pub const fn tree_stack_bytes<W: crate::Widget>() -> usize {
+    STACK_BASE_BYTES + W::STACK
 }
 
 /// Stack a partial update costs before any level of the tree — the
 /// partial path's model's **intercept**, M95/T95.16 (R-i-embedded-2; the
-/// owner's Q2: a second model, not the first one scaled), refitted by
-/// M95/T95.19 (the owner's Q10).
+/// owner's Q2: a second model, not the first one scaled).
 ///
 /// The partial path lays out what changed, walks the tree once into a
 /// `Recording` over `Streaming` to learn the damage, and walks it again
 /// per band of each damaged region: the retention and the band machinery
-/// are frames a cold frame does not have, at any depth. T95.16 fitted it
-/// at the one depth the fixture then measured (its device tree, depth 3:
-/// the caret shown, 2,384 B, rounded up to 40 B of headroom) and assumed
-/// the cold frame's slope. T95.19 measured depths 3 to 6 on the same path
-/// (`fwq`'s `partial sweep` lines) and gave the path a slope of its own,
-/// about 104 B a level; M97/T97.16 (R-k-embedded-docs-goals-2) swept it to
-/// depth 16 with the first frame measured, and from depth 4 on it grows
-/// the cold frame's 304 B a level, so the slope is
-/// [`STACK_BYTES_PER_LEVEL`] again, and this intercept is refitted with
-/// it (1,512 B, from 2,112) to keep depth 3 at the 2,424 B T95.16 judged:
-/// left at 2,112 the device's partial update would have had 640 B of room,
-/// and the plant that puts a 512 B local on the path would have passed.
-/// `docs/results-embedded.md`, "The partial path's model" and "The stack,
-/// swept to depth 16", have the figures.
-pub const PARTIAL_STACK_BASE_BYTES: usize = 1_512;
+/// are frames a cold frame does not have, at any depth. Its levels cost
+/// what a cold frame's do — swept on the same shapes, a level adds the
+/// same bytes on both paths (`docs/results-embedded.md`, "The stack model
+/// per derived type") — so the path shares [`Widget::STACK`](crate::Widget::STACK)
+/// and differs by this intercept.
+///
+/// **1,344 B since M98/T98.24**, refitted to keep the device tree's
+/// partial update at the 2,424 B T95.16 judged (2,384 B measured, 40 B
+/// of headroom): left at M97's 1,512 over the new levels it would have
+/// given that update 168 B more room than it uses.
+pub const PARTIAL_STACK_BASE_BYTES: usize = 1_344;
 
-/// Stack each level of the tree adds to a partial update — the partial
-/// path's model's **slope**: [`STACK_BYTES_PER_LEVEL`], since M97/T97.16
-/// (R-k-embedded-docs-goals-2; the owner's Q3, one constant). M95/T95.19
-/// fitted 104 B from depths 3 to 6 with the first frame unmeasured; at
-/// depth 6 that first frame read 2,984 B against a model of 2,736, and
-/// past it every update grows 304 B a level. The levels' own frames are
-/// the same on both paths, and the partial path's extra is a fixed cost
-/// at the bottom of the walk.
-pub const PARTIAL_STACK_BYTES_PER_LEVEL: usize = STACK_BYTES_PER_LEVEL;
-
-/// Stack one **partial update** of a tree of `depth` levels costs, in
-/// bytes, by the model: [`PARTIAL_STACK_BASE_BYTES`] plus `depth` ×
-/// [`PARTIAL_STACK_BYTES_PER_LEVEL`]. `just stack` judges the fixture's
-/// two partial updates and its depth sweep of the path against it, **on
-/// the `size` profile**, as [`stack_bytes`] is; `release` is recorded and
-/// runs over it at depth 6 (M96/T96.18, R-j-embedded-1).
+/// Stack one **partial update** of `W` costs, in bytes, by the model:
+/// [`PARTIAL_STACK_BASE_BYTES`] plus [`Widget::STACK`](crate::Widget::STACK).
+/// `just stack` judges the fixture's two partial updates and its sweep of
+/// the path against it, **on the `size` profile**, as [`tree_stack_bytes`]
+/// is.
 ///
 /// ```
-/// use fulgurite::desc::partial_stack_bytes;
-/// // A depth-3 device tree, updated in bands: about 2.4 KB by the model.
-/// assert_eq!(partial_stack_bytes(3), 2_424);
-/// const _: () = assert!(partial_stack_bytes(3) <= 4096);
+/// use fulgurite::desc::partial_tree_stack_bytes;
+/// # use fulgurite::StaticTree;
+/// # use fulgurite_widgets::ops::Label;
+/// #[derive(StaticTree, Default)]
+/// #[widget(column)]
+/// struct Ui { title: Label }
+/// // A one-label tree, updated in bands: 1,344 + 312 + 240 by the model.
+/// assert_eq!(partial_tree_stack_bytes::<Ui>(), 1_896);
+/// const _: () = assert!(partial_tree_stack_bytes::<Ui>() <= 4096);
 /// ```
-pub const fn partial_stack_bytes(depth: usize) -> usize {
-    PARTIAL_STACK_BASE_BYTES + depth * PARTIAL_STACK_BYTES_PER_LEVEL
+pub const fn partial_tree_stack_bytes<W: crate::Widget>() -> usize {
+    PARTIAL_STACK_BASE_BYTES + W::STACK
 }
 
 /// **A stack budget a firmware opts into**, by name — M94/T94.23
 /// (R-h-embedded-2, D4): `assert_stack_budget!(Ui, 8 * 1024)` fails the
-/// build when [`stack_bytes`] of `Ui`'s `DEPTH` is over the budget.
+/// build when [`tree_stack_bytes`] of `Ui` is over the budget — the base
+/// plus `Ui`'s levels, each by its own shape and child count since
+/// M98/T98.24 (R-m-embedded-docs-goals-1: one slope per level admitted a
+/// 12-deep tree of three-child rows under 4,096 B, and it used 4,424).
 ///
 /// The derive asserts only `DEPTH <= MAX_DEPTH`, a runaway-recursion
 /// backstop worth ~20 KB of model stack, so a tree deeper than a device's
-/// stack compiles unless the application asks: a 40-deep tree, ~12 KB by
+/// stack compiles unless the application asks: a 40-deep tree, ~14 KB by
 /// the model, builds for thumb. This is the asking. It shares
-/// [`stack_bytes`]' limit — a model of depth, blind to a widget whose own
+/// [`tree_stack_bytes`]' limit — a model, blind to a widget whose own
 /// frame grew — so `just stack`'s qemu run stays the measurement; and its
 /// profile: the model holds on the `size` profile, not on Cargo's
 /// `release` (M96/T96.18, R-j-embedded-1).
@@ -382,9 +424,9 @@ pub const fn partial_stack_bytes(depth: usize) -> usize {
 /// **It promises a cold frame, painted whole** (M95/T95.16,
 /// R-i-embedded-2; the owner's Q2), and no more. A firmware that updates
 /// its panel in bands uses more: the fixture's device tree passes
-/// `assert_stack_budget!(DeviceUi, 2048)` (1,328 B by the model) and its
+/// `assert_stack_budget!(DeviceUi, 2048)` (1,496 B by the model) and its
 /// caret update uses 2,384 B under qemu. Such a firmware holds
-/// [`partial_stack_bytes`] to its budget too, with a `const` assert.
+/// [`partial_tree_stack_bytes`] to its budget too, with a `const` assert.
 ///
 /// ```
 /// # use fulgurite::{StaticTree, Widget};
@@ -402,13 +444,13 @@ pub const fn partial_stack_bytes(depth: usize) -> usize {
 macro_rules! assert_stack_budget {
     ($tree:ty, $budget:expr $(,)?) => {
         const _: () = ::core::assert!(
-            $crate::desc::stack_bytes(<$tree as $crate::Widget>::DEPTH) <= $budget,
+            $crate::desc::tree_stack_bytes::<$tree>() <= $budget,
             ::core::concat!(
                 "`",
                 ::core::stringify!($tree),
                 "` is deeper than its stack budget `",
                 ::core::stringify!($budget),
-                "` allows by the model (`fulgurite::stack_bytes(DEPTH)`; `just stack` measures)"
+                "` allows by the model (`fulgurite::tree_stack_bytes`; `just stack` measures)"
             )
         );
     };

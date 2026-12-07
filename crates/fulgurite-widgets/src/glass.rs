@@ -147,6 +147,7 @@ impl<W: Widget> Glass<W> {
 impl<W: Widget> Widget for Glass<W> {
     const NODE_COUNT: usize = 1 + W::NODE_COUNT;
     const DEPTH: usize = 1 + W::DEPTH;
+    const STACK: usize = ::fulgurite::desc::WRAPPER_STACK_BYTES + W::STACK;
     /// A panel is exactly as rigid as what is on it.
     ///
     /// Not `true` like [`ScrollView`](crate::scroll::ScrollView)'s, whose size comes from

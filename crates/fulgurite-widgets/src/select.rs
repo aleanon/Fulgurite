@@ -262,6 +262,15 @@ impl<S: 'static, D: 'static> Widget for Select<S, D> {
             b
         }
     };
+    const STACK: usize = ::fulgurite::desc::WRAPPER_STACK_BYTES + {
+        let a = <Trigger<S> as Widget>::STACK;
+        let b = <SelectMenu<S, D> as Widget>::STACK;
+        if a > b {
+            a
+        } else {
+            b
+        }
+    };
     /// Its size is the trigger's, and the menu is out of flow — so a
     /// longer option list never resizes anything above it. That is the
     /// property `Popup` exists for, inherited.

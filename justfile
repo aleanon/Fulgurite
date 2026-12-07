@@ -996,7 +996,8 @@ index32:
 # `fwq` runs under qemu (mps2-an386), paints the stack, and reports what a
 # frame, a keystroke and a bound update used. Calibrated against a known
 # 2,000 B local first; every call on the gated `size` profile <= 4,096 B;
-# the model `stack_bytes` must bound every frame on it. Exits 77 without
+# the model `tree_stack_bytes` must bound every frame on it, over twelve
+# shapes swept to depth 16 (M98/T98.24). Exits 77 without
 # qemu-system-arm, which counts as not run (docs/plan-gate-hygiene.md §2.2).
 
 # The embedded stack under qemu: calibrated, each call on the gated profile <= 4 KB.
