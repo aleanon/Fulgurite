@@ -127,3 +127,42 @@ refusal naming the selector below a `>` again, 3.00× at one to three
 steps, red by name; each level wrapping its inner error in its remaining
 selector again, red on the earlier `#first > e` case (the selector named
 twice).
+
+## T98.28 — R-m-gates-6: a `NumberInput` step allocates every time
+
+**The claim.** `NumberInput::set_value` builds its text with
+`format_fixed`, which is `alloc::format!`, before it compares: every
+Increment, Decrement, SetValue and Up or Down on a focused field allocates
+and frees a `String`, even when the text keeps its length, and the
+per-variant arms in `tests/alloc_gate.rs` drive fixed widgets, so they
+cannot see it.
+
+**The arms (counts).** (a) `tests/alloc_gate.rs`, the review's probe as
+arms: on a focused `NumberInput` (0..10, step 1) under `Boundaries<256>`,
+Increment and Decrement alternated, SetValue 3 and 7 alternated, and Up
+and Down alternated; 20 warm events, then 40 counted, each with the pump
+it owes. At the base the review read 40 allocations and 40 frees over 40
+events on each. (b) The siblings, enumerated:
+`crates/fulgurite-widgets/tests/step_allocs.rs` takes every catalogue
+node that the pass records as consuming a step action (T98.0's
+`Increment`, `Decrement`, `SetValue`, `Expand`, `Collapse`, `ScrollPage`,
+exhaustively over `ActionKind::ALL`) and every focusable node whose
+`keys.rs` row takes an arrow pair, and alternates the pair's halves the
+same way on a fresh catalogue. At the base: **31 action members and 34
+key members**; the catalogue's `NumberInput` 40 / 40 on Increment and
+Decrement, SetValue, and Up and Down; every other member 0 / 0 but one.
+The first run read **every** member at 3 / 3 an event: the catalogue's own
+row binds (`bind_row`, `bind_select`) called `format!` on each layout of
+their repeaters, the fixture shape M29/T29.5 found in the grid, so the
+fixture writes into a stack buffer before anything is read.
+
+**The bound** (the gates, in `just ci`): 0 allocations and 0 frees over
+the 40 counted events, every arm and every member, or a reason that a
+case holds; each must change a frame on at least 20 of its 40 events, or
+say why its step paints nothing (and then paint nothing).
+
+**The fix.** `format_fixed` writes into a fixed buffer through
+`core::fmt::Write`; `set_value` compares that with the field's text and
+writes it into the field's own `String` only when they differ.
+
+**The kill rule.** None on time; the gate is the count.
