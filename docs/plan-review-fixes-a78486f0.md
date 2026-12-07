@@ -1424,7 +1424,7 @@ before it was applied (B1's `program.rs:1925–1931`, B3's
 | R-n-reload-3 | S4 | T99.20 | open | a stack overflow in a boot is not in "what is not recovered" |
 | R-n-reload-4 | S4 | T99.19 | open | the stamp's source hashes collapse outside this layout (Q10) |
 | R-n-reload-5 | S3 | T99.18 | open | read only: a refused WGSL reaches stderr, not the bar |
-| R-n-agent-1 | S2 | T99.1 | open | a container is signed from seven fields; shadow colour, offset and `ScrollView`'s thumb unseen (Q13) |
+| R-n-agent-1 | S2 | T99.1 | fixed | `b6b2a93f`: a container is signed by its own paint, children elided (`Painter::elides_children`, observe only; §7); T99.0's gate red on 35 members only it closes (`color on scrollview` 320 px at the thumb) and green with them removed; K99.1 1.109x against 22,061 ns, +0 B firmware |
 | R-n-agent-2 | S2 | T99.2 | open | the focus ring is nobody's paint, so a Tab reports nothing (Q1) |
 | R-n-agent-3 | S3 | T99.3 | open | damage is the box, not the ink (Q1) |
 | R-n-agent-4 | S3 | T99.4 | open | `TestApp`'s trace is answered by an agent never handed a frame |
