@@ -2168,6 +2168,25 @@ decision.
   Plant (static): `derive-attr-misplaced-dropped`. Firmware +0 on all
   seven binaries; `just stack` green and unchanged.
 
+- **T98.23, R-m-agent-reload-macros-2: two sites, and both were
+  `StaticTree`'s.** `call_child` and `call_child_ref` rebuilt each field's
+  identifier from `to_string()`; they take the field's `syn::Ident` now.
+  `pass_raw_ident.rs` holds every derive to a raw field (`StaticTree`
+  plain and `fuse`, `Reloadable` on a struct and on an enum with a raw
+  variant, `App` with raw `#[tree]`, `#[state]` and `#[bind]` fields and
+  a raw bind path); red at the parent, "proc-macro derive panicked ...
+  `\"r#type\"` is not a valid identifier", twice. Nothing else
+  panicked: `Reloadable` and `App` already kept their tokens.
+  `check_derive_attr_cases.py` requires an item per declared derive in
+  that case (plant, static: `derive-attr-raw-missing`). The `Ident::new`
+  list is `tools/source-index/tests/ident_from_string.rs` in `just
+  scans`: every `Ident::new` (resolved through renames) and
+  `format_ident!` in the macros crate carries an `// ident:` reason; six
+  sites, all names from the derive's or the lowering's own tables (plant,
+  build: `ident-from-string`, the old rebuild). The save keys that keep
+  `r#` are left alone, as the plan says; the pass case's `Saved` derives
+  one. Firmware +0.
+
 ## Appendix — every finding, its task and its status
 
 <!-- ledger:start -->

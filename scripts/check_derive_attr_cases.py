@@ -33,6 +33,11 @@ MISPLACED (it writes `#[name` and has a `.stderr`), and a position the
 derive reads must name none, so a refusal dropped from the derive (a
 position added to its list) is red here as well as in the `ui` test.
 
+And every derive takes a raw-identifier field (M98/T98.23,
+R-m-agent-reload-macros-2): `tests/ui/pass_raw_ident.rs` must hold, for
+each `proc_macro_derive` the crate declares, an item deriving it whose
+body writes an `r#` identifier, so a derive added later is held to it.
+
 This reads source (rule 1's last resort): which attributes a derive
 declares has no run-time property. Its plants
 (scripts/selftest/plants/static/derive-attr-*) add an attribute to a
@@ -158,6 +163,15 @@ def main():
                     bad.append(f"`#[{attr}]` misplaced on {pos}: {case}.rs or its .stderr is missing")
                 elif not re.search(r"#\[\s*" + re.escape(attr) + r"\b", rs.read_text(encoding="utf-8")):
                     bad.append(f"`#[{attr}]` misplaced on {pos}: {case}.rs never writes `#[{attr}`")
+    # Every derive takes a raw identifier: an item deriving it, in the pass
+    # case, whose body writes one.
+    raw = UI / "pass_raw_ident.rs"
+    raw_text = raw.read_text(encoding="utf-8") if raw.exists() else ""
+    derives_declared = sorted({d for ds in declared.values() for d in ds})
+    for d in derives_declared:
+        item = re.compile(r"#\[\s*derive\s*\(([^)]*)\)\s*\][^{;]*\{([^}]*)\}", re.S)
+        if not any(re.search(r"\b" + d + r"\b", m.group(1)) and "r#" in m.group(2) for m in item.finditer(raw_text)):
+            bad.append(f"pass_raw_ident.rs has no raw-identifier item deriving `{d}`")
     for attr in sorted(set(MISPLACED) - set(declared)):
         bad.append(f"`#[{attr}]` has a misplaced row but no derive declares it: a stale row")
     for b in bad:
@@ -166,7 +180,8 @@ def main():
     flags = sum(1 for a in declared if CASES.get(a, {}).get("empty") == FLAG)
     print(f"derive-attr-cases: {len(declared)} attributes declared by {len(set(DERIVE.findall(src)))} derives "
           f"({', '.join(sorted(declared))}); {cells} cells, {flags} of them a bare flag's empty; "
-          f"{misplaced_cells} misplaced cells over {len(reads)} read lists; {len(bad)} missing or wrong (bound 0)")
+          f"{misplaced_cells} misplaced cells over {len(reads)} read lists; raw identifiers for "
+          f"{', '.join(derives_declared)}; {len(bad)} missing or wrong (bound 0)")
     # Positive control: a parse that found no derive would pass.
     if len(declared) < 8:
         print(f"derive-attr-cases: read {len(declared)} attributes -- the parse is blind", file=sys.stderr)

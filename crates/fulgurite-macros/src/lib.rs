@@ -935,24 +935,26 @@ fn expand(input: DeriveInput) -> syn::Result<Ts2> {
 
     // `fuse` is a *call style*, not a separate lowering: the same bodies
     // with static calls, so the subtree monomorphizes into one kind.
-    let call_child = |m: &str| {
-        let m = syn::Ident::new(m, proc_macro2::Span::call_site());
+    //
+    // The field's own identifier, not one rebuilt from its name: `"r#type"`
+    // is no identifier `syn::Ident::new` accepts, so a raw-identifier field
+    // panicked the derive (M98/T98.23, R-m-agent-reload-macros-2).
+    let call_child = |m: &syn::Ident| {
         if fuse {
             quote! { let d = &mut self.#m; }
         } else {
             quote! { let d: &mut dyn ::fulgurite::Node = &mut self.#m; }
         }
     };
-    let call_child_ref = |m: &str| {
-        let m = syn::Ident::new(m, proc_macro2::Span::call_site());
+    let call_child_ref = |m: &syn::Ident| {
         if fuse {
             quote! { let d = &self.#m; }
         } else {
             quote! { let d: &dyn ::fulgurite::Node = &self.#m; }
         }
     };
-    let mut_calls: Vec<Ts2> = field_ident.iter().map(|f| call_child(&f.to_string())).collect();
-    let ref_calls: Vec<Ts2> = field_ident.iter().map(|f| call_child_ref(&f.to_string())).collect();
+    let mut_calls: Vec<Ts2> = field_ident.iter().map(|f| call_child(f)).collect();
+    let ref_calls: Vec<Ts2> = field_ident.iter().map(|f| call_child_ref(f)).collect();
     // Each child's start index as a `const` expression, so the hit walk
     // can run in **reverse** without accumulating `at` forward. A stack
     // paints in field order, so the last field is on top and must be
@@ -3314,6 +3316,7 @@ fn expand_app(input: DeriveInput) -> syn::Result<Ts2> {
     // arm: that is a `static` item, and `mixed_site` does not hide item
     // names. A user item called `__ln_site` in the same module collides;
     // that is accepted (`docs/plan-derive-dx.md` §4).
+    // ident: a fixed `__ln_` name this derive chooses, hygienic by its span.
     let hyg = |name: &str| syn::Ident::new(name, proc_macro2::Span::mixed_site());
     let changed = hyg("__ln_changed");
     let all = hyg("__ln_all");

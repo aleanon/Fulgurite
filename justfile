@@ -103,6 +103,7 @@ scans:
     cargo test -q -p fulgurite-source-index --test hostile_hooks # M98/T98.4 (rule 13): session_guard.rs's hostile widget overrides every method of `trait Node` with `fire(<its name>)`, but the ones `leaf_common!` writes
     cargo test -q -p fulgurite-source-index --test line_breaks # M98/T98.6 (rule 13): every literal in the widgets' source that is or holds an ends_line character (the set read from the predicate), in an expression, a pattern or a macro, and every `.lines()`, sits in a function with a `// line-break:` reason
     cargo test -q -p fulgurite-source-index --test lss_setters # M61/T61.2, M98/T98.11: every Patch setter, in any `impl Patch` block, has a .lss declaration and every declaration a setter; every mirror! enum matches the core's
+    cargo test -q -p fulgurite-source-index --test ident_from_string # M98/T98.23: every `Ident::new` and `format_ident!` in the macros crate says, in an `// ident:` comment, why its string is always an identifier (a raw field's name is not: R-m-agent-reload-macros-2)
 
 # Default features == the shipped shape. This is the ONLY build that compiles
 # what docs/verification-notes.md scopes its argument to; `--workspace` cannot

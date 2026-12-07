@@ -250,6 +250,7 @@ fn media_block(m: &Media) -> Ts2 {
             ("max_scale", q.max_scale, Query::ALL.max_scale),
         ] {
             if v != unset {
+                // ident: `name` is this table's own literal, a `Query` field.
                 let m = syn::Ident::new(name, Span::call_site());
                 let l = f32_lit(v);
                 calls.push(quote!(.#m(#l)));
@@ -468,6 +469,7 @@ fn fill(f: &FillEntry) -> Ts2 {
 /// core base, and the roles of its whole `extends` chain, which the
 /// lowering has already flattened, farthest first.
 fn theme_palette(t: &Theme) -> Ts2 {
+    // ident: a core `Palette` constant's name, from the lowering's table.
     let base = quote::format_ident!("{}", t.base.constant());
     let calls = t.roles.iter().map(|(role, c)| {
         let r = variant(quote!(Role), role.variant());
@@ -735,6 +737,7 @@ fn rule(r: &Rule) -> Ts2 {
             Part::Any => quote!(::fulgurite::style::Simple::Any),
             Part::State(name) => {
                 let c = fulgurite_lss::lower::state_const(name).expect("the lowering refuses a state v1 lacks");
+                // ident: a `StateSet` constant's name, `lower::STATES`' table.
                 let c = syn::Ident::new(c, Span::call_site());
                 quote!(::fulgurite::style::Simple::State(::fulgurite::style::StateSet::#c))
             }
@@ -762,6 +765,7 @@ fn rule(r: &Rule) -> Ts2 {
         }
     };
     let calls = r.setters.iter().map(|s| {
+        // ident: a `Patch` method's name, `lower::Setter`'s `&'static str`.
         let m = syn::Ident::new(s.method, Span::call_site());
         let v = val(&s.value);
         quote!(.#m(#v))
@@ -826,6 +830,8 @@ fn val(v: &Val) -> Ts2 {
 }
 
 fn variant(ty: Ts2, name: &str) -> Ts2 {
+    // ident: every caller hands a core enum's variant name from the
+    // lowering's tables (`variant()` on a lowered value), never source text.
     let v = syn::Ident::new(name, Span::call_site());
     quote!(::fulgurite::style::#ty::#v)
 }
