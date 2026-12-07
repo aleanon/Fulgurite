@@ -2379,7 +2379,7 @@ decision.
 | R-m-shell-2 | S4 | T98.32 | fixed | `69f363b3`: Q12's order, each line whole or left out; 400x160 and 140 the marker 0 to 1, lines past the edge at 120 and 40 1 and 3 to 0 |
 | R-m-shell-3 | S4 | T98.33 | fixed | `8d011bbd`: Q11, `raster::finite_clip` on every push and in the builder; every PushClip edge 43,200 px to 0 on the canvas and the GPU, 19,200 to 0 on a band |
 | R-m-platform-1 | S3 | T98.5 | fixed | `49e54ea2`: the reset is a struct update from the default; presses after R 1 to 2 (Enter, Space), surviving fields 5 to 0. `fe6af2e6`: a focus loss forgets held keys (Wayland), a unit showing, presses 1 to 2 |
-| R-m-platform-3 | S4 | T98.34 | open | read only: three window-crate diagnostics bypass the hook |
+| R-m-platform-3 | S4 | T98.34 | fixed | `947ec587`: shown red (the tray's start, 0 of 1 lines on a recording hook); the tray, surface and K82d lines through the hook (`BackendTarget::diagnostic`); `diagnostic_lines.rs` in `just scans`, five plants |
 | R-m-platform-4 | S3 | T98.15 | fixed | `fd7ce1a2`: the index finds takes by declared type (16 in the frame crates, all put back or reasoned); R7's three red by name; `acd2e34d` an alloc arm per event kind and host entry |
 | R-m-platform-5 | S4 | T98.5 | fixed | `f77d6540`: shown red by a unit test over `suspend_slots`; the slot's `Shown` replaced whole, kept mirrors 2 to 0 |
 | R-m-gpu-1 | S3 | T98.16 | fixed | `8bf3db21`: stores found by declared type (R7's five planted, the script at 14 of 14, rc 0; the index names each); `edf20ad3` the churn feeds glass, gradients, shaders and resizes (a glass-fed store 0.970x, ok, then 2.710x, red) |
@@ -2409,5 +2409,5 @@ decision.
 | R-m-close-5 | S4 | T98.6 | fixed | `31efe68b`: `rich::source_lines` splits at `\n`, `\r\n` and a lone `\r`; `"# Title\rbody"`'s body out of the heading |
 | R-m-close-6 | S4 | T98.28 | fixed | `fc1e73dc`: the labels written into the strings the list kept; Collapse/Expand 20/20 to 0/0 |
 | R-m-close-7 | S4 | T98.33 | fixed | `3368f581`: `raster::near` on every raster; far-edge cases 15/8/8 of 20 (GPU, canvas, band) to 0, odd values 3 apart to 0 |
-| R-m-close-8 | S4 | T98.34 | open | the shell's window-time lines (live `.lss`, two font lines) bypass the hook |
+| R-m-close-8 | S4 | T98.34 | fixed | `947ec587`: 0 of 3 lines to 3 of 3 (`tests/window_diagnostics.rs`); `FontStack::shared`, `lend_with`, `fonts_for` take the hook |
 <!-- ledger:end -->
