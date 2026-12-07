@@ -486,3 +486,10 @@ required-features = ["image"]
 [[test]]
 name = "insets"
 required-features = ["agent", "fonts"]
+
+# M99/T99.0: every pixel a step changes is inside the agent's damage, over
+# the catalogue, every `.lss` property and every event kind. A session
+# with the pinned face, so text properties move glyphs.
+[[test]]
+name = "damage_covers"
+required-features = ["agent", "fonts"]

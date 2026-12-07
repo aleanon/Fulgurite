@@ -33,6 +33,17 @@
 //!
 //! Records live in a bounded ring, so an agent that polls slowly is told
 //! `truncated: true` rather than handed a silent half-answer.
+//!
+//! **The contract** — M99/T99.0 (`docs/plan-review-fixes-a78486f0.md`):
+//! every pixel the frames since a cursor changed is inside the damage
+//! reported since it, the host's focus ring included. It is held over the
+//! whole widget catalogue, every `.lss` property and every event kind, at
+//! scales 1 and 2, by `crates/fulgurite-shell/tests/damage_covers.rs`,
+//! which compares full renders of the window and not this file's own
+//! account of itself. **It does not hold yet**: that gate's `KNOWN` list
+//! names every member it found red, each with its finding (R-n-agent-1, a
+//! container signed by fields rather than by its paint; -2, the focus
+//! ring; -3, damage taken from the box rather than the ink).
 
 use std::collections::VecDeque;
 
@@ -246,10 +257,13 @@ fn fingerprint(table: &[NodeDesc]) -> u64 {
 ///    changed reported *nothing*. There was no test, because the fold
 ///    made every container look busy whenever anything under it moved.
 ///
-/// So a container now signs exactly what the derive's `paint` draws
-/// before it recurses: shadow, fill, radius, border. That is four state
-/// reads, no painting, and no fold — cheaper than what it replaces, and
-/// it makes both of the above impossible rather than smaller.
+/// So a container signs the state its own paint reads: shadow, fill,
+/// radius, border, in seven fields. That is no painting and no fold —
+/// cheaper than what it replaces. **It is not what the paint draws**
+/// (M99/T99.0, R-n-agent-1): the derive's shadow has read its colour and
+/// offset since M63/T63.6 and the `disabled` shade since M97/T97.6, none
+/// of them in the seven, and a hand-written container (a `ScrollView`'s
+/// track and thumb) draws what no field list describes.
 ///
 /// `child_count == 0` is the test for "paints arbitrary content", which
 /// is deliberately true for the arena containers too: a `Repeat` has no

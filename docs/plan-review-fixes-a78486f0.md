@@ -1363,6 +1363,35 @@ before it was applied (B1's `program.rs:1925–1931`, B3's
   the catalogue was needed: its `ScrollView` shrinks in place. The
   `Reveal` row stays the reveal column's.
 
+- **T99.0's gate lives in `fulgurite-shell`, not `fulgurite-agent`**
+  (`crates/fulgurite-shell/tests/damage_covers.rs`): it judges the window
+  through the real path (`Local::from_host`, `Session::frame`,
+  `Session::agent_frame_done`, `Host::render`), which only the shell has,
+  and it needs a face (`fonts`) for any text property to move a pixel. It
+  runs **every node** of each kind, not one per kind (2,000 steps a chunk,
+  about 22 s for all fifteen tests). Its first run had eight properties
+  that changed no pixel anywhere, so the gate proved nothing about them:
+  the session rendered with no face (`Canvas::with_font` now), the
+  catalogue's root keeps no main-axis room (`justify-content`), no
+  catalogue container wraps (`row-gap`), `align-self` needs the core's
+  `margin` feature, and the pinned stack has one face (`font-weight`,
+  exempt). A small fixture of its own (`Extra`) holds the three layouts.
+  **Its settle asks `Session::more_deferred`** as the window loop does:
+  without it, a step stopped on a frame that had left an overlay's focus
+  move for the next, and the next step's pixels carried it, which read as
+  a menu bar's miss until the frame that would have followed was pumped.
+  **A wheel over the catalogue's `ScrollView` cannot show its thumb**: the
+  content's move damages the whole viewport, which holds the thumb, so
+  R-n-agent-1's thumb shows only where the content does not move. The
+  fixture's own scroller (a box smaller than its content) does: its
+  thumb is drawn in the text colour, and `color on scrollview` misses
+  320 px at the thumb before T99.1. Its wheel step is held to have
+  scrolled (40 px). `KNOWN` holds 869 members at the base, keyed (step,
+  kind, scale): 35 closed by T99.1 alone, 155 by T99.3 alone, 597 only
+  by both (a container's shadow is neither signed nor inked before
+  them), and 82 by T99.2; attributed by running the gate with each fix
+  applied alone and together.
+
 ## Appendix — every finding, its task and its status
 
 <!-- ledger:start -->
