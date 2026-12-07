@@ -327,3 +327,42 @@ fn a_gif_feed_starts_at_its_key_and_loops() {
     assert_eq!(mid, Some(((2, 250), (3, 300))), "a mid-frame start waits out the rest of its frame");
     assert!(GifFeed::<Lib>::open(VideoKey { source: 1, seek: 0, start_ms: 0 }.pack()).is_none(), "an unknown source opens nothing");
 }
+
+/// One source longer than `u32` milliseconds: 6,600 1×1 frames at
+/// 655,350 ms, the longest delay a GIF stores (4,325,310,000 ms in all).
+struct LongLib;
+
+impl GifLibrary for LongLib {
+    fn gif(index: u16) -> Option<&'static DecodedImage> {
+        static GIF: OnceLock<DecodedImage> = OnceLock::new();
+        (index == 0).then(|| {
+            GIF.get_or_init(|| DecodedImage { w: 1, h: 1, frames: vec![vec![0, 0, 0, 255]; 6_600], delays_ms: vec![655_350; 6_600] })
+        })
+    }
+}
+
+/// **A GIF longer than 49.7 days opens and seeks** — M99/T99.26,
+/// R-n-shell-4. Its delays summed in `u32` overflowed in `open` (a panic in
+/// debug, a seek to the wrong frame in release). The sums are `u64` now;
+/// the published `duration_ms`, a `u32`, saturates.
+#[test]
+fn a_gif_longer_than_u32_milliseconds_opens_and_seeks() {
+    let mut f = GifFeed::<LongLib>::open(VideoKey { source: 0, seek: 0, start_ms: 100_000_000 }.pack()).expect("opens");
+    let a = f.next_frame().expect("a frame");
+    let b = f.next_frame().expect("a second frame");
+    println!(
+        "6,600 frames of 655,350 ms (4,325,310,000 ms): from 100,000,000 ms, frame {} at {} ms (pts {}), duration {} (saturated: {}), then frame {} at pts {}",
+        a.index,
+        a.position_ms,
+        a.pts_ms,
+        a.duration_ms,
+        a.duration_ms == u32::MAX,
+        b.index,
+        b.pts_ms
+    );
+    assert_eq!(a.index, 152, "100,000,000 / 655,350 = 152.6: frame 152");
+    assert_eq!(a.position_ms, 100_000_000);
+    assert_eq!(a.duration_ms, u32::MAX, "the length past u32 saturates");
+    assert_eq!((b.index, b.pts_ms), (153, 153 * 655_350), "the next frame starts where 152's delay ends");
+    assert_eq!(f.duration_ms(), u32::MAX);
+}

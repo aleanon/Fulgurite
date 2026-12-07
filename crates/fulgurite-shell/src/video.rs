@@ -55,9 +55,12 @@ pub struct VideoFrame {
     /// [`video_job`] paces sends to it. Increases across a loop.
     pub pts_ms: u64,
     /// Where it is in the source, `0..duration_ms`: what a time display
-    /// and a seek track show.
+    /// and a seek track show. Saturates at `u32::MAX` past 49.7 days.
     pub position_ms: u32,
-    /// The source's length in ms; 0 for a stream with no end.
+    /// The source's length in ms; 0 for a stream with no end. Saturates at
+    /// `u32::MAX` for a longer one (a GIF of 6,554 frames at its longest
+    /// delay is one), which the feed itself measures in `u64`
+    /// (M99/T99.26).
     pub duration_ms: u32,
     pub w: u32,
     pub h: u32,
@@ -207,6 +210,11 @@ mod gif_feed {
         fn gif(index: u16) -> Option<&'static DecodedImage>;
     }
 
+    /// A `u64` of milliseconds as the `u32` a [`VideoFrame`] publishes.
+    fn sat(ms: u64) -> u32 {
+        u32::try_from(ms).unwrap_or(u32::MAX)
+    }
+
     /// **The reference feed**: a decoded GIF, played at its own delays and
     /// looping, from the position its key names.
     ///
@@ -218,21 +226,24 @@ mod gif_feed {
         img: &'static DecodedImage,
         // bound: one delay per frame of the GIF, fixed when it is decoded
         delays: Vec<u32>,
-        duration_ms: u32,
+        /// The whole length, in `u64`: 6,554 frames at a GIF's longest
+        /// delay (655,350 ms) pass `u32::MAX` (M99/T99.26, R-n-shell-4).
+        duration_ms: u64,
         /// The frame `next_frame` answers next.
         next: usize,
         /// Its stream time.
         pts_ms: u64,
         /// Where in the source the first frame is shown from: the key's
         /// start, not its frame's, so a seek to 75% reads 75%.
-        start_ms: Option<u32>,
+        start_ms: Option<u64>,
         _lib: core::marker::PhantomData<fn() -> L>,
     }
 
     impl<L: GifLibrary> GifFeed<L> {
-        /// The source's length in ms, at the delays it plays at.
+        /// The source's length in ms, at the delays it plays at;
+        /// `u32::MAX` for a longer one.
         pub fn duration_ms(&self) -> u32 {
-            self.duration_ms
+            sat(self.duration_ms)
         }
     }
 
@@ -249,13 +260,13 @@ mod gif_feed {
                     d => d,
                 })
                 .collect();
-            let duration_ms: u32 = delays.iter().sum();
-            let start = k.start_ms % duration_ms.max(1);
+            let duration_ms: u64 = delays.iter().map(|&d| d as u64).sum();
+            let start = k.start_ms as u64 % duration_ms.max(1);
             // The frame showing at `start`: the last whose start is at or
             // before it.
-            let (mut next, mut at) = (0, 0u32);
-            while next + 1 < delays.len() && at + delays[next] <= start {
-                at += delays[next];
+            let (mut next, mut at) = (0, 0u64);
+            while next + 1 < delays.len() && at + delays[next] as u64 <= start {
+                at += delays[next] as u64;
                 next += 1;
             }
             Some(GifFeed {
@@ -263,7 +274,7 @@ mod gif_feed {
                 delays,
                 duration_ms,
                 next,
-                pts_ms: start as u64,
+                pts_ms: start,
                 start_ms: Some(start),
                 _lib: core::marker::PhantomData,
             })
@@ -272,19 +283,19 @@ mod gif_feed {
         fn next_frame(&mut self) -> Option<VideoFrame> {
             let i = self.next;
             let pts = self.pts_ms;
-            let position_ms = self.start_ms.take().unwrap_or((pts % self.duration_ms.max(1) as u64) as u32);
+            let position_ms = self.start_ms.take().unwrap_or(pts % self.duration_ms.max(1));
             // The next frame starts where this one's delay ends, measured
             // from this frame's own start, not from a mid-frame seek.
-            let frame_start: u32 = self.delays[..i].iter().sum();
+            let frame_start: u64 = self.delays[..i].iter().map(|&d| d as u64).sum();
             let into = position_ms.saturating_sub(frame_start);
-            self.pts_ms = pts + (self.delays[i].saturating_sub(into)) as u64;
+            self.pts_ms = pts + (self.delays[i] as u64).saturating_sub(into);
             self.next = (i + 1) % self.delays.len();
             Some(VideoFrame {
                 key: 0,
                 index: i as u32,
                 pts_ms: pts,
-                position_ms,
-                duration_ms: self.duration_ms,
+                position_ms: sat(position_ms),
+                duration_ms: sat(self.duration_ms),
                 w: self.img.w,
                 h: self.img.h,
                 rgba: self.img.frames[i].clone(),
