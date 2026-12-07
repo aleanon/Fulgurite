@@ -2333,7 +2333,7 @@ decision.
 | R-m-widgets-text-5 | S4 | T98.31 | fixed | `58738fa4`: the end is a column in `x_of` and its inverse `offset_at`; a 6-character, 13-byte run's end x 104 to 48, a press past it byte 9 to 13 |
 | R-m-widgets-other-1 | S3 | T98.3 | fixed | `f3ac38fb`: the captured release is judged against the ×'s band, both axes and bounds; matrix drag off x PointerUp 6 to 0 (the video track's 4 by design) |
 | R-m-widgets-other-2 | S3 | T98.2 | fixed | `fc81ca0d`: `Collapse` takes `cx.target == cx.node`; matrix bubble x Collapse 2 to 0, the column red on a guardless `SplitPane` |
-| R-m-widgets-other-3 | S3 | T98.36 | open | the combobox filter folds ASCII only |
+| R-m-widgets-other-3 | S3 | T98.36 | fixed | `d0efb649`: Q13, `same_fold` for the filter and type-ahead; filter cases 3 of 8 wrong to 0, the index's fold sites without a reason 3 to 0 |
 | R-m-widgets-other-4 | S3 | T98.19 | fixed | `b3d150be`: nine kinds gain `set_label`, owners name their parts; the role column (all 182 roles matched) 19 unnamed to 0 |
 | R-m-widgets-other-5 | S4 | T98.21 | fixed | `2376cc96`: `Toast::hit` frames `local` at the ×; the matrix's hit column, 570 to 0 |
 | R-m-shell-1 | S2 | T98.4 | fixed | `e55dd0f0`: `cursor` guarded, `resize`/`set_scale` guarded for their widget half; the sweep's escaped entries 3 to 0 of 47; panic-app site 13 live, both strategies |
