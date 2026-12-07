@@ -36,7 +36,7 @@ fn sheet() -> [Rule; 1] {
     [Rule::new(Selector::Kind("button"), Patch::new().width(Length::Fixed(80.0)).height(Length::Fixed(28.0)))]
 }
 
-// ---- site: paint_focus_ring ------------------------------------------
+// ---- site: focus_ring_of (the ring paint_focus_ring draws) ----------
 
 #[derive(StaticTree, Default)]
 #[widget(column, spacing = 4.0)]
