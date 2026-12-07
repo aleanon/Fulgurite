@@ -1432,6 +1432,19 @@ before it was applied (B1's `program.rs:1925–1931`, B3's
   hold the three mechanisms (`damage-covers-ink-is-box`,
   `-row-ink`, `-row-clamp`). `cmd_ink`'s match names every `Cmd`
   variant, so a new drawing command must say what it inks.
+- **And the live widget drive found what the gate is built not to see.**
+  T99.0's contract is one way, so `497ae718` passed it while taking a
+  node's ink without the clips it pushes around its own commands: a
+  repeater materialises rows past its box and clips them, so a change
+  of its own paint reported its whole window. `just widget-drive` read a
+  dragged DataGrid's thumb at **8.06x** its box and a Select's keyboard
+  walk at **5.93x** (bound 4.0), under every leg. `ink_from` now cuts each
+  command by the node's own clip stack, both read 1.00x again, and the
+  gate holds the other direction for this one mechanism: a long,
+  scrolled repeater whose own paint changes damages nothing outside its
+  box (0 px²; 14,000 px² under the injection, plant
+  `damage-covers-ink-clip`). Over-reporting in general stays the drive's
+  to bound.
 
 ## Appendix — every finding, its task and its status
 

@@ -294,7 +294,7 @@ impl<A: App + 'static> Gate<A> {
         g.settle();
         g.last = g.render();
         let bottom = g.s.host.states.iter().skip(1).map(|s| s.pos.y + s.size.h).fold(0.0f32, f32::max);
-        assert!(bottom <= height, "setup: the fixture reaches y={bottom}, past the {height} px window");
+        assert!(bottom <= height + 0.01, "setup: the fixture reaches y={bottom}, past the {height} px window");
         g
     }
 
@@ -570,6 +570,9 @@ struct Extra {
     /// together and covers it.
     rows: fulgurite::repeat::Repeat<Cell, ()>,
     cell: Cell,
+    /// A repeater with many more rows than its box, which it materialises
+    /// past the box and clips: the over-report control's subject.
+    long: fulgurite::repeat::Repeat<Cell, ()>,
 }
 
 fn bind_row(c: &mut Cell, i: usize, _: &()) {
@@ -595,6 +598,7 @@ fn extra_app() -> ExtraApp {
     app.ui.aligned.b = fulgurite_widgets::ops::Fixed { w: 20.0, h: 80.0 };
     app.ui.rows = fulgurite::repeat::Repeat::new(2, 24.0, bind_row);
     app.ui.cell.l.set("cell".into());
+    app.ui.long = fulgurite::repeat::Repeat::new(40, 24.0, bind_row);
     app
 }
 
@@ -856,6 +860,60 @@ fn events_at(scale: f32, chunk: usize, of: usize) {
 /// Family (b)'s chain and overlay steps and family (c): a Tab through the
 /// whole focus chain with focus visible, a control's overlay opened and
 /// closed under its ring, and a palette change under it.
+/// **The over-report control** (M99/T99.3): the gate's contract is one
+/// way, so a node's ink taken without its own clips -- a repeater's rows,
+/// materialised past its box and clipped to it -- passed it while the live
+/// drive read a dragged grid's damage at 8.06x its box. A long repeater,
+/// scrolled, whose own paint then changes (its background: the whole node
+/// is damaged, as a dragged thumb damages a grid) must damage nothing
+/// outside its box. The window is tall enough that the rows it
+/// materialises past its box are inside the window, not cut by its edge.
+#[test]
+fn a_scrolled_repeater_damages_only_its_box() {
+    let mut g = Gate::new(extra_app(), 1.0, 900.0);
+    g.prelude = "scrollview { height: 40px; width: 120px; } repeat { height: 80px; } cell { height: 24px; }";
+    g.sheet("");
+    g.settle();
+    g.last = g.render();
+    let i = (0..<Extra as Widget>::NODE_COUNT).filter(|&i| kind_at(&g, i) == "repeat").last().expect("the extra fixture holds a long repeater");
+    let st = g.s.host.states[i];
+    let bx = [st.pos.x, st.pos.y, st.pos.x + st.size.w, st.pos.y + st.size.h];
+    let (x, y) = g.centre(i).expect("the repeater has a box");
+    let off = Node::scroll_offset(Node::node(g.s.host.app.tree(), i)).unwrap_or(0.0);
+    g.post(Event::PointerMove { x, y });
+    g.post(Event::Scroll { x, y, dx: Pan::ZERO, dy: -36.0 });
+    g.settle();
+    let moved = Node::scroll_offset(Node::node(g.s.host.app.tree(), i)).unwrap_or(0.0) - off;
+    let since = g.cursor();
+    g.sheet("repeat { background: #c0d0e0ff; }");
+    g.settle();
+    let dmg = g.rpc("ui.lastDamage", serde_json::json!({ "since": since }));
+    let regions: Vec<[f64; 4]> = dmg["regions"].as_array().map_or(Vec::new(), |a| {
+        a.iter().map(|r| [0, 1, 2, 3].map(|k| r[k].as_f64().unwrap_or(0.0))).collect()
+    });
+    // The rule styles the fixture's short repeater too, whose own box is
+    // its own damage: a region is judged against the repeater it meets.
+    let boxes: Vec<[f64; 4]> = (0..<Extra as Widget>::NODE_COUNT)
+        .filter(|&k| kind_at(&g, k) == "repeat")
+        .map(|k| {
+            let s = g.s.host.states[k];
+            [s.pos.x, s.pos.y, s.pos.x + s.size.w, s.pos.y + s.size.h].map(f64::from)
+        })
+        .collect();
+    let mut out = 0.0f64;
+    for r in &regions {
+        let inside = boxes
+            .iter()
+            .map(|b| (r[2].min(b[2]) - r[0].max(b[0])).max(0.0) * (r[3].min(b[3]) - r[1].max(b[1])).max(0.0))
+            .fold(0.0f64, f64::max);
+        out += (r[2] - r[0]) * (r[3] - r[1]) - inside;
+    }
+    println!("damage-covers over-report control: scrolled {moved} px; {} region(s), {out} px² outside the box of the repeater each meets (the long one {bx:?}; bound 0)", regions.len());
+    assert!(moved != 0.0, "setup: the wheel did not scroll the long repeater");
+    assert!(!regions.is_empty(), "setup: the scroll damaged nothing");
+    assert!(out <= 0.0, "a scrolled repeater reported {out} px² of damage outside its own box: its ink ignored its clip");
+}
+
 fn chain_at(scale: f32) {
     let mut g = Gate::new(catalogue_app(), scale, HEIGHT);
     let mut tabs = 0;

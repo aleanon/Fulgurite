@@ -103,9 +103,40 @@ fn union(a: [f32; 4], b: [f32; 4]) -> [f32; 4] {
     [a[0].min(b[0]), a[1].min(b[1]), a[2].max(b[2]), a[3].max(b[3])]
 }
 
-/// The union of the ink of `list`'s commands from `from` on.
+/// The union of the ink of `list`'s commands from `from` on, each cut by
+/// the clips the node pushed around it. **The clips count** (M99/T99.3):
+/// a repeater materialises rows past its box and clips them to it, and a
+/// node's ink taken without its own clips reported a dragged grid's thumb
+/// at 8.06x its box (the live widget drive).
 fn ink_from(list: &fulgurite::DisplayList, from: usize) -> [f32; 4] {
-    list.cmds[from..].iter().filter_map(fulgurite::display::cmd_ink).fold(NO_INK, union)
+    use fulgurite::display::Cmd;
+    // Clips nest in the stream; a node pushes a handful at most, so a
+    // fixed stack and no allocation. Deeper than that is cut by the
+    // deepest it holds, which errs wide.
+    let mut stack = [NO_CLIP; 8];
+    let mut depth = 0usize;
+    let mut ink = NO_INK;
+    for c in &list.cmds[from..] {
+        match c {
+            Cmd::PushClip { rect } => {
+                let top = if depth == 0 { NO_CLIP } else { stack[(depth - 1).min(7)] };
+                if depth < 8 {
+                    stack[depth] = meet(top, *rect);
+                }
+                depth += 1;
+            }
+            Cmd::PopClip => depth = depth.saturating_sub(1),
+            _ => {
+                if let Some(r) = fulgurite::display::cmd_ink(c) {
+                    let r = if depth == 0 { r } else { meet(r, stack[(depth - 1).min(7)]) };
+                    if r[2] > r[0] && r[3] > r[1] {
+                        ink = union(ink, r);
+                    }
+                }
+            }
+        }
+    }
+    ink
 }
 
 /// [`Geom::clip`] for a node under no clipping ancestor.
