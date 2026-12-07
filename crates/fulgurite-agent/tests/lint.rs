@@ -64,7 +64,7 @@ impl Fixture {
 
     fn frame(&mut self) {
         pass::layout(&mut self.app, &self.styles, &mut self.states, self.view);
-        let mut tree = TreeMut::of_root(&mut self.app, &self.styles, &self.states);
+        let mut tree = TreeMut::of_root(&mut self.app, &self.styles, &self.states, None);
         self.agent.frame_done(&mut tree, fulgurite_agent::FrameTiming::passes(10, 10));
     }
 
@@ -255,7 +255,7 @@ fn w1003_fires_on_escape_without_clip() {
     }
     let mut agent = Agent::new();
     {
-        let mut tm = TreeMut::of_root(&mut app, &styles, &st);
+        let mut tm = TreeMut::of_root(&mut app, &styles, &st, None);
         agent.frame_done(&mut tm, fulgurite_agent::FrameTiming::passes(1, 1));
     }
     let tree = TreeRef::of_root(&app, &styles, &st);
@@ -321,7 +321,7 @@ fn findings_are_keyed_by_code_and_node_not_by_code_alone() {
 
     let mut agent = Agent::new();
     {
-        let mut tm = TreeMut::of_root(&mut app, &styles, &states);
+        let mut tm = TreeMut::of_root(&mut app, &styles, &states, None);
         agent.frame_done(&mut tm, fulgurite_agent::FrameTiming::passes(1, 1));
     }
     let tree = TreeRef::of_root(&app, &styles, &states);
@@ -417,7 +417,7 @@ where
     pass::layout(app, &styles, &mut st, VIEW);
     let mut agent = Agent::new();
     {
-        let mut tm = TreeMut::of_root(app, &styles, &st);
+        let mut tm = TreeMut::of_root(app, &styles, &st, None);
         agent.frame_done(&mut tm, fulgurite_agent::FrameTiming::passes(1, 1));
     }
     let tree = TreeRef::of_root(app, &styles, &st);
@@ -565,7 +565,7 @@ where
     pass::layout(app, &styles, &mut st, view);
     let mut agent = Agent::new();
     {
-        let mut tm = TreeMut::of_root(app, &styles, &st);
+        let mut tm = TreeMut::of_root(app, &styles, &st, None);
         agent.frame_done(&mut tm, fulgurite_agent::FrameTiming::passes(1, 1));
     }
     let tree = TreeRef::of_root(app, &styles, &st);
@@ -702,7 +702,7 @@ fn w1002_fires_on_a_node_placed_off_root() {
     f.states[badge].pos.y = 10_000.0;
     f.states[badge].size = fulgurite::Size { w: 8.0, h: 8.0 };
     {
-        let mut tree = TreeMut::of_root(&mut f.app, &f.styles, &f.states);
+        let mut tree = TreeMut::of_root(&mut f.app, &f.styles, &f.states, None);
         f.agent.frame_done(&mut tree, fulgurite_agent::FrameTiming::passes(1, 1));
     }
     let found: Vec<Value> = f.findings().into_iter().filter(|x| x["code"] == "W1002").collect();
@@ -959,7 +959,7 @@ fn strip_findings(page: &mut StripPage, sheet: &[fulgurite::style::Rule]) -> (Ve
     let strip = fulgurite::style::index_of_wid(StripPage::SUB_TABLE, "strip").expect("strip");
     let mut agent = Agent::new();
     {
-        let mut tm = TreeMut::of_root(page, &styles, &st);
+        let mut tm = TreeMut::of_root(page, &styles, &st, None);
         agent.frame_done(&mut tm, fulgurite_agent::FrameTiming::passes(1, 1));
     }
     let tree = TreeRef::of_root(page, &styles, &st);

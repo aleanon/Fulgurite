@@ -266,15 +266,28 @@ pub struct TreeMut<'a> {
     /// [`TreeMut::as_ref`], so this, not the dispatch view's, is the table
     /// a frame's signatures are painted with.
     pub fills: &'a [fulgurite::style::Fill],
+    /// **The focus ring this frame drew** — M99/T99.2 (R-n-agent-2,
+    /// `fulgurite::driver::focus_ring_of`), or `None` when it drew none.
+    /// The host paints it after the tree, from its input, overlays and
+    /// palette, none of which this view carries, so it is handed in: the
+    /// journal reports a change of it as a `"focusRing"` entry and damages
+    /// its old and new rects. **Not optional to pass**: a host that drew a
+    /// ring and passed `None` would report a frame whose ring moved as
+    /// unchanged, which is the defect this field closes.
+    pub ring: Option<fulgurite::driver::FocusRing>,
 }
 
 impl<'a> TreeMut<'a> {
+    /// The view over `root`, with the ring the frame drew (see
+    /// [`TreeMut::ring`]): `fulgurite::driver::focus_ring_of`'s answer for
+    /// a host that paints one, and `None` for one that paints no ring.
     pub fn of_root<W: Widget>(
         root: &'a mut W,
         styles: &'a [fulgurite::Style],
         states: &'a [NodeState],
+        ring: Option<fulgurite::driver::FocusRing>,
     ) -> Self {
-        TreeMut { root, table: W::SUB_TABLE, states, styles, seeds: W::SEEDS, fills: &[] }
+        TreeMut { root, table: W::SUB_TABLE, states, styles, seeds: W::SEEDS, fills: &[], ring }
     }
 
     /// The same view, carrying the frame's resolved fill table —
@@ -787,7 +800,7 @@ impl Agent {
             self.sized_for = key;
         }
         live_nodes_with(&*tree.root, tree.table, &self.sizes, &mut self.live);
-        let structural_reset = self.journal.record(self.frame, &tree.as_ref(), &self.live);
+        let structural_reset = self.journal.record(self.frame, &tree.as_ref(), &self.live, tree.ring);
         self.auditor.record(self.frame, tree, structural_reset, &self.live, host);
     }
 
@@ -2232,7 +2245,15 @@ impl Agent {
             .changed
             .iter()
             .map(|c| {
-                let mut o = self.node_ident(tree, c.idx);
+                // The focus ring is no node (M99/T99.2): an entry of its own
+                // kind, with no index, whose geometry is the ring's rect.
+                let mut o = if c.idx == journal::RING {
+                    let mut o = Map::new();
+                    o.insert("kind".into(), "focusRing".into());
+                    o
+                } else {
+                    self.node_ident(tree, c.idx)
+                };
                 o.insert("change".into(), change_kind(c).into());
                 o.insert(
                     "old".into(),

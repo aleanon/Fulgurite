@@ -94,7 +94,7 @@ fn run_a_frame() {
     let mut agent = Agent::new();
     // The journal (`ui.lastChange`) and the auditor (`ui.lint`) both run
     // here — the ambient per-frame work M23/P3 made unconditional.
-    let mut tree = TreeMut::of_root(&mut app, &styles, &states);
+    let mut tree = TreeMut::of_root(&mut app, &styles, &states, None);
     agent.frame_done(&mut tree, FrameTiming::passes(1000, 500));
 
     let tree = TreeRef::of_root(&app, &styles, &states);

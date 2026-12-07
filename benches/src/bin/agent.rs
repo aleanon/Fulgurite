@@ -93,12 +93,12 @@ fn k99() {
     pass::layout(&mut w, &sty, &mut st, ROOT_C);
     let mut agent = Agent::new();
     for _ in 0..3 {
-        let mut t = TreeMut::of_root(&mut w, &sty, &st);
+        let mut t = TreeMut::of_root(&mut w, &sty, &st, None);
         agent.frame_done(&mut t, fulgurite_agent::FrameTiming::passes(1, 1));
     }
     println!("K99.1: {} nodes, 64 shadowed, bordered panels each holding a ScrollView; load {}", K99::NODE_COUNT, benches::load1());
     bench_cpu("k99: frame_done per frame", 4_000, || {
-        let mut t = TreeMut::of_root(&mut w, &sty, &st);
+        let mut t = TreeMut::of_root(&mut w, &sty, &st, None);
         agent.frame_done(&mut t, fulgurite_agent::FrameTiming::passes(1, 1));
         1
     });
@@ -128,11 +128,11 @@ fn main() {
 
     let mut agent = Agent::new();
     {
-        let mut t = TreeMut::of_root(&mut w, &sty, &st);
+        let mut t = TreeMut::of_root(&mut w, &sty, &st, None);
         agent.frame_done(&mut t, fulgurite_agent::FrameTiming::passes(1, 1));
     }
     bench("frame_done (steady state)", 20_000, || {
-        let mut t = TreeMut::of_root(&mut w, &sty, &st);
+        let mut t = TreeMut::of_root(&mut w, &sty, &st, None);
         agent.frame_done(&mut t, fulgurite_agent::FrameTiming::passes(1, 1));
         1
     });
@@ -148,24 +148,24 @@ fn main() {
     pass::layout(&mut sw, &ssty, &mut sst, SHORT);
     let mut sagent = Agent::new();
     for _ in 0..3 {
-        let mut t = TreeMut::of_root(&mut sw, &ssty, &sst);
+        let mut t = TreeMut::of_root(&mut sw, &ssty, &sst, None);
         sagent.frame_done(&mut t, fulgurite_agent::FrameTiming::passes(1, 1));
     }
     println!("  ({} findings in the short viewport)", sagent.finding_count());
     bench("frame_done, short viewport", 5_000, || {
-        let mut t = TreeMut::of_root(&mut sw, &ssty, &sst);
+        let mut t = TreeMut::of_root(&mut sw, &ssty, &sst, None);
         sagent.frame_done(&mut t, fulgurite_agent::FrameTiming::passes(1, 1));
         1
     });
 
     // Allocations per steady-state frame_done. The claim is zero.
     for _ in 0..5 {
-        let mut t = TreeMut::of_root(&mut w, &sty, &st);
+        let mut t = TreeMut::of_root(&mut w, &sty, &st, None);
         agent.frame_done(&mut t, fulgurite_agent::FrameTiming::passes(1, 1));
     }
     let before = ALLOCS.load(Ordering::Relaxed);
     for _ in 0..100 {
-        let mut t = TreeMut::of_root(&mut w, &sty, &st);
+        let mut t = TreeMut::of_root(&mut w, &sty, &st, None);
         agent.frame_done(&mut t, fulgurite_agent::FrameTiming::passes(1, 1));
     }
     let per_frame = (ALLOCS.load(Ordering::Relaxed) - before) as f64 / 100.0;
@@ -174,7 +174,7 @@ fn main() {
     // And the loaded case, where the findings' text used to be built.
     let b2 = ALLOCS.load(Ordering::Relaxed);
     for _ in 0..100 {
-        let mut t = TreeMut::of_root(&mut sw, &ssty, &sst);
+        let mut t = TreeMut::of_root(&mut sw, &ssty, &sst, None);
         sagent.frame_done(&mut t, fulgurite_agent::FrameTiming::passes(1, 1));
     }
     println!(

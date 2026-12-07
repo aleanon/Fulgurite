@@ -91,11 +91,11 @@ fn per_frame(max_h: f32) -> (f64, usize) {
     // Past the journal's 256-frame ring, so the counted frames are the
     // ring's steady state -- pop one, push one -- and not its filling.
     for _ in 0..300 {
-        agent.frame_done(&mut TreeMut::of_root(&mut w, &sty, &st), FrameTiming::passes(1, 1));
+        agent.frame_done(&mut TreeMut::of_root(&mut w, &sty, &st, None), FrameTiming::passes(1, 1));
     }
     let before = ALLOCS.load(Ordering::Relaxed);
     for _ in 0..100 {
-        agent.frame_done(&mut TreeMut::of_root(&mut w, &sty, &st), FrameTiming::passes(1, 1));
+        agent.frame_done(&mut TreeMut::of_root(&mut w, &sty, &st, None), FrameTiming::passes(1, 1));
     }
     ((ALLOCS.load(Ordering::Relaxed) - before) as f64 / 100.0, agent.finding_count())
 }
@@ -116,7 +116,7 @@ fn per_changing_frame() -> (f64, usize) {
         w.a.a.l1.set(if f % 2 == 0 { "x" } else { "y" });
         pass::layout(&mut w, &sty, &mut st, view);
         let before = ALLOCS.load(Ordering::Relaxed);
-        agent.frame_done(&mut TreeMut::of_root(&mut w, &sty, &st), FrameTiming::passes(1, 1));
+        agent.frame_done(&mut TreeMut::of_root(&mut w, &sty, &st, None), FrameTiming::passes(1, 1));
         // Past the journal's 256-frame ring, as above.
         if f >= 300 {
             counted += ALLOCS.load(Ordering::Relaxed) - before;
@@ -124,7 +124,7 @@ fn per_changing_frame() -> (f64, usize) {
     }
     // The setup: the last frame did change something (`since` defaults
     // to the frame before the newest).
-    let tree = TreeMut::of_root(&mut w, &sty, &st);
+    let tree = TreeMut::of_root(&mut w, &sty, &st, None);
     let r = agent.dispatch(
         &tree.as_ref(),
         &serde_json::json!({"jsonrpc": "2.0", "id": 1, "method": "ui.lastChange", "params": {}}),

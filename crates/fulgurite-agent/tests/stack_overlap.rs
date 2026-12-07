@@ -66,7 +66,7 @@ fn codes<W: fulgurite::Node + Widget>(
 ) -> Vec<String> {
     let mut agent = Agent::new();
     {
-        let mut tree = TreeMut::of_root(app, styles, states);
+        let mut tree = TreeMut::of_root(app, styles, states, None);
         agent.frame_done(&mut tree, fulgurite_agent::FrameTiming::passes(10, 10));
     }
     let tree = TreeRef::of_root(app, styles, states);

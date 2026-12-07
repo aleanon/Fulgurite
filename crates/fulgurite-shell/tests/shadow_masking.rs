@@ -174,7 +174,7 @@ fn the_audit_alone_repairs_the_stale_cache() {
         let mut h: Host<LateApp, Incremental, I> = Host::new(LateApp::default(), 200, 80);
         let mut done = |h: &mut Host<LateApp, Incremental, I>| {
             if audit {
-                let mut tree = fulgurite_agent::TreeMut::of_root(h.app.tree_mut(), &h.styles, &h.states);
+                let mut tree = fulgurite_agent::TreeMut::of_root(h.app.tree_mut(), &h.styles, &h.states, None);
                 agent.frame_done(&mut tree, Default::default());
             }
         };
@@ -271,7 +271,7 @@ mod arms {
     fn arm_2_the_oracle_and_the_audit() {
         let mut agent = fulgurite_agent::Agent::new();
         let seen = arm("the oracle and the audit", &mut |h| {
-            let mut tree = fulgurite_agent::TreeMut::of_root(h.app.tree_mut(), &h.styles, &h.states);
+            let mut tree = fulgurite_agent::TreeMut::of_root(h.app.tree_mut(), &h.styles, &h.states, None);
             agent.frame_done(&mut tree, Default::default());
         });
         report("the oracle and the audit", &seen);

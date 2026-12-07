@@ -77,7 +77,7 @@ impl Fixture {
 
     fn frame(&mut self) {
         pass::layout(&mut self.app, &self.styles, &mut self.states, VIEW);
-        let mut tree = TreeMut::of_root(&mut self.app, &self.styles, &self.states).with_fills(&self.fills);
+        let mut tree = TreeMut::of_root(&mut self.app, &self.styles, &self.states, None).with_fills(&self.fills);
         self.agent.frame_done(&mut tree, fulgurite_agent::FrameTiming::passes(1000, 500));
     }
 

@@ -116,7 +116,7 @@ fn host<I: Invalidation + Default>(rules: &[Rule]) -> (Host<App, Incremental, I>
 }
 
 fn frame_done<I: Invalidation>(h: &mut Host<App, Incremental, I>, agent: &mut Agent) {
-    let mut t = TreeMut::of_root(h.app.tree_mut(), &h.styles, &h.states);
+    let mut t = TreeMut::of_root(h.app.tree_mut(), &h.styles, &h.states, None);
     agent.frame_done(&mut t, FrameTiming::passes(1, 1));
 }
 

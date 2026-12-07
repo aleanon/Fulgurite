@@ -510,11 +510,61 @@ pub fn paint_focus_ring<A: App>(
     palette: &Palette,
     out: &mut dyn Painter,
 ) {
-    if !input.focus_visible {
-        return;
+    if let Some(r) = focus_ring_of::<A>(tree, input, states, overlays, palette) {
+        r.paint(out);
     }
-    let Some(f) = input.focus else { return };
-    let Some(s) = states.get(f as usize) else { return };
+}
+
+/// **The focus ring a frame draws**, as data — M99/T99.2
+/// (`docs/plan-review-fixes-a78486f0.md`, R-n-agent-2): what
+/// [`paint_focus_ring`] strokes, so the agent's journal can compare two
+/// frames' rings without painting either. Logical pixels, as the tree's.
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub struct FocusRing {
+    /// The focused node it is drawn around.
+    pub node: u32,
+    /// Its outer edge; the stroke fills `width` inside it.
+    pub rect: crate::display::Rect,
+    /// What its clipping ancestors leave of the window, or `None` when no
+    /// ancestor clips it.
+    pub clip: Option<crate::display::Rect>,
+    pub color: crate::display::Color,
+    pub width: f32,
+    pub radius: f32,
+}
+
+impl FocusRing {
+    /// Stroke it, under its clip.
+    pub fn paint(&self, out: &mut dyn Painter) {
+        if let Some(c) = self.clip {
+            out.push_clip(c);
+        }
+        out.stroked_rect(self.rect, self.color, self.radius, self.width);
+        if self.clip.is_some() {
+            out.pop_clip();
+        }
+    }
+}
+
+/// **The ring [`paint_focus_ring`] draws, or `None` when it draws none**
+/// — M99/T99.2: focus not visible, no focus, a node with no ring
+/// (`focus_ring` 0) or no area ([`crate::ops::ring_of`]), a focused node
+/// outside the topmost non-passive overlay, or a clip that leaves nothing.
+/// The one function the driver paints from and the agent's journal
+/// compares, so the two cannot disagree about when a ring shows.
+pub fn focus_ring_of<A: App>(
+    tree: &A::Tree,
+    input: &InputState,
+    states: &[NodeState],
+    overlays: &impl OverlaySink,
+    palette: &Palette,
+) -> Option<FocusRing> {
+    if !input.focus_visible {
+        return None;
+    }
+    let f = input.focus?;
+    let s = states.get(f as usize)?;
+    let (rect, radius, width) = crate::ops::ring_of(s)?;
     let table = <A::Tree as Widget>::SUB_TABLE;
     // **The topmost non-passive overlay** — M96/T96.0, R-j-frame-2
     // (`pass::top_active`): a tooltip opens on its control's keyboard
@@ -522,7 +572,7 @@ pub fn paint_focus_ring<A: App>(
     // shown beside.
     if let Some(top) = pass::top_active(tree, states, overlays) {
         if !subtree_range(table, top.node as usize).contains(&(f as usize)) {
-            return;
+            return None;
         }
     }
     let mut clip: Option<crate::display::Rect> = None;
@@ -542,15 +592,12 @@ pub fn paint_focus_ring<A: App>(
             });
         }
     }
-    match clip {
-        None => crate::ops::focus_ring(s, palette.focus, out),
-        Some(c) if c[2] > c[0] && c[3] > c[1] => {
-            out.push_clip(c);
-            crate::ops::focus_ring(s, palette.focus, out);
-            out.pop_clip();
+    if let Some(c) = clip {
+        if !(c[2] > c[0] && c[3] > c[1]) {
+            return None;
         }
-        Some(_) => {}
     }
+    Some(FocusRing { node: f, rect, clip, color: palette.focus, width, radius })
 }
 
 /// Reborrow a [`Parts`] and the driver's marks as a hook's [`Cx`].

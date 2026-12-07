@@ -57,7 +57,7 @@ impl Fixture {
         pass::layout(&mut app, &styles, &mut states, VIEW);
         let mut agent = Agent::new();
         {
-            let mut tm = TreeMut::of_root(&mut app, &styles, &states);
+            let mut tm = TreeMut::of_root(&mut app, &styles, &states, None);
             agent.frame_done(&mut tm, fulgurite_agent::FrameTiming::passes(12_345, 6_789));
         }
         Fixture { app, states, styles, agent }
@@ -233,7 +233,7 @@ fn perf_reports_the_atlas_give_up_count() {
 
     let frames = [Some(0), Some(3), None];
     for g in frames {
-        let mut tm = TreeMut::of_root(&mut f.app, &f.styles, &f.states);
+        let mut tm = TreeMut::of_root(&mut f.app, &f.styles, &f.states, None);
         let t = fulgurite_agent::FrameTiming { atlas_give_ups: g, ..fulgurite_agent::FrameTiming::passes(1, 1) };
         f.agent.frame_done(&mut tm, t);
     }

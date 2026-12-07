@@ -32,7 +32,7 @@ fn a_wrong_case_kind_compiles_and_w1010_names_it() {
     let view = Constraints { min_w: 0.0, max_w: 400.0, min_h: 0.0, max_h: 300.0 };
     pass::layout(&mut ui, &styles, &mut states, view);
     let mut agent = Agent::new();
-    let mut tree = TreeMut::of_root(&mut ui, &styles, &states);
+    let mut tree = TreeMut::of_root(&mut ui, &styles, &states, None);
     agent.frame_done(&mut tree, fulgurite_agent::FrameTiming::passes(10, 10));
 
     let mut found = Vec::new();

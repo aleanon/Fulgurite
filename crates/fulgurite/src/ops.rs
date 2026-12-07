@@ -75,15 +75,25 @@ pub fn hide_subtree(st: &mut [NodeState], i: usize, limits: Constraints, count: 
 /// `input.focus`, whether focus is keyboard-visible, and the palette —
 /// draws it. A widget opts out with `Style::focus_ring == 0`.
 pub fn focus_ring(s: &crate::desc::NodeState, color: crate::display::Color, out: &mut dyn crate::Painter) {
+    if let Some((rect, radius, w)) = ring_of(s) {
+        out.stroked_rect(rect, color, radius, w);
+    }
+}
+
+/// **The ring [`focus_ring`] strokes around `s`**: its outer edge, radius
+/// and width, or `None` for a node with no ring or no area — M99/T99.2,
+/// so `driver::focus_ring_of` answers it as data. `stroked_rect` strokes
+/// *inside* its rect (T27.1), so the rect is the ring's outer edge and the
+/// stroke fills `[gap, gap + w]`.
+#[inline]
+pub fn ring_of(s: &crate::desc::NodeState) -> Option<(crate::display::Rect, f32, f32)> {
     if s.focus_ring == 0 || s.size.w <= 0.0 || s.size.h <= 0.0 {
-        return;
+        return None;
     }
     let (w, gap) = (s.focus_ring as f32, FOCUS_GAP);
     let r = rect_of(s);
     let o = gap + w;
-    // `stroked_rect` strokes *inside* its rect (T27.1), so the rect is
-    // the ring's outer edge and the stroke fills `[gap, gap + w]`.
-    out.stroked_rect([r[0] - o, r[1] - o, r[2] + o, r[3] + o], color, s.radius + o, w);
+    Some(([r[0] - o, r[1] - o, r[2] + o, r[3] + o], s.radius + o, w))
 }
 
 /// The transparent space between a control and its focus ring, so a

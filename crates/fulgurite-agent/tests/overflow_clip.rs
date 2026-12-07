@@ -128,7 +128,7 @@ fn session(o: Overflow) -> (Host<App>, Agent) {
 }
 
 fn frame_done(h: &mut Host<App>, agent: &mut Agent) {
-    let mut t = TreeMut::of_root(h.app.tree_mut(), &h.styles, &h.states);
+    let mut t = TreeMut::of_root(h.app.tree_mut(), &h.styles, &h.states, None);
     agent.frame_done(&mut t, FrameTiming::passes(1, 1));
 }
 

@@ -33,7 +33,7 @@ const VIEW: Constraints = Constraints { min_w: 0.0, max_w: 200.0, min_h: 0.0, ma
 
 fn frame(app: &mut Bar, st: &mut [NodeState; Bar::NODE_COUNT], styles: &[Style], agent: &mut Agent) {
     pass::layout(app, styles, st, VIEW);
-    let mut t = TreeMut::of_root(app, styles, st);
+    let mut t = TreeMut::of_root(app, styles, st, None);
     agent.frame_done(&mut t, fulgurite_agent::FrameTiming::passes(1000, 500));
 }
 

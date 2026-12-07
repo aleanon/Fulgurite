@@ -52,7 +52,7 @@ impl Fixture {
     /// Lay out and record one frame.
     fn frame(&mut self) {
         pass::layout(&mut self.app, &self.styles, &mut self.states, VIEW);
-        let mut tree = TreeMut::of_root(&mut self.app, &self.styles, &self.states);
+        let mut tree = TreeMut::of_root(&mut self.app, &self.styles, &self.states, None);
         self.agent.frame_done(&mut tree, fulgurite_agent::FrameTiming::passes(1000, 500));
     }
 
@@ -165,7 +165,7 @@ fn structural_change_resets_the_baseline() {
     let osty = pass::default_styles(&other);
     pass::layout(&mut other, &osty, &mut ost, VIEW);
     {
-        let mut otree = TreeMut::of_root(&mut other, &osty, &ost);
+        let mut otree = TreeMut::of_root(&mut other, &osty, &ost, None);
         f.agent.frame_done(&mut otree, fulgurite_agent::FrameTiming::passes(1, 1));
     }
 

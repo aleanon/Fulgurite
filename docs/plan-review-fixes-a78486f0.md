@@ -1446,6 +1446,23 @@ before it was applied (B1's `program.rs:1925–1931`, B3's
   `damage-covers-ink-clip`). Over-reporting in general stays the drive's
   to bound.
 
+- **T99.2's three departures.** (1) `ui.lastChange`'s answer gains an
+  entry kind (`"focusRing"`, no `index`), and **the agent's JSON has no
+  wire version to move**: the plan's "if the answer's shape changes, the
+  wire version moves" has nothing to apply to, and every consumer
+  (`harness.py`'s `mine`, which reads `index` with a default of -1, and
+  the agent's tests) accepts an entry without one. (2) The drive
+  harness's `"focusRing"` region is **not built**: each of the seven
+  `visible=False` actions is now judged by the harness itself (a ring
+  change over the widget fails the declaration by name, printed "focus
+  ring: N change(s) over the widget ... (bound 0 for visible=False)"),
+  and the live drive measured 0 for every one, so no action re-declares
+  `visible=True`, and a region with no user would be a declared
+  attribute nobody reads. (3) `TreeMut::of_root` takes the ring as a
+  fourth argument rather than a field set afterwards, so every call site
+  (55: the session, which passes `driver::focus_ring_of`'s answer, and
+  benches and tests, which draw no ring and pass `None`) had to say.
+
 ## Appendix — every finding, its task and its status
 
 <!-- ledger:start -->

@@ -43,11 +43,11 @@ macro_rules! nested {
             fulgurite_agent::live_nodes(&ui, table, &mut live);
 
             let mut agent = Agent::new();
-            agent.frame_done(&mut TreeMut::of_root(&mut ui, &styles, &states), FrameTiming::default());
+            agent.frame_done(&mut TreeMut::of_root(&mut ui, &styles, &states, None), FrameTiming::default());
             let since = agent.frame;
             $label(&mut ui).set("world".into());
             pass::layout(&mut ui, &styles, &mut states, VIEW);
-            agent.frame_done(&mut TreeMut::of_root(&mut ui, &styles, &states), FrameTiming::default());
+            agent.frame_done(&mut TreeMut::of_root(&mut ui, &styles, &states, None), FrameTiming::default());
             let tree = TreeRef::of_root(&ui, &styles, &states);
             let r = agent.dispatch(
                 &tree,

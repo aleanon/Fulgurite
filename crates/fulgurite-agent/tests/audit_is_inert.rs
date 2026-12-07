@@ -78,7 +78,7 @@ impl Fixture {
     }
 
     fn observe(&mut self) {
-        let mut tree = TreeMut::of_root(&mut self.ui, &self.styles, &self.st);
+        let mut tree = TreeMut::of_root(&mut self.ui, &self.styles, &self.st, None);
         self.agent.frame_done(&mut tree, fulgurite_agent::FrameTiming::passes(1, 1));
     }
 }
@@ -314,11 +314,11 @@ mod bounded {
             // The window's order: frame, then the agent, then the next
             // input, then the next frame.
             {
-                let mut t = TreeMut::of_root(e.app.tree_mut(), &e.styles, &e.states);
+                let mut t = TreeMut::of_root(e.app.tree_mut(), &e.styles, &e.states, None);
                 ae.frame_done(&mut t, FrameTiming::passes(1, 1));
             }
             {
-                let mut t = TreeMut::of_root(b.app.tree_mut(), &b.styles, &b.states);
+                let mut t = TreeMut::of_root(b.app.tree_mut(), &b.styles, &b.states, None);
                 ab.frame_done(&mut t, FrameTiming::passes(1, 1));
             }
             // An unrelated hover, alternating so each frame moves it.

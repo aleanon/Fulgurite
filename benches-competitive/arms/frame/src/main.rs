@@ -412,7 +412,7 @@ fn main() {
             list.clear();
             pass::paint(&ui, &st, &mut list);
             {
-                let mut tree = fulgurite_agent::TreeMut::of_root(&mut ui, &styles, &st);
+                let mut tree = fulgurite_agent::TreeMut::of_root(&mut ui, &styles, &st, None);
                 agent.frame_done(&mut tree, fulgurite_agent::FrameTiming::passes(0, 0));
             }
             best_obs = best_obs.min(t.elapsed().as_secs_f64() * 1e6);

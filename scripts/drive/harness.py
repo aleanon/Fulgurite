@@ -866,6 +866,23 @@ def run_widget(c: AgentClient, widget: str, sel: str, actions: list[Action],
             out.append(f"      pixels: {_region_name(a.region)}'s "
                        f"{pix_before.get('pixels')} px changed")
 
+        # (2c) **An invisible action moved no ring over its widget**
+        # (M99/T99.2, R-n-agent-2): the host's focus ring is drawn around
+        # the widget and the journal reports it as a `"focusRing"` entry,
+        # with no index, so `visible=False` is a measured claim about it
+        # too. A ring that changed over the widget is a consequence that
+        # shows: such an action is re-declared visible instead.
+        rings = [ch for ch in changed if ch.get("kind") == "focusRing"]
+        over = [ch for ch in rings
+                if any(k in ch and _overlaps(_rect(ch[k]), box) for k in ("old", "new"))]
+        if a.visible is False:
+            out.append(f"      focus ring: {len(over)} change(s) over the widget, "
+                       f"{len(rings)} in the frame (bound 0 for visible=False)")
+            if over:
+                raise Failed(
+                    f"{widget}/{a.name}: declared visible=False, but the focus ring over "
+                    f"it changed ({over[0].get('old')} -> {over[0].get('new')}): that shows")
+
         # **Damage is the widget's own business.** Bounded against the
         # region that covers it, not against the frame's bounding box —
         # the showcase legitimately damages its readout at the same time,

@@ -112,7 +112,7 @@ fn the_audit_changes_nothing_the_next_paint_draws() {
     let before = paint(&f);
     let mut agent = Agent::new();
     {
-        let mut tree = TreeMut::of_root(&mut f.page, &f.styles, &f.st);
+        let mut tree = TreeMut::of_root(&mut f.page, &f.styles, &f.st, None);
         agent.frame_done_measured(&mut tree, fulgurite_agent::FrameTiming::default(), &mut Monospace, 1.0);
     }
     // No layout here: this is the frame `Boundaries` skips.
@@ -135,7 +135,7 @@ fn a_press_inside_the_text_places_the_caret_after_the_audit() {
     let mut f = fixture();
     let mut agent = Agent::new();
     {
-        let mut tree = TreeMut::of_root(&mut f.page, &f.styles, &f.st);
+        let mut tree = TreeMut::of_root(&mut f.page, &f.styles, &f.st, None);
         agent.frame_done_measured(&mut tree, fulgurite_agent::FrameTiming::default(), &mut Monospace, 1.0);
     }
     let i = index("field");
@@ -188,7 +188,7 @@ fn the_audit_keeps_a_touch_frames_rows() {
     let mut agent = Agent::new();
     agent.set_density(fulgurite::cx::TOUCH_DENSITY);
     {
-        let mut tree = TreeMut::of_root(&mut rows, &styles, &st);
+        let mut tree = TreeMut::of_root(&mut rows, &styles, &st, None);
         agent.frame_done_measured(&mut tree, fulgurite_agent::FrameTiming::default(), &mut Monospace, 1.0);
     }
     let after = paint(&rows, &st);
@@ -249,7 +249,7 @@ fn the_audit_keeps_a_dark_frames_selection() {
     let mut agent = Agent::new();
     agent.set_palette(dark);
     {
-        let mut tree = TreeMut::of_root(&mut page, &styles, &st);
+        let mut tree = TreeMut::of_root(&mut page, &styles, &st, None);
         agent.frame_done_measured(&mut tree, fulgurite_agent::FrameTiming::default(), &mut Monospace, 1.0);
     }
     let after = paint(&page, &st);

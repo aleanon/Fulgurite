@@ -97,7 +97,7 @@ impl Fixture {
 
     fn frame(&mut self) {
         pass::layout(&mut self.app, &self.styles, &mut self.states, VIEW);
-        let mut tree = TreeMut::of_root(&mut self.app, &self.styles, &self.states);
+        let mut tree = TreeMut::of_root(&mut self.app, &self.styles, &self.states, None);
         self.agent.frame_done(&mut tree, fulgurite_agent::FrameTiming::passes(1000, 500));
     }
 
@@ -376,7 +376,7 @@ impl CutFixture {
 
     fn frame(&mut self) {
         pass::layout(&mut self.app, &self.styles, &mut self.states, VIEW);
-        let mut tree = TreeMut::of_root(&mut self.app, &self.styles, &self.states);
+        let mut tree = TreeMut::of_root(&mut self.app, &self.styles, &self.states, None);
         self.agent.frame_done(&mut tree, fulgurite_agent::FrameTiming::passes(1000, 500));
     }
 
@@ -504,7 +504,7 @@ mod shader {
     }
 
     fn observe<I: Invalidation>(h: &mut Host<Shaded, Incremental, I>, agent: &mut Agent) {
-        let mut t = TreeMut::of_root(h.app.tree_mut(), &h.styles, &h.states);
+        let mut t = TreeMut::of_root(h.app.tree_mut(), &h.styles, &h.states, None);
         agent.frame_done(&mut t, FrameTiming::passes(1, 1));
     }
 
@@ -627,7 +627,7 @@ mod shader {
         let mut h: Host<Plain, Incremental, Boundaries<256>> = Host::new(p, 320, 200);
         let mut agent = Agent::new();
         let observe = |h: &mut Host<Plain, Incremental, Boundaries<256>>, agent: &mut Agent| {
-            let mut t = TreeMut::of_root(h.app.tree_mut(), &h.styles, &h.states);
+            let mut t = TreeMut::of_root(h.app.tree_mut(), &h.styles, &h.states, None);
             agent.frame_done(&mut t, FrameTiming::passes(1, 1));
         };
         for _ in 0..2 {

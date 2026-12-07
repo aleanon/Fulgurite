@@ -59,7 +59,7 @@ fn findings<W: Widget + fulgurite::widget::Node + Default>() -> Vec<Value> {
     pass::layout(&mut app, &styles, &mut states, VIEW);
     let mut agent = Agent::new();
     {
-        let mut tree = TreeMut::of_root(&mut app, &styles, &states);
+        let mut tree = TreeMut::of_root(&mut app, &styles, &states, None);
         agent.frame_done(&mut tree, fulgurite_agent::FrameTiming::passes(1000, 500));
     }
     let tree = TreeRef::of_root(&app, &styles, &states);

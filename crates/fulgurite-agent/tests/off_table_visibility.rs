@@ -52,7 +52,7 @@ fn lint_codes_in<T: Widget + fulgurite::widget::Node>(
 
     let mut agent = Agent::new();
     {
-        let mut tree = TreeMut::of_root(ui, &styles, &st);
+        let mut tree = TreeMut::of_root(ui, &styles, &st, None);
         agent.frame_done(&mut tree, fulgurite_agent::FrameTiming::passes(1, 1));
     }
     let tree = TreeRef::of_root(ui, &styles, &st);

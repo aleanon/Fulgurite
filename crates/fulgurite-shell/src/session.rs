@@ -1397,9 +1397,13 @@ impl<A: App + 'static, P: RecoverPolicy, I: Invalidation, R: Retention> Session 
                 // And under its palette (M64/T64.12): `Selectable` reads
                 // its highlight's role at layout.
                 agent.set_palette(*h.palette());
+                // M99/T99.2: the ring the frame drew, from the function
+                // the driver drew it with, so the journal reports a change
+                // of it (R-n-agent-2).
+                let ring = fulgurite::driver::focus_ring_of::<A>(h.app.tree(), &h.input, &h.states, &h.driver.overlays, h.palette());
                 // M82/T82.3: the journal paints leaves into its own list,
                 // so it is handed the table the frame resolved.
-                let mut tree = fulgurite_agent::TreeMut::of_root(h.app.tree_mut(), &h.styles, &h.states)
+                let mut tree = fulgurite_agent::TreeMut::of_root(h.app.tree_mut(), &h.styles, &h.states, ring)
                     .with_fills(&h.list.fills);
                 // The measure the host laid out with, so the audit's
                 // re-layout leaves every widget as the frame did (M57/A3)

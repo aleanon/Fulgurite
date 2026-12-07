@@ -91,90 +91,7 @@ const CEILING: usize = 90;
 /// step ran and missed nothing fails too, so a fix removes its entries; and
 /// [`known_entries_name_real_steps`] refuses one naming a step or a kind
 /// the gate does not have.
-const KNOWN: &[(&str, &str, u8, &str)] = &[
-    ("Action:Focus", "bottomnav", 3, "R-n-agent-2"),
-    ("Action:Focus", "button", 3, "R-n-agent-2"),
-    ("Action:Focus", "checkbox", 3, "R-n-agent-2"),
-    ("Action:Focus", "collapsible", 3, "R-n-agent-2"),
-    ("Action:Focus", "colorpicker", 3, "R-n-agent-2"),
-    ("Action:Focus", "datepicker", 3, "R-n-agent-2"),
-    ("Action:Focus", "filepicker", 3, "R-n-agent-2"),
-    ("Action:Focus", "menubar", 3, "R-n-agent-2"),
-    ("Action:Focus", "numberinput", 3, "R-n-agent-2"),
-    ("Action:Focus", "radio", 3, "R-n-agent-2"),
-    ("Action:Focus", "rangeslider", 3, "R-n-agent-2"),
-    ("Action:Focus", "searchinput", 3, "R-n-agent-2"),
-    ("Action:Focus", "slider", 3, "R-n-agent-2"),
-    ("Action:Focus", "switch", 3, "R-n-agent-2"),
-    ("Action:Focus", "tabs", 3, "R-n-agent-2"),
-    ("Action:Focus", "textarea", 3, "R-n-agent-2"),
-    ("Action:Focus", "textinput", 3, "R-n-agent-2"),
-    ("Action:Focus", "timepicker", 3, "R-n-agent-2"),
-    ("Action:Focus", "videotrack", 3, "R-n-agent-2"),
-    ("Action:Focus:chain", "colorpicker", 3, "R-n-agent-2"),
-    ("Key:Backspace", "searchinput", 3, "R-n-agent-2"),
-    ("Key:Backspace", "textinput", 3, "R-n-agent-2"),
-    ("Key:Delete", "searchinput", 3, "R-n-agent-2"),
-    ("Key:Delete", "textinput", 3, "R-n-agent-2"),
-    ("Key:Down", "button", 3, "R-n-agent-2"),
-    ("Key:Down", "checkbox", 3, "R-n-agent-2"),
-    ("Key:Down", "collapsible", 3, "R-n-agent-2"),
-    ("Key:Down", "colorpicker", 3, "R-n-agent-2"),
-    ("Key:Down", "datepicker", 3, "R-n-agent-2"),
-    ("Key:Down", "filepicker", 3, "R-n-agent-2"),
-    ("Key:Down", "menubar", 3, "R-n-agent-2"),
-    ("Key:Down", "radio", 3, "R-n-agent-2"),
-    ("Key:Down", "switch", 3, "R-n-agent-2"),
-    ("Key:Down", "timepicker", 3, "R-n-agent-2"),
-    ("Key:Enter", "colorpicker", 3, "R-n-agent-2"),
-    ("Key:Enter", "datepicker", 3, "R-n-agent-2"),
-    ("Key:Enter", "filepicker", 3, "R-n-agent-2"),
-    ("Key:Enter", "menubar", 3, "R-n-agent-2"),
-    ("Key:Enter", "textinput", 3, "R-n-agent-2"),
-    ("Key:Enter", "timepicker", 3, "R-n-agent-2"),
-    ("Key:Enter:overlay", "colorpicker", 3, "R-n-agent-2"),
-    ("Key:Escape:overlay", "colorpicker", 3, "R-n-agent-2"),
-    ("Key:Left", "button", 3, "R-n-agent-2"),
-    ("Key:Left", "checkbox", 3, "R-n-agent-2"),
-    ("Key:Left", "collapsible", 3, "R-n-agent-2"),
-    ("Key:Left", "radio", 3, "R-n-agent-2"),
-    ("Key:Left", "switch", 3, "R-n-agent-2"),
-    ("Key:Right", "button", 3, "R-n-agent-2"),
-    ("Key:Right", "checkbox", 3, "R-n-agent-2"),
-    ("Key:Right", "radio", 3, "R-n-agent-2"),
-    ("Key:Right", "switch", 3, "R-n-agent-2"),
-    ("Key:Space", "colorpicker", 3, "R-n-agent-2"),
-    ("Key:Space", "datepicker", 3, "R-n-agent-2"),
-    ("Key:Space", "filepicker", 3, "R-n-agent-2"),
-    ("Key:Space", "menubar", 3, "R-n-agent-2"),
-    ("Key:Space", "timepicker", 3, "R-n-agent-2"),
-    ("Key:Tab", "bottomnav", 3, "R-n-agent-2"),
-    ("Key:Tab", "button", 3, "R-n-agent-2"),
-    ("Key:Tab", "checkbox", 3, "R-n-agent-2"),
-    ("Key:Tab", "collapsible", 3, "R-n-agent-2"),
-    ("Key:Tab", "colorpicker", 3, "R-n-agent-2"),
-    ("Key:Tab", "datepicker", 3, "R-n-agent-2"),
-    ("Key:Tab", "filepicker", 3, "R-n-agent-2"),
-    ("Key:Tab", "menubar", 3, "R-n-agent-2"),
-    ("Key:Tab", "numberinput", 3, "R-n-agent-2"),
-    ("Key:Tab", "radio", 3, "R-n-agent-2"),
-    ("Key:Tab", "searchinput", 3, "R-n-agent-2"),
-    ("Key:Tab", "slider", 3, "R-n-agent-2"),
-    ("Key:Tab", "switch", 3, "R-n-agent-2"),
-    ("Key:Tab", "tabs", 3, "R-n-agent-2"),
-    ("Key:Tab", "textarea", 3, "R-n-agent-2"),
-    ("Key:Tab", "textinput", 3, "R-n-agent-2"),
-    ("Key:Tab", "timepicker", 3, "R-n-agent-2"),
-    ("Key:Tab", "videotrack", 3, "R-n-agent-2"),
-    ("Key:Tab:chain", "Ui", 3, "R-n-agent-2"),
-    ("Key:Up", "button", 3, "R-n-agent-2"),
-    ("Key:Up", "checkbox", 3, "R-n-agent-2"),
-    ("Key:Up", "radio", 3, "R-n-agent-2"),
-    ("Key:Up", "switch", 3, "R-n-agent-2"),
-    ("Key:Up", "textinput", 3, "R-n-agent-2"),
-    ("Text", "searchinput", 3, "R-n-agent-2"),
-    ("Text", "textinput", 3, "R-n-agent-2"),
-];
+const KNOWN: &[(&str, &str, u8, &str)] = &[];
 
 /// Per (step, kind): pixels changed, pixels missed, and the physical box
 /// of the missed ones.
@@ -860,6 +777,40 @@ fn events_at(scale: f32, chunk: usize, of: usize) {
 /// Family (b)'s chain and overlay steps and family (c): a Tab through the
 /// whole focus chain with focus visible, a control's overlay opened and
 /// closed under its ring, and a palette change under it.
+/// T99.2's control, both directions: Tabs that move a drawn ring report a
+/// `"focusRing"` entry, and the same Tabs with every kind's `focus-ring` at
+/// 0 (nothing drawn) report none, so the entry is the ring and not the Tab.
+fn ring_entries(zero: bool) -> (usize, usize) {
+    let mut g = Gate::new(catalogue_app(), 1.0, HEIGHT);
+    if zero {
+        let sheet: String = g.kinds().iter().map(|(k, _)| format!("{k} {{ focus-ring: 0px; }}\n")).collect();
+        g.sheet(&sheet);
+        g.settle();
+    }
+    let since = g.cursor();
+    let mut moved = 0;
+    for _ in 0..6 {
+        let before = g.s.host.input.focus;
+        g.post(Event::Key { key: Key::Tab, down: true });
+        g.post(Event::Key { key: Key::Tab, down: false });
+        g.settle();
+        moved += usize::from(g.s.host.input.focus != before && g.s.host.input.focus_visible);
+    }
+    let changes = g.rpc("ui.lastChange", serde_json::json!({ "since": since }));
+    let rings = changes["changed"].as_array().map_or(0, |a| a.iter().filter(|c| c["kind"] == "focusRing").count());
+    (moved, rings)
+}
+
+#[test]
+fn a_ring_is_reported_only_when_drawn() {
+    let (moved, drawn) = ring_entries(false);
+    let (moved0, undrawn) = ring_entries(true);
+    println!("damage-covers ring control: {moved} visible focus moves -> {drawn} focusRing entries (bound >= 1); with focus-ring 0, {moved0} moves -> {undrawn} (bound 0)");
+    assert!(moved >= 1 && moved0 >= 1, "setup: the Tabs moved no visible focus ({moved}, {moved0})");
+    assert!(drawn >= 1, "a drawn ring that moved was not reported");
+    assert_eq!(undrawn, 0, "a ring drawn at width 0 was reported as a change");
+}
+
 /// **The over-report control** (M99/T99.3): the gate's contract is one
 /// way, so a node's ink taken without its own clips -- a repeater's rows,
 /// materialised past its box and clipped to it -- passed it while the live

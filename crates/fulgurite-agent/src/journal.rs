@@ -40,12 +40,12 @@
 //! whole widget catalogue, every `.lss` property and every event kind, at
 //! scales 1 and 2, by `crates/fulgurite-shell/tests/damage_covers.rs`,
 //! which compares full renders of the window and not this file's own
-//! account of itself. **It does not hold yet**: that gate's `KNOWN` list
-//! names every member it found red, each with its finding (-2, the focus
-//! ring). R-n-agent-1, a container signed by fields rather than by its
-//! paint, is fixed (M99/T99.1), and -3, damage taken from the box rather
-//! than from what the commands ink ([`fulgurite::display::cmd_ink`]), by
-//! M99/T99.3.
+//! account of itself. Its three findings are fixed: a container signed by
+//! fields rather than by its paint (R-n-agent-1, M99/T99.1), the focus
+//! ring the host draws reported by no one (-2, M99/T99.2: a [`RING`]
+//! change, from `TreeMut::ring`), and damage taken from the box rather than
+//! from what the commands ink (-3, M99/T99.3,
+//! [`fulgurite::display::cmd_ink`]); that gate's `KNOWN` list is empty.
 
 use std::collections::VecDeque;
 
@@ -174,6 +174,26 @@ impl Geom {
     }
 }
 
+/// The [`Change::idx`] of the focus ring's pseudo-change — M99/T99.2
+/// (R-n-agent-2): the ring is drawn by the host after the tree, around the
+/// focused node, so it is no table index; `ui.lastChange` reports it as an
+/// entry of kind `"focusRing"` with no index.
+pub(crate) const RING: u32 = u32::MAX;
+
+/// The ring as the journal compares it: its rect as the box and the ink,
+/// under its clip. No ring inks nothing.
+fn ring_geom(r: Option<fulgurite::driver::FocusRing>) -> Geom {
+    match r {
+        None => Geom::default(),
+        Some(r) => Geom {
+            size: Size { w: r.rect[2] - r.rect[0], h: r.rect[3] - r.rect[1] },
+            pos: Point { x: r.rect[0], y: r.rect[1] },
+            clip: r.clip.unwrap_or(NO_CLIP),
+            ink: r.rect,
+        },
+    }
+}
+
 /// One node's change within one frame.
 pub(crate) struct Change {
     pub idx: u32,
@@ -292,6 +312,8 @@ pub(crate) struct Journal {
     rows: Vec<RowSig>,
     next_bands: Vec<Bands>,
     next_rows: Vec<RowSig>,
+    /// The focus ring the baseline frame drew (M99/T99.2).
+    ring: Option<fulgurite::driver::FocusRing>,
 }
 
 /// Cheap structural identity of a table: shape only, no state. Detects a
@@ -613,7 +635,12 @@ impl Journal {
     /// a reload address different nodes).
     /// `live` is `crate::live_nodes_with`'s answer for this frame, which
     /// `Agent` keeps and shares with the auditor (M48/T48.8).
-    pub fn record(&mut self, frame: u64, tree: &TreeRef, live: &[bool]) -> bool {
+    ///
+    /// `ring` is the focus ring the frame drew (`TreeMut::ring`): a change
+    /// of it is recorded as a [`RING`] change, keyed on everything it is
+    /// drawn from (its node, whether it shows, its rect, clip, colour,
+    /// width and radius).
+    pub fn record(&mut self, frame: u64, tree: &TreeRef, live: &[bool], ring: Option<fulgurite::driver::FocusRing>) -> bool {
         // Measured into the retained buffers, then swapped with the
         // baseline — so the two Vecs alternate roles instead of one pair
         // being allocated and the other dropped every frame.
@@ -637,6 +664,7 @@ impl Journal {
             let reset = self.seeded;
             self.push(FrameRecord { frame, reset, len: 0 });
             self.fingerprint = fp;
+            self.ring = ring;
             core::mem::swap(&mut self.geom, &mut geom);
             core::mem::swap(&mut self.sums, &mut sums);
             core::mem::swap(&mut self.paints, &mut paints);
@@ -674,6 +702,22 @@ impl Journal {
                     },
                 });
             }
+        }
+        if ring != self.ring {
+            let (old, new) = (ring_geom(self.ring), ring_geom(ring));
+            let moved = old != new;
+            len += 1;
+            self.changes.push_back(Change {
+                idx: RING,
+                old,
+                new,
+                geometry: moved,
+                // The same rect in another colour, width or radius.
+                content: !moved,
+                paints: true,
+                rows: None,
+            });
+            self.ring = ring;
         }
         self.push(FrameRecord { frame, reset: false, len });
         core::mem::swap(&mut self.geom, &mut geom);

@@ -66,7 +66,7 @@ impl Fixture {
         ];
         fulgurite::style::cascade_deep(&mut self.app, Stylesheet::new(&sheet), &mut self.styles);
         fulgurite::pass::layout(&mut self.app, &self.styles, &mut self.states, VIEW);
-        let mut tree = TreeMut::of_root(&mut self.app, &self.styles, &self.states);
+        let mut tree = TreeMut::of_root(&mut self.app, &self.styles, &self.states, None);
         self.agent.frame_done(&mut tree, fulgurite_agent::FrameTiming::passes(1000, 500));
     }
 

@@ -177,6 +177,10 @@ dev-shape:
     cargo test -p fulgurite-widgets --features fulgurite/opacity --test style_reads
     cargo test -p fulgurite-shell --features fulgurite/opacity --test opacity_paint
     cargo test -p fulgurite-agent --features fulgurite/opacity --test opacity_journal --test overflow_clip
+    # M99/T99.0: the damage gate's `margin`, `opacity` and `align-self`
+    # steps, which the workspace run above judges exempt, without the
+    # features that apply them.
+    cargo test -p fulgurite-shell --features agent,fonts,fulgurite/margin,fulgurite/opacity --test damage_covers
     # M91/T91.3: what a relayout between frames hides from the oracle, in
     # three arms, and the ground truth without it.
     cargo test -p fulgurite-shell --features shadow-oracle,agent,fonts --test shadow_masking

@@ -31,13 +31,13 @@ fn choosing_a_colour_is_a_change_on_the_picker() {
     let mut states = vec![NodeState::default(); Ui::NODE_COUNT];
     pass::layout(&mut ui, &styles, &mut states, VIEW);
     let mut agent = Agent::new();
-    agent.frame_done(&mut TreeMut::of_root(&mut ui, &styles, &states), FrameTiming::default());
+    agent.frame_done(&mut TreeMut::of_root(&mut ui, &styles, &states, None), FrameTiming::default());
     let since = agent.frame;
 
     let before = ui.pick.pad.content.color;
     ui.pick.pad.content.color = before + 3;
     pass::layout(&mut ui, &styles, &mut states, VIEW);
-    agent.frame_done(&mut TreeMut::of_root(&mut ui, &styles, &states), FrameTiming::default());
+    agent.frame_done(&mut TreeMut::of_root(&mut ui, &styles, &states, None), FrameTiming::default());
 
     let tree = TreeRef::of_root(&ui, &styles, &states);
     let r = agent.dispatch(

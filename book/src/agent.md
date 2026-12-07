@@ -235,7 +235,10 @@ seen, since they are off the table and wired by their bind (M92/T92.99).
 ## What changed, and what it damaged
 
 `ui.lastChange` answers which nodes moved or repainted since a frame;
-`ui.lastDamage` answers what that costs in pixels.
+`ui.lastDamage` answers what that costs in pixels. The focus ring the host
+draws around the focused control is no node, so a change of it is an
+entry of kind `"focusRing"` with no `index`, and its old and new rects are
+damage (M99/T99.2).
 
 **A cursor carries its session.** A hot swap boots a new session whose
 agent counts frames from 0 again, so a frame number alone cannot say whose
