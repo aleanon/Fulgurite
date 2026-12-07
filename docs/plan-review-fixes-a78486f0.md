@@ -1359,7 +1359,7 @@ before it was applied (B1's `program.rs:1925–1931`, B3's
 | R-n-shell-2 | S3 | T99.25 | open | the GIF limit charges pixel bytes only (Q8) |
 | R-n-shell-3 | S3 | T99.8 | open | a disabled control still advertises Click (Q6) |
 | R-n-shell-4 | S4 | T99.26 | open | `GifFeed` sums delays in `u32` |
-| R-n-shell-5 | S4 | T99.28 | open | read only: `dialog.rs` promises colour and font pickers |
+| R-n-shell-5 | S4 | T99.28 | fixed | `53c20e8b`: read only, shown by the module's public items (`open_file`, `save_file`, `pick_folder`) beside the sentence; it says file and folder pickers now, as do the book and T15.11's note |
 | R-n-gates-1 | S2 | T99.21 | fixed | `479fd604` (inside T98.16, Q11): 16 B a frame by least squares through block troughs; a 64 B box a frame reads 75.9 (canvas) and 78.1 (GPU), red, where the 2x ratio read 1.200x and 1.319x, ok; clean 0.150 and 0.944 |
 | R-n-gates-2 | S3 | T99.22 | fixed | `220c7ece` (T98.7): the check reads the recipe closure from `just --dump`'s graph; re-run by T99.22, R8's plain `static: dep` reads "1 with neither" by name (plant `static-check-unplanted-dep`) and the tree "67 checks ... 0 with neither"; no code changed |
 | R-n-gates-3 | S3 | T99.23 | open | `check_retired_claims.py` reads whole-line `//` comments only |
