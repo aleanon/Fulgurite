@@ -2171,7 +2171,7 @@ decision.
 | R-m-widgets-other-2 | S3 | T98.2 | fixed | `fc81ca0d`: `Collapse` takes `cx.target == cx.node`; matrix bubble x Collapse 2 to 0, the column red on a guardless `SplitPane` |
 | R-m-widgets-other-3 | S3 | T98.36 | open | the combobox filter folds ASCII only |
 | R-m-widgets-other-4 | S3 | T98.19 | fixed | `b3d150be`: nine kinds gain `set_label`, owners name their parts; the role column (all 182 roles matched) 19 unnamed to 0 |
-| R-m-widgets-other-5 | S4 | T98.21 | open | `Hit::local` in another node's frame; no gate holds hit containment |
+| R-m-widgets-other-5 | S4 | T98.21 | fixed | `2376cc96`: `Toast::hit` frames `local` at the ×; the matrix's hit column, 570 to 0 |
 | R-m-shell-1 | S2 | T98.4 | fixed | `e55dd0f0`: `cursor` guarded, `resize`/`set_scale` guarded for their widget half; the sweep's escaped entries 3 to 0 of 47; panic-app site 13 live, both strategies |
 | R-m-shell-2 | S4 | T98.32 | open | the panic screen drops its message silently on a short window (Q12) |
 | R-m-shell-3 | S4 | T98.33 | open | a NaN clip edge admits a guessed region (Q11) |
