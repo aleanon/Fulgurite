@@ -2310,6 +2310,11 @@ decision.
   `offset_at`, the inverse map, which used the same byte-width end: fixed
   in the same commit, red on its own (a press past the run, byte 9 for 13).
 
+- **T98.32: the application frame and the note come after the hint.**
+  Q12 ordered the title, the location, the marker and the hint; the two
+  lines it did not name (`in your code: …` and a hook's note) give way
+  first, since the location they qualify is already on screen.
+
 ## Appendix — every finding, its task and its status
 
 <!-- ledger:start -->
@@ -2332,7 +2337,7 @@ decision.
 | R-m-widgets-other-4 | S3 | T98.19 | fixed | `b3d150be`: nine kinds gain `set_label`, owners name their parts; the role column (all 182 roles matched) 19 unnamed to 0 |
 | R-m-widgets-other-5 | S4 | T98.21 | fixed | `2376cc96`: `Toast::hit` frames `local` at the ×; the matrix's hit column, 570 to 0 |
 | R-m-shell-1 | S2 | T98.4 | fixed | `e55dd0f0`: `cursor` guarded, `resize`/`set_scale` guarded for their widget half; the sweep's escaped entries 3 to 0 of 47; panic-app site 13 live, both strategies |
-| R-m-shell-2 | S4 | T98.32 | open | the panic screen drops its message silently on a short window (Q12) |
+| R-m-shell-2 | S4 | T98.32 | fixed | `69f363b3`: Q12's order, each line whole or left out; 400x160 and 140 the marker 0 to 1, lines past the edge at 120 and 40 1 and 3 to 0 |
 | R-m-shell-3 | S4 | T98.33 | open | a NaN clip edge admits a guessed region (Q11) |
 | R-m-platform-1 | S3 | T98.5 | fixed | `49e54ea2`: the reset is a struct update from the default; presses after R 1 to 2 (Enter, Space), surviving fields 5 to 0. `fe6af2e6`: a focus loss forgets held keys (Wayland), a unit showing, presses 1 to 2 |
 | R-m-platform-3 | S4 | T98.34 | open | read only: three window-crate diagnostics bypass the hook |
