@@ -2106,6 +2106,13 @@ decision.
   nodes, 0 unnamed. Plant (build): `a11y-name-required-veil`, the veil's
   label set and not published, red on `Modal`. `Application` and
   `TextRun` left `scripts/doc-identifiers.allow`, live tokens now.
+  **Naming the bar's list by its title made `~=File` name two nodes**
+  (the title's `MenuItem` and the list), which only the live widget drive
+  could see: `just check`'s `live` step failed MenuBar under every
+  strategy, "selector `~=File` matched 2 nodes". A reader hearing the
+  open menu as "File" is right, so the name stays and the drive
+  addresses a title by row and text (`> %0 ~=File`); `MenuBar`'s
+  rustdoc says so.
 
 - **T98.20, R-m-widgets-text-3: Q7 (a), and the reach column could not
   see it until it asked who took the key.** `Selectable` extends its

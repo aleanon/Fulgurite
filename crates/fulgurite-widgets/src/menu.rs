@@ -1327,8 +1327,10 @@ impl Node for MenuBar {
     /// A menu bar: its titles, comma-separated, as its value, and one
     /// `MenuItem` child per title — its text the label, its drawn cell the
     /// bounds, expanded while its menu is open — so a reader meets each
-    /// title where it is and the agent's `~=` finds one by its text. The
-    /// open menu speaks for itself as a `Menu`.
+    /// title where it is and the agent finds one by its row and text
+    /// (`#bar > %0 ~=File`; the cell's id is `instance_id(bar, k, 0)`).
+    /// The open menu speaks for itself as a `Menu`, named by the title
+    /// that opened it (M98/T98.19), so `~=File` alone names both.
     fn observe(
         &self,
         st: &[NodeState],

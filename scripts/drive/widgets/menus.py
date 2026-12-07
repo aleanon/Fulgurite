@@ -236,7 +236,8 @@ CONTEXT_MENU = ("ContextMenu", "#d_context_a", [
 #
 # `MenuBar` draws the same sections the showcase installs with
 # `Program::menu` (`catalog::MENU_BAR`). Each title is a `MenuItem` child
-# with its cell as bounds, so `> ~=File` addresses it; the open menu is
+# with its cell as bounds, so `> %0 ~=File` addresses it: row and text,
+# since the open menu is named by its title too. The open menu is
 # `#menu-bar-list`, which publishes its entries as a comma list. A choice
 # by row and by accelerator both reach `Program::on_menu`, which the
 # readout names. Every action starts closed or opened by a click on a
@@ -261,8 +262,17 @@ def _bar_shows(c) -> str:
     return c.value(f"{c.sel} > #menu-bar-list") if _bar_list_h(c) > 0.0 else ""
 
 
+#: The bar's titles in order (`catalog::MENU_BAR`).
+TITLES = ("File", "Edit", "View")
+
+
 def _title(c, name):
-    return f"{c.sel} > ~={name}"
+    """Title `name`'s `MenuItem`: its row (`%k`, the cell's instance id)
+    **and** its text. `~=` alone matched two nodes once the list a title
+    opens was named by that title (M98/T98.19, Q8): a reader announces
+    the open menu as "File" too, which is right for a reader and
+    ambiguous for a locator."""
+    return f"{c.sel} > %{TITLES.index(name)} ~={name}"
 
 
 def _bar_close(c):
