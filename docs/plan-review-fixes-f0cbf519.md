@@ -2357,7 +2357,7 @@ decision.
 | R-m-widgets-other-5 | S4 | T98.21 | fixed | `2376cc96`: `Toast::hit` frames `local` at the ×; the matrix's hit column, 570 to 0 |
 | R-m-shell-1 | S2 | T98.4 | fixed | `e55dd0f0`: `cursor` guarded, `resize`/`set_scale` guarded for their widget half; the sweep's escaped entries 3 to 0 of 47; panic-app site 13 live, both strategies |
 | R-m-shell-2 | S4 | T98.32 | fixed | `69f363b3`: Q12's order, each line whole or left out; 400x160 and 140 the marker 0 to 1, lines past the edge at 120 and 40 1 and 3 to 0 |
-| R-m-shell-3 | S4 | T98.33 | open | a NaN clip edge admits a guessed region (Q11) |
+| R-m-shell-3 | S4 | T98.33 | fixed | `8d011bbd`: Q11, `raster::finite_clip` on every push and in the builder; every PushClip edge 43,200 px to 0 on the canvas and the GPU, 19,200 to 0 on a band |
 | R-m-platform-1 | S3 | T98.5 | fixed | `49e54ea2`: the reset is a struct update from the default; presses after R 1 to 2 (Enter, Space), surviving fields 5 to 0. `fe6af2e6`: a focus loss forgets held keys (Wayland), a unit showing, presses 1 to 2 |
 | R-m-platform-3 | S4 | T98.34 | open | read only: three window-crate diagnostics bypass the hook |
 | R-m-platform-4 | S3 | T98.15 | fixed | `fd7ce1a2`: the index finds takes by declared type (16 in the frame crates, all put back or reasoned); R7's three red by name; `acd2e34d` an alloc arm per event kind and host entry |
@@ -2365,7 +2365,7 @@ decision.
 | R-m-gpu-1 | S3 | T98.16 | fixed | `8bf3db21`: stores found by declared type (R7's five planted, the script at 14 of 14, rc 0; the index names each); `edf20ad3` the churn feeds glass, gradients, shaders and resizes (a glass-fed store 0.970x, ok, then 2.710x, red) |
 | R-m-gpu-2 | S3 | T98.26 | fixed | `df660a6a`: 120 quiet whole-surface draws give the peak back; 2048²/4096² to 1024²/1024², one refill |
 | R-m-gpu-3 | S3 | T98.27 | fixed | `700767c5`: the search linear (8,825 to 641 ns at σ 40) and kept per blur, 2 searches over 30 frames |
-| R-m-gpu-4 | S4 | T98.33 | open | non-finite parity covers strokes and lines only (Q11) |
+| R-m-gpu-4 | S4 | T98.33 | fixed | `8d011bbd`: Q11, `Cmd::refused` on all three rasters; 189 cases x 2 backends 97 inked to 0, a band's 120 cases 17 to 0 |
 | R-m-gpu-5 | S4 | T98.35 | fixed | `a63dc94d`: Q10 (a), `None` damage the surface, the page cleared inside it; (70, 70) white to red and blue to white |
 | R-m-agent-reload-macros-1 | S3 | T98.22 | fixed | `43ca6db5`: `refuse_misplaced` in every derive; the attribute matrix's misplaced cell, 22 cases read from the derives |
 | R-m-agent-reload-macros-2 | S3 | T98.23 | fixed | `293e00ac`: the derive keeps the field's `Ident`; a raw pass case per derive, and every `Ident::new` from a string gives its reason |
@@ -2388,5 +2388,5 @@ decision.
 | R-m-close-4 | S3 | T98.6 | fixed | `15f90d3b`: `edit::line_breaks` on `set_str` and `insert`; a `TextInput` set to `"a\nb"` 2 lines to 1, a `TextArea`'s Home on a set U+2028 at 0 to the second line's start |
 | R-m-close-5 | S4 | T98.6 | fixed | `31efe68b`: `rich::source_lines` splits at `\n`, `\r\n` and a lone `\r`; `"# Title\rbody"`'s body out of the heading |
 | R-m-close-6 | S4 | T98.28 | fixed | `fc1e73dc`: the labels written into the strings the list kept; Collapse/Expand 20/20 to 0/0 |
-| R-m-close-7 | S4 | T98.33 | open | a shape's edge at 1e9 measured in `f32` on every raster |
+| R-m-close-7 | S4 | T98.33 | fixed | `3368f581`: `raster::near` on every raster; far-edge cases 15/8/8 of 20 (GPU, canvas, band) to 0, odd values 3 apart to 0 |
 <!-- ledger:end -->
