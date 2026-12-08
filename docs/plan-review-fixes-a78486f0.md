@@ -1670,7 +1670,7 @@ before it was applied (B1's `program.rs:1925–1931`, B3's
 <!-- ledger:start -->
 | finding | severity | task | status | note |
 |---|---|---|---|---|
-| R-n-reload-1 | S3 | T99.15 | open | a refused swap runs the new build's boot jobs, through the pool or the program's spawner (Q4) |
+| R-n-reload-1 | S3 | T99.15 | fixed | `b3630368`: a swap boot makes its spawner and does not install it (`Local::from_program_held`), `start_carried` installs it; `refused_swap_starts_no_boot_work` read the refused copy's boot job 1 run under the pool and 1 under the program's own spawner, now 0 and 0, the accepted swap exactly 1, subscriptions 0 (green control); plants `swap-boot-installs-pool`, `swap-boot-installs-own-spawner` |
 | R-n-reload-2 | S3 | T99.17 | open | the watcher builds only on `.rs` under `src/` (Q5) |
 | R-n-reload-3 | S4 | T99.20 | open | a stack overflow in a boot is not in "what is not recovered" |
 | R-n-reload-4 | S4 | T99.19 | open | the stamp's source hashes collapse outside this layout (Q10) |
