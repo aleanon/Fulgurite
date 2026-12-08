@@ -136,6 +136,12 @@ pub struct WindowSlot {
     /// posted on retry (M95/T95.1, R-i-platform-1,
     /// [`crate::panic_screen::WhileFailed::Hold`]); `true` is dark.
     pub(crate) theme_held: Option<bool>,
+    /// **The last desktop theme this slot saw** (M99/T99.16,
+    /// R-i-platform-3): from `Window::theme` at open, every `ThemeChanged`,
+    /// and one held under M36's screen; `true` is dark. Kept because X11
+    /// answers `None` after the open, and a swap tells the new session it
+    /// ([`crate::WindowState`]).
+    pub(crate) theme: Option<bool>,
     /// **What the platform window is showing, as this slot last told it**
     /// (M98/T98.5): one value, so the mirrors of one platform window
     /// travel together ([`Shown`]).
@@ -257,6 +263,7 @@ impl WindowSlot {
             input: translate::WindowInput::default(),
             clicks: Default::default(),
             theme_held: None,
+            theme: None,
             shown: Shown::default(),
             last_frame: None,
             wait: None,

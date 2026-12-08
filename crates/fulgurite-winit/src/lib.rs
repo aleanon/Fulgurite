@@ -1950,8 +1950,10 @@ impl Win {
     /// run, with the report in the bar.
     ///
     /// **Each session is adopted into its own slot** (second review A8):
-    /// that slot's keyed waker, its window's scale and size — a windowless
-    /// session keeps its own — and then, per slot, the new build's shaders
+    /// that slot's keyed waker and its window's state ([`WindowState`]: the
+    /// scale and size, the insets, the last theme the slot saw and the
+    /// modifiers held, told as an open tells them, M99/T99.16) — a
+    /// windowless session keeps its own — and then, per slot, the new build's shaders
     /// to its backend, its images re-asked, its shaping compared with its
     /// own stack (`Backend::set_font` and a repaint of that slot alone),
     /// and a frame asked for.
@@ -1963,28 +1965,10 @@ impl Win {
         }
         // What each slot's new session is adopted with, taken before the
         // sessions are lent to the reloader.
-        let adopt: Vec<Adopt> = self
-            .slots
-            .iter()
-            .map(|s| {
-                // The kept size, as a frame reads it (M95/T95.24).
-                let geometry = s.window.as_ref().map(|w| (scale_of(w), s.size.0.max(1), s.size.1.max(1), s.insets));
-                (s.waker.clone(), geometry)
-            })
-            .collect();
+        let adopt = adoption(&self.slots, |s| s.window.as_deref().map(scale_of));
         let mut sessions: Vec<(u16, &mut Box<dyn Session>)> =
             self.slots.iter_mut().map(|s| (s.program, &mut s.session)).collect();
-        let swapped = hot.reloader.swap_all(&mut sessions, |i, s| {
-            let (waker, geometry) = &adopt[i];
-            if let Some(waker) = waker.clone() {
-                s.set_waker(waker);
-            }
-            if let Some((scale, w, h, insets)) = *geometry {
-                s.set_scale(scale);
-                s.resize(w, h);
-                s.set_insets(insets);
-            }
-        });
+        let swapped = hot.reloader.swap_all(&mut sessions, |i, s| adopt_session(&adopt[i], s));
         if !swapped {
             // A refusal: the bar says why, in every window.
             for i in 0..self.slots.len() {
@@ -2146,7 +2130,84 @@ impl Win {
 /// slot's keyed waker, and its window's scale and physical size — `None`
 /// for the windowless session, which keeps its own.
 #[cfg(feature = "hot")]
-type Adopt = (Option<Arc<dyn fulgurite::inbox::Waker>>, Option<(f32, u32, u32, [u32; 4])>);
+type Adopt = (Option<Arc<dyn fulgurite::inbox::Waker>>, Option<WindowState>);
+
+/// **What a session is told of the window it runs in** — M99/T99.16
+/// (R-i-platform-3): its scale, its size, what the platform covers, the
+/// last desktop theme the slot saw, and the modifiers held. A window's
+/// open and a swap's adopt both tell a session this, through
+/// [`tell_window_state`], so a swapped-in session is told what a newly
+/// opened one is. Until T99.16 the adopt re-told the scale, size and
+/// insets only: a program following the theme (`Program::on_theme`) with
+/// its theme in a fresh field drew the light page again after the first
+/// swap, and a Ctrl held through a swap was not held for the new session.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) struct WindowState {
+    pub(crate) scale: f32,
+    /// Physical, as kept by the slot (M95/T95.24).
+    pub(crate) size: (u32, u32),
+    pub(crate) insets: [u32; 4],
+    /// `None` when the platform never said (X11); `true` is dark.
+    pub(crate) theme: Option<bool>,
+    pub(crate) mods: fulgurite::event::Mods,
+}
+
+/// What the platform says of a window as it opens (M99/T99.16): read from
+/// the window by `open_window`, and handed in by a test in its place.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct Opened {
+    pub(crate) scale: f32,
+    pub(crate) size: (u32, u32),
+    pub(crate) insets: [u32; 4],
+    pub(crate) theme: Option<bool>,
+}
+
+/// A slot's window state, at the window's `scale` (M99/T99.16).
+fn window_state(slot: &windows::WindowSlot, scale: f32) -> WindowState {
+    WindowState { scale, size: slot.size, insets: slot.insets, theme: slot.theme, mods: slot.input.mods }
+}
+
+/// **Tell a session the window it runs in** — M99/T99.16: the one
+/// function a window's open ([`Win::tell_opened`]) and a swap's adopt
+/// ([`adopt_session`]) call. Before the first frame, since layout is
+/// logical, the surface physical, and the size the surface's (R-close-1);
+/// the theme so a program that follows it never draws one in the other
+/// (M92/T92.94); the modifiers only when some are held, since a new
+/// session holds none.
+fn tell_window_state(s: &mut dyn Session, st: &WindowState) {
+    s.set_scale(st.scale);
+    s.resize(st.size.0.max(1), st.size.1.max(1));
+    s.set_insets(st.insets);
+    if let Some(dark) = st.theme {
+        s.post(fulgurite::Event::Theme { dark });
+    }
+    if st.mods != fulgurite::event::Mods::NONE {
+        s.post(fulgurite::Event::Modifiers(st.mods));
+    }
+}
+
+/// **What each slot's new session is adopted with** (M89/T89.7, second
+/// review A8): its keyed waker, and its window's state where it has a
+/// window — `scale` answers that, `None` for a slot with none (a
+/// windowless session keeps its own). `swap_step` reads the scale from
+/// the window; a test hands one in.
+#[cfg(feature = "hot")]
+fn adoption(slots: &[windows::WindowSlot], scale: impl Fn(&windows::WindowSlot) -> Option<f32>) -> Vec<Adopt> {
+    slots.iter().map(|s| (s.waker.clone(), scale(s).map(|k| window_state(s, k)))).collect()
+}
+
+/// **Adopt a swapped-in session** — what `swap_step` hands
+/// `Reloader::swap_all` for each slot.
+#[cfg(feature = "hot")]
+fn adopt_session(a: &Adopt, s: &mut dyn Session) {
+    let (waker, state) = a;
+    if let Some(waker) = waker.clone() {
+        s.set_waker(waker);
+    }
+    if let Some(st) = state {
+        tell_window_state(s, st);
+    }
+}
 
 impl WindowSlot {
     /// **The candidate window goes beside the caret** — M80/T80.5
@@ -3265,6 +3326,22 @@ impl Win {
         self.start_tray();
     }
 
+    /// **What an opened window says, kept by the slot and told to its
+    /// session** — M99/T99.16. The size and insets are kept for every frame
+    /// after (M95/T95.24, M92/T92.53), the theme for a swap (X11 answers
+    /// `None` later), and the session is told through
+    /// [`tell_window_state`], as a swapped-in one is.
+    fn tell_opened(&mut self, i: usize, seen: Opened) {
+        let slot = &mut self.slots[i];
+        slot.size = seen.size;
+        slot.insets = seen.insets;
+        if seen.theme.is_some() {
+            slot.theme = seen.theme;
+        }
+        let st = window_state(slot, seen.scale);
+        tell_window_state(&mut *slot.session, &st);
+    }
+
     /// Create slot `i`'s window and its backend, at the slot's size and
     /// on its preferred renderer: the program's `Config` for the primary,
     /// a window program's `WindowSpec` for the others (M89/T89.3).
@@ -3301,36 +3378,22 @@ impl Win {
                 return;
             }
         };
-        let slot = &mut self.slots[i];
         #[cfg(feature = "a11y")]
         if let Some(proxy) = self.proxy.clone() {
-            slot.a11y = Some(a11y::Accessible::attach(event_loop, &window, proxy));
+            self.slots[i].a11y = Some(a11y::Accessible::attach(event_loop, &window, proxy));
         }
 
-        // Before the first frame: layout is logical, the surface is
-        // physical, and this is the only thing that relates them (M10b).
-        // **And the surface's size** (R-close-1): the session's host was
-        // built at the program's logical size, which is the surface's
-        // only at scale 1; an agent request served before the first
-        // redraw would otherwise lay out at that size.
-        slot.session.set_scale(scale_of(&window));
-        {
-            let size = window.inner_size();
-            // Kept, for every frame after (M95/T95.24).
-            slot.size = (size.width, size.height);
-            slot.session.resize(size.width.max(1), size.height.max(1));
-        }
-        // And what the platform covers of it (M92/T92.53), for the same
-        // reason.
-        slot.insets = platform_insets(&window);
-        slot.session.set_insets(slot.insets);
-        // The desktop's theme, where the platform says which it has
-        // (M92/T92.94): before the first frame, so a program that follows
-        // it (`Program::on_theme`) never draws one in the other theme.
-        // X11 answers `None`; a later change arrives as `ThemeChanged`.
-        if let Some(theme) = window.theme() {
-            slot.session.post(translate::theme_event(theme));
-        }
+        // What the window says of itself, told to the session before the
+        // first frame (`Win::tell_opened`).
+        let size = window.inner_size();
+        let seen = Opened {
+            scale: scale_of(&window),
+            size: (size.width, size.height),
+            insets: platform_insets(&window),
+            theme: window.theme().map(|t| t == winit::window::Theme::Dark),
+        };
+        self.tell_opened(i, seen);
+        let slot = &mut self.slots[i];
 
         // After a lost device every window takes the software canvas
         // (M92/T92.80), a resume's and a new one's alike.
@@ -3435,6 +3498,8 @@ impl Win {
                 WhileFailed::Hold => {
                     if let panic_screen::Seen::ThemeChanged { dark } = panic_screen::seen(&event) {
                         self.slots[i].theme_held = Some(dark);
+                        // The last seen, for a swap (M99/T99.16).
+                        self.slots[i].theme = Some(dark);
                     }
                 }
                 // The window's own state — modifiers, scale, whether it
@@ -3595,6 +3660,10 @@ impl Win {
                 }
                 if let WindowEvent::Focused(focused) = event {
                     keys::window_focus(&mut *slot.session, *focused);
+                }
+                // Kept for a swap (M99/T99.16): X11 answers `None` later.
+                if let WindowEvent::ThemeChanged(t) = event {
+                    slot.theme = Some(*t == winit::window::Theme::Dark);
                 }
                 let session = &slot.session;
                 let t = translate::window_input(event, &mut slot.input, &mut slot.clicks, |x, y| session.to_logical(x, y));
@@ -4940,5 +5009,216 @@ mod tests {
         println!("route_requests(from 1, open [1, 2, 7]): deliver {:?}, dropped {:?}", r.deliver, r.dropped);
         assert_eq!(r.deliver.iter().map(|d| d.0).collect::<Vec<_>>(), vec![2, 7]);
         assert!(r.dropped.is_empty());
+    }
+}
+
+
+/// **What a swap tells a session against what an open tells it** —
+/// M99/T99.16 (R-i-platform-3). The loop's own handlers, driven without a
+/// window: [`Win::tell_opened`], which `open_window` calls with what the
+/// window says, and [`adoption`] and [`adopt_session`], which `swap_step`
+/// hands `Reloader::swap_all`, with a scale handed in where `swap_step`
+/// reads the window's. Each session is a real `Local` inside a recording
+/// wrapper that forwards every `Session` and `FrameSource` method, from the
+/// shell's one list (`tests/support/session_entries.rs`, M98/T98.4), and
+/// logs the window-state calls with their arguments.
+#[cfg(all(test, feature = "hot"))]
+mod hot_tests {
+    use super::*;
+    use fulgurite::event::Mods;
+    use fulgurite::prelude::*;
+    use fulgurite::style::Palette;
+    use fulgurite_shell::program::{application, KeyOutcome, Program};
+    use fulgurite_shell::session::FrameSource;
+    use std::sync::atomic::{AtomicU8, Ordering};
+    use std::sync::{Arc, Mutex};
+
+    include!("../../fulgurite-shell/tests/support/session_entries.rs");
+
+    /// A session that logs the window-state calls it receives and forwards
+    /// every call.
+    struct Rec(Box<dyn Session>, Arc<Mutex<Vec<String>>>);
+
+    impl Rec {
+        fn note(&self, line: String) {
+            self.1.lock().unwrap().push(line);
+        }
+    }
+
+    macro_rules! rec_method {
+        (post [mut] (ev: $t:ty) -> $r:ty) => {
+            fn post(&mut self, ev: $t) -> $r {
+                self.note(format!("post({ev:?})"));
+                self.0.post(ev)
+            }
+        };
+        (set_scale [mut] (scale: $t:ty) -> $r:ty) => {
+            fn set_scale(&mut self, scale: $t) -> $r {
+                self.note(format!("set_scale({scale})"));
+                self.0.set_scale(scale)
+            }
+        };
+        (resize [mut] (width: $t:ty, height: $u:ty) -> $r:ty) => {
+            fn resize(&mut self, width: $t, height: $u) -> $r {
+                self.note(format!("resize({width}, {height})"));
+                self.0.resize(width, height)
+            }
+        };
+        (set_insets [mut] (insets: $t:ty) -> $r:ty) => {
+            fn set_insets(&mut self, insets: $t) -> $r {
+                self.note(format!("set_insets({insets:?})"));
+                self.0.set_insets(insets)
+            }
+        };
+        (set_waker [mut] (waker: $t:ty) -> $r:ty) => {
+            fn set_waker(&mut self, waker: $t) -> $r {
+                self.note("set_waker".into());
+                self.0.set_waker(waker)
+            }
+        };
+        ($n:ident [ref] ( $($a:ident : $t:ty),* ) -> $r:ty) => {
+            fn $n(&self, $($a: $t),*) -> $r {
+                self.0.$n($($a),*)
+            }
+        };
+        ($n:ident [mut] ( $($a:ident : $t:ty),* ) -> $r:ty) => {
+            fn $n(&mut self, $($a: $t),*) -> $r {
+                self.0.$n($($a),*)
+            }
+        };
+    }
+
+    macro_rules! rec_impl {
+        (
+            frame_source { $( $f:ident [$fk:ident] ( $($fa:ident : $ft:ty),* ) -> $fr:ty ; )* }
+            session { $( $s:ident [$sk:ident] ( $($sa:ident : $st:ty),* ) -> $sr:ty ; )* }
+        ) => {
+            impl FrameSource for Rec {
+                $( rec_method!($f [$fk] ( $($fa : $ft),* ) -> $fr); )*
+            }
+            impl Session for Rec {
+                $( rec_method!($s [$sk] ( $($sa : $st),* ) -> $sr); )*
+            }
+        };
+    }
+
+    session_entries!(rec_impl);
+
+    #[derive(StaticTree, Default)]
+    #[widget(column)]
+    struct Ui {
+        first: fulgurite_widgets::Label,
+    }
+    /// The theme in a fresh field, as the book recommends for a theme
+    /// constant: a swap boots it light.
+    #[derive(DeriveApp, Default)]
+    struct App {
+        #[tree]
+        ui: Ui,
+        dark: bool,
+    }
+
+    /// The modifiers the last key reached the program's hook with, `+ 1`;
+    /// 0 before any.
+    static KEY_MODS: AtomicU8 = AtomicU8::new(0);
+
+    fn on_theme(a: &mut App, dark: bool) -> KeyOutcome {
+        a.dark = dark;
+        KeyOutcome::Handled
+    }
+
+    fn on_key(_: &mut App, _: fulgurite::event::Key, mods: Mods) -> KeyOutcome {
+        KEY_MODS.store(mods.0 + 1, Ordering::SeqCst);
+        KeyOutcome::Handled
+    }
+
+    fn program() -> Program<App> {
+        application(App::default)
+            .size(200, 100)
+            .page_from_palette()
+            .palette_by(|a: &App| a.dark, |dark| if dark { Palette::DARK } else { Palette::LIGHT })
+            .on_theme(on_theme)
+            .on_key(on_key)
+    }
+
+    fn recorded() -> (Box<dyn Session>, Arc<Mutex<Vec<String>>>) {
+        let log = Arc::new(Mutex::new(Vec::new()));
+        (Box::new(Rec(Box::new(Local::from_program(program(), Policy)), log.clone())), log)
+    }
+
+    fn taken(log: &Arc<Mutex<Vec<String>>>) -> Vec<String> {
+        std::mem::take(&mut *log.lock().unwrap())
+    }
+
+    /// **A swapped-in session is told what an opened one is**: the same
+    /// window-state calls, a dark page after a dark desktop, and a held
+    /// Ctrl. The open: scale 2, 400x300 physical, a 10 px top inset, a
+    /// dark theme, Ctrl held. The swap: the slot as the open left it, a
+    /// fresh session booted light (its theme field is fresh) adopted into
+    /// it. Each path's calls are logged and compared, the waker set aside
+    /// (a headless slot has none, so the swap sets none).
+    #[test]
+    fn a_swap_tells_the_session_what_an_open_tells_it() {
+        let (session, open_log) = recorded();
+        let mut win = Win::new(session, Config::default());
+        taken(&open_log);
+        let page = |s: &mut dyn Session| {
+            s.frame(0.0, 400, 300);
+            s.page()
+        };
+        let light = Palette::LIGHT.page;
+        let dark = Palette::DARK.page;
+        assert_ne!(light, dark, "setup: the palettes' pages are one colour");
+        win.slots[0].input.mods = Mods::CTRL;
+        win.tell_opened(0, Opened { scale: 2.0, size: (400, 300), insets: [0, 10, 0, 0], theme: Some(true) });
+        let opened = taken(&open_log);
+        let opened_page = page(&mut *win.slots[0].session);
+
+        // The swap: what `swap_step` hands `swap_all`.
+        let adopt = adoption(&win.slots, |_| Some(2.0));
+        let (mut swapped, swap_log) = recorded();
+        assert_eq!(page(&mut *swapped), light, "setup: a fresh session does not boot light");
+        taken(&swap_log);
+        adopt_session(&adopt[0], &mut *swapped);
+        let told: Vec<String> = taken(&swap_log).into_iter().filter(|c| c != "set_waker").collect();
+        let swapped_page = page(&mut *swapped);
+        KEY_MODS.store(0, Ordering::SeqCst);
+        swapped.post(fulgurite::Event::Key { key: fulgurite::event::Key::Char('s'), down: true });
+        swapped.frame(16.0, 400, 300);
+        let key_mods = KEY_MODS.load(Ordering::SeqCst);
+        println!("open told {opened:?}");
+        println!("swap told {told:?}");
+        println!(
+            "page: open {opened_page:?}, after the swap {swapped_page:?} (dark {dark:?}, light {light:?}); \
+             a key after the swap reached the hook with mods {:?} (want {:?})",
+            key_mods.checked_sub(1).map(Mods),
+            Mods::CTRL
+        );
+        assert_eq!(opened_page, dark, "setup: the open's dark theme did not reach the page");
+        assert!(key_mods > 0, "setup: the key after the swap never reached the program's hook");
+        for want in &opened {
+            assert!(told.contains(want), "the swap's adopt did not tell the new session `{want}`: told {told:?}");
+        }
+        assert_eq!(told, opened, "the swap's adopt told the new session other calls than the open");
+        assert_eq!(swapped_page, dark, "after the swap the page is {swapped_page:?}, not the dark desktop's");
+        assert_eq!(key_mods - 1, Mods::CTRL.0, "a Ctrl held through the swap did not reach the new session");
+    }
+
+    /// **The slot keeps the last theme it saw**, which X11 does not answer
+    /// again: an open that says nothing (X11) keeps the one a
+    /// `ThemeChanged` told it, and the next swap carries it.
+    #[test]
+    fn a_slot_keeps_the_last_theme_it_saw() {
+        let (session, _log) = recorded();
+        let mut win = Win::new(session, Config::default());
+        win.slots[0].theme = Some(true);
+        win.tell_opened(0, Opened { scale: 1.0, size: (200, 100), insets: [0; 4], theme: None });
+        let adopt = adoption(&win.slots, |_| Some(1.0));
+        let theme = adopt[0].1.map(|st| st.theme);
+        println!("an open on X11 after a dark ThemeChanged: the swap carries theme {theme:?} (want Some(Some(true)))");
+        assert_eq!(theme, Some(Some(true)), "an open that said nothing forgot the theme the slot saw");
+        // A windowless slot is told nothing of a window.
+        let none = adoption(&win.slots, |_| None);
+        assert!(none[0].1.is_none(), "a slot with no window was given a window's state");
     }
 }

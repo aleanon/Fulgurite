@@ -218,8 +218,10 @@ daemon's windowless one, from the new library **before it replaces any**.
 If one of them panics while booting, none is replaced: every window
 stays on the build it runs, and the bar says which program's boot
 failed. Each new session is adopted into its own window — its own waker,
-its window's scale and size, its own shaping — so a timer in one window
-redraws that window and no other.
+its window's scale and size, the desktop theme it last saw and the
+modifiers held, its own shaping — so a timer in one window redraws that
+window and no other, and a session is told of its window what a newly
+opened one is.
 
 A window opened **after** a swap is booted from the build that is
 loaded, never from the one the window started with; before the first

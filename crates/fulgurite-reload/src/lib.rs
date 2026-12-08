@@ -1109,7 +1109,7 @@ pub mod hot {
         /// **At a frame boundary, one session** — the program's own (index
         /// 0): [`Reloader::swap_all`] over `current` alone, for a loader with
         /// one session (`fixtures/reload-host`). `adopt` sets the new one up
-        /// (waker, scale, size). Whether it changed.
+        /// (waker and window state). Whether it changed.
         pub fn swap(&mut self, current: &mut Box<dyn Session>, adopt: impl FnOnce(&mut dyn Session)) -> bool {
             let mut adopt = Some(adopt);
             self.swap_all(&mut [(0, current)], |_, s| {
@@ -1130,7 +1130,7 @@ pub mod hot {
         /// saved state installs no spawner. Otherwise each new session's
         /// spawner is installed and its boot's jobs and carried work in
         /// flight are started (`Session::start_carried`),
-        /// `adopt(i, new)` sets each up (its own waker, scale and size) and
+        /// `adopt(i, new)` sets each up (its own waker and window state) and
         /// every one is replaced. Whether they changed.
         ///
         /// The shape change and re-issue reported are the first session's

@@ -244,6 +244,10 @@ dev-shape:
     # hook, keeps the text `scripts/gpu_parity.sh` parses (under `gpu`).
     ./scripts/tests_ran.sh --passed 1 cargo test -q -p fulgurite-winit --features tray --lib tray::tests
     ./scripts/tests_ran.sh --passed 1 cargo test -q -p fulgurite-winit --features gpu --lib gpu::tests
+    # M99/T99.16 (R-i-platform-3): a swap's adopt tells a session what a
+    # window's open tells it -- the loop's own handlers, without a window,
+    # under `hot`, which no other run builds.
+    ./scripts/tests_ran.sh --passed 2 cargo test -q -p fulgurite-winit --features hot --lib hot_tests
     # M83/T83.6: `ShaderView` -- its role row in a build that has it (the
     # `a11y`-alone run above excuses it through FEATURE_GATED), and its
     # damage gates through a `Host` and the journal, behind the agent's
