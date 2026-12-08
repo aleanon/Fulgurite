@@ -1671,7 +1671,7 @@ before it was applied (B1's `program.rs:1925–1931`, B3's
 | finding | severity | task | status | note |
 |---|---|---|---|---|
 | R-n-reload-1 | S3 | T99.15 | fixed | `b3630368`: a swap boot makes its spawner and does not install it (`Local::from_program_held`), `start_carried` installs it; `refused_swap_starts_no_boot_work` read the refused copy's boot job 1 run under the pool and 1 under the program's own spawner, now 0 and 0, the accepted swap exactly 1, subscriptions 0 (green control); plants `swap-boot-installs-pool`, `swap-boot-installs-own-spawner` |
-| R-n-reload-2 | S3 | T99.17 | open | the watcher builds only on `.rs` under `src/` (Q5) |
+| R-n-reload-2 | S3 | T99.17 | fixed | `183078cf`: the crate's directory child by child (`target/` and dot-directories unwatched), its path dependencies from `cargo metadata`, and every dep-info path outside them (`hot::Follow`); a temporary crate's shader, `build.rs`, `Cargo.toml`, path dependency and dep-info file read 0 requests under the base filter, now >= 1 each, nothing from `target/` or `.git/`; the GPU leg edits an `include_str!`'d `swatch.wgsl` (timed out under the base filter, now swapped in 1.20 s); plant `watch-rs-under-src-only` |
 | R-n-reload-3 | S4 | T99.20 | open | a stack overflow in a boot is not in "what is not recovered" |
 | R-n-reload-4 | S4 | T99.19 | open | the stamp's source hashes collapse outside this layout (Q10) |
 | R-n-reload-5 | S3 | T99.18 | open | read only: a refused WGSL reaches stderr, not the bar |
