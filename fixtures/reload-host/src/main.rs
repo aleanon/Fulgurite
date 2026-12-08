@@ -87,6 +87,9 @@ fn main() {
 
     let v2 = open(&args[1]);
     let mut b = v2.boot(0, Some(&bytes)).expect("v2 boots with v1's state");
+    // A boot with saved state is a swap's, and starts its work only when
+    // told the swap goes ahead (M99/T99.15).
+    b.start_carried();
     b.frame(0.0, W, H);
     let swapped = text(&b);
 
@@ -284,6 +287,7 @@ fn main() {
 
     a_later_failure_outlives_the_swap(&args[0], &args[1]);
     refused_swap_reissues_nothing(&args[6], &args[7]);
+    refused_swap_starts_no_boot_work(&args[6], &args[7]);
     chain_across_a_swap(&args[6], &args[7]);
     sipper_across_a_swap(&args[6], &args[7]);
     request_across_a_swap(&args[6], &args[7]);
@@ -496,6 +500,91 @@ fn refused_swap_reissues_nothing(v1_path: &str, v2_path: &str) {
     // The running session still holds its chain.
     assert_eq!(in_flight_of(&*first), vec![[9, 0, 4]], "the refused swap lost the running session's work");
     println!("  ok: a refused swap re-issued nothing");
+}
+
+/// Poll `f` until it holds, under a hang ceiling of `ms`. A wait for a
+/// condition only the mechanism can make true, never a fixed sleep.
+fn wait_until(ms: u64, f: impl Fn() -> bool) -> bool {
+    let until = std::time::Instant::now() + std::time::Duration::from_millis(ms);
+    while std::time::Instant::now() < until {
+        if f() {
+            return true;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(1));
+    }
+    f()
+}
+
+/// **M99/T99.15 (R-n-reload-1): a refused swap starts nothing, boot jobs
+/// included.**
+///
+/// T91.40 held back only the work a swap *carried*: each new build was
+/// still booted in `swap_all`'s first loop, and the boot installed a
+/// spawner, which ran every job the boot returned before a later session's
+/// boot refused the swap. `chain-app`'s window programs 1 and 2 boot with
+/// one job and one subscription, each counting its runs inside itself in
+/// the library copy the swap opened; 1 has no spawner of its own (the
+/// session installs the pool), 2 has one (`Immediate`, installed inside
+/// `Program::host`). Each is swapped beside a session asking for window
+/// program 9, which the build has no entry for.
+///
+/// The quantities: the refused copy's boot job and subscription runs (want
+/// 0 and 0), then the same session swapped alone into a fresh copy (want
+/// exactly 1 boot run, and the subscription started on the adopt's frame),
+/// and before either, a fresh open of v1 running its boot job (the control
+/// that a fresh open keeps its spawner). For the pool, the refused copy is
+/// read after the accepted copy's job has run: a job the refused boot
+/// handed to its pool was handed first.
+fn refused_swap_starts_no_boot_work(v1_path: &str, v2_path: &str) {
+    let v1 = open(v1_path);
+    let v1p = std::path::Path::new(v1_path);
+    for (index, shape) in [(1u16, "the pool"), (2u16, "the program's own spawner")] {
+        let fresh_before = count(v1p, b"chain_app_boot_runs");
+        let mut first: Box<dyn Session> = Box::new(v1.boot(index, None).expect("chain v1 boots a window program"));
+        first.frame(0.0, W, H);
+        let fresh_ran = wait_until(10_000, || count(v1p, b"chain_app_boot_runs") > fresh_before);
+        println!("{shape}: a fresh open ran its boot job: {fresh_ran}");
+        assert!(fresh_ran, "{shape}: a fresh open of window program {index} never ran its boot job");
+        let mut second: Box<dyn Session> = Box::new(v1.boot(0, None).expect("chain v1 boots"));
+
+        let mut r = Reloader::new();
+        r.outcome(stage(Outcome::Built(std::path::PathBuf::from(v2_path))));
+        let refused = r.pending().expect("setup: the build was not queued").to_path_buf();
+        let swapped = r.swap_all(&mut [(index, &mut first), (9, &mut second)], |_, s| {
+            s.frame(0.0, W, H);
+        });
+        let err = r.error.clone().unwrap_or_default();
+        assert!(!swapped, "setup: a swap with an unknown window program went ahead");
+        assert!(err.contains("window program 9"), "setup: the refusal is not the second boot's: `{err}`");
+
+        r.outcome(stage(Outcome::Built(std::path::PathBuf::from(v2_path))));
+        let kept = r.pending().expect("setup: the second build was not queued").to_path_buf();
+        let swapped = r.swap_all(&mut [(index, &mut first)], |_, s| {
+            s.frame(0.0, W, H);
+        });
+        assert!(swapped, "setup: the accepted swap did not go ahead: {:?}", r.error);
+        let started = wait_until(10_000, || {
+            count(&kept, b"chain_app_boot_runs") >= 1 && count(&kept, b"chain_app_sub_runs") >= 1
+        });
+        let (kept_boot, kept_sub) = (count(&kept, b"chain_app_boot_runs"), count(&kept, b"chain_app_sub_runs"));
+        let (refused_boot, refused_sub) =
+            (count(&refused, b"chain_app_boot_runs"), count(&refused, b"chain_app_sub_runs"));
+        println!(
+            "{shape}: refused swap: boot job ran {refused_boot} (want 0), subscription {refused_sub} (want 0); \
+             accepted swap: boot job ran {kept_boot} (want 1), subscription {kept_sub} (want >= 1)"
+        );
+        assert!(started, "{shape}: the accepted swap never ran its boot job and subscription ({kept_boot}, {kept_sub})");
+        assert_eq!(kept_boot, 1, "{shape}: the accepted swap ran its boot job {kept_boot} times, want 1");
+        assert_eq!(
+            refused_boot, 0,
+            "{shape}: a refused swap ran the new build's boot job {refused_boot} times"
+        );
+        assert_eq!(
+            refused_sub, 0,
+            "{shape}: a refused swap started the new build's subscription {refused_sub} times"
+        );
+    }
+    println!("  ok: a refused swap ran no boot job and started no subscription, under either spawner");
 }
 
 /// Frame until `pred` holds for the window's text, or `ms` pass.

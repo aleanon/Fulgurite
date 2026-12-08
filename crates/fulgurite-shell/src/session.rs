@@ -555,6 +555,12 @@ pub trait Session: FrameSource {
     /// what it did for [`Session::reissued`]. Once; a second call starts
     /// nothing.
     ///
+    /// **And installs a swap boot's spawner, first** (M99/T99.15,
+    /// R-n-reload-1): `hot::boot` with saved state makes the program's
+    /// spawner, or the pool, and does not install it, so the jobs the
+    /// boot returned are held; installing it here spawns them. A session a
+    /// refused swap booted is dropped without this call and ran nothing.
+    ///
     /// **A loader calls it only for a session it keeps**:
     /// `Reloader::swap_all` boots every session first and calls this only
     /// once every boot has succeeded. Until T91.40 the boot re-issued as it
@@ -784,7 +790,11 @@ pub mod hot {
     /// build completes under the new one's step function. **Not here**
     /// since M91/T91.40: the boot keeps them, and the loader starts them
     /// with [`Session::start_carried`] once every session of the swap has
-    /// booted, so a refused swap starts nothing. The old build's
+    /// booted, so a refused swap starts nothing. **Nor the boot's own jobs**
+    /// (M99/T99.15, R-n-reload-1): with `saved`, the spawner is made and
+    /// not installed ([`Local::from_program_held`]), and `start_carried`
+    /// installs it. With `saved` absent (a fresh open) the spawner is
+    /// installed here, since no loader calls `start_carried` for one. The old build's
     /// inbox is dropped with its session; what was sitting in it runs
     /// again here. Delivery across a swap is therefore **at least once**
     /// ([`Host::reissuable`](crate::Host::reissuable)).
@@ -804,8 +814,16 @@ pub mod hot {
         // reads `.lss` live (`Program::live_lss`), so its sessions do too.
         // A no-op for a program without a `.lss`.
         let program = program.live_lss();
-        let mut s = Local::from_program(program, Recovering).with_saver(save::<A, I, R>);
-        let Some(bytes) = saved else { return Box::new(s) };
+        // **A fresh boot starts its work; a swap boot holds it**
+        // (M99/T99.15, R-n-reload-1): with saved state this is one session
+        // of a swap that a later session's boot may still refuse, so its
+        // spawner is made and kept, and the loader's `start_carried`
+        // installs it. A fresh boot (`Reloader::open`) is never handed to
+        // `start_carried`, so it installs its spawner now, as before.
+        let Some(bytes) = saved else {
+            return Box::new(Local::from_program(program, Recovering).with_saver(save::<A, I, R>));
+        };
+        let mut s = Local::from_program_held(program, Recovering).with_saver(save::<A, I, R>);
         // **Per field** (§2.4): the derive restores each kept field on its
         // own, and one whose type changed keeps its boot value and is
         // logged — naming the field and serde's reason. The log is this
@@ -881,6 +899,10 @@ pub struct Local<A: App, P: RecoverPolicy, I: Invalidation = DefaultInval, R: Re
     /// not yet started — [`Session::start_carried`] (M91/T91.40).
     // bound: the jobs carried over one swap, taken once by `start_carried`
     carried: Vec<fulgurite::deferred::Descriptor>,
+    /// A swap boot's spawner, made and not installed — M99/T99.15
+    /// ([`Local::from_program_held`]). [`Session::start_carried`] installs
+    /// it; `None` for every other session, whose spawner is installed.
+    owed: Option<Box<dyn fulgurite::spawn::Spawner<A::Msg>>>,
     #[cfg(feature = "agent")]
     // bound: bounded where its stores are declared (`fulgurite-agent`'s `perf` is a ring of `PERF_RING`)
     agent: fulgurite_agent::Agent,
@@ -902,6 +924,22 @@ impl<A: App + 'static, P: RecoverPolicy, I: Invalidation, R: Retention> Local<A,
         let host = program.host();
         let page = program.page;
         let mut s = Local::unlent(host, "", page, program.font_source(), recover);
+        s.install_pool();
+        s.program = Some(program);
+        s
+    }
+
+    /// [`Local::from_program`] **with no spawner installed** — M99/T99.15
+    /// (R-n-reload-1), for a swap boot: the program's own spawner, or the
+    /// pool, is made here and kept, and [`Session::start_carried`] installs
+    /// it, which spawns the boot's jobs. Until then the boot's jobs are held
+    /// and nothing runs, so a swap a later session's boot refuses ran
+    /// nothing of this one's.
+    pub fn from_program_held(program: Program<A, I, R>, recover: P) -> Self {
+        let (host, own) = program.host_unspawned();
+        let page = program.page;
+        let mut s = Local::unlent(host, "", page, program.font_source(), recover);
+        s.owed = Some(own.unwrap_or_else(|| Box::new(s.host.pool())));
         s.program = Some(program);
         s
     }
@@ -910,24 +948,29 @@ impl<A: App + 'static, P: RecoverPolicy, I: Invalidation, R: Retention> Local<A,
     /// faces laid out `Shaping::Basic`. With no stack until it is lent
     /// one, as [`Local::from_program`] is.
     pub fn from_host(host: Host<A, R, I>, title: &'static str, page: Color, policy: P) -> Self {
-        Local::unlent(host, title, page, FontSource::system(), policy)
+        let mut s = Local::unlent(host, title, page, FontSource::system(), policy);
+        s.install_pool();
+        s
     }
 
-    fn unlent(mut host: Host<A, R, I>, title: &'static str, page: Color, source: FontSource, _policy: P) -> Self {
-        // **Deferred work, wired up** — M28/T28.12. The waker comes from
-        // the window, which owns the loop ([`Session::set_waker`]).
-        // The pool is the host's to size (M92/T92.36): `Program::workers`
-        // when the program said, the machine and the application's own
-        // subscription capacity when it did not.
-        //
-        // **Unless the program installed its own** (M92/T92.32):
-        // `Program::host` has already handed the boot's jobs to it, and
-        // installing the pool over it here is what made the seam stop at
-        // `Host`.
-        if !host.has_spawner() {
-            let pool = host.pool();
-            host.set_spawner(Box::new(pool));
+    /// **Deferred work, wired up** — M28/T28.12. The waker comes from the
+    /// window, which owns the loop ([`Session::set_waker`]). The pool is
+    /// the host's to size (M92/T92.36): `Program::workers` when the
+    /// program said, the machine and the application's own subscription
+    /// capacity when it did not.
+    ///
+    /// **Unless the program installed its own** (M92/T92.32):
+    /// `Program::host` has already handed the boot's jobs to it, and
+    /// installing the pool over it here is what made the seam stop at
+    /// `Host`.
+    fn install_pool(&mut self) {
+        if !self.host.has_spawner() {
+            let pool = self.host.pool();
+            self.host.set_spawner(Box::new(pool));
         }
+    }
+
+    fn unlent(host: Host<A, R, I>, title: &'static str, page: Color, source: FontSource, _policy: P) -> Self {
         Local {
             host,
             program: None,
@@ -944,6 +987,7 @@ impl<A: App + 'static, P: RecoverPolicy, I: Invalidation, R: Retention> Local<A,
             unjournaled_px: None,
             menu_shown: None,
             carried: Vec::new(),
+            owed: None,
             #[cfg(feature = "agent")]
             agent: fulgurite_agent::Agent::new(),
         }
@@ -1556,6 +1600,13 @@ impl<A: App + 'static, P: RecoverPolicy, I: Invalidation, R: Retention> Session 
     }
 
     fn start_carried(&mut self) {
+        // **The spawner first, above the early return** (M99/T99.15,
+        // R-n-reload-1): a swap boot holds its boot's jobs with no spawner
+        // installed, and installing one spawns them. Guarded: a spawn asks
+        // `App::failed` when the spawner refuses.
+        if let Some(spawner) = self.owed.take() {
+            let _ = self.guarded(|h, _| h.set_spawner(spawner));
+        }
         // take: once per swap; the carried jobs leave the session
         let carried = std::mem::take(&mut self.carried);
         if carried.is_empty() {

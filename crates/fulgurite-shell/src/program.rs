@@ -256,6 +256,10 @@ fn read_lss(read: crate::lss::Reader, path: &str, block: Option<&str>, compiled:
     }
 }
 
+/// The spawner a program made and [`Program::host_unspawned`] did not
+/// install (M99/T99.15).
+pub(crate) type OwnSpawner<A> = Box<dyn Spawner<<A as App>::Msg>>;
+
 /// Makes a fresh [`SheetKey`] for each host a program builds.
 type SheetKeyMaker<A> = Rc<dyn Fn() -> Box<dyn SheetKey<A>>>;
 
@@ -1878,6 +1882,27 @@ impl<A: App, I: Invalidation, R: Retention> Program<A, I, R> {
     /// program's are: those are what the *window* runs, and a headless
     /// frame or a test may pick either.
     pub fn host<S: Retention, J: Invalidation>(&self) -> Host<A, S, J> {
+        let (mut host, own) = self.host_unspawned();
+        if let Some(spawner) = own {
+            host.set_spawner(spawner);
+        }
+        host
+    }
+
+    /// [`Program::host`] **without installing the program's spawner** —
+    /// M99/T99.15 (R-n-reload-1): the host and the spawner the program
+    /// made ([`Program::spawner`]), or `None` when it has none. The boot's
+    /// jobs stay held ([`Host::hold_until_spawner`]) until whoever holds the
+    /// host installs one.
+    ///
+    /// For a **swap** boot (`session::hot::boot` with saved state), which
+    /// must start nothing until every session of the swap has booted:
+    /// `Session::start_carried` installs the spawner. `host` installed it
+    /// here, and `Host::set_spawner` spawns the held jobs at once, so a
+    /// swap a later session refused had already run them.
+    pub(crate) fn host_unspawned<S: Retention, J: Invalidation>(
+        &self,
+    ) -> (Host<A, S, J>, Option<OwnSpawner<A>>) {
         let (app, jobs) = (self.boot)();
         let mut host = Host::new(app, self.width, self.height);
         host.set_boot(Rc::clone(&self.boot));
@@ -1935,12 +1960,10 @@ impl<A: App, I: Invalidation, R: Retention> Program<A, I, R> {
         for job in jobs {
             host.hold_until_spawner(job);
         }
-        // Last, so the boot's jobs are the first thing it is given.
-        if let Some(make) = &self.spawner {
-            let workers = host.workers();
-            host.set_spawner(make(workers));
-        }
-        host
+        // Made last and installed by the caller, so the boot's jobs are the
+        // first thing it is given.
+        let own = self.spawner.as_ref().map(|make| make(host.workers()));
+        (host, own)
     }
 }
 

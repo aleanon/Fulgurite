@@ -238,7 +238,15 @@ Four rules hold that path together:
   inside the library**, which has its own std (M36/T36.4).
 - **The swap happens between frames**, and the new session is booted
   before the old one is dropped. A refused library, or a boot that
-  panics, therefore leaves the running one in place.
+  panics, therefore leaves the running one in place. **And starts none of
+  the new build's work** (M99/T99.15, R-n-reload-1): a boot with saved
+  state makes its spawner and does not install it, so the jobs its boot
+  function returned are held, as the work the old build had in flight is
+  (M91/T91.40); `Session::start_carried` installs it once every session
+  of the swap has booted. A fresh open installs its spawner at once.
+  Subscriptions start on a session's first pump, which a refused swap's
+  sessions never get. `just window-reload-demo` counts both inside the
+  job, under the pool and under a program's own spawner.
 - **No library is unloaded** (`docs/plan-window-reload.md` §2.5). The
   memory this costs is measured below, and unloading is deferred on
   three conditions: every worker thread that may run old code is joined,

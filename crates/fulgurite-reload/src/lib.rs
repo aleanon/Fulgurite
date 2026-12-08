@@ -1125,8 +1125,11 @@ pub mod hot {
         /// window's — from it with that session's saved state, **before any
         /// is replaced**. One refusal, a stamp or a boot that panicked,
         /// leaves them all on the build they run (rule 2) **and starts
-        /// nothing** (M91/T91.40); otherwise each new session's carried
-        /// work in flight is started (`Session::start_carried`),
+        /// nothing** (M91/T91.40): no carried work, and since M99/T99.15
+        /// (R-n-reload-1) no job a new boot returned, since a boot with
+        /// saved state installs no spawner. Otherwise each new session's
+        /// spawner is installed and its boot's jobs and carried work in
+        /// flight are started (`Session::start_carried`),
         /// `adopt(i, new)` sets each up (its own waker, scale and size) and
         /// every one is replaced. Whether they changed.
         ///
@@ -1171,7 +1174,8 @@ pub mod hot {
                 }
             }
             // **Every boot succeeded: only now is the work in flight
-            // started** (M91/T91.40, R-reload-1). Each boot kept its
+            // started** (M91/T91.40, R-reload-1), and each boot's own jobs
+            // (M99/T99.15, R-n-reload-1). Each boot kept its
             // session's carried descriptors; started at the boot, a swap
             // refused by a later session ran the earlier ones' jobs into
             // sessions nobody kept.
