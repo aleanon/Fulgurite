@@ -1584,6 +1584,6 @@ before it was applied (B1's `program.rs:1925–1931`, B3's
 | R-n-close-3 | S4 | T99.24 | fixed | `fb8e8aa7`: the array in the branch; single-child column 366.4 -> 302.4 B a level under the plant (its green value), red on the two-child column alone |
 | R-n-close-4 | S3 | T99.5 | fixed | `953c3d58`: a `Reveal` arm on `Repeat`'s axis; `#list > %2` and `#grid > %4` answered moved false, reachable false, and are revealed now; plant `reveal-axes-repeat-declines` |
 | R-n-close-5 | S3 | T99.7 | fixed | `c047c18f`: `Video`, its track and a link advertise an action only with its handler wired (M92/T92.99's rule); the gate's `unwired` fixture read 12 actions, 7 landed, 1 refused, 4 missed, now 6 of 6; plant `a11y-unwired-link-click` |
-| R-n-close-6 | S3 | T99.7 | open | a closed `MenuBar`'s Increment and Decrement move a title nothing publishes |
+| R-n-close-6 | S3 | T99.7 | fixed | `d3209338`: the roving title is selected and the bar's active descendant; T99.7's gate read MenuBar Increment and Decrement missed ("File,Edit", nothing selected), now catalogue 82 of 82 with `KNOWN` empty; plant `a11y-menubar-silent-title` |
 | R-i-platform-3 | S3 | T99.16 | open | reopened by R8 §5: an adopt re-tells scale, size and insets, not the theme or held modifiers; also open in M95's ledger |
 <!-- ledger:end -->
