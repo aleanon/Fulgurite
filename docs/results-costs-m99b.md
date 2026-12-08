@@ -100,6 +100,24 @@ core measurer calls `grapheme_end`.
 (T98.25's count). **Bound.** Rule 5, per row. **If it fires**, the task
 stops for the owner; Q2 (b) is the fallback.
 
+**Verdict: the kill rule holds.** Eight invocations a side, interleaved
+base / control / fix (base `591afe9b`, the control a never-taken panic at
+the top of `shape_run`, present in the binary), medians of each
+invocation's median, ns:
+
+| row | base | control | fix | larger spread | fix / base |
+|---|---:|---:|---:|---:|---:|
+| Complex mixed 1 KB, 600 px | 156,600.3 | 156,441.5 | 159,069.7 | 7.2% | 1.016 |
+| Complex mixed 16 KB, 600 px | 2,537,275.8 | 2,526,313.1 | 2,576,127.3 | 6.7% | 1.015 |
+| Complex lines 16 KB, 300 px | 2,694,084.8 | 2,707,603.0 | 2,704,979.5 | 7.8% | 1.004 |
+
+Every row inside the larger spread. The cluster folds are equal on all
+three binaries: the arm's scripts each sit in their own run already
+(a space or a face change splits them), so no glyph moved. T98.25's count
+(`place_line_cost`) is unchanged: 3.73 to 4.64 unit visits a byte, ratio
+1.25 against 2.00, at the base and the fix. No core file changed, so the
+firmware cannot move.
+
 ## K99.13 — a line reorders only its own levels (R-n-text-1)
 
 **The count.** Level entries copied per shape, defined as a model (the

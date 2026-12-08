@@ -59,6 +59,8 @@ pub use fulgurite::cx::LineIx;
 use fulgurite::desc::Size;
 use fulgurite::text::GlyphKey;
 use rustybuzz::{Direction, Script, ShapePlan, UnicodeBuffer};
+use unicode_bidi::BidiDataSource;
+use unicode_script::{Script as Us, UnicodeScript};
 use unicode_bidi::{BidiClass, ParagraphBidiInfo};
 use unicode_linebreak::BreakOpportunity;
 
@@ -283,6 +285,9 @@ pub struct Shaper {
     graphemes: Vec<(u32, u32)>,
     /// A cluster's faces, while one is chosen for it.
     candidates: Vec<u8>,
+    /// The open paired brackets of the paragraph being shaped, each with
+    /// the script it was resolved to (M99/T99.10), innermost last.
+    brackets: Vec<(char, Option<Us>)>,
     /// The trailing insertion points at direction changes, before they
     /// are merged into the run's clusters (`ShapedRun::clusters`).
     closing: Vec<Cluster>,
@@ -478,7 +483,8 @@ impl Shaper {
         out.clusters.push(Cluster { byte: len, x, line: l, rtl: last_rtl });
     }
 
-    /// Itemise one paragraph into runs of one direction and one face,
+    /// Itemise one paragraph into runs of one direction, one face and one
+    /// script (M99/T99.10),
     /// shape each, and leave its glyphs in `self.logical` and its
     /// clusters in `self.units`, both in logical order.
     fn shape_paragraph<S: FaceSource + ?Sized>(
@@ -493,8 +499,11 @@ impl Shaper {
         self.logical.clear();
         self.units.clear();
         self.graphemes.clear();
+        self.brackets.clear();
         let slice = &text[para.start..para.end];
-        let mut run: Option<(usize, bool, u8)> = None;
+        // (start, direction, face, script): a run's script is `None` while
+        // it holds only Common and Inherited characters.
+        let mut run: Option<(usize, bool, u8, Option<Us>)> = None;
         // **One face per grapheme cluster** — M99/T99.9, R-n-text-2: the
         // first face in stack order that maps every character of it, so a
         // joiner or mark the primary face maps is shaped with its base and
@@ -514,23 +523,29 @@ impl Shaper {
                 self.graphemes.push(((para.start + gs) as u32, (para.start + ge) as u32));
             }
             let whole = if ascii { None } else { self.cluster_face(src, &slice[gs..ge], weight) };
+            // **Its script** — M99/T99.10, R-n-text-3: the first real
+            // script among its characters (a space and the spacing mark
+            // UAX #29 joins to it are the mark's); Common and Inherited
+            // take the run they fall in, a closing bracket its opener's.
+            let script = self.script_of(&slice[gs..ge], run.and_then(|r| r.3));
             for (off, ch) in slice[gs..ge].char_indices() {
                 let (off, byte) = (gs + off, para.start + gs + off);
                 let rtl = bidi.is_some_and(|b| b.levels[off].is_rtl());
                 let face = whole.unwrap_or_else(|| self.face_of(src, ch, weight).0);
                 match run {
-                    Some((s, r, f)) if r != rtl || f != face => {
-                        self.shape_run(src, text, (s, byte), r, f, px, weight);
-                        run = Some((byte, rtl, face));
+                    Some((s, r, f, sc)) if r != rtl || f != face || (sc.is_some() && script.is_some() && sc != script) => {
+                        self.shape_run(src, text, (s, byte), r, f, sc, px, weight);
+                        run = Some((byte, rtl, face, script));
                     }
-                    None => run = Some((byte, rtl, face)),
+                    None => run = Some((byte, rtl, face, script)),
+                    Some((s, r, f, None)) => run = Some((s, r, f, script)),
                     _ => {}
                 }
             }
             gs = ge;
         }
-        if let Some((s, r, f)) = run {
-            self.shape_run(src, text, (s, para.end), r, f, px, weight);
+        if let Some((s, r, f, sc)) = run {
+            self.shape_run(src, text, (s, para.end), r, f, sc, px, weight);
         }
 
         // Clusters, in logical order: consecutive glyphs with one
@@ -567,6 +582,46 @@ impl Shaper {
                 _ => self.units.push(Unit { byte, g0: g as u32, g1: e as u32, advance, space }),
             }
             g = e;
+        }
+    }
+
+    /// The script cluster `g` is shaped as — M99/T99.10, R-n-text-3
+    /// (Q2 (a)): its first character of a real script. One of only
+    /// Common, Inherited or unassigned characters takes `current`, the script of
+    /// the run it falls in (`None` at a paragraph's or run's start, where
+    /// the run takes the next real script it meets: the preceding run's,
+    /// otherwise the following). A paired bracket (UAX #9's
+    /// Bidi_Paired_Bracket, as `unicode-bidi` has it) is the exception:
+    /// an opener is remembered with the script it took, and its closer
+    /// takes that, so `क (abc) ख`'s `)` is Devanagari, not Latin.
+    fn script_of(&mut self, g: &str, current: Option<Us>) -> Option<Us> {
+        let mut chars = g.chars();
+        let c = chars.next()?;
+        if c.is_ascii() && g.len() == 1 {
+            if c.is_ascii_alphabetic() {
+                return Some(Us::Latin);
+            } else if !matches!(c, '(' | ')' | '[' | ']' | '{' | '}') {
+                return current;
+            }
+        } else if let Some(s) = g.chars().map(|c| c.script()).find(|s| !matches!(s, Us::Common | Us::Inherited | Us::Unknown)) {
+            return Some(s);
+        }
+        let Some(pair) = unicode_bidi::HardcodedBidiData.bidi_matched_opening_bracket(c) else { return current };
+        if pair.is_open {
+            // A bounded stack, as UAX #9's BD16 keeps (63 deep): past it
+            // an opener is not remembered, and its closer takes the run's.
+            if self.brackets.len() < 63 {
+                self.brackets.push((pair.opening, current));
+            }
+            return current;
+        }
+        match self.brackets.iter().rposition(|&(o, _)| o == pair.opening) {
+            Some(i) => {
+                let opened = self.brackets[i].1;
+                self.brackets.truncate(i);
+                opened.or(current)
+            }
+            None => current,
         }
     }
 
@@ -610,8 +665,11 @@ impl Shaper {
         chosen
     }
 
-    /// Shape `text[range]`, one direction and one face, appending its
-    /// glyphs to `self.logical` in logical order.
+    /// Shape `text[range]`, one direction, one face and one script,
+    /// appending its glyphs to `self.logical` in logical order. The buffer
+    /// is told its script (M99/T99.10): rustybuzz would guess it from the
+    /// run's first letter. A run of Common characters alone is left
+    /// unset, and rustybuzz's guess finds no script in it either.
     #[allow(clippy::too_many_arguments)]
     fn shape_run<S: FaceSource + ?Sized>(
         &mut self,
@@ -620,12 +678,18 @@ impl Shaper {
         (start, end): (usize, usize),
         rtl: bool,
         face: u8,
+        script: Option<Us>,
         px: f32,
         weight: f32,
     ) {
         let mut buf = self.buffer.take().unwrap_or_default();
         buf.clear();
         buf.set_direction(if rtl { Direction::RightToLeft } else { Direction::LeftToRight });
+        if let Some(tag) = script.and_then(|s| <[u8; 4]>::try_from(s.short_name().as_bytes()).ok()) {
+            if let Some(s) = Script::from_iso15924_tag(rustybuzz::ttf_parser::Tag::from_bytes(&tag)) {
+                buf.set_script(s);
+            }
+        }
         for (off, ch) in text[start..end].char_indices() {
             // Pushed one by one with the caller's byte: a substitute
             // (`\u{2212}` → `-`) keeps its source offset. A line
@@ -645,6 +709,9 @@ impl Shaper {
             };
             buf.add(sub, (start + off) as u32);
         }
+        // Fills only what is unset: a run of Common characters alone, in
+        // which it finds no script either. Kept so the plan is built for
+        // what rustybuzz will shape (`shape_with_plan` guesses again).
         buf.guess_segment_properties();
         let (script, direction) = (buf.script(), buf.direction());
 
@@ -1116,5 +1183,29 @@ mod place_line_cost {
         let (lo, hi) = per_byte.iter().fold((f64::MAX, 0.0f64), |(lo, hi), &r| (lo.min(r), hi.max(r)));
         println!("place_line: visits per byte {lo:.2}..{hi:.2}, ratio {:.2} (bound 2.00)", hi / lo);
         assert!(hi / lo <= 2.0, "place_line is not linear: visits per byte {lo:.2}..{hi:.2}, ratio {:.2} over 2", hi / lo);
+    }
+}
+
+/// M99/T99.10: a closing bracket takes its opener's script, not the run
+/// it closes; anything Common takes the run's; nesting closes innermost
+/// first, and a closer with no opener takes the run's.
+#[cfg(test)]
+mod script_of {
+    use super::Shaper;
+    use unicode_script::Script as Us;
+
+    #[test]
+    fn a_closing_bracket_takes_its_openers_script() {
+        let mut sh = Shaper::new();
+        let mut cur = None;
+        let mut got = Vec::new();
+        for g in ["\u{915}", " ", "(", "a", "[", "\u{3b1}", "]", "b", ")", " ", "]", "\u{916}"] {
+            let s = sh.script_of(g, cur);
+            got.push(s);
+            cur = s.or(cur);
+        }
+        let (d, l, gr) = (Some(Us::Devanagari), Some(Us::Latin), Some(Us::Greek));
+        println!("script-runs: brackets {got:?}");
+        assert_eq!(got, vec![d, d, d, l, l, gr, l, l, d, d, d, d]);
     }
 }

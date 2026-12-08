@@ -1630,6 +1630,29 @@ before it was applied (B1's `program.rs:1925–1931`, B3's
   a CJK base, whose face maps no selector. **K99.9 fired** and holds on its
   written response (`docs/results-costs-m99b.md`).
 
+- **T99.10 keeps `guess_segment_properties`** (the task said it goes):
+  each run's buffer is told its script, and the guess now fills only what
+  is unset, a run of Common characters alone, in which it finds no script
+  either. Removed, the plan was built for an unset script while
+  `shape_with_plan` guesses again, which rustybuzz's debug assertion
+  refuses; kept, the two agree by construction.
+- **T99.10 takes a cluster's script from its first character of a real
+  script**, not its first character: UAX #29 joins a spacing mark to the
+  space before it (" ः" is one cluster), and the space's Common would have
+  put the Devanagari mark in the Latin run. A paired bracket is UAX #9's
+  (`unicode_bidi::HardcodedBidiData`), its opener remembered 63 deep as
+  BD16 does. The gate's letters are those that start a cluster after a
+  space, for the same reason.
+- **T99.10's Noto Sans Devanagari maps no Latin letter** on the reference
+  machine, so "Hi" draws as `.notdef` there (R8's `[25, 67, 60, 81, 40]`
+  is the Devanagari after it, as the review said). The gate still hands it
+  Latin text as script A; the red is the Devanagari's. Red at the base:
+  344 of 344 DejaVu pairs (15 scripts) and 46 of 46 Noto Sans Devanagari
+  pairs; the plant, a run that starts with Common characters never taking
+  the next real script, reads red on "(Hi) किस्त" (`[795, 0, 0, 796, 3,
+  25, 67, 60, 81, 40]` against `[607, 25, 215, 40]`), a case the sweep's
+  words, which start with letters, do not reach.
+
 ## Appendix — every finding, its task and its status
 
 <!-- ledger:start -->

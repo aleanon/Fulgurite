@@ -42,6 +42,12 @@ unicode-bidi = { workspace = true }
 # dependencies of its own. K81e's fallback, if the feature's price
 # fires, is breaking at whitespace instead.
 unicode-linebreak = "0.1"
+# M99/T99.10 (R-n-text-3, Q2 (a)): runs split by script, each buffer told
+# its script rather than guessing it from the first character. rustybuzz
+# already depends on it (the same version, one crate in the lock), and this
+# crate is in the graph only under the shell's `shaping`, so K2 does not
+# see it (`docs/plan-review-fixes-a78486f0.md`).
+unicode-script = "0.5"
 
 # M81/T81.1 (D1 a, docs/plan-shaped-paint.md): the edge runs the other
 # way -- the shell reaches this crate through its default-off `shaping`

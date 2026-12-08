@@ -704,6 +704,7 @@ dependencies = [
  "rustybuzz",
  "unicode-bidi",
  "unicode-linebreak",
+ "unicode-script",
 ]
 
 [[package]]
