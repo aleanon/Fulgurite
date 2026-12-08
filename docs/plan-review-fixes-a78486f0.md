@@ -1664,6 +1664,43 @@ before it was applied (B1's `program.rs:1925–1931`, B3's
   removed reads 208,617 wrong, L2's sequence test made strict 173,032).
   `alloc_gate.rs`' right-to-left row fell from 400 to 320, which the kill
   rule's "unchanged" did not foresee.
+- **T99.15's two shapes start a carried boot's jobs at
+  `Session::start_carried`, not at install.** A session from a
+  program with its own spawner keeps that spawner owed
+  (`Local::from_program_held`), and one without gets its host's pool,
+  installed at the same call; a refused swap reaches neither, so its boot
+  work never runs. A fresh open (no saved state) installs at once, as
+  before.
+- **T99.16's headless test drives the adopt and the open, not the
+  window's `ThemeChanged` arms.** The slot's last theme is set by both
+  arms (the unfailed path and the panic screen's hold); the test reads
+  the slot, and the arms are one line each, read rather than driven.
+- **T99.17's dep-info case is a synthetic `.d` file**: the test crate is
+  not built, so the dep-info a build would write is written by hand,
+  naming a file outside every root. The GPU leg is the end-to-end
+  showing: its WGSL moved to `src/swatch.wgsl` and the drive edits that
+  file, so the leg swaps twice where it swapped once (the store colour
+  is its own write). A framework crate is a path dependency of an
+  in-workspace application, so its edit is now watched and the build the
+  ABI stamp refuses is the answer; the book says to restart.
+- **T99.18's `Backend::set_shaders` answers lines, not a count**, which is
+  an API break (every implementation returns `Vec<String>`), and
+  `Gpu::set_shaders` stops printing to stderr so the window's hook is
+  the one place a refusal is said. The bar's header for a shader-only
+  warning is a new `hot::WARNED`, because `hot::RESET` speaks of kept
+  state. The consumed-answer check is a second test in
+  `dispatch_answers.rs`, not a fifth entry: `#[must_use]` on an impl
+  method is refused by rustc and `Host::set_shaders` shares the name. Its
+  walk now also counts `assert_eq!`/`assert_ne!` operands and a `for`
+  that binds its item as uses; the ten `dispatch-*` plants stay red.
+- **T99.19 hashes the reload crate from its own directory**, which the
+  task did not ask: every layout has it, so only the two siblings and the
+  lock read `unhashed` from a registry. The workspace's four values are
+  unchanged.
+- **T99.20's probe is an in-process boot**, `Local::from_program` under
+  `Recovering` inside `catch_unwind`, the guard a swap's boot runs under,
+  rather than a loader swapping to a probe library: exit 134 either way.
+- **M99c filed no `R-n-close`** (0 of Q12's 5).
 
 ## Appendix — every finding, its task and its status
 
