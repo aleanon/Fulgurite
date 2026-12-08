@@ -1,4 +1,4 @@
-//! The ABI stamp's lock hash (`build.rs`, `direct_lock_hash`) over canned
+//! The ABI stamp's lock hash (`stamp_source.rs`, `direct_lock_hash`) over canned
 //! lockfiles (M94/T94.24, R-h-close-57).
 //!
 //! The hash covers the locked version of each external crate the three
@@ -8,7 +8,7 @@
 //! version of that name for some other crate; and a different version of a
 //! real direct dependency hashes differently.
 
-#[path = "../build.rs"]
+#[path = "../stamp_source.rs"]
 #[allow(dead_code)]
 mod build;
 

@@ -212,8 +212,15 @@ pub mod abi {
     }
 
     /// The source half of the stamp: one line per crate whose types
-    /// cross, then the lockfile and the rustflags (see `build.rs`).
-    /// `fulgurite-widgets` is not here: no widget type crosses.
+    /// cross, then the lockfile and the rustflags (see `build.rs` and
+    /// `stamp_source.rs`). `fulgurite-widgets` is not here: no widget type
+    /// crosses.
+    ///
+    /// **Only in this repository's layout** (M99/T99.19, R-n-reload-4):
+    /// a sibling crate or lockfile the build script cannot find reads
+    /// `unhashed`, with a `cargo:warning`, and then an edit to it does not
+    /// refuse a library built before it (`docs/step4-hot-reload.md`, the
+    /// stamp).
     pub fn source_fields() -> [(&'static str, &'static str); 5] {
         [
             ("source fulgurite", env!("FULGURITE_SRC_CORE")),

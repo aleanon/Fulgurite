@@ -306,6 +306,17 @@ as `name=value` lines covering:
   R-h-close-57, `tests/lock_hash.rs`; `just abi-stamp` refuses a copy
   that locks a direct dependency one release on). It is taken by
   `fulgurite-reload`'s build script, so it costs nothing at run time.
+  **Only in this repository's layout** (M99/T99.19, R-n-reload-4): the
+  build script finds `fulgurite` and `fulgurite-shell` as siblings of
+  the reload crate by those names, and the lockfile two levels up. From a
+  registry (`fulgurite-0.1.0/`) both source fields and the lock read
+  `unhashed` and the build prints a `cargo:warning` for each; before
+  T99.19 they hashed nothing and read one constant, in silence. The
+  reload crate is hashed from its own directory in any layout. With
+  `unhashed`, an edit to those crates does not refuse a library built
+  before it; the version field still refuses a version bump. Publishing
+  is out of scope (M92's D10), so the limit is named, not lifted
+  (`stamp_source.rs`, `tests/stamp_source.rs`).
 
 The loader refuses a library whose lines differ, naming the first field
 that differs. `just abi-stamp` builds `fixtures/stamp-lib` twice: once as
