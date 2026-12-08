@@ -1855,7 +1855,7 @@ impl<A: App, R: Retention, I: Invalidation> Host<A, R, I> {
 
     /// **What input consumed, and who took it** — M99/T99.7: the last
     /// pump's [`pass::Consumed`] (its dispatch and `after_dispatch`), or a
-    /// row's activation run since ([`Host::activate_row`]), taken so the
+    /// row's activation run since (`Host::activate_row`, under `a11y` or `agent`), taken so the
     /// next read starts empty. `Frame::handled` answers only that something
     /// did; this names the nodes, so a test can ask whether an action
     /// landed on the node it named (`tests/a11y_actions_land.rs`).
