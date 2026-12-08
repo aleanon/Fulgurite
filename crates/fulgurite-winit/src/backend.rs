@@ -124,8 +124,8 @@ impl Backend for Software {
     /// shader: a `Cmd::Shader` bracket is a clip around its fallback, which
     /// the widget recorded in the list at paint time, so that fallback is
     /// this backend's whole answer and no shader is refused.
-    fn set_shaders(&mut self, _table: fulgurite_shell::shader::ShaderTable<'_>) -> usize {
-        0
+    fn set_shaders(&mut self, _table: fulgurite_shell::shader::ShaderTable<'_>) -> Vec<String> {
+        Vec::new()
     }
 
     fn frame_rgba(&mut self) -> Option<(u32, u32, &[u8])> {

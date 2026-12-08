@@ -372,8 +372,8 @@ impl Backend for Headless {
     fn set_font(&mut self, fonts: Option<Arc<dyn Fonts>>) {
         self.0.canvas.set_font(fonts.as_deref());
     }
-    fn set_shaders(&mut self, _table: ShaderTable<'_>) -> usize {
-        0
+    fn set_shaders(&mut self, _table: ShaderTable<'_>) -> Vec<String> {
+        Vec::new()
     }
     fn frame_rgba(&mut self) -> Option<(u32, u32, &[u8])> {
         Some((self.0.canvas.width, self.0.canvas.height, &self.0.canvas.pixels))
@@ -412,7 +412,7 @@ impl<B: Backend> Backend for Wrapping<B> {
     fn set_font(&mut self, fonts: Option<Arc<dyn Fonts>>) {
         self.0.set_font(fonts)
     }
-    fn set_shaders(&mut self, table: ShaderTable<'_>) -> usize {
+    fn set_shaders(&mut self, table: ShaderTable<'_>) -> Vec<String> {
         self.0.set_shaders(table)
     }
     fn frame_rgba(&mut self) -> Option<(u32, u32, &[u8])> {
@@ -493,7 +493,7 @@ impl Backend for Answering {
     fn set_font(&mut self, fonts: Option<Arc<dyn Fonts>>) {
         self.0.set_font(fonts)
     }
-    fn set_shaders(&mut self, table: ShaderTable<'_>) -> usize {
+    fn set_shaders(&mut self, table: ShaderTable<'_>) -> Vec<String> {
         self.0.set_shaders(table)
     }
     fn frame_rgba(&mut self) -> Option<(u32, u32, &[u8])> {

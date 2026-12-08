@@ -816,7 +816,7 @@ mod counting {
         fn set_font(&mut self, fonts: Option<std::sync::Arc<dyn fulgurite_shell::fonts::Fonts>>) {
             self.inner.set_font(fonts)
         }
-        fn set_shaders(&mut self, table: ShaderTable<'_>) -> usize {
+        fn set_shaders(&mut self, table: ShaderTable<'_>) -> Vec<String> {
             self.inner.set_shaders(table)
         }
         fn frame_rgba(&mut self) -> Option<(u32, u32, &[u8])> {

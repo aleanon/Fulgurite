@@ -213,6 +213,9 @@ Three things can go wrong, and none of them takes the window down:
   alone gets its boot value, and the bar says which one and why.
 - **The new code panics.** You get the panic screen, and the next good
   reload clears it.
+- **A shader does not compile.** WGSL is a string to the compiler, so
+  the build takes; the GPU refuses the shader, its view draws its
+  fallback, and the bar names it until a later reload compiles.
 
 ### Several windows
 

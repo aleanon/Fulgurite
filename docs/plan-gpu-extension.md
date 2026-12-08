@@ -243,6 +243,12 @@ last Decision). Each half closes with its own `just ci-verify <sha>`
     and the count is returned. A uniform struct larger than
     `uniform_size` is one such refusal, because the explicit layout
     above moves its check into pipeline creation, inside the scope.
+    *(Amended 2026-12-08, M99/T99.18, R-n-reload-5: the window discarded
+    the answer, so a hot swap to a broken shader drew the fallback with
+    only a stderr line. `Backend::set_shaders` answers the lines now and
+    `Gpu` prints nothing; the window says them through its diagnostics
+    hook at install, and after a swap puts them in the reload's warning
+    (the bar) and `app.reloads.shaders_refused`.)*
   - **The fault switch.** It mirrors `FULGURITE_GPU_DROP_FIRST`: debug
     builds only, `FULGURITE_GPU_BAD_SHADER=1` appends a syntax error to
     every source, so a live leg can exercise this.

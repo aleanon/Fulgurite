@@ -18,9 +18,10 @@
 //! before the next entry. Unscoped, an invalid WGSL source reaches wgpu's
 //! uncaptured-error handler, which panics; the window has no
 //! `catch_unwind` there, and M36's guard covers only application code
-//! inside the session. A refused entry prints one stderr line naming the
-//! shader and wgpu's message, is counted in the answer, and its brackets
-//! draw their fallback — which is a correct UI, so no panic screen hides
+//! inside the session. A refused entry keeps one line naming the shader
+//! and wgpu's message (`Gpu::shader_refusals`, which the window reports
+//! since M99/T99.18), is counted in the answer, and its brackets draw
+//! their fallback — which is a correct UI, so no panic screen hides
 //! a working application over a cosmetic failure.
 //!
 //! **Content-keyed.** A compiled pipeline is found again by a hash of
@@ -129,9 +130,13 @@ impl Gpu {
     ///
     /// Entry `n` is `ShaderId(n)`. A refused entry — WGSL that does not
     /// compile, a missing `fs_main`, a uniform struct larger than its
-    /// `uniform_size` — prints one stderr line naming it and wgpu's
-    /// message, and its brackets draw their fallback. Nothing panics: every
-    /// creation runs inside a validation error scope.
+    /// `uniform_size` — keeps one line naming it and wgpu's message
+    /// ([`Gpu::shader_refusals`]), and its brackets draw their fallback.
+    /// Nothing panics: every creation runs inside a validation error scope.
+    /// **The caller reports the lines** (M99/T99.18): the window says them
+    /// through its diagnostics hook or puts them in a reload's warning, so
+    /// this prints nothing itself (it printed to stderr, which the window's
+    /// hook did not see).
     ///
     /// **No borrow survives the call** (`fulgurite_shell::shader`):
     /// each source is copied into the module it compiles, and the table is
@@ -186,7 +191,6 @@ impl Gpu {
                         "fulgurite: shader \"{}\" refused; its brackets draw their fallback: {msg}",
                         d.name()
                     );
-                    eprintln!("{line}");
                     self.shaders.refused.push(line);
                     self.shaders.ids.push(None);
                     refused += 1;
@@ -196,9 +200,8 @@ impl Gpu {
         refused
     }
 
-    /// The lines the last [`Gpu::set_shaders`] printed, one per refused
-    /// entry — for a test that must see each one name its shader.
-    #[doc(hidden)]
+    /// The lines the last [`Gpu::set_shaders`] kept, one per refused
+    /// entry, naming it — what the window reports (M99/T99.18).
     pub fn shader_refusals(&self) -> &[String] {
         &self.shaders.refused
     }

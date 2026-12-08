@@ -343,7 +343,9 @@ The same answer carries `"reissued"` and `"reissue_dropped"`: how many
 jobs that were in flight at the last swap the new build started again,
 and how many it had no job for (M49/T49.10). Treat a non-zero
 `reissued` as a reason to wait before reading the screen. `ui.waitSettled`
-counts those jobs like any others.
+counts those jobs like any others. `"shaders_refused"` is how many shaders
+the backend refused at the last swap or backend install; a swap's refusals
+are also in `"warning"`, one line naming each (M99/T99.18).
 
 ## `ui.explain`
 

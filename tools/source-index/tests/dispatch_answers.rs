@@ -21,11 +21,14 @@
 //!   with an `else` (through `!`, parentheses, and the operands of `&&` and
 //!   `||`);
 //! - a `match` scrutinee, or the expression of an `if let`/`while let`;
+//! - the iterator of a `for` whose body is not empty and whose item is
+//!   bound to a name not starting `_`;
 //! - a `let` binding to a name not starting `_` that the function reads
 //!   later, or an assignment to such a name or to a field;
 //! - an operand of `&&`/`||`/`|`/`&` whose whole expression is consumed in
 //!   one of these shapes;
-//! - the argument of `assert!`/`debug_assert!`;
+//! - the argument of `assert!`/`debug_assert!`, or an operand of
+//!   `assert_eq!`/`assert_ne!` and their `debug_` forms;
 //! - the value a function returns (its tail or a `return`), **only when
 //!   that function is itself `#[must_use]`; it then joins the scanned set**,
 //!   transitively, because a function that returns the answer without
@@ -37,6 +40,14 @@
 //! first). And outside the pass nothing reads `.nodes().len()` of a
 //! `Consumed` as a mark (R-j-frame-4: ask `Consumed::mark` and
 //! `taker_since`); that half names the call chain, which is the API's.
+//!
+//! **`Backend::set_shaders` is held the same way**
+//! ([`every_shader_refusal_is_consumed`], M99/T99.18, R-n-reload-5): its
+//! answer names the shaders a backend refused, and a WGSL error builds, so
+//! a discarded answer is a broken shader drawn as its fallback in silence
+//! (the window's swap and install both wrote `let _refused =`). A
+//! forwarding wrapper's own `set_shaders` returning it is a use, since its
+//! caller is judged.
 //!
 //! **What it cannot see** (the index's limits): a call a macro's tokens
 //! hide (a `macro_rules!` body), and a call through a function pointer or a
@@ -268,7 +279,15 @@ impl<'ast> Visit<'ast> for Walk<'_> {
             syn::Expr::Unsafe(b) => self.block_with_tail(&b.block, inherit),
             syn::Expr::Loop(l) => self.block_with_tail(&l.body, Ctx::Other("a loop body".into())),
             syn::Expr::ForLoop(f) => {
-                self.with(Ctx::Other("a `for` iterator".into()), |w| w.visit_expr(&f.expr));
+                // Iterated with a body: each item is read (an empty body
+                // reads none, as an `if` with an empty branch).
+                let bound = !matches!(&*f.pat, syn::Pat::Wild(_)) && !matches!(&*f.pat, syn::Pat::Ident(i) if i.ident.to_string().starts_with('_'));
+                let it = if !block_empty(&f.body) && bound {
+                    Ctx::Used("a `for` iterator")
+                } else {
+                    Ctx::Other("a `for` with an empty body or an unbound item".into())
+                };
+                self.with(it, |w| w.visit_expr(&f.expr));
                 self.block_with_tail(&f.body, Ctx::Other("a loop body".into()));
             }
             syn::Expr::Closure(c) => {
@@ -290,13 +309,15 @@ impl<'ast> Visit<'ast> for Walk<'_> {
 impl Walk<'_> {
     fn macro_args(&mut self, mac: &syn::Macro) {
         let name = mac.path.segments.last().map(|s| s.ident.to_string()).unwrap_or_default();
-        let ctx = if name == "assert" || name == "debug_assert" {
-            Ctx::Used("an `assert!`")
-        } else {
-            Ctx::Other(format!("an argument of `{name}!`"))
+        // How many leading arguments the macro reads as values: an
+        // `assert!`'s condition, an `assert_eq!`'s two operands.
+        let read = match name.as_str() {
+            "assert" | "debug_assert" => 1,
+            "assert_eq" | "assert_ne" | "debug_assert_eq" | "debug_assert_ne" => 2,
+            _ => 0,
         };
         for (k, e) in macro_exprs(mac).iter().enumerate() {
-            let c = if k == 0 { ctx.clone() } else { Ctx::Other(format!("an argument of `{name}!`")) };
+            let c = if k < read { Ctx::Used("an `assert!`") } else { Ctx::Other(format!("an argument of `{name}!`")) };
             self.with(c, |w| w.visit_expr(e));
         }
     }
@@ -347,6 +368,55 @@ fn read_after(f: &FnDef, name: &str, after: usize) -> bool {
     let mut r = R(name, after, false);
     r.visit_block(&f.block);
     r.2
+}
+
+/// `path:fn` calling a `set_shaders` that is not `Backend`'s, with the
+/// reason. The index matches by name, and `Host::set_shaders` shares it.
+const SHADER_ALLOW: &[(&str, &str)] = &[(
+    "crates/fulgurite-shell/src/program.rs:host_unspawned",
+    "`Host::set_shaders` answers nothing: it keeps the program's table for `Session::shaders` to hand the backend",
+)];
+
+/// **Every `set_shaders` answer is consumed** — M99/T99.18 (R-n-reload-5).
+/// The same shapes of use as the dispatch entries; a call returned by a
+/// function itself named `set_shaders` (a wrapper forwarding it) is a use.
+#[test]
+fn every_shader_refusal_is_consumed() {
+    let ix = Index::workspace();
+    let targets: BTreeSet<String> = ["set_shaders".to_string()].into();
+    let found = sites(&ix, &targets);
+    let mut bad = Vec::new();
+    let mut used: BTreeMap<String, usize> = BTreeMap::new();
+    let mut allowed = 0;
+    for (s, f) in &found {
+        let key = format!("{}:{}", s.file, s.func);
+        let verdict: Result<String, String> = match &s.ctx {
+            Ctx::Used(how) => Ok(how.to_string()),
+            Ctx::Bound(n) if read_after(f, n, s.line) => Ok("a binding read later".into()),
+            Ctx::Bound(n) => Err(format!("bound to `{n}`, which is never read after")),
+            Ctx::Returned if f.name == "set_shaders" => Ok("forwarded by a wrapper's own `set_shaders`".into()),
+            Ctx::Returned => Err(format!("returned by `{}`, which is not a `set_shaders`", f.qualified())),
+            Ctx::Other(w) if w == "a statement" && SHADER_ALLOW.iter().any(|(k, _)| *k == key) => {
+                allowed += 1;
+                continue;
+            }
+            Ctx::Other(w) => Err(w.clone()),
+        };
+        match verdict {
+            Ok(how) => *used.entry(how).or_default() += 1,
+            Err(why) => bad.push(format!(
+                "{}:{}: `{}` discards what `set_shaders` answered ({why}); report the refused shaders",
+                s.file, s.line, s.func
+            )),
+        }
+    }
+    println!("set_shaders answers: {} calls; consumed as {used:?}; allowed {allowed}; refused {}", found.len(), bad.len());
+    for (s, _) in &found {
+        println!("  {}:{} `{}` ({:?})", s.file, s.line, s.func, s.ctx);
+    }
+    let window = found.iter().filter(|(s, _)| s.file == "crates/fulgurite-winit/src/lib.rs").count();
+    assert!(window >= 2, "setup: found {window} `set_shaders` calls in the window crate, expected the install and the swap -- the index is blind");
+    assert!(bad.is_empty(), "{} refused:\n{}", bad.len(), bad.join("\n"));
 }
 
 fn sites(ix: &Index, targets: &BTreeSet<String>) -> Vec<(Site, FnDef)> {

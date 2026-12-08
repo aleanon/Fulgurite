@@ -258,8 +258,19 @@ pub trait Backend {
 
     /// **The program's custom shaders** — M83/T83.4
     /// (`docs/plan-gpu-extension.md`, "Shaders are data, delivered to the
-    /// backend"). **How many it refused**: a shader it cannot compile, or
-    /// will not run at all, has its brackets draw their fallback.
+    /// backend"). **What it refused, one line per entry naming it**
+    /// (empty when it refused none): a shader it cannot compile, or will
+    /// not run at all, has its brackets draw their fallback.
+    ///
+    /// **The caller reports every line** (M99/T99.18, R-n-reload-5): the
+    /// window says them through its diagnostics hook when it installs a
+    /// backend, and after a hot swap puts them in the reload's warning,
+    /// which raises the bar and is what `app.reloads.shaders_refused`
+    /// counts. A WGSL error builds -- it is a string to rustc -- so this
+    /// answer is the only place it shows; the window discarded it until
+    /// T99.18, and a swap to a broken shader drew the fallback in silence.
+    /// `tools/source-index/tests/dispatch_answers.rs` refuses a call that
+    /// discards it.
     ///
     /// The window calls it on every backend it makes (`resumed`, once per
     /// window and again after a suspend) and after every successful hot
@@ -277,7 +288,7 @@ pub trait Backend {
     /// right for the software canvas, whose answer is the fallback already
     /// in the list, and wrong for every forwarding wrapper, which would
     /// drop the table in silence (`AGENT.md`'s provided-method trap).
-    fn set_shaders(&mut self, table: crate::shader::ShaderTable<'_>) -> usize;
+    fn set_shaders(&mut self, table: crate::shader::ShaderTable<'_>) -> Vec<String>;
 
     /// The last frame this backend rendered, as RGBA8.
     ///

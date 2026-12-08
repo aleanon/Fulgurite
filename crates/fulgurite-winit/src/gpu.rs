@@ -155,20 +155,23 @@ impl Backend for GpuBackend {
     /// **Compiles the table** — M83/T83.5: `Gpu::set_shaders`, which
     /// copies each source into its module (no borrow survives the call),
     /// reuses a pipeline whose source and uniform size are unchanged, and
-    /// answers how many entries it refused. A refused entry prints one
-    /// stderr line naming it and its brackets draw their fallback; nothing
-    /// panics, because every creation runs inside a validation error scope
-    /// (`fulgurite-wgpu`'s `custom.rs`). Without this crate's `shader`
-    /// there is no table to compile and every bracket draws its fallback.
-    fn set_shaders(&mut self, table: fulgurite_shell::shader::ShaderTable<'_>) -> usize {
+    /// answers the line `Gpu::shader_refusals` keeps for each entry it
+    /// refused, which the window reports (M99/T99.18). A refused entry's
+    /// brackets draw their fallback; nothing panics, because every creation
+    /// runs inside a validation error scope (`fulgurite-wgpu`'s
+    /// `custom.rs`). Without this crate's `shader` there is no table to
+    /// compile and every bracket draws its fallback.
+    fn set_shaders(&mut self, table: fulgurite_shell::shader::ShaderTable<'_>) -> Vec<String> {
         #[cfg(feature = "shader")]
         {
-            self.gpu.set_shaders(table)
+            let refused = self.gpu.set_shaders(table);
+            debug_assert_eq!(refused, self.gpu.shader_refusals().len());
+            self.gpu.shader_refusals().to_vec()
         }
         #[cfg(not(feature = "shader"))]
         {
             let _ = table;
-            0
+            Vec::new()
         }
     }
 

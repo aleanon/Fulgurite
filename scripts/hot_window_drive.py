@@ -62,7 +62,10 @@ Usage: hot_window_drive.py PORT SRC PID HASH_EXE [--only-shaping] [--save F] [--
       store (M84/T84.6): its frame stays 0, so
       the GPU atlas would hit v1's slot -- after the swap `#pic`'s centre is
       v2's only because the window calls `Backend::invalidate_images` on
-      the swap (second review A14).
+      the swap (second review A14). Then WGSL that does not compile
+      (M99/T99.18): it builds and swaps, the GPU refuses it, and the bar
+      names the shader while `app.reloads.shaders_refused` is 1; a valid
+      edit clears both.
 `--static` is the fresh launch of the edited source, a window with no hot
 reload: its `#hebrew` hash must equal the `Complex` headless render's and
 the post-swap hash SAVED, and differ from the `Basic` render's -- what
@@ -447,6 +450,41 @@ def gpu_step():
     assert dist(pic_post, PIC_V2) <= COLOUR_TOL, ("step 10: after the swap #pic is not the new build's colour on the "
                                                    "GPU: the atlas kept v1's pixels for an unchanged (id, frame) -- "
                                                    "the window did not call Backend::invalidate_images on the swap")
+
+    # **A refused shader is reported** (M99/T99.18, R-n-reload-5): WGSL
+    # that does not compile builds -- it is a string to rustc -- and the
+    # swap takes; the GPU refuses the entry and its bracket draws its
+    # fallback. The bar says so, naming the shader, and `app.reloads`
+    # counts it; a later valid edit clears both.
+    k = reloads()["reloads"]
+    edit("colour", "let c = vec3(0.12, 0.30, 0.90) +;", path=wgsl)
+    r, _ = wait(lambda r: r["reloads"] >= k + 1 and not r["building"], "the invalid WGSL's reload")
+    for _ in range(30):
+        _, _, px = xwd_shot()
+        foot = px(4, h - 4)
+        if is_bar(foot):
+            break
+        time.sleep(0.1)
+    print(f"hot-window-drive [gpu]: invalid WGSL -> reloads {k} -> {r['reloads']} (setup: +1), error {r['error']!r}; "
+          f"shaders_refused {r.get('shaders_refused')!r} (want 1); warning {r['warning']!r}; foot pixel {foot} "
+          f"(want the bar's red); #swatch centre {px(cx, cy)} (the fallback's grey is {GREY})")
+    assert r["reloads"] == k + 1 and r["error"] is None, "setup: the invalid WGSL did not build and swap in"
+    assert r.get("shaders_refused") == 1, "step 10: app.reloads does not count the refused shader"
+    assert r["warning"] is not None and 'shader "swatch"' in r["warning"], (
+        "step 10: the refused shader is not in the reload's warning, naming it")
+    assert is_bar(foot), "step 10: a refused shader raised no bar: the swap discarded Backend::set_shaders' answer"
+    edit("colour", "let c = vec3(0.12, 0.30, 0.90);", path=wgsl)
+    r, _ = wait(lambda r: r["reloads"] >= k + 2 and not r["building"], "the WGSL fix-back's reload")
+    for _ in range(30):
+        _, _, px = xwd_shot()
+        foot = px(4, h - 4)
+        if not is_bar(foot) and dist(px(cx, cy), BLUE) <= COLOUR_TOL:
+            break
+        time.sleep(0.1)
+    print(f"hot-window-drive [gpu]: fixed back -> reloads {r['reloads']}; shaders_refused {r.get('shaders_refused')!r} "
+          f"(want 0), warning {r['warning']!r}; foot pixel {foot}; #swatch centre {px(cx, cy)}")
+    assert r.get("shaders_refused") == 0 and r["warning"] is None, "step 10: a valid shader did not clear the refusal"
+    assert not is_bar(foot), "step 10: the refused shader's bar outlived the fix"
 
     # The bar keeps the shader (second review A13).
     _, _, px = xwd_shot()

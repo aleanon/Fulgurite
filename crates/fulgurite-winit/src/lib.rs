@@ -291,19 +291,29 @@ fn platform_insets(_window: &Window) -> [u32; 4] {
 /// is where the pixels are wanted. The shader table is the opposite: the
 /// session's, borrowed for the one `Backend::set_shaders` call, so **every**
 /// backend made here is handed it, the second resume's as much as the
-/// first's. A refusal is the backend's to report; the count is not used
-/// here.
+/// first's.
+///
+/// **A refusal is said through the window's diagnostics hook**, one line
+/// per refused shader, and the count is answered (M99/T99.18,
+/// R-n-reload-5): a hot window's `app.reloads` reports it. It never raises
+/// the bar, which is a reload's: there is no build to blame at an install.
+/// The answer was discarded here and the backend printed to stderr, which
+/// a program's own hook never saw.
 fn resume_backend(
     images: &mut Option<Box<dyn fulgurite::ImageSource>>,
     shaders: ShaderTable<'_>,
+    diagnostic: fn(&str),
     make: impl FnOnce() -> Box<dyn Backend>,
-) -> Box<dyn Backend> {
+) -> (Box<dyn Backend>, usize) {
     let mut backend = make();
     if let Some(images) = images.take() {
         backend.set_images(images);
     }
-    let _refused = backend.set_shaders(shaders);
-    backend
+    let refused = backend.set_shaders(shaders);
+    for line in &refused {
+        say!(diagnostic, "{line}");
+    }
+    (backend, refused.len())
 }
 
 /// One refresh of the monitor `window` is on — what [`pacing::next`]
@@ -942,6 +952,7 @@ fn start(
                     build,
                     metrics: win.slots[0].font.as_ref().map(|f| f.measurer(1.0)),
                     _watcher: follow,
+                    shaders_refused: 0,
                 });
             }
             Err(e) => say!(diag, "fulgurite: no hot reload: {e}"),
@@ -1396,6 +1407,7 @@ impl Win {
             let r = &hot.reloader;
             match (&r.error, &r.warning) {
                 (Some(e), _) => Some((hot::FAILED, e.clone())),
+                (None, Some(w)) if hot.shaders_refused > 0 => Some((hot::WARNED, w.clone())),
                 (None, Some(w)) => Some((hot::RESET, w.clone())),
                 _ => None,
             }
@@ -1987,6 +1999,7 @@ impl Win {
             );
         }
         let mut metrics = None;
+        let mut refused: Vec<String> = Vec::new();
         for i in 0..self.slots.len() {
             let slot = &mut self.slots[i];
             slot.last_frame = None;
@@ -1994,8 +2007,13 @@ impl Win {
                 // **The new build's shaders** — M83/T83.4: re-asked from
                 // the new session and re-sent; the backend keys what it
                 // compiles by content (T83.5), so an unchanged table costs
-                // a lookup.
-                let _refused = backend.set_shaders(slot.session.shaders());
+                // a lookup. **What it refused is the swap's to report**
+                // (M99/T99.18, R-n-reload-5): below, into the bar.
+                for line in backend.set_shaders(slot.session.shaders()) {
+                    if !refused.contains(&line) {
+                        refused.push(line);
+                    }
+                }
                 // **The new build's images** — M84/T84.6 (second review
                 // A14): a backend caching by `(id, frame)` would keep the
                 // old build's pixels for an unchanged pair.
@@ -2027,8 +2045,27 @@ impl Win {
             }
             self.ask_frame(i);
         }
-        if let (Some(m), Some(hot)) = (metrics, self.hot.as_mut()) {
-            hot.metrics = m;
+        if let Some(hot) = self.hot.as_mut() {
+            if let Some(m) = metrics {
+                hot.metrics = m;
+            }
+            // **A refused shader raises the bar** (M99/T99.18): the new
+            // build runs, its bracket draws its fallback, and the warning
+            // names each refused shader, once however many windows run the
+            // program; `app.reloads.shaders_refused` counts them. The next
+            // swap replaces the warning, so a valid edit clears it.
+            hot.shaders_refused = refused.len();
+            for line in &refused {
+                say!(self.config.diagnostic, "{line}");
+            }
+            if !refused.is_empty() {
+                let w = &mut hot.reloader.warning;
+                let lines = refused.join("\n");
+                *w = Some(match w.take() {
+                    Some(kept) => format!("{kept}\n{lines}"),
+                    None => lines,
+                });
+            }
         }
         self.refresh_tray();
     }
@@ -2750,6 +2787,8 @@ impl Win {
                     // M49/T49.10: the old build's work in flight, handed on.
                     "reissued": r.map_or(0, |r| r.reissued.spawned),
                     "reissue_dropped": r.map_or(0, |r| r.reissued.unknown),
+                    // M99/T99.18: the shaders the last install refused.
+                    "shaders_refused": self.hot.as_ref().map_or(0, |h| h.shaders_refused),
                 })));
                 return;
             }
@@ -3265,7 +3304,13 @@ impl Win {
             };
             match pick_backend(&target, Prefer::Software, None, None, &mut self.gpu_share, self.config.diagnostic) {
                 Some(b) => {
-                    let b = resume_backend(&mut slot.images, slot.session.shaders(), || b);
+                    let (b, refused) = resume_backend(&mut slot.images, slot.session.shaders(), self.config.diagnostic, || b);
+                    #[cfg(feature = "hot")]
+                    if let Some(hot) = self.hot.as_mut() {
+                        hot.shaders_refused = refused;
+                    }
+                    #[cfg(not(feature = "hot"))]
+                    let _ = refused;
                     say!(self.config.diagnostic, "fulgurite: the GPU device was lost under {was}; the window moves to:");
                     say!(self.config.diagnostic, "fulgurite: {}", b.name());
                     slot.backend = Some(b);
@@ -3425,7 +3470,14 @@ impl Win {
             event_loop.exit();
             return;
         };
-        let backend = resume_backend(&mut slot.images, slot.session.shaders(), || backend);
+        let (backend, refused) = resume_backend(&mut slot.images, slot.session.shaders(), self.config.diagnostic, || backend);
+        // Counted for `app.reloads` where a reloader exists; never the bar.
+        #[cfg(feature = "hot")]
+        if let Some(hot) = self.hot.as_mut() {
+            hot.shaders_refused = refused;
+        }
+        #[cfg(not(feature = "hot"))]
+        let _ = refused;
         say!(self.config.diagnostic, "fulgurite: {}", backend.name());
         slot.backend = Some(backend);
         // **Nothing is focused yet, so no input method** — M92/T92.52
@@ -3973,6 +4025,9 @@ pub mod hot {
     /// …and when a swap took, but reset kept state that no longer fits
     /// (§2.4).
     pub const RESET: &str = "reloaded — kept state that no longer fits has its boot value";
+    /// …and when a swap took, but the backend refused a shader of the new
+    /// build's, whose brackets draw their fallback (M99/T99.18).
+    pub const WARNED: &str = "reloaded — with warnings; the new build is running";
 
     /// Find the application's crate from the program's `source_root` —
     /// the compiler's spelling of its directory, relative to where cargo
@@ -4371,6 +4426,10 @@ pub mod hot {
         /// The watch ([`Follow`]): the watcher lives in it, and the
         /// builder keeps a clone to follow each build's dep-info.
         pub _watcher: Follow,
+        /// Shaders the last install refused — a swap's, or a backend's
+        /// made at open or resume (M99/T99.18, R-n-reload-5).
+        /// `app.reloads` reports it; only a swap's raise the bar.
+        pub shaders_refused: usize,
     }
 
     /// The session's frame with the error bar drawn over its foot — the
@@ -4636,8 +4695,8 @@ mod tests {
         }
         fn invalidate_images(&mut self) {}
         fn set_font(&mut self, _fonts: Option<std::sync::Arc<dyn fulgurite_shell::fonts::Fonts>>) {}
-        fn set_shaders(&mut self, _table: ShaderTable<'_>) -> usize {
-            0
+        fn set_shaders(&mut self, _table: ShaderTable<'_>) -> Vec<String> {
+            Vec::new()
         }
         fn fetch_rgba(&mut self) -> Option<(u32, u32, Vec<u8>)> {
             None
@@ -4707,8 +4766,8 @@ mod tests {
                 self.0.push(fonts.is_some());
                 self.1 .0.canvas.set_font(fonts.as_deref());
             }
-            fn set_shaders(&mut self, _table: ShaderTable<'_>) -> usize {
-                0
+            fn set_shaders(&mut self, _table: ShaderTable<'_>) -> Vec<String> {
+                Vec::new()
             }
             fn fetch_rgba(&mut self) -> Option<(u32, u32, Vec<u8>)> {
                 None
@@ -5078,9 +5137,14 @@ mod tests {
         // Required since M83/T83.4. Every call is recorded: a build
         // without `shader` hands an empty table, and being handed it is
         // what this fake is for.
-        fn set_shaders(&mut self, _table: ShaderTable<'_>) -> usize {
+        // A fake numbered 100 or more refuses one shader (M99/T99.18).
+        fn set_shaders(&mut self, _table: ShaderTable<'_>) -> Vec<String> {
             self.shaders.borrow_mut().push(self.id);
-            0
+            if self.id >= 100 {
+                vec![format!("fulgurite: shader \"fake{}\" refused; its brackets draw their fallback", self.id)]
+            } else {
+                Vec::new()
+            }
         }
         // Required since M83/T83.1; a fake reads nothing back.
         fn fetch_rgba(&mut self) -> Option<(u32, u32, Vec<u8>)> {
@@ -5192,8 +5256,8 @@ mod tests {
             }
             fn invalidate_images(&mut self) {}
             fn set_font(&mut self, _fonts: Option<std::sync::Arc<dyn fulgurite_shell::fonts::Fonts>>) {}
-            fn set_shaders(&mut self, _table: ShaderTable<'_>) -> usize {
-                0
+            fn set_shaders(&mut self, _table: ShaderTable<'_>) -> Vec<String> {
+                Vec::new()
             }
             fn fetch_rgba(&mut self) -> Option<(u32, u32, Vec<u8>)> {
                 None
@@ -5277,7 +5341,7 @@ mod tests {
         let shaders = std::rc::Rc::new(std::cell::RefCell::new(Vec::new()));
         let mut made = 0;
         for round in 1..=2 {
-            let backend = resume_backend(&mut images, ShaderTable::EMPTY, || {
+            let (backend, _) = resume_backend(&mut images, ShaderTable::EMPTY, |_| {}, || {
                 made += 1;
                 Box::new(Fake { id: round, log: log.clone(), shaders: shaders.clone(), images: None })
             });
@@ -5290,6 +5354,37 @@ mod tests {
         assert_eq!(made, 2, "setup: two backends were made");
         assert_eq!(*log.borrow(), vec![1, 2], "backend #2 was given no images");
         assert_eq!(*shaders.borrow(), vec![1, 2], "a backend resume made was not handed the shader table");
+    }
+
+    /// **M99/T99.18 (R-n-reload-5): a refusal at install reaches the
+    /// hook.** A backend made at open or resume that refuses a shader:
+    /// `resume_backend` says its line through the window's diagnostics
+    /// hook and answers the count (`app.reloads` reports it in a hot
+    /// window). It discarded the answer, and only the GPU's own stderr
+    /// line, which a program's hook never sees, said anything. Setup: a
+    /// backend that refuses nothing says nothing.
+    #[test]
+    fn a_refusal_at_install_reaches_the_hook() {
+        static HEARD: std::sync::Mutex<Vec<String>> = std::sync::Mutex::new(Vec::new());
+        fn hook(line: &str) {
+            HEARD.lock().unwrap().push(line.to_string());
+        }
+        let shaders = std::rc::Rc::new(std::cell::RefCell::new(Vec::new()));
+        let mut counts = Vec::new();
+        for id in [1, 100] {
+            let (_, refused) = resume_backend(&mut None, ShaderTable::EMPTY, hook, || {
+                Box::new(Fake { id, log: std::rc::Rc::default(), shaders: shaders.clone(), images: None })
+            });
+            counts.push(refused);
+        }
+        let heard = HEARD.lock().unwrap().clone();
+        println!("refused per backend {counts:?} (want [0, 1]); the hook heard {heard:?}");
+        assert_eq!(*shaders.borrow(), vec![1, 100], "setup: both backends were handed the table");
+        assert_eq!(counts, vec![0, 1], "resume_backend did not answer what the backend refused");
+        assert!(
+            heard.len() == 1 && heard[0].contains("shader \"fake100\" refused"),
+            "a refusal at install did not reach the diagnostics hook, naming the shader"
+        );
     }
 
     /// **M89/T89.4: a post reaches its target, from its sender.** Window 1

@@ -614,7 +614,10 @@ resume.** A program's shader table (`Program::shaders`) is host-side data:
 `Program::host()` installs it (`Host::set_shaders`), the window asks the
 session for it (`Session::shaders`, required, so `Hot` forwards it or does
 not compile) and hands it to every backend `resumed` makes and again after
-every successful swap (`Backend::set_shaders`, required). The table
+every successful swap (`Backend::set_shaders`, required). *(Since
+M99/T99.18, R-n-reload-5, it answers the refused shaders' lines: a swap
+puts them in the reload's warning (the bar) and `app.reloads`, an install
+says them through the diagnostics hook.)* The table
 borrows the session for that call only; a backend copies what it keeps, so
 no pointer into a swapped-out library survives (`docs/plan-gpu-extension.md`,
 "Shaders are data"; the gates are `docs/results-shader.md` T83.4).
