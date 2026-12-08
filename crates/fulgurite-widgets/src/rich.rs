@@ -1853,7 +1853,12 @@ impl<S: 'static, const LINKS: bool> Node for Markdown<S, LINKS> {
                 x1: (s.pos.x + r[2]) as f64,
                 y1: (s.pos.y + r[3]) as f64,
             });
-            c.add_action(fulgurite::observe::accesskit::Action::Click);
+            // Only a wired paragraph's links can be followed (M99/T99.7,
+            // R-n-close-5; M92/T92.99's rule for `Button`): with no
+            // `on_link` a link's Click ran nothing.
+            if self.on_link.is_some() {
+                c.add_action(fulgurite::observe::accesskit::Action::Click);
+            }
             let cid = fulgurite::observe::accesskit::NodeId(fulgurite::observe::instance_id(id, n as u64, 0));
             // **The link Down and Up made active, the one Enter follows**
             // — M96/T96.16 (R-j-close-9, R-j-widgets-3's sibling): it was

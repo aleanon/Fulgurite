@@ -1536,6 +1536,17 @@ before it was applied (B1's `program.rs:1925–1931`, B3's
   laid out 800 x 6000 here: at 2600 px tall 77 of its 137 nodes were
   hidden, so the domain lost every widget past the fold.
 
+- **R-n-close-5's family is the five `out.unwired` reporters** in
+  `fulgurite-widgets` (`Button`, `Toggle`, `Video`, `LinkedMarkdown`,
+  `Select`), held in the gate's `unwired` fixture, each left unwired.
+  The list is read by hand; `unwired_family_is_the_fixture` holds the
+  fixture to it through `stats`, not to the source. The `Video`'s own
+  Click is gated on its play button's `on_click` too, though the gate
+  judged that one landed while unwired: Default is judged by the consumed
+  set, and the video's root consumes its Click whether or not a handler
+  runs. That judge is the plan's, and is a limit for any widget that
+  consumes an activation it cannot serve.
+
 ## Appendix — every finding, its task and its status
 
 <!-- ledger:start -->
@@ -1572,5 +1583,6 @@ before it was applied (B1's `program.rs:1925–1931`, B3's
 | R-n-close-2 | S4 | T99.24 | fixed | `e2e04422`: the EXPECT names the failing wording; 5 green baseline lines matched before, 0 after, the plant red by name |
 | R-n-close-3 | S4 | T99.24 | fixed | `fb8e8aa7`: the array in the branch; single-child column 366.4 -> 302.4 B a level under the plant (its green value), red on the two-child column alone |
 | R-n-close-4 | S3 | T99.5 | fixed | `953c3d58`: a `Reveal` arm on `Repeat`'s axis; `#list > %2` and `#grid > %4` answered moved false, reachable false, and are revealed now; plant `reveal-axes-repeat-declines` |
+| R-n-close-5 | S3 | T99.7 | open | an unwired `Video` seek and `LinkedMarkdown` link advertise their action |
 | R-i-platform-3 | S3 | T99.16 | open | reopened by R8 §5: an adopt re-tells scale, size and insets, not the theme or held modifiers; also open in M95's ledger |
 <!-- ledger:end -->

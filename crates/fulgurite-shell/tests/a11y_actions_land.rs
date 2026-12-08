@@ -120,6 +120,7 @@ fn rows_app() -> RowsApp {
     a.ui.clip.duration_ms = 65_000;
     a.ui.clip.position_ms = 5_000;
     a.ui.clip.set_label("A clip");
+    a.ui.clip.play.on_click = Some(|a: &mut RowsApp, _: &EventCtx| a.ui.clip.playing = !a.ui.clip.playing);
     a.ui.clip.on_seek = Some(|a: &mut RowsApp, c: &EventCtx| {
         if let Some(f) = fulgurite_widgets::seek_fraction(c) {
             a.ui.clip.position_ms = (f * a.ui.clip.duration_ms as f32) as u32;
@@ -327,16 +328,66 @@ impl Fixture for Rows {
     }
 }
 
+/// **Every control that can report itself unwired, left unwired** —
+/// M99/T99.7, R-n-close-5. The family is the widgets whose `stats` names a
+/// handler as `NodeStats::unwired` (`W1014`): `Button`'s `on_click`,
+/// `Toggle`'s `on_toggle`, `Video`'s `on_seek` (and its play button's
+/// `on_click`), `LinkedMarkdown`'s `on_link` and `Select`'s `on_dismiss`.
+/// [`unwired_family_is_the_fixture`] holds the fixture to that list. A
+/// control with no handler advertises no action it would then ignore
+/// (M92/T92.99's rule, which `Video` and the links missed), so here
+/// every advertised action must land as anywhere else.
+#[derive(StaticTree, Default)]
+#[widget(column, spacing = 0.0)]
+struct UnwiredUi {
+    button: Button<UnwiredApp, String>,
+    switch: fulgurite_widgets::Switch<UnwiredApp>,
+    clip: fulgurite_widgets::Video<UnwiredApp>,
+    doc: fulgurite_widgets::LinkedMarkdown<UnwiredApp>,
+    select: fulgurite_widgets::Select<UnwiredApp, ()>,
+}
+
+#[derive(fulgurite::App, Default)]
+struct UnwiredApp {
+    #[tree]
+    ui: UnwiredUi,
+}
+
+/// The kinds [`UnwiredUi`] holds, by the field each reporter names.
+const UNWIRED_KINDS: &[&str] = &["on_click", "on_toggle", "on_seek", "on_link", "on_dismiss"];
+
+fn unwired_app() -> UnwiredApp {
+    let mut a = UnwiredApp::default();
+    a.ui.button.label = "Unwired".into();
+    a.ui.switch.set_label("Unwired switch");
+    a.ui.clip = fulgurite_widgets::Video::new(fulgurite::ImageId(1), fulgurite::Size { w: 16.0, h: 16.0 });
+    a.ui.clip.duration_ms = 65_000;
+    a.ui.clip.position_ms = 5_000;
+    a.ui.doc = fulgurite_widgets::LinkedMarkdown::linked("see [one](https://a.example)");
+    a.ui.select = fulgurite_widgets::Select::new(3, 20.0, |r, i, _| {
+        r.label.clear();
+        r.label.push_str(["a", "b", "c"][i]);
+    });
+    a.ui.select.trigger.label = "a".into();
+    a
+}
+
+struct Unwired;
+impl Fixture for Unwired {
+    type A = UnwiredApp;
+    const NAME: &'static str = "unwired";
+    const W: u32 = 400;
+    const H: u32 = 800;
+    fn session(&self) -> Local<UnwiredApp, Crashing> {
+        session(unwired_app(), &[], Self::W, Self::H)
+    }
+}
+
 /// **The members found red when the gate was written** (fixture, the
 /// nearest author id, the action), each with the finding whose fix closes
 /// it. A miss or a refusal not here fails; an entry here that landed fails
 /// too, so a fix removes its entries.
 const KNOWN: &[(&str, &str, &str, &str)] = &[
-    ("catalogue", "Video", "SetValue", "R-n-close-5"),
-    ("catalogue", "video-track", "Increment", "R-n-close-5"),
-    ("catalogue", "video-track", "Decrement", "R-n-close-5"),
-    ("catalogue", "video-track", "SetValue", "R-n-close-5"),
-    ("catalogue", "LinkedMarkdown", "Click", "R-n-close-5"),
     ("catalogue", "MenuBar", "Increment", "R-n-close-6"),
     ("catalogue", "MenuBar", "Decrement", "R-n-close-6"),
 ];
@@ -574,9 +625,9 @@ fn sweep<F: Fixture>(f: &F) -> Tally {
 /// row Clicks.
 #[test]
 fn every_advertised_action_lands_on_its_node() {
-    let (cat, rows) = (sweep(&Catalogue), sweep(&Rows));
+    let (cat, rows, unwired) = (sweep(&Catalogue), sweep(&Rows), sweep(&Unwired));
     let mut bad = Vec::new();
-    for (name, t) in [("catalogue", &cat), ("rows", &rows)] {
+    for (name, t) in [("catalogue", &cat), ("rows", &rows), ("unwired", &unwired)] {
         println!(
             "{name}: nodes {}, hidden {} (not in the domain), undecodable {} (bound 0), actions {}, landed {}, refused {} (bound 0), missed {} (bound 0)",
             t.nodes,
@@ -650,4 +701,31 @@ fn the_agents_row_action_presses_that_row() {
     let a = &s.host.app;
     assert!(r2.get("error").is_none() && a.scroll[2] == 1 && a.delete == 0, "the agent's row action did not press row 2: {r2}");
     assert!(r3.get("error").is_some() && a.scroll[3] == 0, "the agent acted on a row scrolled away: {r3}");
+}
+
+/// **The unwired fixture is what it says** (M99/T99.7, R-n-close-5): each
+/// of [`UnwiredUi`]'s controls is asked through `stats`, and the handlers
+/// they name as `NodeStats::unwired` must be [`UNWIRED_KINDS`], so a
+/// control wired by a default, or a reporter renamed, shows here. The list
+/// itself is the five `out.unwired` sites in `fulgurite-widgets`, read by
+/// hand: a new reporter is not found by this test.
+#[cfg(feature = "agent")]
+#[test]
+fn unwired_family_is_the_fixture() {
+    use fulgurite::desc::NodeStats;
+    use fulgurite::Node;
+    let a = unwired_app();
+    let mut names: Vec<&str> = Vec::new();
+    let ui = &a.ui;
+    let nodes: [&dyn Node; 5] = [&ui.button, &ui.switch, &ui.clip, &ui.doc, &ui.select];
+    for n in nodes {
+        let mut out = NodeStats::default();
+        n.stats(&mut out);
+        names.extend(out.unwired);
+    }
+    names.sort_unstable();
+    let mut want = UNWIRED_KINDS.to_vec();
+    want.sort_unstable();
+    println!("unwired reporters in the fixture: {names:?} (want {want:?})");
+    assert_eq!(names, want, "the unwired fixture does not hold one control per unwired reporter");
 }

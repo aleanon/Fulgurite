@@ -161,11 +161,15 @@ pub struct SeekTrack {
     /// The track's width from the last layout: the press's `local`
     /// against it is the fraction (P19).
     track_w: f32,
+    /// Whether the video's `on_seek` is set, written by its layout as
+    /// `value` is: only a wired track advertises a seek (M99/T99.7,
+    /// R-n-close-5; M92/T92.99's rule for `Button`).
+    wired: bool,
 }
 
 impl Default for SeekTrack {
     fn default() -> Self {
-        SeekTrack { value: 0.0, preview: None, pending: None, step: 0.05, track_w: 0.0 }
+        SeekTrack { value: 0.0, preview: None, pending: None, step: 0.05, track_w: 0.0, wired: false }
     }
 }
 
@@ -363,9 +367,14 @@ impl Node for SeekTrack {
         use fulgurite::observe::accesskit::{Action as Ak, Role};
         node.set_role(Role::Slider);
         node.set_label("Seek");
-        node.add_action(Ak::Increment);
-        node.add_action(Ak::Decrement);
-        node.add_action(Ak::SetValue);
+        // Only a wired track can seek (M99/T99.7, R-n-close-5): with no
+        // `on_seek` its value is the video's controlled position, which
+        // nothing moves, so a reader's arrows did nothing it was told of.
+        if self.wired {
+            node.add_action(Ak::Increment);
+            node.add_action(Ak::Decrement);
+            node.add_action(Ak::SetValue);
+        }
         node.set_numeric_value(self.value as f64);
         node.set_min_numeric_value(0.0);
         node.set_max_numeric_value(1.0);
@@ -575,6 +584,7 @@ impl<S: 'static> Node for Video<S> {
         self.picture.frame = self.frame;
         self.play.label = if self.playing { "Pause" } else { "Play" };
         self.track.value = self.fraction();
+        self.track.wired = self.on_seek.is_some();
         self.time.set(self.position_ms, self.duration_ms);
 
         // The picture's own aspect, at the width offered; 16:9 with no
@@ -708,8 +718,16 @@ impl<S: 'static> Node for Video<S> {
             node.set_label(self.label.get());
         }
         node.set_value(self.time.as_str());
-        node.add_action(Ak::Click);
-        node.add_action(Ak::SetValue);
+        // Each only when its handler is wired (M99/T99.7, R-n-close-5;
+        // M92/T92.99's rule for `Button` and `Toggle`): the toggle is the
+        // play button's, the seek `on_seek`'s. An unwired seek advertised
+        // `SetValue` and left the time where it was.
+        if self.play.on_click.is_some() {
+            node.add_action(Ak::Click);
+        }
+        if self.on_seek.is_some() {
+            node.add_action(Ak::SetValue);
+        }
     }
     }
 }

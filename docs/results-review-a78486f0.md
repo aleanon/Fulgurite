@@ -990,3 +990,18 @@ its box cannot be revealed.** S3, confirmed, shown by T99.5's sweep.
   arm removed, `#list > %2` answers moved false, reachable false, bounds
   unchanged; the `DataGrid`'s row `#grid > %4` (348..372 against
   224..352) the same, since its rows are a `Repeat`.
+
+**R-n-close-5: an unwired `Video` and `LinkedMarkdown` advertise the
+action their missing handler would serve.** S3, confirmed, shown by
+T99.7's gate. `crates/fulgurite-widgets/src/video.rs` (`Video::observe`,
+`SeekTrack::observe`), `crates/fulgurite-widgets/src/rich.rs`
+(`Markdown::observe`'s links). Filed by T99.7 (2 of Q12's 10 for M99a).
+
+- **Claim.** M92/T92.99: "Only a wired button can be clicked": a control
+  with no handler announces no action it would then ignore. `Button` and
+  `Toggle` follow it; `Video` and the links, which report the same
+  `NodeStats::unwired` (`W1014`), did not.
+- **Showing.** The catalogue's video has no `on_seek` and its paragraph no
+  `on_link`: the video's SetValue left the time at "0:05 / 1:05", the
+  track's Increment, Decrement and SetValue left it at 0.0769, and the
+  link's Click was refused, each advertised to the platform.

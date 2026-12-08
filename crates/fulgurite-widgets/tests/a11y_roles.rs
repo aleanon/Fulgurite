@@ -523,6 +523,9 @@ fn every_published_action_is_handled() {
 #[test]
 fn a_linked_markdown_publishes_its_links() {
     let mut ui = build();
+    // Wired: an unwired paragraph's links offer no Click (M99/T99.7,
+    // R-n-close-5), asserted below.
+    ui.linked.on_link = Some(|_, _| {});
     let styles = pass::default_styles(&ui);
     let mut st = vec![fulgurite::NodeState::default(); <Ui as Widget>::NODE_COUNT];
     pass::layout(&mut ui, &styles, &mut st, Constraints { min_w: 0.0, max_w: 800.0, min_h: 0.0, max_h: 20000.0 });
@@ -552,6 +555,13 @@ fn a_linked_markdown_publishes_its_links() {
     println!("link bounds {b:?} inside the paragraph's {pb:?}");
     assert!(b.x1 > b.x0 && b.x0 >= pb.x0 && b.x1 <= pb.x1 && b.y0 >= pb.y0 && b.y1 <= pb.y1, "the link's bounds are not inside its paragraph");
     assert_eq!(plain_links, 0, "a plain Markdown published link children");
+    // Unwired, the same link is published and offers nothing to follow.
+    ui.linked.on_link = None;
+    let mut out: Vec<(NodeId, AkNode)> = Vec::new();
+    emit_root(table, &ui, &st, &id, &mut out);
+    let unwired = out.iter().find(|(n, _)| n.0 == kids[0]).map(|(_, n)| n.supports_action(fulgurite::observe::accesskit::Action::Click));
+    println!("unwired: the link is published {}, with Click {unwired:?} (want Some(false))", unwired.is_some());
+    assert_eq!(unwired, Some(false), "an unwired paragraph's link still offers Click");
 }
 
 #[derive(fulgurite::StaticTree, Default)]
