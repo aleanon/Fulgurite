@@ -48,8 +48,16 @@ fn the_end_caret_is_after_the_last_glyph() {
     style[0].color = Color(0, 0, 0, 255);
     let mut st = [NodeState::default(); 1];
     let mut m = FontMetrics::new(font);
-    let w = m.measure_weighted("Hello", style[0].font_size, style[0].font_weight, f32::INFINITY).w;
-    let last = m.measure_weighted("Hell", style[0].font_size, style[0].font_weight, f32::INFINITY).w;
+    // After the last glyph: the run's trailing insertion point, its pen
+    // after the `o` (M99/T99.14: unrounded, so the ceiled box is no longer
+    // it), and the pen before the `o` for the record.
+    let pens = |m: &mut FontMetrics| {
+        let mut out: Vec<fulgurite::cx::Cluster> = Vec::new();
+        m.shape("Hello", style[0].font_size, style[0].font_weight, f32::INFINITY, &mut out);
+        out
+    };
+    let pens = pens(&mut m);
+    let (last, w) = (pens[pens.len() - 2].x, pens[pens.len() - 1].x);
     let mut cx = LayoutCx::new(&mut m);
     t.layout(&mut cx, VIEW, &style, &mut st, 0);
     t.place(Point { x: 0.0, y: 0.0 }, &style, &mut st, 0);

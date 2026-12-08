@@ -1679,6 +1679,27 @@ before it was applied (B1's `program.rs:1925–1931`, B3's
   removed reads 208,617 wrong, L2's sequence test made strict 173,032).
   `alloc_gate.rs`' right-to-left row fell from 400 to 320, which the kill
   rule's "unchanged" did not foresee.
+- **T99.14 was built on Q9 as re-ruled (i)**, after a first build found
+  (c)'s premise false: fontdue places a glyph at `floor(ceiled pen +
+  xmin)`, so carets on unrounded pens with placement left alone sat up to
+  25 px from their glyphs (the gate's glyph claim reads that, by name).
+  Glyphs now go to `round(pen) + floor(xmin)` at phase 0 and the box stays
+  ceiled. **Moved:** `basic_placements.rs`' checksums (5,654 of 9,900
+  placements, 1 to 6 px left), all 65 showcase `--shot` frames; no
+  bitmap and no layout box. **Four tests read a caret as the prefix's
+  measured width** (`selectable.rs`, two in `clipboard_shortcut.rs`,
+  `text_input_b15.rs`) and `shaping.rs` held the end caret equal to the
+  box; each now reads the caret stop, and no widget computes a caret that
+  way (they read clusters). **The gate needed a kerning switch**:
+  `Shaper::set_kerning` and `FontStack::with_kerning` (on by default),
+  since rustybuzz kerns and fontdue does not; kerning's residual is 2.317
+  px on the pinned face and 1.280 px on the system stack, recorded in
+  `docs/results-text.md`. **K99.14 fired on the first build** (placement
+  ×1.303, a second advance read a glyph) and holds once placement rides
+  the box's walk (`docs/results-costs-m99b.md`). A Hebrew suffix after a
+  string with no strong left-to-right character makes a right-to-left
+  paragraph, which moves carets by design; those 52 pairs are skipped and
+  counted. M99b filed no `R-n-close` (0 of Q12's 5).
 - **T99.15's two shapes start a carried boot's jobs at
   `Session::start_carried`, not at install.** A session from a
   program with its own spawner keeps that spawner owed

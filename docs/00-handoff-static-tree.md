@@ -1782,6 +1782,13 @@ The years go to:
   a `Basic` glyph on phase 0, byte for byte as before; the bearing
   fraction is counted once. K81b holds (`docs/results-text.md` M81/T81.8,
   `docs/text-render-adoption-decision.md` "Subpixel pens").
+  *M99/T99.14:* one advance rule for Latin under both modes **DECIDED**
+  (the owner's Q9, re-ruled 2026-12-09): fontdue's path keeps unrounded
+  pens for its carets and places each glyph at the pen rounded to a whole
+  pixel plus its floored bearing, still phase 0; its measured box stays
+  ceiled. A `Basic` placement's `x` moved (every Basic text golden
+  re-recorded), no bitmap did; kerning, which fontdue does not apply, is
+  the difference left (`docs/results-text.md` M99/T99.14).
 - **Platform integration**: multi-window, HiDPI, per-monitor scaling, clipboard,
   drag and drop. *Status (M54/T54.7):* multi-window, platform drag and
   drop and platform dialogs are **types shipped, never assembled** — no

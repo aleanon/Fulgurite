@@ -294,6 +294,9 @@ pub struct Shaper {
     /// The trailing insertion points at direction changes, before they
     /// are merged into the run's clusters (`ShapedRun::clusters`).
     closing: Vec<Cluster>,
+    /// Whether the plans leave out the font's kerning (OpenType's kern table)
+    /// ([`Shaper::set_kerning`]); `false`, kerning on, by default.
+    unkerned: bool,
 }
 
 /// Whether `c` is a right-to-left bidi class, or an embedding that can
@@ -338,6 +341,20 @@ fn paragraph_separator(c: char) -> bool {
 impl Shaper {
     pub fn new() -> Self {
         Self::default()
+    }
+
+    /// Whether runs are kerned (OpenType's kern, on by default,
+    /// as HarfBuzz has it) — M99/T99.14. `Basic`'s fontdue layout does not
+    /// kern, so a run with kerning off advances Latin as `Basic` does,
+    /// which is how `crates/fulgurite-shell/tests/latin_advance.rs` holds
+    /// the two modes' carets equal and prints what kerning adds on top
+    /// (`docs/results-text.md`, M99/T99.14). A change drops the kept
+    /// plans, which were built for the other setting.
+    pub fn set_kerning(&mut self, on: bool) {
+        if self.unkerned == on {
+            self.unkerned = !on;
+            self.plans.clear();
+        }
     }
 
     /// Whether face `id` is parsed and current, parsing it (again, if
@@ -740,7 +757,14 @@ impl Shaper {
         let pi = match self.plans.iter().position(|p| p.0 == face && p.1 == direction && p.2 == script) {
             Some(i) => i,
             None => {
-                self.plans.push((face, direction, script, ShapePlan::new(hb, direction, Some(script), None, &[])));
+                const UNKERNED: &[rustybuzz::Feature] = &[rustybuzz::Feature {
+                    tag: rustybuzz::ttf_parser::Tag::from_bytes(b"kern"),
+                    value: 0,
+                    start: 0,
+                    end: u32::MAX,
+                }];
+                let features = if self.unkerned { UNKERNED } else { &[] };
+                self.plans.push((face, direction, script, ShapePlan::new(hb, direction, Some(script), None, features)));
                 self.plans.len() - 1
             }
         };

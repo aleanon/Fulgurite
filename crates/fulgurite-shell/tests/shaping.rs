@@ -44,17 +44,16 @@ fn a_run_reports_one_cluster_per_char_plus_the_trailing_caret() {
     assert!(out.windows(2).all(|w| w[0].x <= w[1].x), "x ascends on one line");
     assert!(out.iter().all(|c| c.line == 0), "no wrapping was asked for");
 
-    // The trailing caret sits at the run's advance width, which is what
-    // `measure_weighted` reports — the two must not disagree, or a caret
-    // at the end of a field lands outside the field's own box.
+    // The trailing caret sits at the run's advance width, inside the box
+    // `measure_weighted` reports, or a caret at the end of a field lands
+    // outside the field's own box. Since M99/T99.14 the caret's pen is
+    // unrounded and the box ceils each advance (fontdue's wrap does), so
+    // the box is wider by less than a pixel a glyph.
     let measured = m.measure_weighted("Hi there", 16.0, 400.0, f32::INFINITY);
     assert_eq!(size, measured, "shape and measure agree on size");
-    assert!(
-        (out.last().unwrap().x - measured.w).abs() <= 1.0,
-        "trailing caret {} vs width {}",
-        out.last().unwrap().x,
-        measured.w
-    );
+    let (end, n) = (out.last().unwrap().x, "Hi there".chars().count() as f32);
+    println!("trailing caret {end}, box {} (bound: inside it, by less than {n} px)", measured.w);
+    assert!(end <= measured.w && measured.w - end < n, "trailing caret {end} vs width {}", measured.w);
 }
 
 #[test]

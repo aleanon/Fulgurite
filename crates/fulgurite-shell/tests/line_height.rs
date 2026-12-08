@@ -97,9 +97,11 @@ fn lines_land_one_pitch_apart_and_the_box_is_n_pitches() {
 ///
 /// Compared against a fontdue layout built here, not against
 /// `place_run` (which now calls `place_run_into` with 0, so it would move
-/// with it): every glyph keeps fontdue's `x`, and its `y` differs from
-/// fontdue's by one constant, the run's cap shift. A re-placed second
-/// line breaks the constant.
+/// with it): every glyph keeps fontdue's `x` moved to its unrounded pen
+/// rounded (M99/T99.14: `x - ceiled pen + round(pen)`, both pens rebuilt
+/// here from the line's start), and its `y` differs from fontdue's by one
+/// constant, the run's cap shift. A re-placed second line breaks the
+/// constant.
 #[test]
 fn at_zero_the_placement_is_fontdues_own() {
     let font = stack();
@@ -107,15 +109,31 @@ fn at_zero_the_placement_is_fontdues_own() {
     let mut layout = Layout::new(CoordinateSystem::PositiveYDown);
     layout.reset(&LayoutSettings::default());
     layout.append(&[&face], &TextStyle::new(RUN, PX, 0));
-    let want: Vec<_> = layout.glyphs().iter().filter(|g| g.width > 0 && g.height > 0).collect();
+    // fontdue's x, moved from its ceiled pen to the unrounded one rounded,
+    // each pen from its line's start.
+    let lines = layout.lines().expect("laid out");
+    let mut want: Vec<(f32, f32)> = Vec::new();
+    for l in lines {
+        let (mut ceiled, mut pen) = (0.0f32, 0.0f32);
+        for g in &layout.glyphs()[l.glyph_start..=l.glyph_end] {
+            if g.width > 0 && g.height > 0 {
+                want.push((g.x - ceiled + pen.round_ties_even(), g.y));
+            }
+            if !g.char_data.is_control() {
+                let a = face.metrics_indexed(g.key.glyph_index, PX).advance_width;
+                ceiled += a.ceil();
+                pen += a;
+            }
+        }
+    }
 
     let mut scratch = ShapeScratch::new();
     let size = font.place_run_into(&mut scratch, RUN, PX, 400.0, 0, fulgurite::style::TextLook::from_align(fulgurite::style::TextAlign::Start), f32::INFINITY);
     let got = scratch.placed();
     assert_eq!(got.len(), want.len(), "setup: {} placed against fontdue's {}", got.len(), want.len());
     assert_eq!(got.len(), 2 * PER_LINE, "setup: both lines inked");
-    let shift = got[0].y - want[0].y;
-    let moved = got.iter().zip(&want).filter(|(p, g)| p.x != g.x || p.y - g.y != shift).count();
+    let shift = got[0].y - want[0].1;
+    let moved = got.iter().zip(&want).filter(|(p, g)| p.x != g.0 || p.y - g.1 != shift).count();
     let measured = FontMetrics::new(font.clone()).measure_weighted(RUN, PX, 400.0, f32::INFINITY);
     println!(
         "line_height 0: {moved} of {} glyphs off fontdue's placement (bound 0; cap shift {shift}); \

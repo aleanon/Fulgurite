@@ -414,6 +414,12 @@ required-features = ["shaping", "fonts"]
 name = "cluster_face"
 required-features = ["shaping", "fonts"]
 
+# M99/T99.14: Basic and unkerned Complex advance Latin alike: carets and
+# glyphs of every catalogue string within 0.5 px, pinned and system.
+[[test]]
+name = "latin_advance"
+required-features = ["shaping", "fonts"]
+
 # M81/T81.5: caret, selection and hit test over bidi runs, on a stack in
 # Complex mode.
 [[test]]

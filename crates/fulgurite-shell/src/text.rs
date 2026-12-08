@@ -77,6 +77,10 @@ pub struct FontStack {
     /// clone carries it, so the measurer and the renderers that hold
     /// clones of one stack cannot shape differently.
     shaping: Shaping,
+    /// Whether a shaped run is kerned (`Shaping::Complex` only), `true`
+    /// unless [`FontStack::with_kerning`] said otherwise — M99/T99.14.
+    #[cfg(feature = "shaping")]
+    kerning: bool,
     /// Where the regular face came from, for a person — [`Fonts::describe`]
     /// (M92/T92.10).
     primary: Arc<str>,
@@ -856,6 +860,8 @@ impl FontStack {
             bold: std::sync::Arc::new(Bold::new(bold.as_ref().map(Given::held), bi, bold_name)),
             fallback: std::sync::Arc::new([]),
             shaping: Shaping::Basic,
+            #[cfg(feature = "shaping")]
+            kerning: true,
             primary: describe(&r),
             decoration,
             #[cfg(feature = "shaping")]
@@ -899,6 +905,18 @@ impl FontStack {
     /// The mode this stack lays runs out by.
     pub fn shaping(&self) -> Shaping {
         self.shaping
+    }
+
+    /// The same stack, kerning shaped runs or not — M99/T99.14. On by
+    /// default; it reaches only a run `Shaping::Complex` shapes, since
+    /// fontdue's layout, which every other run takes, does not kern. Off,
+    /// a shaped Latin run advances as the unshaped one does, which is what
+    /// `tests/latin_advance.rs` holds the two modes' carets to; what
+    /// kerning adds on top is `docs/results-text.md` (M99/T99.14).
+    #[cfg(feature = "shaping")]
+    pub fn with_kerning(mut self, on: bool) -> Self {
+        self.kerning = on;
+        self
     }
 
     /// The parsed fontdue face a [`GlyphKey::face`] names, if this stack
@@ -1278,25 +1296,47 @@ impl FontStack {
     /// have. The ink term keeps an overhanging glyph (an italic tail, a
     /// wide `W`) inside the box as well.
     fn extent(faces: &Faces<'_>, layout: &Layout, px: f32) -> Size {
+        Self::walk(faces, layout, px, |_, _, _, _| {})
+    }
+
+    /// [`FontStack::extent`], handing `each` every glyph on the way with its
+    /// index and its two pens from its line's start, before its own
+    /// advance: the ceiled one fontdue placed it by, a whole number, and
+    /// the unrounded one (M99/T99.14). `place_run_into` places from these,
+    /// so each advance is read once a glyph and the box is this rule's.
+    fn walk(faces: &Faces<'_>, layout: &Layout, px: f32, each: impl FnMut(usize, &fontdue::layout::GlyphPosition, f32, f32)) -> Size {
         // Monomorphised per case, so the one-face steady state asks no
         // question per glyph about which face drew it.
         match faces {
-            Faces::One(f, _) => Self::extent_by(|_| f, layout, px),
-            Faces::Many(m) => Self::extent_by(|i| m.faces[i].0, layout, px),
+            Faces::One(f, _) => Self::extent_by(|_| f, layout, px, each),
+            Faces::Many(m) => Self::extent_by(|i| m.faces[i].0, layout, px, each),
         }
     }
 
-    /// [`FontStack::extent`], with the face for a glyph's `font_index`.
-    fn extent_by<'f>(face: impl Fn(usize) -> &'f Font, layout: &Layout, px: f32) -> Size {
+    /// [`FontStack::walk`], with the face for a glyph's `font_index`.
+    fn extent_by<'f>(
+        face: impl Fn(usize) -> &'f Font,
+        layout: &Layout,
+        px: f32,
+        mut each: impl FnMut(usize, &fontdue::layout::GlyphPosition, f32, f32),
+    ) -> Size {
         let glyphs = layout.glyphs();
         let (mut w, mut h) = (0.0f32, 0.0f32);
         let mut line = |range: core::ops::Range<usize>| {
-            let mut pen = 0.0f32;
-            for g in glyphs.get(range).unwrap_or(&[]) {
+            let (mut ceiled, mut pen) = (0.0f32, 0.0f32);
+            let start = range.start;
+            for (k, g) in glyphs.get(range).unwrap_or(&[]).iter().enumerate() {
+                each(start + k, g, ceiled, pen);
                 if !g.char_data.is_control() {
-                    pen += face(g.font_index).metrics_indexed(g.key.glyph_index, px).advance_width.ceil();
+                    let a = advance(face(g.font_index), g.key.glyph_index, px);
+                    // Ceiled: the box is the room fontdue's own wrap gives
+                    // the run, which is `ceil(advance)` a glyph (M99/T99.14
+                    // kept it; the glyphs inside it sit on the unrounded
+                    // pen, `place_run_into`).
+                    ceiled += a.ceil();
+                    pen += a;
                 }
-                w = w.max(pen).max(g.x + g.width as f32);
+                w = w.max(ceiled).max(g.x + g.width as f32);
                 h = h.max(g.y + g.height as f32);
             }
         };
@@ -1380,8 +1420,9 @@ impl FontStack {
     /// `FontStack::prepare` says.
     ///
     /// **`line_height` is the pitch, in sixteenths of `px`** — M80/T80.1,
-    /// [`fulgurite::Cmd::Text`]. `0` is fontdue's own placement, byte
-    /// for byte what this did before the byte existed. Otherwise, with
+    /// [`fulgurite::Cmd::Text`]. `0` is fontdue's own line placement,
+    /// byte for byte what this did before the byte existed (each glyph's
+    /// `x` on the unrounded pen since M99/T99.14, below). Otherwise, with
     /// `pitch = line_height / 16 × px`, CSS's and iced's rule, not
     /// fontdue's:
     ///
@@ -1418,6 +1459,16 @@ impl FontStack {
     /// passed through paints 1.5× as about 2 em and leaves a single line
     /// unscaled. Re-placing from `layout.lines()` with a forward cursor
     /// allocates nothing (`tests/line_height.rs`).
+    ///
+    /// **A `Basic` glyph's `x` is its unrounded pen, rounded to a whole
+    /// pixel, plus its floored left bearing** (M99/T99.14, R-n-text-6):
+    /// fontdue's layout places it on the pen it ceils every advance into,
+    /// and a caret on that pen jumped by up to 22 px against the shaper's
+    /// when one typed character sent a Latin field to the shaper. The
+    /// caret (`shape_into`) is the unrounded pen, so it is within half a
+    /// pixel of its glyph; the box stays the ceiled one, the room
+    /// fontdue's wrap gives the run (`extent_by`). The bitmap is phase 0's,
+    /// unchanged (`tests/latin_advance.rs`).
     ///
     /// **`align` moves each line across `max_w`** (M63/T63.3), by
     /// [`fulgurite::text::LineAligner`]'s rule — the room the line's ink
@@ -1464,10 +1515,12 @@ impl FontStack {
         let lines = layout.lines().map_or(&[][..], |l| l.as_slice());
         let mut li = 0usize;
         let mut marked = usize::MAX;
-        for (gi, g) in layout.glyphs().iter().enumerate() {
+        // The box by the same walk `measure_run` sizes by (`extent`), so
+        // the two cannot disagree; the glyphs are placed on the way.
+        let size = Self::walk(&faces, layout, px, |gi, g, ceiled, pen| {
             let dy = pitched.dy(gi);
             if g.width == 0 || g.height == 0 {
-                continue;
+                return;
             }
             if aligner.is_some() || decorate {
                 // `Pitched::dy`'s cursor, which is inert at line height 0.
@@ -1492,12 +1545,17 @@ impl FontStack {
             let face = faces.get(g.font_index).1;
             out.push(Placement {
                 key: GlyphKey { px_bits: px.to_bits(), index: g.key.glyph_index, face, phase: 0 },
-                x: g.x,
+                // fontdue's `x` is `floor(ceiled pen + xmin)` from the
+                // line's start, the ceiled pen a whole number; the glyph
+                // moves to the unrounded pen, rounded (M99/T99.14,
+                // R-n-text-6), so a caret on that pen (`shape_into`) is
+                // within half a pixel of it.
+                x: g.x - ceiled + pen.round_ties_even(),
                 y: g.y + dy + shift,
                 w: g.width as u32,
                 h: g.height as u32,
             });
-        }
+        });
         if let Some(a) = aligner {
             a.finish(out);
         }
@@ -1505,9 +1563,6 @@ impl FontStack {
             decorate_lines(out, marks, px, decoration, &self.decoration);
         }
         PLACED.fetch_add(out.len() as u64, core::sync::atomic::Ordering::Relaxed);
-        // The box by the same rule `measure_run` uses (`extent`), so the
-        // two cannot disagree.
-        let size = Self::extent(&faces, layout, px);
         if line_height == 0 {
             return size;
         }
@@ -1546,7 +1601,8 @@ impl FontStack {
     ///
     /// - `phase` 0 is fontdue's own 1× bitmap — every `Basic` glyph, and
     ///   every glyph of a `Complex` run with nothing to shape, so no
-    ///   golden can move.
+    ///   bitmap differs from fontdue's. (Where it goes did move, at
+    ///   M99/T99.14: to the unrounded pen rounded, `place_run_into`.)
     /// - `phase` 1 + *k*, *k* in 0..3, is the glyph moved *k*/3 px right,
     ///   **derived** from fontdue's public `rasterize_indexed_subpixel`:
     ///   its 3× raster is shifted `round(2·offset_x) + k` sub-columns and
@@ -1714,8 +1770,13 @@ impl FontStack {
         // caret sat a bearing inside its glyph, before a leading `j` it
         // sat left of the box, and the end caret passed the box's right
         // edge ("Wall": 36.45 in a 36 px box). The pen is rebuilt here
-        // the same way: from each line's start, by `ceil(advance)`,
-        // nothing for a control character.
+        // from each line's start, nothing for a control character, by the
+        // **unrounded** advance (M99/T99.14, R-n-text-6): the shaper's
+        // pen is fractional, and a ceiled one here moved every earlier
+        // caret of a Latin field by up to 22 px when one typed character
+        // sent the string to the shaper. Each glyph is placed at this pen
+        // rounded (`place_run_into`), so a caret is within half a pixel
+        // of its glyph, and the pen never passes the ceiled box.
         let mut end = (0.0f32, 0 as fulgurite::cx::LineIx);
         let mut last_line = 0 as fulgurite::cx::LineIx;
         let mut pen = 0.0f32;
@@ -1731,7 +1792,7 @@ impl FontStack {
                 caller.next();
             }
             if !g.char_data.is_control() {
-                pen += faces.get(g.font_index).0.metrics_indexed(g.key.glyph_index, px).advance_width.ceil();
+                pen += advance(faces.get(g.font_index).0, g.key.glyph_index, px);
             }
             end = (pen, line);
             last_line = line;
@@ -1790,6 +1851,7 @@ impl FontStack {
     /// Shape `text` into the scratch's run and return its box.
     fn shape_complex(&self, scratch: &mut ShapeScratch, text: &str, px: f32, weight: f32, max_w: f32) -> Size {
         let sh = &mut scratch.shaped;
+        sh.shaper.set_kerning(self.kerning);
         sh.shaper.shape(self, text, px, weight, max_w, &mut sh.run);
         COMPLEX.fetch_add(1, core::sync::atomic::Ordering::Relaxed);
         if sh.run.bidi {
@@ -1929,10 +1991,12 @@ impl FontStack {
     /// **Laid out as `measure_run` lays it out**, on one line (a hard
     /// break still starts another): the faces `prepare` chooses, with its
     /// substitutions, and glyph ids from fontdue's layout. **Each glyph at
-    /// the pen `extent_by` advances by** — from each line's start, by
-    /// `ceil(advance)`, nothing for a control character — so the advances
-    /// are exactly the measured width's. Not from a placement's `x`: that
-    /// is fontdue's floored ink origin, `floor(pen + xmin)`, and an outline
+    /// the pen `place_run_into` puts its bitmap at** — from each line's
+    /// start, by the unrounded advance, nothing for a control character,
+    /// rounded to a whole pixel (M99/T99.14) — so the outline and the
+    /// bitmap land together and the advances stay inside the measured
+    /// width, which ceils each. Not from a placement's `x`: that is the
+    /// floored ink origin, the pen plus `floor(xmin)`, and an outline
     /// placed there would carry its bearing twice and lose the fraction
     /// (`tests/vector_text.rs`, "Pens"). Vertically, each glyph sits on its
     /// line's baseline plus the run's cap shift, where `place_run_into`
@@ -1978,7 +2042,7 @@ impl FontStack {
                     continue;
                 }
                 let (font, id) = faces.get(g.font_index);
-                let advance = font.metrics_indexed(g.key.glyph_index, px).advance_width.ceil();
+                let step = advance(font, g.key.glyph_index, px);
                 sink.glyph(g.key.glyph_index);
                 let face = match parsed.iter().position(|(f, _)| *f == id) {
                     Some(k) => Some(k),
@@ -1994,12 +2058,14 @@ impl FontStack {
                     let f = &parsed[k].1;
                     let upem = f.units_per_em() as f32;
                     if upem > 0.0 {
-                        let mut pen_out = OutlinePen { sink: &mut *sink, x: pen, y: baseline + shift, s: px / upem };
+                        // At the pen rounded, where `place_run_into` puts
+                        // the glyph's bitmap (M99/T99.14).
+                        let mut pen_out = OutlinePen { sink: &mut *sink, x: pen.round_ties_even(), y: baseline + shift, s: px / upem };
                         f.outline_glyph(ttf_parser::GlyphId(g.key.glyph_index), &mut pen_out);
                         any = true;
                     }
                 }
-                pen += advance;
+                pen += step;
             }
         };
         if lines.is_empty() {
@@ -2367,6 +2433,17 @@ impl<'l> Pitched<'l> {
     fn height(&self) -> f32 {
         (self.lines.len() + self.open as usize) as f32 * self.pitch + self.deficit
     }
+}
+
+/// **A glyph's advance on fontdue's path, unrounded** — M99/T99.14
+/// (R-n-text-6). Every read of an `advance_width` in this file is this
+/// call, so the pens cannot disagree about it. fontdue's own layout
+/// advances by its ceiling, and so does the box (`FontStack::extent_by`
+/// ceils it, since a run must fit where fontdue's wrap put it); the caret
+/// pen (`FontStack::shape_into`) and the glyph pen (`place_run_into`,
+/// the outline) take it as it is, as the shaper does.
+fn advance(font: &Font, glyph: u16, px: f32) -> f32 {
+    font.metrics_indexed(glyph, px).advance_width
 }
 
 /// **Whether a laid-out run ends in a line break** — R-shell-text-1

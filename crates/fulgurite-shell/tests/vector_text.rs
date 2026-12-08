@@ -13,8 +13,9 @@
 //!   ids it announces are `place_run`'s and ttf-parser's cmap's.
 //!   Injection (T82.7's commit): pens ignored, every glyph at x = 0; the
 //!   width collapses.
-//! - **Pens**: each glyph's outline xmin is its pen, as `extent_by`
-//!   advances it, plus ttf-parser's bbox xmin, within 1/64 px; a space
+//! - **Pens**: each glyph's outline xmin is its pen, where
+//!   `place_run_into` puts its bitmap (the unrounded pen rounded, since
+//!   M99/T99.14), plus ttf-parser's bbox xmin, within 1/64 px; a space
 //!   advances the next pen and adds no element. Injection: pens taken from
 //!   `Placed.x`; the bearing is applied twice and the gate names the glyph.
 //!   The same gate against `ComplexText`; injection: its override deleted,
@@ -130,11 +131,13 @@ fn each_glyph_sits_at_its_pen() {
         let mut sink = PerGlyph::default();
         assert!(metrics().outline(text, PX, 400.0, &mut sink));
         assert_eq!(sink.glyphs.len(), text.chars().count(), "{text:?}: one announcement per character");
-        // The pen as `extent_by` advances it: from the line's start, by
-        // ceil(advance).
-        let mut pen = 0.0f32;
+        // The pen `place_run_into` puts the glyph's bitmap at: from the
+        // line's start, by the unrounded advance, rounded to a whole pixel
+        // (M99/T99.14).
+        let mut frac = 0.0f32;
         for (c, (id, els)) in text.chars().zip(&sink.glyphs) {
             let gid = f.glyph_index(c).expect("the face has it");
+            let pen = frac.round_ties_even();
             match f.glyph_bounding_box(gid) {
                 Some(bb) => {
                     let want = pen + bb.x_min as f32 * s;
@@ -151,7 +154,7 @@ fn each_glyph_sits_at_its_pen() {
                     assert!(els.is_empty(), "{c:?} has no bbox and wrote elements");
                 }
             }
-            pen += font.metrics_indexed(gid.0, PX).advance_width.ceil();
+            frac += font.metrics_indexed(gid.0, PX).advance_width;
         }
     }
     // A space advances the next pen: V sits further right after "A ".

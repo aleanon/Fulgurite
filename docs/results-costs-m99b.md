@@ -159,3 +159,34 @@ re-read. No core file changed.
 **Arm.** `costs-m99b basic`; `RASTERISED` over the showcase's frames
 unchanged from the base (no new phase). **Bound.** Rule 5, per row. **If
 it fires**, Q9 (b): the jump is recorded as a cost of Complex.
+
+**Verdict: it fired on the first build, and holds with one advance read a
+glyph.** Eight invocations a side, interleaved base / control / fix (base
+`6bf37d59`, the control a never-taken panic at the top of
+`place_run_into` and of `shape_into`, both present in the binary),
+medians of each invocation's median, ns.
+
+The first build read each glyph's advance in the placement loop and again
+in `extent_by` for the box, and fired on placement: 1,942.8 against
+1,491.3 (×1.303), past the larger spread (3.9%); its cluster row
+(×0.950) and the document (×0.998) held. The written response, Q9 (b),
+was withdrawn with the owner's re-ruling of Q9 to (i), which is this
+build; so the response taken is the cost's own cause: the glyphs are
+placed inside the box's walk (`FontStack::walk`), which hands each glyph
+both pens, and each advance is read once, as at the base. With it:
+
+| row | base | control | fix | larger spread | fix / base |
+|---|---:|---:|---:|---:|---:|
+| scene place, per run | 1,488.6 | 1,509.2 | 1,500.8 | 3.0% | 1.008 |
+| scene clusters, per run | 2,011.0 | 1,988.9 | 1,913.8 | 21.3% | 0.952 |
+| document 16 KB measure | 1,067,809.8 | 1,072,342.2 | 1,070,107.8 | 10.0% | 1.002 |
+
+Every row inside the larger spread (the clusters row's base spread is one
+outlier invocation; its fix is faster, which is not a firing). The folds
+**differ** on the fix, as the task says they must: placement
+`ec10a0f045240000` → `a1f2bd7d23380000`, clusters `065dae5b7a4f4606` →
+`f6ebbe66f2a24606` (base and control equal). `RASTERISED` is unchanged:
+every one of the showcase's 65 entries, `--shot` at base and fix, misses
+the glyph cache exactly as often on its first frame (no new identity).
+`tests/alloc_gate.rs` (33 tests, `shaping,fonts`) unchanged at its exact
+counts. No core file changed.

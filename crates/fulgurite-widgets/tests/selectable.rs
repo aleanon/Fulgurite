@@ -80,10 +80,15 @@ fn host(font: &FontStack, text: &str, lh: u8) -> (Host<Page>, FontMetrics) {
 }
 
 /// The window point of byte offset `at` on `line`, at the middle of that
-/// line's row: the content box's origin, the prefix's width, the row.
+/// line's row: the content box's origin, the caret's pen at `at`, the
+/// row. The pen, not the prefix's measured width: the box ceils every
+/// advance and the pen does not (M99/T99.14), so over a few words the box
+/// runs past the next character's midpoint.
 fn point(h: &Host<Page>, m: &mut FontMetrics, line: &str, at: usize, row: usize) -> (f32, f32) {
     let st = h.states[index("sel")];
-    let x = m.measure_weighted(&line[..at], PX, 400.0, f32::INFINITY).w;
+    let mut c: Vec<fulgurite::cx::Cluster> = Vec::new();
+    m.shape(line, PX, 400.0, f32::INFINITY, &mut c);
+    let x = c.iter().find(|c| c.byte as usize == at).expect("a caret stop").x;
     let pitch = m.line_height(PX).ceil();
     (st.pos.x + st.pad.0 + x, st.pos.y + st.pad.1 + pitch * (row as f32 + 0.5))
 }

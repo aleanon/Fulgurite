@@ -38,7 +38,8 @@
 //! through the round site both backends use, `text::pen_of`, and the
 //! phase it chooses is counted: 0 over the corpus, on a `Basic` stack and
 //! on a `Complex` one (whose runs here have nothing to shape), so every
-//! `Basic` glyph keeps fontdue's 1× bitmap and no golden moves. Injection
+//! `Basic` glyph keeps fontdue's 1× bitmap and no bitmap moves (where it
+//! is placed moved once, at M99/T99.14, below). Injection
 //! (T81.8's commit): `pen_of` phases a phase-0 placement too; the count
 //! prints the whole corpus.
 //!
@@ -65,10 +66,19 @@ const SIZES: [f32; 10] = [10.0, 11.0, 12.0, 13.0, 14.0, 16.0, 18.0, 20.0, 24.0, 
 const WEIGHTS: [f32; 2] = [400.0, 700.0];
 const SCALES: [f32; 3] = [1.0, 1.25, 2.0];
 
-/// The fold at T81.0's parent (d4859b4), per scale and over all three.
-/// A mismatch names the scale first, then the total.
-const BASIC_BY_SCALE: [u64; 3] = [0x5ed8_be56_16d2_7ffd, 0xd2ae_c39c_e740_42e1, 0x59fa_2d5d_c546_9959];
-const BASIC_CHECKSUM: u64 = 0x8664_44d1_064c_cda8;
+/// The fold, per scale and over all three. A mismatch names the scale
+/// first, then the total.
+///
+/// **Re-recorded at M99/T99.14** (R-n-text-6, the owner's Q9 re-ruled):
+/// fontdue's path now places each glyph at its unrounded pen rounded to a
+/// whole pixel, not at fontdue's ceiled one, so a caret on that pen sits
+/// on its glyph and agrees with the shaper's. Over this corpus 5,654 of
+/// 9,900 placements moved left, by 1 to 6 px; none is fractional and none
+/// phased, so every bitmap is the one it was. T81.0's values, from
+/// d4859b4, were `[0x5ed8_be56_16d2_7ffd, 0xd2ae_c39c_e740_42e1,
+/// 0x59fa_2d5d_c546_9959]` and `0x8664_44d1_064c_cda8`.
+const BASIC_BY_SCALE: [u64; 3] = [0xdcfa_49eb_e91c_b799, 0x9971_07c7_f661_224d, 0x26b7_23f2_901e_7e0d];
+const BASIC_CHECKSUM: u64 = 0x8d7e_3f11_23bb_5053;
 
 struct Fnv(u64);
 impl Fnv {

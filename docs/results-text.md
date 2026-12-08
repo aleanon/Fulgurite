@@ -1899,3 +1899,61 @@ again. The reset-everything policy is unchanged (a recorded decision,
 `docs/plan-raster-allocation.md` §2.1): eviction by frame was not built,
 since no arm here shows it cheaper. A window's canvas takes a capacity
 by being built in `Program::renderer_with`'s factory.
+
+## M99/T99.14 — one advance rule for Latin under both modes (2026-12-09)
+
+`docs/plan-review-fixes-a78486f0.md` T99.14, R-n-text-6, the owner's Q9
+as re-ruled 2026-12-09. Under `Shaping::Complex` a string is shaped only
+if it `needs_shaping`; fontdue lays the rest out, and fontdue's pen ceils
+every advance while the shaper's does not. So one typed character
+(a Hebrew letter, an emoji, U+0301, 。) flipped a Latin field between the
+two rules and moved every earlier caret.
+
+**The rule now.** fontdue's path keeps the unrounded advance for its
+caret pen (`FontStack::shape_into`), and places each glyph at that pen
+rounded to a whole pixel plus its floored bearing (`place_run_into`,
+still phase 0, fontdue's own bitmap). The measured box stays ceiled,
+since fontdue's wrap advances by `ceil(advance)`. Q9 (c), placement
+"rounded at phase 0" with goldens unmoved, was not buildable: fontdue
+places a glyph at `floor(ceiled pen + xmin)`, so a caret on the
+unrounded pen sits on its glyph only if the glyph moves too.
+
+`crates/fulgurite-shell/tests/latin_advance.rs`, every string the widget
+catalogue paints with nothing to shape (63) plus R8's pangram, each with
+R8's four suffixes, against the shaper with kerning off
+(`FontStack::with_kerning(false)`); 52 pairs skipped because a Hebrew
+letter after a string with no strong left-to-right character makes the
+paragraph right to left:
+
+| stack | carets compared | largest caret difference, base | fix | glyphs compared | largest glyph difference, base | fix | bound |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| pinned DejaVu Sans | 1,196 | 25.445 px | **0.000** | 1,069 | 25.445 px | **0.500** | 0.501 |
+| system (Noto Sans) | 1,196 | 20.680 px | **0.000** | 1,069 | 20.680 px | **0.500** | 0.501 |
+
+Both base readings are R8's pangram with " א" at 16 px, before "g".
+
+**Kerning is the difference left.** fontdue does not kern and the shaper
+applies the font's kerning, so with kerning on (the default) a
+caret still moves when a string starts being shaped, by what kerning adds
+before it. Per string, the largest:
+
+| stack | strings kerned | largest | where |
+|---|---:|---:|---|
+| pinned DejaVu Sans | 15 of 64 | 2.317 px | "Two" at 14 px (T–w) |
+| system (Noto Sans) | 12 of 64 | 1.280 px | R8's pangram at 16 px |
+
+The rest of either list is under 1.1 px (the test prints every string).
+Against R8's 21.96–22.12 px on the same pangram, the jump is 1.28 px on
+the system stack.
+
+**What moved.** Over `tests/basic_placements.rs`' corpus 5,654 of the
+9,900 placements it makes moved left, by 1 to 6 px (a run's error grows
+with its length); none is fractional and none phased, and its checksums
+are re-recorded. All 65 showcase entries' `--shot` frames differ (795,959
+pixels over the 65), and every entry rasterises exactly the glyphs it
+did (the first frame's cache misses equal, entry by entry: no new
+identity, so `RASTERISED` is unchanged). The box is unchanged, so no
+layout moved; a run's ink now ends up to a pixel a glyph short of its
+box's right edge, which an end-aligned line absorbs (its room is
+measured from ink, `LineAligner`). The cost is K99.14's
+(`docs/results-costs-m99b.md`).

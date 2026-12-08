@@ -176,7 +176,14 @@ mod selectable_cut {
     fn drag(s: &mut Local<Page, Crashing>, m: &mut FontMetrics, wid: &str, text: &str, from: usize, to: usize) {
         let i = fulgurite::style::index_of_wid(<Ui as Widget>::SUB_TABLE, wid).expect("a part");
         let st = s.host.states[i];
-        let x_at = |m: &mut FontMetrics, n: usize| st.pos.x + st.pad.0 + m.measure_weighted(&text[..n], 16.0, 400.0, f32::INFINITY).w;
+        // The caret's pen at byte `n`, not the prefix's box: the box ceils
+        // every advance and the pen does not (M99/T99.14), so over a few
+        // words the box runs past the next character's midpoint.
+        let x_at = |m: &mut FontMetrics, n: usize| {
+            let mut c: Vec<fulgurite::cx::Cluster> = Vec::new();
+            m.shape(text, 16.0, 400.0, f32::INFINITY, &mut c);
+            st.pos.x + st.pad.0 + c.iter().find(|c| c.byte as usize == n).expect("a caret stop").x
+        };
         let y = st.pos.y + st.size.h / 2.0;
         let (a, b) = (x_at(m, from), x_at(m, to));
         s.post(Event::PointerDown { x: a, y, button: PointerButton::Left, clicks: 1 });
