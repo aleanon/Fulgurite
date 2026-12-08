@@ -288,8 +288,9 @@ the gate prints both strings.
 >   reached the window. It watches the crate's directory child by child
 >   (`target/` and dot-directories get no watch), the crate's path
 >   dependencies from `cargo metadata`, and every file a build's dep-info
->   names outside them, and any change to a watched file asks for a
->   build; `hot::Follow`'s rustdoc is the description.)*
+>   names outside them, and any change to a watched file but a `.lss`
+>   (read live by every hot session) asks for a build; `hot::Follow`'s
+>   rustdoc is the description.)*
 > - **Swap.** It happens in `redraw` before the frame, through
 >   `fulgurite_reload::hot::Reloader`. That hashes the library, skips
 >   an unchanged one, copies a changed one to a path of its own, and boots

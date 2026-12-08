@@ -4118,7 +4118,8 @@ pub mod hot {
     ///   since a build script's output changes with every build.
     ///
     /// Any change to a watched file asks for a build, whatever its
-    /// extension: cargo's fingerprint decides whether anything changed,
+    /// extension but `.lss`, which every hot session reads live (see
+    /// `excluded`): cargo's fingerprint decides whether anything changed,
     /// and an unchanged library is dropped by its hash
     /// ([`Reloader::outcome`]). Editor temporaries (a name starting with
     /// `.` or ending in `~`) ask for none.
@@ -4148,13 +4149,21 @@ pub mod hot {
     }
 
     /// Whether `p`, under `root`, is in `target/` or a dot-directory at
-    /// the root's top level, or is itself an editor temporary.
+    /// the root's top level, is itself an editor temporary, or is a
+    /// `.lss` sheet.
+    ///
+    /// **A `.lss` asks for no build**: every hot session reads its sheet
+    /// live (`Session::from_program` turns `Program::live_lss` on), so the
+    /// running window already shows the edit, and a build would swap in a
+    /// second copy of the same sheet -- which `just hot-window-drive`'s
+    /// `lss` leg refuses, since it could not tell the live read from the
+    /// new boot's. A later build compiles the edited sheet in anyway.
     fn excluded(root: &Path, p: &Path) -> bool {
         let temp = p
             .file_name()
             .and_then(|n| n.to_str())
             .is_some_and(|n| n.starts_with('.') || n.ends_with('~'));
-        if temp {
+        if temp || p.extension().is_some_and(|e| e == "lss") {
             return true;
         }
         let Ok(rel) = p.strip_prefix(root) else { return false };
@@ -5732,6 +5741,8 @@ mod hot_tests {
         drain();
         write(&app.join("target/x"), "1");
         write(&app.join(".git/x"), "1");
+        // A sheet the window reads live (see `excluded`).
+        write(&app.join("src/app.lss"), "#a { width: 1; }\n");
         write(&app.join("src/lib.rs"), "pub const S: &str = include_str!(\"shader.wgsl\");\n// 3\n");
         let sentinel = app_c.join("src/lib.rs");
         let mut before = Vec::new();
@@ -5746,14 +5757,19 @@ mod hot_tests {
         // A late event of an earlier write may land here too; what may not
         // is one from an excluded directory.
         let excluded: Vec<_> =
-            before.iter().filter(|p| p.starts_with(app_c.join("target")) || p.starts_with(app_c.join(".git"))).collect();
+            before
+                .iter()
+                .filter(|p| {
+                    p.starts_with(app_c.join("target")) || p.starts_with(app_c.join(".git")) || p.extension().is_some_and(|e| e == "lss")
+                })
+                .collect();
         println!(
-            "excluded: asked before the sentinel from target/ or .git/ {excluded:?} (want none; all before it {before:?}), \
+            "excluded: asked before the sentinel from target/, .git/ or a .lss {excluded:?} (want none; all before it {before:?}), \
              sentinel seen {seen}"
         );
         let _ = std::fs::remove_dir_all(&base);
         assert!(seen, "setup: the sentinel's write never asked for a build");
         assert!(missed.is_empty(), "these writes asked for no build: {missed:?}");
-        assert!(excluded.is_empty(), "an excluded directory asked for a build: {excluded:?}");
+        assert!(excluded.is_empty(), "an excluded directory or a .lss asked for a build: {excluded:?}");
     }
 }

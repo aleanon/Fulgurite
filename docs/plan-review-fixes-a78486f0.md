@@ -1680,7 +1680,13 @@ before it was applied (B1's `program.rs:1925–1931`, B3's
   naming a file outside every root. The GPU leg is the end-to-end
   showing: its WGSL moved to `src/swatch.wgsl` and the drive edits that
   file, so the leg swaps twice where it swapped once (the store colour
-  is its own write). A framework crate is a path dependency of an
+  is its own write). **A `.lss` asks for no build**: every hot session
+  reads its sheet live, and the first `just check` after T99.17 failed
+  `hot-window-drive`'s `lss` leg ("the .lss edit rebuilt or swapped the
+  library", reloads 1 -> 2) because a watcher following every file built
+  for it; the watcher's test now writes a `.lss` before its sentinel
+  (with the exclusion removed: "an excluded directory or a .lss asked for
+  a build: [src/app.lss, src/app.lss]"). A framework crate is a path dependency of an
   in-workspace application, so its edit is now watched and the build the
   ABI stamp refuses is the answer; the book says to restart.
 - **T99.18's `Backend::set_shaders` answers lines, not a count**, which is
