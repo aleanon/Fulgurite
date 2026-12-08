@@ -929,10 +929,10 @@ fn start(
                     krate.features,
                     krate.target_dir.display()
                 );
-                let build = hot::builder(krate, event_loop.create_proxy());
-                let watcher = hot::watch(&dir, build.clone());
-                if watcher.is_none() {
-                    say!(diag, "fulgurite: could not watch {}/src — reload by restarting", dir.display());
+                let follow = hot::Follow::default();
+                let build = hot::builder(krate, event_loop.create_proxy(), follow.clone());
+                if !hot::watch(&dir, build.clone(), &follow) {
+                    say!(diag, "fulgurite: could not watch {} — reload by restarting", dir.display());
                 }
                 // The first build starts at once: the static application
                 // runs until it lands (§2.1), so there is no start-up wait.
@@ -941,7 +941,7 @@ fn start(
                     reloader: fulgurite_reload::hot::Reloader::new(),
                     build,
                     metrics: win.slots[0].font.as_ref().map(|f| f.measurer(1.0)),
-                    _watcher: watcher,
+                    _watcher: follow,
                 });
             }
             Err(e) => say!(diag, "fulgurite: no hot reload: {e}"),
@@ -4009,8 +4009,10 @@ pub mod hot {
     /// Start the builder thread. Each message on the returned sender asks
     /// for a build; **messages that arrive during a build coalesce into
     /// exactly one more**, because the thread drains the queue before it
-    /// starts the next.
-    pub fn builder(krate: Crate, proxy: winit::event_loop::EventLoopProxy<UserEvent>) -> mpsc::Sender<()> {
+    /// starts the next. **After each build the watch follows its
+    /// dep-info** (M99/T99.17, [`Follow::dep_info`]), so a file the build
+    /// read from outside the crate's directories is watched from then on.
+    pub fn builder(krate: Crate, proxy: winit::event_loop::EventLoopProxy<UserEvent>, follow: Follow) -> mpsc::Sender<()> {
         let (tx, rx) = mpsc::channel::<()>();
         std::thread::spawn(move || {
             while rx.recv().is_ok() {
@@ -4023,6 +4025,7 @@ pub mod hot {
                 // about 360 ms per build when the loop did it
                 // (M94/T94.24, R-h-close-46).
                 let staged = fulgurite_reload::hot::stage(krate.build());
+                follow.dep_info(&dep_info_of(&krate), &krate.target_dir);
                 if proxy.send_event(UserEvent::Built(staged)).is_err() {
                     return;
                 }
@@ -4031,23 +4034,333 @@ pub mod hot {
         tx
     }
 
-    /// Watch the crate's `src/` and ask for a build when a `.rs` file
-    /// changes. Kept alive by the caller; dropping it stops the watch.
-    pub fn watch(dir: &Path, build: mpsc::Sender<()>) -> Option<notify::RecommendedWatcher> {
-        use notify::{EventKind, RecursiveMode, Watcher};
-        let mut w = notify::recommended_watcher(move |res: notify::Result<notify::Event>| {
-            let Ok(ev) = res else { return };
-            let relevant = matches!(ev.kind, EventKind::Modify(_) | EventKind::Create(_) | EventKind::Remove(_))
-                && ev.paths.iter().any(|p| p.extension().is_some_and(|e| e == "rs"));
-            if relevant {
-                let _ = build.send(());
-            }
-        })
-        .ok()?;
-        w.watch(&dir.join("src"), RecursiveMode::Recursive).ok()?;
-        Some(w)
+    /// Where cargo writes the dep-info of `krate`'s library: beside the
+    /// library, with `.d` for its suffix.
+    pub fn dep_info_of(krate: &Crate) -> PathBuf {
+        krate.output().with_extension("d")
     }
 
+    /// **What the hot watcher follows** — M99/T99.17 (R-n-reload-2, Q5
+    /// (a)+(b)). Until T99.17 it watched `src/` and built only for a
+    /// `.rs` file, so a shader read through `include_str!`, `build.rs`,
+    /// `Cargo.toml` and a sibling crate never reached a running window.
+    ///
+    /// - **The crate's directory, child by child**: the root itself
+    ///   non-recursively (its `Cargo.toml`, `build.rs`, a new top-level
+    ///   directory), and each child directory recursively **but `target/`
+    ///   and every dot-directory**, which get no watch at all. A recursive
+    ///   watch on the root would put an inotify watch on every directory
+    ///   under `target/`, where the fallback build directory is. A
+    ///   top-level directory made later is registered when it appears.
+    /// - **The crate's path dependencies**, from `cargo metadata` once at
+    ///   start, watched the same way. For a crate of this workspace that
+    ///   includes the framework's own crates: a build after editing one
+    ///   is refused by the ABI stamp, which is intended (the window must
+    ///   restart to take a framework edit).
+    /// - **Every file the last build's dep-info names outside those**
+    ///   (an `include_str!` of a file beside the crate), added after each
+    ///   build. Nothing under the build's target directory is followed,
+    ///   since a build script's output changes with every build.
+    ///
+    /// Any change to a watched file asks for a build, whatever its
+    /// extension: cargo's fingerprint decides whether anything changed,
+    /// and an unchanged library is dropped by its hash
+    /// ([`Reloader::outcome`]). Editor temporaries (a name starting with
+    /// `.` or ending in `~`) ask for none.
+    #[derive(Clone, Default)]
+    pub struct Follow {
+        /// What the callback reads: locked briefly, never across a call
+        /// into the watcher (whose own thread runs the callback).
+        set: Shared<WatchSet>,
+        /// The watcher, for registering more; only ever locked off the
+        /// watcher's thread.
+        /// The callback holds it weakly, so the watcher (which owns the
+        /// callback) is dropped with the last `Follow`.
+        watcher: Shared<Option<notify::RecommendedWatcher>>,
+    }
+
+    /// The directories and files a [`Follow`] watches.
+    #[derive(Default, Debug)]
+    struct WatchSet {
+        /// The crate's directory and its path dependencies'.
+        roots: Vec<PathBuf>,
+        /// Files from dep-info, outside every root.
+        files: std::collections::HashSet<PathBuf>,
+        /// Directories watched, non-recursively, for those files.
+        file_dirs: std::collections::HashSet<PathBuf>,
+        /// Every directory registered, for a test to ask.
+        registered: Vec<PathBuf>,
+    }
+
+    /// Whether `p`, under `root`, is in `target/` or a dot-directory at
+    /// the root's top level, or is itself an editor temporary.
+    fn excluded(root: &Path, p: &Path) -> bool {
+        let temp = p
+            .file_name()
+            .and_then(|n| n.to_str())
+            .is_some_and(|n| n.starts_with('.') || n.ends_with('~'));
+        if temp {
+            return true;
+        }
+        let Ok(rel) = p.strip_prefix(root) else { return false };
+        match rel.components().next() {
+            Some(std::path::Component::Normal(first)) => {
+                let first = first.to_string_lossy();
+                first == "target" || first.starts_with('.')
+            }
+            _ => false,
+        }
+    }
+
+    /// What one event asks: a build, and top-level directories to register.
+    fn decide(set: &WatchSet, kind: &notify::EventKind, paths: &[PathBuf]) -> (Option<PathBuf>, Vec<PathBuf>) {
+        use notify::EventKind;
+        if !matches!(kind, EventKind::Modify(_) | EventKind::Create(_) | EventKind::Remove(_)) {
+            return (None, Vec::new());
+        }
+        let mut build = None;
+        let mut new_dirs = Vec::new();
+        for p in paths {
+            if set.files.contains(p) {
+                build.get_or_insert_with(|| p.clone());
+                continue;
+            }
+            let Some(root) = set.roots.iter().find(|r| p.starts_with(r)) else { continue };
+            if excluded(root, p) {
+                continue;
+            }
+            if matches!(kind, EventKind::Create(_)) && p.parent() == Some(root.as_path()) && p.is_dir() {
+                new_dirs.push(p.clone());
+            }
+            build.get_or_insert_with(|| p.clone());
+        }
+        (build, new_dirs)
+    }
+
+    type Shared<T> = std::sync::Arc<std::sync::Mutex<T>>;
+
+    /// Register `dir` with `watcher`, off the watcher's own thread, and
+    /// note it in `set`.
+    fn register(watcher: &std::sync::Mutex<Option<notify::RecommendedWatcher>>, set: &std::sync::Mutex<WatchSet>, dir: &Path, mode: notify::RecursiveMode) -> bool {
+        use notify::Watcher;
+        let ok = match watcher.lock() {
+            Ok(mut w) => w.as_mut().is_some_and(|w| w.watch(dir, mode).is_ok()),
+            Err(_) => false,
+        };
+        if ok {
+            if let Ok(mut set) = set.lock() {
+                set.registered.push(dir.to_path_buf());
+            }
+        }
+        ok
+    }
+
+    impl Follow {
+        fn register(&self, dir: &Path, mode: notify::RecursiveMode) -> bool {
+            register(&self.watcher, &self.set, dir, mode)
+        }
+
+        /// Watch `root` as the type's rustdoc says: itself, and each child
+        /// directory but the excluded ones. Whether the root is watched.
+        fn add_root(&self, root: &Path) -> bool {
+            if let Ok(mut set) = self.set.lock() {
+                set.roots.push(root.to_path_buf());
+            }
+            if !self.register(root, notify::RecursiveMode::NonRecursive) {
+                return false;
+            }
+            if let Ok(entries) = std::fs::read_dir(root) {
+                for e in entries.flatten() {
+                    let p = e.path();
+                    if p.is_dir() && !excluded(root, &p) {
+                        self.register(&p, notify::RecursiveMode::Recursive);
+                    }
+                }
+            }
+            true
+        }
+
+        /// **Follow a build's dep-info**: every file it names outside the
+        /// roots and outside `target_dir` is watched from now on, through
+        /// a non-recursive watch on its directory. A missing or unreadable
+        /// file adds nothing.
+        pub fn dep_info(&self, dep_info: &Path, target_dir: &Path) {
+            let Ok(text) = std::fs::read_to_string(dep_info) else { return };
+            let mut dirs = Vec::new();
+            if let Ok(mut set) = self.set.lock() {
+                for p in dep_info_paths(&text) {
+                    let outside = !set.roots.iter().any(|r| p.starts_with(r)) && !p.starts_with(target_dir);
+                    if !outside || set.files.contains(&p) {
+                        continue;
+                    }
+                    if let Some(d) = p.parent() {
+                        if set.file_dirs.insert(d.to_path_buf()) {
+                            dirs.push(d.to_path_buf());
+                        }
+                    }
+                    set.files.insert(p);
+                }
+            }
+            for d in dirs {
+                self.register(&d, notify::RecursiveMode::NonRecursive);
+            }
+        }
+
+        /// The directories registered so far — for a test, which waits on
+        /// a late registration with this rather than a sleep.
+        pub fn registered(&self) -> Vec<PathBuf> {
+            self.set.lock().map(|s| s.registered.clone()).unwrap_or_default()
+        }
+    }
+
+    /// The paths a cargo dep-info file names: the right of the first `:`
+    /// on each rule line, split at whitespace not escaped with `\`.
+    /// Comment lines (`# env-dep:`) are skipped.
+    fn dep_info_paths(text: &str) -> Vec<PathBuf> {
+        let mut out = Vec::new();
+        for line in text.lines() {
+            if line.starts_with('#') {
+                continue;
+            }
+            // The target is the left of the first `: ` (a Windows drive's
+            // colon is followed by a separator, not a space).
+            let Some(at) = line.find(": ").or_else(|| line.strip_suffix(':').map(|l| l.len())) else { continue };
+            let rest = line.get(at + 1..).unwrap_or("");
+            let mut cur = String::new();
+            let mut chars = rest.chars().peekable();
+            while let Some(c) = chars.next() {
+                match c {
+                    '\\' if chars.peek() == Some(&' ') => {
+                        cur.push(' ');
+                        chars.next();
+                    }
+                    c if c.is_whitespace() => {
+                        if !cur.is_empty() {
+                            out.push(PathBuf::from(std::mem::take(&mut cur)));
+                        }
+                    }
+                    c => cur.push(c),
+                }
+            }
+            if !cur.is_empty() {
+                out.push(PathBuf::from(cur));
+            }
+        }
+        out
+    }
+
+    /// The directories of `dir`'s crate's path dependencies, from `cargo
+    /// metadata` (the dependency closure from the crate's own package, the
+    /// crate itself left out). Empty when cargo cannot answer.
+    fn path_dependencies(dir: &Path) -> Vec<PathBuf> {
+        use fulgurite::reload::Value;
+        let manifest = dir.join("Cargo.toml");
+        let out = std::process::Command::new(std::env::var("CARGO").unwrap_or_else(|_| "cargo".into()))
+            .args(["metadata", "--format-version", "1", "--manifest-path"])
+            .arg(&manifest)
+            .output();
+        let Ok(out) = out else { return Vec::new() };
+        if !out.status.success() {
+            return Vec::new();
+        }
+        let Some(v) = fulgurite::reload::from_slice(&out.stdout) else { return Vec::new() };
+        let empty = Vec::new();
+        let packages = v.get("packages").and_then(Value::as_array).unwrap_or(&empty);
+        let canon = |p: &Path| std::fs::canonicalize(p).unwrap_or_else(|_| p.to_path_buf());
+        let own = canon(&manifest);
+        // id -> (local, directory)
+        let mut dirs = std::collections::HashMap::new();
+        let mut me = None;
+        for p in packages {
+            let (Some(id), Some(m)) = (p.get("id").and_then(Value::as_str), p.get("manifest_path").and_then(Value::as_str)) else { continue };
+            let m = canon(Path::new(m));
+            if m == own {
+                me = Some(id.to_string());
+            }
+            let local = p.get("source").is_none_or(Value::is_null);
+            dirs.insert(id.to_string(), (local, m.parent().map(Path::to_path_buf)));
+        }
+        let Some(me) = me else { return Vec::new() };
+        let nodes = v.get("resolve").and_then(|r| r.get("nodes")).and_then(Value::as_array).unwrap_or(&empty);
+        let deps_of = |id: &str| -> Vec<String> {
+            nodes
+                .iter()
+                .find(|n| n.get("id").and_then(Value::as_str) == Some(id))
+                .and_then(|n| n.get("dependencies").and_then(Value::as_array))
+                .map(|d| d.iter().filter_map(|x| x.as_str().map(str::to_string)).collect())
+                .unwrap_or_default()
+        };
+        let mut seen = std::collections::HashSet::new();
+        let mut queue = vec![me.clone()];
+        let mut out = Vec::new();
+        while let Some(id) = queue.pop() {
+            for d in deps_of(&id) {
+                if !seen.insert(d.clone()) {
+                    continue;
+                }
+                // Only a path package's dependencies can be path packages.
+                if let Some((true, Some(dir))) = dirs.get(&d) {
+                    out.push(dir.clone());
+                    queue.push(d);
+                }
+            }
+        }
+        out.retain(|d| *d != canon(dir));
+        out
+    }
+
+    /// **Watch the crate, its path dependencies, and what its builds
+    /// read** ([`Follow`]), and ask for a build on any change. The watcher
+    /// lives in `follow`; dropping every clone of it stops the watch.
+    /// Whether the crate's own directory is watched.
+    pub fn watch(dir: &Path, build: mpsc::Sender<()>, follow: &Follow) -> bool {
+        watch_with(dir, follow, move |_| {
+            let _ = build.send(());
+        })
+    }
+
+    /// [`watch`], with what asks for a build handed in: it is told the path
+    /// that asked, which a test records.
+    pub fn watch_with(dir: &Path, follow: &Follow, on_build: impl Fn(&Path) + Send + 'static) -> bool {
+        let canon = |p: &Path| std::fs::canonicalize(p).unwrap_or_else(|_| p.to_path_buf());
+        let dir = canon(dir);
+        // Asked before any watch exists: `cargo metadata` may write the
+        // crate's lock file.
+        let deps = path_dependencies(&dir);
+        let set = std::sync::Arc::clone(&follow.set);
+        let weak = std::sync::Arc::downgrade(&follow.watcher);
+        let w = notify::recommended_watcher(move |res: notify::Result<notify::Event>| {
+            let Ok(ev) = res else { return };
+            let (build, new_dirs) = match set.lock() {
+                Ok(s) => decide(&s, &ev.kind, &ev.paths),
+                Err(_) => return,
+            };
+            // Registered off this thread: the watcher answers a `watch`
+            // call on the thread that runs this callback.
+            for d in new_dirs {
+                let (weak, set) = (weak.clone(), std::sync::Arc::clone(&set));
+                std::thread::spawn(move || {
+                    if let Some(w) = weak.upgrade() {
+                        register(&w, &set, &d, notify::RecursiveMode::Recursive);
+                    }
+                });
+            }
+            if let Some(p) = build {
+                on_build(&p);
+            }
+        });
+        let Ok(w) = w else { return false };
+        if let Ok(mut slot) = follow.watcher.lock() {
+            *slot = Some(w);
+        }
+        if !follow.add_root(&dir) {
+            return false;
+        }
+        for d in deps {
+            follow.add_root(&d);
+        }
+        true
+    }
     /// The window's reload state.
     pub struct Hot {
         pub reloader: Reloader,
@@ -4055,7 +4368,9 @@ pub mod hot {
         /// The error bar's measurer, from the first window's fonts
         /// (`Fonts::measurer`); `None` wraps by the block stand-in.
         pub metrics: Option<Box<dyn fulgurite::TextMeasure>>,
-        pub _watcher: Option<notify::RecommendedWatcher>,
+        /// The watch ([`Follow`]): the watcher lives in it, and the
+        /// builder keeps a clone to follow each build's dep-info.
+        pub _watcher: Follow,
     }
 
     /// The session's frame with the error bar drawn over its foot — the
@@ -5220,5 +5535,130 @@ mod hot_tests {
         // A windowless slot is told nothing of a window.
         let none = adoption(&win.slots, |_| None);
         assert!(none[0].1.is_none(), "a slot with no window was given a window's state");
+    }
+    /// **The watcher follows what the build reads** — M99/T99.17
+    /// (R-n-reload-2, Q5 (a)+(b)). A temporary crate outside any
+    /// workspace, `app`, with a path dependency `dep` beside it and a file
+    /// `outside/shader.wgsl` its dep-info names: every write below must ask
+    /// for at least one build (one write may raise several events), each
+    /// waited for under a hang ceiling. Then `target/` and `.git/` are
+    /// written, and a watched sentinel after them: inotify keeps order, so
+    /// no request may arrive before the sentinel's. The paths that asked
+    /// are recorded, which is how the sentinel's is told from another's.
+    #[test]
+    fn the_watcher_follows_what_the_build_reads() {
+        use std::sync::mpsc;
+        use std::time::Duration;
+        let base = std::env::temp_dir().join(format!("fulgurite-watch-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&base);
+        let app = base.join("app");
+        let write = |p: &std::path::Path, text: &str| {
+            std::fs::create_dir_all(p.parent().unwrap()).unwrap();
+            std::fs::write(p, text).unwrap();
+        };
+        write(
+            &app.join("Cargo.toml"),
+            "[package]\nname = \"app\"\nversion = \"0.1.0\"\nedition = \"2021\"\n\n[dependencies]\ndep = { path = \"../dep\" }\n\n[workspace]\n",
+        );
+        write(&app.join("build.rs"), "fn main() {}\n");
+        write(&app.join("src/lib.rs"), "pub const S: &str = include_str!(\"shader.wgsl\");\n");
+        write(&app.join("src/shader.wgsl"), "// v1\n");
+        write(&app.join("target/x"), "0");
+        write(&app.join(".git/x"), "0");
+        write(&base.join("dep/Cargo.toml"), "[package]\nname = \"dep\"\nversion = \"0.1.0\"\nedition = \"2021\"\n");
+        write(&base.join("dep/src/lib.rs"), "\n");
+        write(&base.join("outside/shader.wgsl"), "// v1\n");
+        let canon = |p: &std::path::Path| std::fs::canonicalize(p).unwrap();
+        let (app_c, outside) = (canon(&app), canon(&base.join("outside/shader.wgsl")));
+        let (tx, rx) = mpsc::channel::<std::path::PathBuf>();
+        let follow = hot::Follow::default();
+        let watching = hot::watch_with(&app, &follow, move |p| {
+            let _ = tx.send(p.to_path_buf());
+        });
+        assert!(watching, "setup: the crate's directory could not be watched");
+        let registered = follow.registered();
+        println!("registered: {registered:?}");
+        assert!(
+            registered.iter().any(|d| d.ends_with("dep")),
+            "setup: `cargo metadata` gave no path dependency, so `dep` is not watched: {registered:?}"
+        );
+        assert!(
+            !registered.iter().any(|d| d.starts_with(app_c.join("target")) || d.starts_with(app_c.join(".git"))),
+            "an excluded directory was registered: {registered:?}"
+        );
+        // The dep-info a build of `app` would write, naming the outside file.
+        let d = app_c.join("target/reload/debug/libapp.d");
+        write(&d, &format!("{}: {} {}\n", d.with_extension("so").display(), app_c.join("src/lib.rs").display(), outside.display()));
+        follow.dep_info(&d, &app_c.join("target"));
+
+        let drain = || while rx.try_recv().is_ok() {};
+        let asked = |what: &str, p: &std::path::Path, text: &str| -> usize {
+            drain();
+            write(p, text);
+            let mut n = 0;
+            if rx.recv_timeout(Duration::from_secs(10)).is_ok() {
+                n = 1;
+                while rx.try_recv().is_ok() {
+                    n += 1;
+                }
+            }
+            println!("{what}: {n} build request(s) (want >= 1)");
+            n
+        };
+        let cases = [
+            ("src/lib.rs (the control)", app.join("src/lib.rs"), "pub const S: &str = include_str!(\"shader.wgsl\");\n// 2\n"),
+            ("src/shader.wgsl", app.join("src/shader.wgsl"), "// v2\n"),
+            ("build.rs", app.join("build.rs"), "fn main() { }\n"),
+            ("Cargo.toml", app.join("Cargo.toml"), "[package]\nname = \"app\"\nversion = \"0.1.1\"\nedition = \"2021\"\n\n[dependencies]\ndep = { path = \"../dep\" }\n\n[workspace]\n"),
+            ("../dep/src/lib.rs (a path dependency)", base.join("dep/src/lib.rs"), "// 2\n"),
+            ("../outside/shader.wgsl (from dep-info)", base.join("outside/shader.wgsl"), "// v2\n"),
+        ];
+        let mut missed = Vec::new();
+        for (what, p, text) in &cases {
+            if asked(what, p, text) == 0 {
+                missed.push(*what);
+            }
+        }
+        // A top-level directory made later: its creation asks, and it is
+        // registered, so a file in it asks too.
+        drain();
+        std::fs::create_dir(app.join("assets")).unwrap();
+        let made = rx.recv_timeout(Duration::from_secs(10)).is_ok();
+        let until = std::time::Instant::now() + Duration::from_secs(10);
+        while !follow.registered().iter().any(|d| d.ends_with("assets")) && std::time::Instant::now() < until {
+            std::thread::sleep(Duration::from_millis(1));
+        }
+        let new_dir = asked("assets/image.png (a directory made later)", &app.join("assets/image.png"), "png");
+        println!("assets/ made: asked {made}");
+        if !made || new_dir == 0 {
+            missed.push("assets/");
+        }
+        // Excluded: written first, then the sentinel.
+        drain();
+        write(&app.join("target/x"), "1");
+        write(&app.join(".git/x"), "1");
+        write(&app.join("src/lib.rs"), "pub const S: &str = include_str!(\"shader.wgsl\");\n// 3\n");
+        let sentinel = app_c.join("src/lib.rs");
+        let mut before = Vec::new();
+        let mut seen = false;
+        while let Ok(p) = rx.recv_timeout(Duration::from_secs(10)) {
+            if p == sentinel {
+                seen = true;
+                break;
+            }
+            before.push(p);
+        }
+        // A late event of an earlier write may land here too; what may not
+        // is one from an excluded directory.
+        let excluded: Vec<_> =
+            before.iter().filter(|p| p.starts_with(app_c.join("target")) || p.starts_with(app_c.join(".git"))).collect();
+        println!(
+            "excluded: asked before the sentinel from target/ or .git/ {excluded:?} (want none; all before it {before:?}), \
+             sentinel seen {seen}"
+        );
+        let _ = std::fs::remove_dir_all(&base);
+        assert!(seen, "setup: the sentinel's write never asked for a build");
+        assert!(missed.is_empty(), "these writes asked for no build: {missed:?}");
+        assert!(excluded.is_empty(), "an excluded directory asked for a build: {excluded:?}");
     }
 }

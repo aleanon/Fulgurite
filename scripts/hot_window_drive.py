@@ -49,15 +49,17 @@ Usage: hot_window_drive.py PORT SRC PID HASH_EXE [--only-shaping] [--save F] [--
 `Everything` leg); `--save F` writes step 9's post-swap hash to F.
 `--gpu` (M83/T83.8) is the GPU leg, built with `shader` and read back with
 `xwd`: it waits for the first hot build and runs step 10 alone --
-  10. edit the copy's WGSL colour (`EDIT colour`) from red to blue: after
+  10. edit the copy's WGSL colour (`EDIT colour`, in `src/swatch.wgsl`,
+      read through `include_str!` since M99/T99.17) from red to blue: after
       the swap `#swatch`'s centre is blue (the window re-sent the new
       build's table to the backend, `Backend::set_shaders` on the swap),
       the swap frame's `damaged_px` is the window's area (the full-repaint
       premise `ShaderId` rests on), and the reload count went up by one;
       then the broken edit: while its bar is up, `#swatch`'s region reads
       the same pixels as before it (the bar draws over a clone of the
-      session's list, uniforms included). The same write edits `#pic`'s
-      colour in the application's store (M84/T84.6): its frame stays 0, so
+      session's list, uniforms included). A write of its own (since the
+      WGSL moved to a file) edits `#pic`'s colour in the application's
+      store (M84/T84.6): its frame stays 0, so
       the GPU atlas would hit v1's slot -- after the swap `#pic`'s centre is
       v2's only because the window calls `Backend::invalidate_images` on
       the swap (second review A14).
@@ -165,12 +167,14 @@ def rss_kb():
     return 0
 
 
-def edit(tag, new_line, *more):
+def edit(tag, new_line, *more, path=None):
     """Replace the line carrying `// EDIT <tag>` with `new_line` (which
     keeps the marker), and return that line's number. Further `tag,
     new_line` pairs are edited in the SAME write, so the watcher sees one
-    change and the window swaps once."""
-    lines = open(src).read().split("\n")
+    change and the window swaps once. `path` is the file, `src` (the copy's
+    `src/lib.rs`) unless named."""
+    path = path or src
+    lines = open(path).read().split("\n")
     pairs = [(tag, new_line)] + list(zip(more[::2], more[1::2]))
     first = None
     for t, nl in pairs:
@@ -178,7 +182,7 @@ def edit(tag, new_line, *more):
         indent = lines[idx][: len(lines[idx]) - len(lines[idx].lstrip())]
         lines[idx] = f"{indent}{nl} // EDIT {t}"
         first = idx + 1 if first is None else first
-    open(src, "w").write("\n".join(lines))
+    open(path, "w").write("\n".join(lines))
     return first
 
 
@@ -394,8 +398,12 @@ def gpu_step():
           f"(bound {COLOUR_TOL})")
     assert dist(pic_pre, PIC_V1) <= COLOUR_TOL, "setup: before the edit #pic is not the store's v1 colour on the GPU"
     n = reloads()["reloads"]
-    edit("colour", "let c = vec3(0.12, 0.30, 0.90);", "pic", "[0x1d, 0x4e, 0xd8, 0xff]")
-    r, lat = wait(lambda r: r["reloads"] >= n + 1 and not r["building"], "the WGSL edit's reload")
+    # **The WGSL is a file of its own** (M99/T99.17, R-n-reload-2): read
+    # through `include_str!`, so only a watcher that follows more than
+    # `.rs` under `src/` builds for this write.
+    wgsl = os.path.join(os.path.dirname(src), "swatch.wgsl")
+    edit("colour", "let c = vec3(0.12, 0.30, 0.90);", path=wgsl)
+    r, lat = wait(lambda r: r["reloads"] >= n + 1 and not r["building"], "the WGSL file's edit's reload")
     assert r["error"] is None, f"step 10: the WGSL edit did not build: {r['error']}"
     # The swap frame's own damage. The new session's agent starts a fresh
     # ring, so its oldest entry is the swap frame; `since` N sums the
@@ -422,6 +430,12 @@ def gpu_step():
     assert dist(post, BLUE) <= COLOUR_TOL, ("step 10: after the swap #swatch is not the edited blue: the "
                                              "new build's shader table did not reach the backend")
     assert swap_px == area, "step 10: the swap frame was not a full repaint"
+    # The store's colour, in `src/lib.rs`: a write of its own since the
+    # WGSL moved to a file (M99/T99.17), so a swap of its own.
+    n = r["reloads"]
+    edit("pic", "[0x1d, 0x4e, 0xd8, 0xff]")
+    r, _ = wait(lambda r: r["reloads"] >= n + 1 and not r["building"], "the store colour's reload")
+    assert r["error"] is None, f"step 10: the store colour's edit did not build: {r['error']}"
     for _ in range(30):
         _, _, px = xwd_shot()
         pic_post = px(pcx, pcy)

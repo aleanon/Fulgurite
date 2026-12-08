@@ -282,6 +282,14 @@ the gate prints both strings.
 >   `target/reload`). Saves that arrive during a build coalesce into
 >   exactly one more.
 > - **Watcher.** `hot::watch` uses `notify` on the crate's `src/`.
+>   *(Amended 2026-12-08, M99/T99.17, R-n-reload-2: only a `.rs` file
+>   under `src/` asked for a build, so a shader read through
+>   `include_str!`, `build.rs`, `Cargo.toml` and a sibling crate never
+>   reached the window. It watches the crate's directory child by child
+>   (`target/` and dot-directories get no watch), the crate's path
+>   dependencies from `cargo metadata`, and every file a build's dep-info
+>   names outside them, and any change to a watched file asks for a
+>   build; `hot::Follow`'s rustdoc is the description.)*
 > - **Swap.** It happens in `redraw` before the frame, through
 >   `fulgurite_reload::hot::Reloader`. That hashes the library, skips
 >   an unchanged one, copies a changed one to a path of its own, and boots

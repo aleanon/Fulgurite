@@ -95,15 +95,13 @@ pub type Swatch = Spacer;
 /// in the copy; the gain is there so the bracket carries uniform bytes,
 /// which the failed-build step's error bar must keep (`hot::Barred`
 /// clones the list, uniforms included).
+///
+/// **In a file of its own, read through `include_str!`** (M99/T99.17,
+/// R-n-reload-2): the usual layout, which the hot watcher did not follow
+/// while it built only for a `.rs` file under `src/`. Inline, as it was,
+/// the GPU legs' edit reached the window only because it was a `.rs` edit.
 #[cfg(feature = "shader")]
-const SWATCH: &str = "
-struct U { gain: vec4<f32> }
-@group(0) @binding(1) var<uniform> u: U;
-@fragment fn fs_main(in: FulguriteVarying) -> @location(0) vec4<f32> {
-    let c = vec3(0.86, 0.12, 0.16); // EDIT colour
-    return vec4(c * u.gain.rgb, 1.0);
-}
-";
+const SWATCH: &str = include_str!("swatch.wgsl");
 
 /// The program's shader table: `#swatch` names entry 0.
 #[cfg(feature = "shader")]

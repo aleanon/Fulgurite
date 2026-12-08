@@ -3,7 +3,7 @@
 # insets itself again, as before T99.16, instead of telling the session
 # its window through `tell_window_state`: the theme and the held modifiers
 # are not told, so a swap turns a dark desktop's window light.
-CHECK='./scripts/tests_ran.sh --passed 2 cargo test -q -p fulgurite-winit --features hot --lib hot_tests'
+CHECK='./scripts/tests_ran.sh --passed 3 cargo test -q -p fulgurite-winit --features hot --lib hot_tests'
 EXPECT="the swap's adopt did not tell the new session \`post\(Theme"
 plant() {
     replace crates/fulgurite-winit/src/lib.rs \

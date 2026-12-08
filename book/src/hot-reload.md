@@ -127,7 +127,13 @@ thing that cannot survive.
 ## A window that reloads itself
 
 Build a window with `fulgurite-winit`'s `hot` feature, and it rebuilds
-its own crate as a library every time you save a source file. It swaps
+its own crate as a library every time you save a file the build reads:
+anything in the crate's directory but `target/` and dot-directories
+(`src/`, a shader beside it read through `include_str!`, `build.rs`,
+`Cargo.toml`), its path dependencies, and every file its last build's
+dep-info names outside them. A file of a framework crate is a path
+dependency too, and the build after editing one is refused by the ABI
+stamp: restart the window to take it. It swaps
 the library in between two frames, and your `#[reload(keep)]` state
 carries across. The application needs three things.
 
