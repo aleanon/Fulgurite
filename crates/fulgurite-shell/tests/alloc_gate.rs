@@ -2337,8 +2337,9 @@ fn lock(m: &'static std::sync::Mutex<()>) -> std::sync::MutexGuard<'static, ()> 
 /// - a still right-to-left screen, drawn over its damage: **0**;
 /// - a changing right-to-left label, drawn over its damage: exactly what
 ///   `unicode_bidi` allocates for each run the shaper laid out — one
-///   `ParagraphBidiInfo` and one `visual_runs` per line, counted here by calling
-///   them on the same strings — and nothing else. The file's one text
+///   `ParagraphBidiInfo` (and, before M99/T99.13, one `visual_runs` per
+///   line), counted here by calling it on the same strings — and nothing
+///   else. The file's one text
 ///   budget, with its reopen condition in the results doc: a bidi pass
 ///   into caller-kept buffers would make it 0.
 ///
@@ -2499,13 +2500,15 @@ mod complex {
 
     /// What `unicode_bidi` allocates for one single-line run of `text`, as
     /// the shaper calls it: one `ParagraphBidiInfo` per paragraph (since
-    /// M99/T99.12 the shaper splits paragraphs itself), one `visual_runs`.
+    /// M99/T99.12 the shaper splits paragraphs itself). No `visual_runs`:
+    /// since M99/T99.13 a line is reordered in a scratch the shaper keeps,
+    /// which allocates nothing once warm (the base's two a line, the
+    /// paragraph's levels cloned and the runs, are gone).
     fn bidi_allocs(text: &str) -> usize {
         let a = counters().0;
         let info = unicode_bidi::ParagraphBidiInfo::new(text, None);
-        let runs = info.visual_runs(0..text.len());
         let n = counters().0 - a;
-        drop((runs, info));
+        drop(info);
         n
     }
 

@@ -1653,6 +1653,18 @@ before it was applied (B1's `program.rs:1925–1931`, B3's
   25, 67, 60, 81, 40]` against `[607, 25, 215, 40]`), a case the sweep's
   words, which start with letters, do not reach.
 
+- **T99.13's arm is one wrapped paragraph**, not many lines: since
+  T99.12 each paragraph has its own `ParagraphBidiInfo`, so a text of many
+  short paragraphs already copied only each paragraph once a line; the
+  quadratic case left was one long paragraph wrapped (470 lines at 16 KB,
+  printed). L1 and L2 are ported from `unicode-bidi` 0.3.18's
+  `reorder_levels` and `visual_runs_for_line` into the shaper's
+  `LineScratch`, held equal to `visual_runs` on 631,116 generated lines of
+  all 22 classes and three paragraph levels (0 wrong; L1's trailing reset
+  removed reads 208,617 wrong, L2's sequence test made strict 173,032).
+  `alloc_gate.rs`' right-to-left row fell from 400 to 320, which the kill
+  rule's "unchanged" did not foresee.
+
 ## Appendix — every finding, its task and its status
 
 <!-- ledger:start -->

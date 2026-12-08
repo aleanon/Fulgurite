@@ -61,7 +61,7 @@ use fulgurite::text::GlyphKey;
 use rustybuzz::{Direction, Script, ShapePlan, UnicodeBuffer};
 use unicode_bidi::BidiDataSource;
 use unicode_script::{Script as Us, UnicodeScript};
-use unicode_bidi::{BidiClass, ParagraphBidiInfo};
+use unicode_bidi::{BidiClass, Level, ParagraphBidiInfo};
 use unicode_linebreak::BreakOpportunity;
 
 /// Where a [`Shaper`] gets its faces: which face draws a character, and
@@ -285,6 +285,9 @@ pub struct Shaper {
     graphemes: Vec<(u32, u32)>,
     /// A cluster's faces, while one is chosen for it.
     candidates: Vec<u8>,
+    /// One line's levels and visual runs while it is placed (M99/T99.13),
+    /// kept so a line reorders without allocating.
+    line: LineScratch,
     /// The open paired brackets of the paragraph being shaped, each with
     /// the script it was resolved to (M99/T99.10), innermost last.
     brackets: Vec<(char, Option<Us>)>,
@@ -799,6 +802,7 @@ impl Shaper {
             *line = line.saturating_add(1);
             return;
         }
+        let mut scratch = core::mem::take(&mut self.line);
         let mut start = 0usize;
         while start < n {
             // `ink` is the line's width without the whitespace it ends
@@ -829,10 +833,11 @@ impl Shaper {
                 }
                 (width, ink) = (w, i);
             }
-            self.place_line(px, LineAt { units: (start, end), soft, line: *line }, para, bidi, out, closing);
+            self.place_line(px, LineAt { units: (start, end), soft, line: *line }, para, bidi, out, closing, &mut scratch);
             *line = line.saturating_add(1);
             start = end;
         }
+        self.line = scratch;
     }
 
     /// Place one line's units in visual order, and push to `closing` the
@@ -849,6 +854,7 @@ impl Shaper {
         bidi: Option<&ParagraphBidiInfo<'_>>,
         out: &mut ShapedRun,
         closing: &mut Vec<Cluster>,
+        scratch: &mut LineScratch,
     ) {
         let (start, end) = at.units;
         let units = &self.units[start..end];
@@ -883,10 +889,13 @@ impl Shaper {
                 // The paragraph's own offsets: its levels start at its
                 // first byte.
                 let ps = para.start;
-                let (levels, runs) = info.visual_runs(lb - ps..le - ps);
+                // **The line's own levels** (M99/T99.13, R-n-text-1):
+                // `visual_runs` clones the whole paragraph's, once a line.
+                scratch.reorder(info, lb - ps..le - ps);
+                let (levels, runs) = (&scratch.levels, &scratch.runs);
                 for r in runs {
-                    let r = r.start + ps..r.end + ps;
-                    let rtl = levels[r.start - ps].is_rtl();
+                    let r = r.start + lb..r.end + lb;
+                    let rtl = levels[r.start - lb].is_rtl();
                     // The line's units are in rising byte order (logical
                     // order), so the run's units are the slice between two
                     // bisections: linear in the line, where a `filter` and
@@ -915,7 +924,7 @@ impl Shaper {
                     let k = start + b - 1;
                     let next = if k + 1 < end {
                         let b = self.units[k + 1].byte as usize;
-                        (levels[b - ps].is_rtl() != rtl).then_some(b as u32)
+                        (levels[b - lb].is_rtl() != rtl).then_some(b as u32)
                     } else if end == self.units.len() && rtl != para.rtl {
                         Some(para.end as u32)
                     } else {
@@ -934,6 +943,105 @@ impl Shaper {
         let hanging: f32 =
             if at.soft { units.iter().rev().take_while(|u| u.space).map(|u| u.advance).sum() } else { 0.0 };
         out.lines.push(ShapedLine { start: lb as u32, end: le as u32, width: pen - hanging, rtl: para.rtl });
+    }
+}
+
+/// One line's reordering, over that line alone — M99/T99.13
+/// (`docs/plan-review-fixes-a78486f0.md`, R-n-text-1).
+///
+/// `unicode_bidi`'s `visual_runs` clones the levels of the whole paragraph
+/// on every call (its L1 is private), so a wrapped paragraph with one
+/// right-to-left character copied the paragraph once a line: lines times
+/// bytes. This applies UAX #9's L1 (from the public `original_classes`)
+/// and L2 to a copy of the line's levels the shaper keeps, so a shape
+/// copies each level once. `tests/` hold it equal to `visual_runs`.
+#[derive(Default)]
+struct LineScratch {
+    /// The line's levels after L1, indexed from the line's first byte.
+    levels: Vec<Level>,
+    /// The line's level runs in visual order, line-relative byte ranges.
+    runs: Vec<core::ops::Range<usize>>,
+}
+
+impl LineScratch {
+    /// Reorder `line` (paragraph-relative bytes, not empty) of `info`.
+    fn reorder(&mut self, info: &ParagraphBidiInfo<'_>, line: core::ops::Range<usize>) {
+        copied(line.len());
+        self.levels.clear();
+        self.levels.extend_from_slice(&info.levels[line.clone()]);
+        Self::l1(&info.original_classes[line.clone()], &mut self.levels, &info.text[line], info.paragraph_level);
+        Self::l2(&self.levels, &mut self.runs);
+    }
+
+    /// UAX #9 L1, as `unicode_bidi` 0.3.18 applies it (`reorder_levels`):
+    /// segment and paragraph separators, and the whitespace and isolate
+    /// controls before them or at the line's end, go to the paragraph
+    /// level; the removed embedding controls and BN take the level before.
+    fn l1(classes: &[BidiClass], levels: &mut [Level], text: &str, para_level: Level) {
+        use BidiClass::*;
+        let mut reset_from: Option<usize> = Some(0);
+        let mut reset_to: Option<usize> = None;
+        let mut prev_level = para_level;
+        for (i, c) in text.char_indices() {
+            match classes[i] {
+                B | S => {
+                    reset_to = Some(i + c.len_utf8());
+                    reset_from.get_or_insert(i);
+                }
+                WS | FSI | LRI | RLI | PDI => {
+                    reset_from.get_or_insert(i);
+                }
+                RLE | LRE | RLO | LRO | PDF | BN => {
+                    reset_from.get_or_insert(i);
+                    levels[i..i + c.len_utf8()].fill(prev_level);
+                }
+                _ => reset_from = None,
+            }
+            if let (Some(from), Some(to)) = (reset_from, reset_to) {
+                levels[from..to].fill(para_level);
+                (reset_from, reset_to) = (None, None);
+            }
+            prev_level = levels[i];
+        }
+        if let Some(from) = reset_from {
+            levels[from..].fill(para_level);
+        }
+    }
+
+    /// UAX #9 L2 over a line's levels: its level runs, then every
+    /// sequence at or above each odd level reversed, highest first.
+    fn l2(levels: &[Level], runs: &mut Vec<core::ops::Range<usize>>) {
+        runs.clear();
+        let Some(&first) = levels.first() else { return };
+        let (mut start, mut run_level, mut min, mut max) = (0, first, first, first);
+        for (i, &l) in levels.iter().enumerate().skip(1) {
+            if l != run_level {
+                runs.push(start..i);
+                (start, run_level) = (i, l);
+                min = min.min(l);
+                max = max.max(l);
+            }
+        }
+        runs.push(start..levels.len());
+        let Ok(lowest_odd) = min.new_lowest_ge_rtl() else { return };
+        while max >= lowest_odd {
+            let mut a = 0;
+            while a < runs.len() {
+                if levels[runs[a].start] < max {
+                    a += 1;
+                    continue;
+                }
+                let mut b = a + 1;
+                while b < runs.len() && levels[runs[b].start] >= max {
+                    b += 1;
+                }
+                runs[a..b].reverse();
+                a = b;
+            }
+            if max.lower(1).is_err() {
+                break;
+            }
+        }
     }
 }
 
@@ -1115,6 +1223,17 @@ fn visit() {
     place_line_cost::VISITS.with(|n| n.set(n.get() + 1));
 }
 
+/// Count `n` level entries copied for one line's reorder, on this thread
+/// under `cfg(test)` for `place_line_cost`'s model (M99/T99.13), a no-op
+/// in every other build.
+#[inline(always)]
+fn copied(n: usize) {
+    #[cfg(test)]
+    place_line_cost::COPIED.with(|c| c.set(c.get() + n as u64));
+    #[cfg(not(test))]
+    let _ = n;
+}
+
 /// The pinned test face (M43/T43.11), for `place_line_cost`; at the root
 /// because a `#[path]` inside an inline module resolves from a directory
 /// that does not exist.
@@ -1134,6 +1253,7 @@ mod place_line_cost {
 
     std::thread_local! {
         pub(super) static VISITS: core::cell::Cell<u64> = const { core::cell::Cell::new(0) };
+        pub(super) static COPIED: core::cell::Cell<u64> = const { core::cell::Cell::new(0) };
     }
 
     struct One(&'static [u8]);
@@ -1184,6 +1304,39 @@ mod place_line_cost {
         println!("place_line: visits per byte {lo:.2}..{hi:.2}, ratio {:.2} (bound 2.00)", hi / lo);
         assert!(hi / lo <= 2.0, "place_line is not linear: visits per byte {lo:.2}..{hi:.2}, ratio {:.2} over 2", hi / lo);
     }
+
+    /// **A line reorders only its own levels** — M99/T99.13, R-n-text-1.
+    /// One paragraph, a Latin line repeated with one Hebrew letter at its
+    /// head, wrapped at 300 px into many lines (at least 100 at 16 KB,
+    /// printed): the level entries copied for reordering, a model (each
+    /// reorder adds the length it copies; unicode-bidi's `visual_runs`
+    /// clones the whole paragraph's levels, which the commit verified by
+    /// counting the allocation around one call), at most 2x the text's
+    /// bytes. The base copied the paragraph once a line.
+    #[test]
+    fn a_wrapped_bidi_paragraph_copies_its_levels_a_bounded_number_of_times() {
+        let src = One(pinned::bytes());
+        let mut sh = Shaper::new();
+        let line = "The quick brown fox jumps over the lazy dog. ";
+        let mut worst = 0.0f64;
+        for kb in [16usize, 32, 64, 128, 256] {
+            let mut text = String::from("\u{5d0} ");
+            text.push_str(&line.repeat((kb * 1024).div_ceil(line.len())));
+            let mut out = ShapedRun::new();
+            COPIED.with(|c| c.set(0));
+            sh.shape(&src, &text, 16.0, 400.0, 300.0, &mut out);
+            let n = COPIED.with(|c| c.get());
+            let lines = out.line_count();
+            if kb == 16 {
+                assert!(lines >= 100, "setup: 16 KB wrapped into only {lines} lines");
+            }
+            assert!(n > 0, "setup: the bidi arm reordered nothing on {kb} KB");
+            let r = n as f64 / text.len() as f64;
+            println!("place_line: {} B in {lines} lines, {n} level entries copied, {r:.2} per byte (bound 2.00)", text.len());
+            worst = worst.max(r);
+        }
+        assert!(worst <= 2.0, "a line copies more than its own levels: {worst:.2} entries a byte, over 2");
+    }
 }
 
 /// M99/T99.10: a closing bracket takes its opener's script, not the run
@@ -1207,5 +1360,61 @@ mod script_of {
         let (d, l, gr) = (Some(Us::Devanagari), Some(Us::Latin), Some(Us::Greek));
         println!("script-runs: brackets {got:?}");
         assert_eq!(got, vec![d, d, d, l, l, gr, l, l, d, d, d, d]);
+    }
+}
+
+/// M99/T99.13: a line's own L1 and L2 equal `unicode_bidi`'s
+/// `visual_runs` over the whole paragraph, on generated strings of every
+/// bidi class, each paragraph level, and every line at character
+/// boundaries of the shorter ones.
+#[cfg(test)]
+mod line_scratch {
+    use super::LineScratch;
+    use unicode_bidi::{Level, ParagraphBidiInfo};
+
+    /// One character of each class (B only last: it ends a paragraph).
+    const CLASSES: [char; 22] = [
+        'a', '\u{5d0}', '\u{627}', '1', '+', '$', '\u{660}', ',', '\u{301}', '\u{ad}', '\t', ' ', '!', '\u{202a}',
+        '\u{202d}', '\u{202b}', '\u{202e}', '\u{202c}', '\u{2066}', '\u{2067}', '\u{2068}', '\u{2069}',
+    ];
+
+    #[test]
+    fn a_lines_own_reorder_equals_visual_runs() {
+        let mut seed = 0x9e37_79b9_7f4a_7c15u64;
+        let mut next = |n: usize| {
+            seed = seed.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+            ((seed >> 33) as usize) % n
+        };
+        let mut sc = LineScratch::default();
+        let (mut lines, mut wrong, mut reversed) = (0u64, Vec::new(), 0u64);
+        let mut text = String::new();
+        for _ in 0..4000 {
+            text.clear();
+            for _ in 0..1 + next(16) {
+                text.push(CLASSES[next(CLASSES.len())]);
+            }
+            if next(4) == 0 {
+                text.push('\u{2029}');
+            }
+            let bounds: Vec<usize> = text.char_indices().map(|(i, _)| i).chain([text.len()]).collect();
+            for level in [None, Some(Level::ltr()), Some(Level::rtl())] {
+                let info = ParagraphBidiInfo::new(&text, level);
+                for (i, &a) in bounds.iter().enumerate() {
+                    for &b in &bounds[i + 1..] {
+                        lines += 1;
+                        let (theirs, truns) = info.visual_runs(a..b);
+                        sc.reorder(&info, a..b);
+                        let mine: Vec<_> = sc.runs.iter().map(|r| r.start + a..r.end + a).collect();
+                        reversed += u64::from(truns.windows(2).any(|w| w[0].start > w[1].start));
+                        if theirs[a..b] != sc.levels[..] || truns != mine {
+                            wrong.push(format!("{text:?} {level:?} {a}..{b}: runs {mine:?}, visual_runs {truns:?}"));
+                        }
+                    }
+                }
+            }
+        }
+        println!("line-scratch: {lines} lines, {reversed} with runs reordered (floor 10000), {} wrong (bound 0)", wrong.len());
+        assert!(reversed >= 10_000, "setup: only {reversed} lines reordered anything");
+        assert!(wrong.is_empty(), "{} lines differ, first {:?}", wrong.len(), &wrong[..wrong.len().min(8)]);
     }
 }

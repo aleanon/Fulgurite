@@ -171,3 +171,4 @@ BidiInfo                       # unicode_bidi's multi-paragraph type, which the 
 Extended_Pictographic          # a Unicode property name (emoji-data.txt), whose table core generates (M99/T99.9)
 Grapheme_Cluster_Break         # a Unicode property name (UAX #29), whose table core generates (M99/T99.9)
 InCB                           # Unicode's short name for Indic_Conjunct_Break (DerivedCoreProperties.txt), M99/T99.9
+reorder_levels                 # unicode-bidi 0.3.18's private L1, which the shaper's LineScratch ports (M99/T99.13)

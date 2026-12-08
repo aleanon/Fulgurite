@@ -128,6 +128,32 @@ tests. **Arm (clock).** `costs-m99b complex` and T98.25's unwrapped arm.
 **Bound.** Rule 5; `tests/alloc_gate.rs`' Complex rows unchanged from the
 base.
 
+**Verdict: the count holds and the kill rule holds.** The count
+(`place_line_cost::a_wrapped_bidi_paragraph_copies_its_levels_a_bounded_number_of_times`,
+one paragraph, a Hebrew letter then a Latin line repeated, wrapped at
+300 px): at the base **470.00** entries a byte at 16 KB (470 lines,
+7,721,160 entries) rising to **7,491.00** at 256 KB, one paragraph copy a
+line; at the fix **1.00** at every size, against the bound of 2. The model
+was verified at the base by counting around one `visual_runs` call on the
+16,428 B paragraph: 2 allocations, 16,492 bytes (the 16,428 one-byte
+levels and the runs). The clock, eight invocations a side, interleaved
+base / control / fix (base `c559493f`, the control a never-taken panic at
+the top of `place_line`, present in the binary), ns:
+
+| row | base | control | fix | larger spread | fix / base |
+|---|---:|---:|---:|---:|---:|
+| Complex mixed 1 KB, 600 px | 158,791.1 | 158,813.0 | 158,718.2 | 2.1% | 0.9995 |
+| Complex mixed 16 KB, 600 px | 2,575,719.8 | 2,562,286.3 | 2,549,540.8 | 2.1% | 0.990 |
+| Complex lines 16 KB, 300 px | 2,702,027.5 | 2,701,968.0 | 2,661,309.8 | 4.8% | 0.985 |
+
+Folds equal on all three. T98.25's count unchanged (3.73 to 4.64 visits a
+byte). `tests/alloc_gate.rs`' right-to-left row **falls** from 400 to
+**320** (40 runs × 8, the `ParagraphBidiInfo` alone): the two allocations
+each line's `visual_runs` made are gone, and the scratch allocates nothing
+once warm (`docs/results-allocation.md`). The bound said "unchanged"; a
+row that falls is not what it guards against, and the test's model was
+re-read. No core file changed.
+
 ## K99.14 — one advance rule for Latin under both modes (R-n-text-6)
 
 **Arm.** `costs-m99b basic`; `RASTERISED` over the showcase's frames
