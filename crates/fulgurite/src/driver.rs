@@ -302,6 +302,13 @@ pub struct Driver<R: Retention, I: Invalidation, O: OverlaySink, Q> {
     /// next intake promotes it to `rehover`, so the ask waits for the
     /// layout that pump makes — M97/T97.2 (R-k-core-frame-4).
     rehover_owed: bool,
+    /// **What the last pump's input consumed, and who took it** —
+    /// M99/T99.7: the frame's [`Consumed`] after dispatch and
+    /// `after_dispatch`, kept for the host to read
+    /// (`Host::take_consumed`) beside `Frame::handled`, which says only
+    /// that something did. A platform's Click on a row, which runs outside
+    /// a pump, leaves its own here.
+    pub last_consumed: Consumed,
     long_press: LongPress,
     /// The touch id that drives the pointer.
     primary_touch: Option<u32>,
@@ -370,6 +377,7 @@ impl<R: Retention, I: Invalidation + Default, O: OverlaySink + Default, Q> Drive
             scroll_end: None,
             rehover: false,
             rehover_owed: false,
+            last_consumed: Consumed::default(),
             linger: None,
             long_press: LongPress::default(),
             primary_touch: None,
@@ -1246,6 +1254,7 @@ impl<R: Retention, I: Invalidation, O: OverlaySink, Q: AsRef<[Event]> + AsMut<[E
             handled = true;
             consumed.note_ran();
         }
+        self.last_consumed = consumed;
 
         // 5. The outbox, drained after dispatch (M28/T28.4): a
         // descriptor a handler pushed this frame is answered or spawned

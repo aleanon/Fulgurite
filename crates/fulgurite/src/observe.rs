@@ -408,8 +408,9 @@ pub fn platform_tree(
         }
         // **A row's control advertises only its click** (M92/T92.96,
         // R-g-close-36). An id inside an arena names no table node, so a
-        // window can deliver it nothing but a click at its centre, which
-        // reaches the row's handler; a row's state is rebound from the
+        // window can deliver it nothing but the row's own activation
+        // ([`instance_of`], then `Host::activate_row`: the pass-2 walk
+        // started at the row, M99/T99.7, R-n-shell-1); a row's state is rebound from the
         // application's data every frame, so a value set on its control
         // would not outlive the frame anyway. A slider in a row advertised
         // `Increment`, `SetValue` and `Focus`, and the window answered
@@ -651,6 +652,21 @@ pub fn instance_id(container_node: u64, row: u64, template_node: usize) -> u64 {
     x = x.wrapping_mul(0x94D0_49BB_1331_11EB);
     x ^= x >> 31;
     SYNTH | INSTANCE_NESTED | outer | ((x & 0xFFFF_FFFF) << 12) | template_node as u64
+}
+
+/// **The three fields of a top-level [`instance_id`]** — M99/T99.7
+/// (R-n-shell-1): the owning container's **table index** (the id's
+/// `node` field less one), the row, and the template node. `None` for a
+/// main-table id, the window's node, and a **nested** instance (bit 62),
+/// whose row field is a mix of the path to it and names no row: those
+/// cannot be decoded, so a platform's action on one is refused.
+pub fn instance_of(id: u64) -> Option<(u32, u64, u32)> {
+    if id & INSTANCE_SYNTH == 0 || id & INSTANCE_NESTED != 0 {
+        return None;
+    }
+    let container = (id >> 44) & 0x3_FFFF;
+    let owner = container.checked_sub(1)?;
+    Some((owner as u32, (id >> 12) & 0xFFFF_FFFF, (id & 0xFFF) as u32))
 }
 
 /// Bit 63 of an [`instance_id`]: the id is synthesised, not a table

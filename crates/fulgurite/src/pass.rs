@@ -1241,7 +1241,7 @@ fn dispatch_at<S: crate::event::App>(
     trap: Option<core::ops::Range<usize>>,
     consumed: &mut Consumed,
 ) -> bool {
-    use crate::event::{Event, EventCtx, Handlers, Key, NodeSel};
+    use crate::event::{Event, EventCtx, Handlers, Key};
     use crate::widget::Widget;
 
     let table = <S::Tree as Widget>::SUB_TABLE;
@@ -1983,9 +1983,33 @@ fn dispatch_at<S: crate::event::App>(
 
     // What the release is over, for comparing with the press.
     let now = released.map(|press| (press, state.tree().node(start).row_generation()));
-    // Not to a handler behind an open modal (M98/T98.1): Enter on a
-    // dialog's words ran a page ancestor's.
-    let root = walk_root(&trap, start);
+    activation_walk(state, st, start, inner, ctx, now, pointed, &trap, consumed)
+}
+
+/// **Pass 2, the activation walk** — the application's handler, from
+/// `start` (with the row detail `inner` there only) up its ancestors, not
+/// out of an open modal (M98/T98.1): Enter on a dialog's words ran a page
+/// ancestor's. `now` is a release's latched press and the row generation
+/// it is compared under (M44/T44.2), `None` for a key or an action.
+///
+/// Shared by [`dispatch`]'s pass 2 and [`activate_row`] (M99/T99.7), so a
+/// platform's Click on a row and a pointer's click on it reach one walk.
+#[inline(always)]
+#[allow(clippy::too_many_arguments)]
+fn activation_walk<S: crate::event::App>(
+    state: &mut S,
+    st: &[NodeState],
+    start: usize,
+    inner: Option<(u64, u32)>,
+    mut ctx: crate::event::EventCtx,
+    now: Option<(Option<crate::event::PressLatch>, u64)>,
+    pointed: bool,
+    trap: &Option<core::ops::Range<usize>>,
+    consumed: &mut Consumed,
+) -> bool {
+    use crate::event::{Handlers, NodeSel};
+    let table = <S::Tree as crate::widget::Widget>::SUB_TABLE;
+    let root = walk_root(trap, start);
     let mut i = start;
     loop {
         ctx.node = i as u32;
@@ -1994,7 +2018,7 @@ fn dispatch_at<S: crate::event::App>(
             ctx.row = None;
             ctx.inner = 0;
             if pointed {
-                ctx.local = local_at(st, i, &ctx);
+                ctx.local = Point { x: ctx.pos.x - st[i].pos.x, y: ctx.pos.y - st[i].pos.y };
             }
         }
         let sel = NodeSel { i, inner: if i == start { inner } else { None } };
@@ -2028,6 +2052,59 @@ fn dispatch_at<S: crate::event::App>(
         }
         i = table[i].parent as usize;
     }
+}
+
+/// **A platform's Click on a row's control** — M99/T99.7 (R-n-shell-1,
+/// `docs/plan-review-fixes-a78486f0.md`).
+///
+/// A row of a `List`, `Repeat` or `Dyn`, or a link of a `LinkedMarkdown`,
+/// is no table node, so an [`Event::Action`](crate::event::Event::Action)
+/// cannot name it, and `Event` stays 16 B. The window used to press and
+/// release at the row's centre instead, which reached whatever lay under
+/// it: the control below a scroller for a row half out of view, the
+/// control stacked over a row, nothing for a row scrolled away, and
+/// answered `true` each time. This starts [`dispatch`]'s activation walk
+/// at `owner` with the row detail `(row, template node)` (an id's three
+/// fields, [`crate::observe::instance_id`]), exactly as the key path's
+/// `activation_redirect` does: the row's own handler with `ctx.row` set,
+/// whatever covers it.
+///
+/// Refused, answering `false`: an owner outside the table, off screen
+/// (C5) or disabled (M57/A16, M91/T91.10), one outside the open modal's
+/// `trap` ([`modal_span`], as an action is, M97/T97.1), and a row no
+/// handler answers for (none bubbles to an ancestor that does).
+#[cfg(all(feature = "std", feature = "a11y"))]
+#[must_use = "what consumed the event is in `consumed`; a caller that drops the answer never marks it (M97/T97.9)"]
+#[allow(clippy::too_many_arguments)]
+pub fn activate_row<S: crate::event::App>(
+    state: &mut S,
+    style: &[Style],
+    st: &[NodeState],
+    owner: u32,
+    row: u64,
+    template: u32,
+    mods: crate::event::Mods,
+    trap: Option<core::ops::Range<usize>>,
+    consumed: &mut Consumed,
+) -> bool {
+    use crate::event::{Action, Event, EventCtx};
+    let table = <S::Tree as crate::widget::Widget>::SUB_TABLE;
+    let start = owner as usize;
+    if start >= st.len() || gone(table.len(), style, st, start) || disabled_at(table, st, start) {
+        return false;
+    }
+    if trap.as_ref().is_some_and(|r| !r.contains(&start)) {
+        return false;
+    }
+    // The row's own handler or nothing: a row advertises Click because its
+    // control has one, and a page ancestor's is not what it advertised.
+    if crate::event::Handlers::handler(state.tree(), crate::event::NodeSel { i: start, inner: Some((row, template)) }).is_none() {
+        return false;
+    }
+    let mut ctx = EventCtx::for_event_with(owner, Event::Action { node: owner, action: Action::Default }, mods);
+    ctx.row = Some(row);
+    ctx.inner = template;
+    activation_walk(state, st, start, Some((row, template)), ctx, None, false, &trap, consumed)
 }
 
 /// Whether a release's candidate handler at `i` completes the latched

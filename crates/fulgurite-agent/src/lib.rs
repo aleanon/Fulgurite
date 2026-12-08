@@ -1132,15 +1132,20 @@ impl Agent {
             // setValue (with `value`), expand, collapse, focus, and
             // contextMenu (M90/T90.4: AccessKit's `ShowContextMenu`, which
             // no AT-SPI call can produce today, so a drive sends it here,
-            // where the adapter's request would enter). A repeater
-            // row's node has no table index and takes only `default`, as
-            // a click at its centre (`docs/plan-a11y-platform.md` §2.4).
+            // where the adapter's request would enter). A row's node (an
+            // arena's row, a link) has no table index and takes only
+            // `default` (`docs/plan-a11y-platform.md` §2.4), as the row's
+            // own activation (`AgentHost::activate_row`, M99/T99.7,
+            // R-n-shell-1), refused for a row the window would refuse:
+            // hidden, offering no click, or nested. It was a press at the
+            // row's centre, which reached whatever lay there.
             "input.invokeAction" => {
                 let action = action_param(params)?;
-                let idx = {
+                let (idx, id, shown) = {
                     let tree = host.tree();
                     let ix = Index::build(&tree);
-                    resolve_one(&ix, selector_param(params)?)?.idx
+                    let e = resolve_one(&ix, selector_param(params)?)?;
+                    (e.idx, e.id, !e.node.is_hidden() && !e.node.is_disabled() && e.node.supports_action(accesskit::Action::Click))
                 };
                 match idx {
                     Some(i) => {
@@ -1149,15 +1154,18 @@ impl Agent {
                         Ok(json!({ "frame": self.reply_frame(), "host_frame": f, "handled": h, "node": i }))
                     }
                     None if action == fulgurite::Action::Default => {
-                        let p = self.point_param(host, params)?;
-                        let (x, y) = (p.x, p.y);
-                        let landing = p.landing(host);
-                        host.enqueue(Event::down(x, y));
-                        host.enqueue(Event::up(x, y));
+                        let Some((owner, row, template)) = observe::instance_of(id).filter(|_| shown) else {
+                            return Err((
+                                INVALID_PARAMS,
+                                "a row the window cannot act on: hidden, disabled, offering no click, or nested in another row".into(),
+                                Value::Null,
+                            ));
+                        };
+                        let Some(ran) = host.activate_row(owner, row, template) else {
+                            return Err((INVALID_PARAMS, "this host lends no route to a row's activation".into(), Value::Null));
+                        };
                         let (f, h) = host.pump();
-                        let mut r = json!({ "frame": self.reply_frame(), "host_frame": f, "handled": h, "at": [x, y] });
-                        landing.into_reply(&mut r);
-                        Ok(r)
+                        Ok(json!({ "frame": self.reply_frame(), "host_frame": f, "handled": ran || h, "row": [owner, row, template] }))
                     }
                     None => Err((
                         INVALID_PARAMS,
@@ -2654,6 +2662,18 @@ pub trait AgentHost {
     /// never moved and answered unreachable. **A forwarding host must
     /// forward this**, or every reveal through it is refused.
     fn reveal(&mut self, _node: usize, _rect: Option<[f32; 4]>) -> Option<bool> {
+        None
+    }
+
+    /// **A row's Click, run as the row's own activation** — M99/T99.7
+    /// (R-n-shell-1): `owner`'s arena row `row` at template node
+    /// `template` (`fulgurite::observe::instance_of`'s three fields), the
+    /// window's route for a platform's Click (`Host::activate_row`).
+    /// `input.invokeAction` on a row asks this; it pressed the row's
+    /// centre until M99, which reached whatever lay there. `None` from a
+    /// host that lends no route, which the method refuses by name. **A
+    /// forwarding host must forward this.**
+    fn activate_row(&mut self, _owner: u32, _row: u64, _template: u32) -> Option<bool> {
         None
     }
 

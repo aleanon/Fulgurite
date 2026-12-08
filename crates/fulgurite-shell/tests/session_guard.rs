@@ -471,7 +471,17 @@ fn class(e: SessionEntry) -> Class {
                 Unreached
             }
         }
-        E::a11y_action | E::shape | E::wants_quit | E::font_source | E::set_fonts | E::shaders => Unreached,
+        // A row's Click runs its handler at once, and checks the row
+        // against the tree first (M99/T99.7, R-n-shell-1): both inside the
+        // guard. A main-table id is only queued.
+        E::a11y_action => {
+            if cfg!(feature = "a11y") {
+                Guarded
+            } else {
+                Unreached
+            }
+        }
+        E::shape | E::wants_quit | E::font_source | E::set_fonts | E::shaders => Unreached,
         E::take_requests | E::answer | E::menu_state | E::start_carried => Guarded,
         E::forget_held_keys => Unreached,
         E::tray_model => Unreached,
@@ -545,7 +555,10 @@ fn call(e: SessionEntry, s: &mut dyn Session, screen: &mut Offscreen) -> String 
         }
         E::damage => format!("{:?}", s.damage()),
         E::a11y_tree => format!("{}", s.a11y_tree().is_some()),
-        E::a11y_action => format!("{}", s.a11y_action(1, fulgurite::Action::Default)),
+        // A row of the root's arena (`instance_id(1, 0, 0)`, written out:
+        // the builds without `a11y` have no `observe`): the id that runs
+        // application code; a main-table id is only queued.
+        E::a11y_action => format!("{}", s.a11y_action(1 << 63 | 1 << 44, fulgurite::Action::Default)),
         E::shape => format!("{}", s.shape()),
         E::wants_quit => format!("{}", s.wants_quit()),
         E::font_source => String::new(),

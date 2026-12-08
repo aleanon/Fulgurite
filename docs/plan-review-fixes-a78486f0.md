@@ -1513,6 +1513,29 @@ before it was applied (B1's `program.rs:1925–1931`, B3's
   (43 routed: 30 agent arms, 8 agent comparisons, 9 window arms, 1
   window comparison), with the plant `methods-unlisted-route`.
 
+- **T99.7's pass entry is `pass::activate_row`** (`std` and `a11y`),
+  `activation_walk` factored out of `dispatch_at`'s pass 2 so both run one
+  walk; the window's route is `Host::activate_row`, which `Session::
+  a11y_action` reaches inside the guard after checking the row against the
+  tree it publishes (shown, enabled, advertising Click), so
+  `tests/session_guard.rs` classes `a11y_action` Guarded under `a11y`
+  (Unreached without it). The oracle the plan asked for is
+  `Driver::last_consumed`, read by `Host::take_consumed`. **The sweep
+  reached the agent**: `input.invokeAction` on a row pressed the row's
+  centre too, so a row of `#scroll` pressed `#delete` through the agent as
+  through the window; it asks `AgentHost::activate_row` now (provided,
+  `None`; `Live` forwards it guarded) and refuses a hidden row by name.
+  Fixtures (rule 16): a half-visible row over a control, a row scrolled
+  away, a repeater row, a control covering a row's centre, a paragraph's
+  second link, and a disabled scroller. The gate's `KNOWN` list holds the
+  members it found red that are not R-n-shell-1's: **R-n-close-5** (an
+  unwired `Video` seek and `LinkedMarkdown` link advertise their action)
+  and **R-n-close-6** (a closed `MenuBar` moves its roving title and
+  publishes nothing of it), each removed by its fix; a `KNOWN` entry that
+  lands fails, as one naming no advertised action does. The catalogue is
+  laid out 800 x 6000 here: at 2600 px tall 77 of its 137 nodes were
+  hidden, so the domain lost every widget past the fold.
+
 ## Appendix — every finding, its task and its status
 
 <!-- ledger:start -->

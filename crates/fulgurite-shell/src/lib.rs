@@ -1822,6 +1822,48 @@ impl<A: App, R: Retention, I: Invalidation> Host<A, R, I> {
         self.post(Event::Action { node, action });
     }
 
+    /// **A platform's Click on a row's control** — M99/T99.7
+    /// (R-n-shell-1, `docs/plan-review-fixes-a78486f0.md`): the row `row`
+    /// of the arena (or the link list) that table node `owner` holds, at
+    /// template node `template` — the three fields of an
+    /// [`fulgurite::observe::instance_id`]. **Run now, not queued**, since
+    /// an [`Event`] cannot carry a row: input queued before it goes first
+    /// (`intake_now`, as [`Host::compose`] does), then the activation walk
+    /// starts at the row (`fulgurite::pass::activate_row`), and what it
+    /// consumed is marked as a pump marks it. Answers whether the row's
+    /// handler ran; refused for an owner off screen, disabled or behind an
+    /// open modal, and a row nothing handles. Application code runs (the
+    /// handler), so a session calls it guarded.
+    ///
+    /// It replaced a press and a release at the row's centre, which
+    /// reached whatever lay there: the control under a scroller's clipped
+    /// half, a control stacked over the row, nothing for a row scrolled
+    /// away, and answered `true` for each.
+    #[cfg(any(feature = "a11y", feature = "agent"))]
+    pub fn activate_row(&mut self, owner: u32, row: u64, template: u32) -> bool {
+        // Input queued before this goes first (M91/T91.9's order).
+        let _ = self.driver.intake_now(parts!(self), &mut hooks!(self, std::time::Instant::now()));
+        let mut consumed = pass::Consumed::default();
+        let trap = pass::modal_span(&self.app, &self.states, &self.driver.overlays);
+        let ran = pass::activate_row(&mut self.app, &self.styles, &self.states, owner, row, template, self.input.mods, trap, &mut consumed);
+        if ran {
+            self.driver.mark_handled::<A>(&consumed);
+        }
+        self.driver.last_consumed = consumed;
+        ran
+    }
+
+    /// **What input consumed, and who took it** — M99/T99.7: the last
+    /// pump's [`pass::Consumed`] (its dispatch and `after_dispatch`), or a
+    /// row's activation run since ([`Host::activate_row`]), taken so the
+    /// next read starts empty. `Frame::handled` answers only that something
+    /// did; this names the nodes, so a test can ask whether an action
+    /// landed on the node it named (`tests/a11y_actions_land.rs`).
+    pub fn take_consumed(&mut self) -> pass::Consumed {
+        // take: a `Copy` record read and cleared; it owns no buffer.
+        core::mem::take(&mut self.driver.last_consumed)
+    }
+
     /// **The accessibility tree a platform adapter sends** — M54/T54.2:
     /// every widget's role, name and state, the focused node, and every
     /// bound in the surface's physical pixels

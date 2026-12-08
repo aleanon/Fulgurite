@@ -607,7 +607,7 @@ fn entry_rows(e: SessionEntry) -> Result<&'static [HostEntry], &'static str> {
         E::set_scale => &[H::Scale],
         E::set_insets => &[H::Insets],
         E::post => return Err("an event: its kinds are the `EventKind` rows"),
-        E::a11y_action => return Err("a screen reader's action, posted as `Event::Action`: the `ActionKind` rows"),
+        E::a11y_action => return Err("a screen reader's action, posted as `Event::Action`: the `ActionKind` rows; a row's Click (M99/T99.7) is `ActionKind::Default` started at the row (`pass::activate_row`, the pass-2 walk the key path's redirect takes), refused off screen, disabled and outside the modal as an action is, and judged for landing by the shell's `tests/a11y_actions_land.rs`"),
         E::agent => return Err("the agent's input reaches the host as the events, actions, pastes and compositions the other rows judge"),
         E::frame => return Err("the frame every case runs: not an input of its own"),
         E::lifecycle => return Err("the program's hook (`Program::on_lifecycle`), not a node"),

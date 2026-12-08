@@ -9,6 +9,7 @@
 # alone, or that names no binary the crate builds alone, is stale and
 # fails, as scripts/zero-tests.allow's do (M94/T94.16).
 fulgurite/reload_hostile: `cfg(feature = "reload")`, off in the crate's default build
+fulgurite-shell/a11y_actions_land: `cfg(all(feature = "a11y", feature = "session"))`, off in the crate's default build
 fulgurite-shell/area_end_caret: `cfg(feature = "fonts")`, off in the crate's default build
 fulgurite-shell/area_selection_paint: `cfg(feature = "fonts")`, off in the crate's default build
 fulgurite-shell/avatar_centre: `cfg(feature = "fonts")`, off in the crate's default build

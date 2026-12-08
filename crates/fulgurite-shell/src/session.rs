@@ -390,10 +390,16 @@ pub trait Session: FrameSource {
     fn a11y_tree(&self) -> Option<A11yTree>;
     /// **An assistive technology's action on node `target`** (an accesskit
     /// node id) — M54/T54.4. A main-table node takes it as
-    /// `Host::action`; a repeater row's synthesised node understands only
-    /// `Default`, as a click at its centre, because a row holds no state
-    /// of its own to step (`docs/plan-a11y-platform.md` §2.4). Whether
-    /// anything was queued; never while a panic is shown (M91/T91.37).
+    /// `Host::action`, queued. A row's synthesised node (an arena's row, a
+    /// link) understands only `Default`, because a row holds no state of
+    /// its own to step (`docs/plan-a11y-platform.md` §2.4): its id is
+    /// decoded (`fulgurite::observe::instance_of`) and the row's own
+    /// handler runs at once, guarded (`Host::activate_row`, M99/T99.7,
+    /// R-n-shell-1). That was a press at the row's centre, which reached
+    /// whatever lay there. Refused: a row hidden, disabled or advertising
+    /// no Click in the tree the platform was sent, and a nested instance,
+    /// whose id names a path and not a row. Whether anything was queued or
+    /// ran; never while a panic is shown (M91/T91.37).
     fn a11y_action(&mut self, target: u64, action: fulgurite::Action) -> bool;
     /// **The tree's shape**, hashed — M49/T49.11 (R4-F7): the node count
     /// and every table entry's links, flags and author id. A node's
@@ -1083,25 +1089,33 @@ impl<A: App + 'static, P: RecoverPolicy, I: Invalidation, R: Retention> Local<A,
         None
     }
 
-    /// A click at the centre of the node `target` names in the tree the
-    /// platform was sent — physical there, logical in the queue.
+    /// **A platform's Click on a row** — M99/T99.7 (R-n-shell-1): decoded
+    /// to its owner, row and template node, checked against the tree the
+    /// platform is sent (present, not hidden, not disabled, advertising
+    /// Click), and run as the row's own activation (`Host::activate_row`).
+    /// The tree and the handler are application code, so both run inside
+    /// the guard.
     #[cfg(feature = "a11y")]
-    fn click_for_platform(&mut self, target: u64) -> bool {
-        let Some(tree) = self.tree_for_platform() else { return false };
-        let Some(b) = tree.update.nodes.iter().find(|(id, _)| id.0 == target).and_then(|(_, n)| n.bounds()) else {
-            return false;
-        };
-        if b.x1 <= b.x0 || b.y1 <= b.y0 {
+    fn act_on_row(&mut self, target: u64, action: fulgurite::Action) -> bool {
+        use fulgurite::observe::accesskit::Action as Ak;
+        if action != fulgurite::Action::Default {
             return false;
         }
-        let (x, y) = self.host.to_logical(((b.x0 + b.x1) / 2.0) as f32, ((b.y0 + b.y1) / 2.0) as f32);
-        self.host.post(Event::down(x, y));
-        self.host.post(Event::up(x, y));
-        true
+        let Some((owner, row, template)) = fulgurite::observe::instance_of(target) else { return false };
+        self.guarded(|h, _| {
+            let tree = h.accessibility_tree("");
+            let shown = tree
+                .nodes
+                .iter()
+                .find(|(id, _)| id.0 == target)
+                .is_some_and(|(_, n)| !n.is_hidden() && !n.is_disabled() && n.supports_action(Ak::Click));
+            shown && h.activate_row(owner, row, template)
+        })
+        .unwrap_or(false)
     }
 
     #[cfg(not(feature = "a11y"))]
-    fn click_for_platform(&mut self, _target: u64) -> bool {
+    fn act_on_row(&mut self, _target: u64, _action: fulgurite::Action) -> bool {
         false
     }
 }
@@ -1471,7 +1485,7 @@ impl<A: App + 'static, P: RecoverPolicy, I: Invalidation, R: Retention> Session 
             self.host.action((target - 1) as u32, action);
             return true;
         }
-        action == fulgurite::Action::Default && self.click_for_platform(target)
+        self.act_on_row(target, action)
     }
 
     fn shape(&self) -> u64 {
@@ -1794,6 +1808,12 @@ impl<A: App, P: RecoverPolicy, I: Invalidation, R: Retention> fulgurite_agent::A
     /// every scroller's `on_event` is application code.
     fn reveal(&mut self, node: usize, rect: Option<[f32; 4]>) -> Option<bool> {
         Some(run_guarded::<A, P, I, R, _>(self.host, |h| h.reveal(node, rect)).unwrap_or(false))
+    }
+
+    /// The window's route for a row's Click (`Host::activate_row`,
+    /// M99/T99.7), guarded: the row's handler is application code.
+    fn activate_row(&mut self, owner: u32, row: u64, template: u32) -> Option<bool> {
+        Some(run_guarded::<A, P, I, R, _>(self.host, |h| h.activate_row(owner, row, template)).unwrap_or(false))
     }
 
     /// The window's own route (`Session::compose`): `Host::compose`,
