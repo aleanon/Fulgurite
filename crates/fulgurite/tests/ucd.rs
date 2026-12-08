@@ -11,8 +11,19 @@
 //! property holds 4,174 code points in Unicode 17.0.0, and the categories a
 //! Cf-only reading misses (variation selectors and U+034F are Mn, the
 //! Hangul fillers Lo, U+17B4 and U+17B5 Mn) are asserted members.
+//!
+//! **Grapheme clusters** (M99/T99.9, R-n-text-2): `grapheme_end` against
+//! `unicode-segmentation` (a dev-dependency, its own tables and its own
+//! rule code, Unicode 17.0.0 as the lock has it), every scalar value
+//! after and before each of a set of contexts that reaches every rule:
+//! a representative of each `Grapheme_Cluster_Break` value, an Indic
+//! consonant and a consonant-linker pair (GB9c), a pictograph and a
+//! pictograph-ZWJ pair (GB11), and one and two regional indicators
+//! (GB12, GB13); past the second plane, `a` alone. Boundaries are
+//! compared as lists.
 
-use fulgurite::text::{default_ignorable, UNICODE_VERSION};
+use fulgurite::text::{default_ignorable, grapheme_end, UNICODE_VERSION};
+use unicode_segmentation::UnicodeSegmentation;
 
 fn file(name: &str) -> String {
     let path = format!("{}/ucd/{name}", env!("CARGO_MANIFEST_DIR"));
@@ -66,4 +77,62 @@ fn default_ignorable_is_the_ucd_files_property_at_every_code_point() {
         assert!(want.contains(&(c as u32)), "setup: U+{:04X} is not in the file's set", c as u32);
     }
     assert!(wrong.is_empty(), "the predicate disagrees with the UCD file at {} code points: {:?}", wrong.len(), &wrong[..wrong.len().min(20)]);
+}
+
+/// Every boundary of `s` by `grapheme_end`, and by the oracle.
+fn boundaries(s: &str) -> (Vec<usize>, Vec<usize>) {
+    let mut ours = Vec::new();
+    let mut i = 0;
+    while i < s.len() {
+        i = grapheme_end(s, i);
+        ours.push(i);
+    }
+    let theirs = s.grapheme_indices(true).map(|(i, g)| i + g.len()).collect();
+    (ours, theirs)
+}
+
+#[test]
+fn grapheme_end_is_unicode_segmentations_rule_at_every_code_point() {
+    let contexts = [
+        "a", "\r", "\n", "\u{1}", "\u{300}", "\u{200d}", "\u{1f1e6}", "\u{600}", "\u{903}", "\u{1100}", "\u{1160}",
+        "\u{11a8}", "\u{ac00}", "\u{ac01}", "\u{915}", "\u{915}\u{94d}", "\u{915}\u{94d}\u{200d}", "\u{94d}",
+        "\u{1f600}", "\u{1f600}\u{200d}", "\u{1f600}\u{301}\u{200d}", "\u{1f1e6}\u{1f1e6}",
+    ];
+    let mut wrong = Vec::new();
+    let mut tried = 0u64;
+    let mut joined = 0u64;
+    let mut s = String::new();
+    for c in (0..=0x10FFFFu32).filter_map(char::from_u32) {
+        // "a" meets every scalar on both sides; the rule contexts meet the
+        // first two planes, where every class but a few reserved ranges
+        // lives (a debug test's time).
+        let contexts: &[&str] = if (c as u32) < 0x20000 { &contexts } else { &contexts[..1] };
+        for &ctx in contexts {
+            for before in [true, false] {
+                s.clear();
+                if before {
+                    s.push_str(ctx);
+                    s.push(c);
+                } else {
+                    s.push(c);
+                    s.push_str(ctx);
+                }
+                tried += 1;
+                let (ours, theirs) = boundaries(&s);
+                joined += u64::from(theirs.len() < s.chars().count());
+                if ours != theirs && wrong.len() < 20 {
+                    wrong.push(format!("{s:?}: ours {ours:?}, oracle {theirs:?}"));
+                } else if ours != theirs {
+                    wrong.push(String::new());
+                }
+            }
+        }
+    }
+    println!(
+        "ucd: grapheme_end over {tried} strings ({} contexts, before and after every scalar), {joined} with a cluster of two or more (floor 100000), {} wrong (bound 0)",
+        contexts.len(),
+        wrong.len()
+    );
+    assert!(joined >= 100_000, "setup: only {joined} strings joined anything");
+    assert!(wrong.is_empty(), "grapheme_end disagrees with unicode-segmentation on {} strings: {:?}", wrong.len(), &wrong[..wrong.len().min(20)]);
 }

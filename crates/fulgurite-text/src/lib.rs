@@ -66,7 +66,8 @@ use unicode_linebreak::BreakOpportunity;
 /// that face's bytes — M81/T81.2 (`docs/plan-shaped-paint.md`, "The
 /// shaper").
 ///
-/// Two methods so the **rule stays with the stack that owns it**: the
+/// Two required methods (and [`FaceSource::face_for_cluster`], provided,
+/// M99/T99.9) so the **rule stays with the stack that owns it**: the
 /// shell's `FontStack` answers by its own regular/bold split, its
 /// fallback faces and its substitution table, and the shaper never
 /// copies that rule into a second crate (the review's T3 (2)). Face ids
@@ -91,6 +92,24 @@ pub trait FaceSource {
     /// stack's slot at its own index, so a `.ttc` fallback at index 2 was
     /// shaped with face 0's glyph ids and drawn from face 2's outlines.
     fn bytes(&self, face: u8) -> Option<(&'static [u8], u32)>;
+
+    /// The face that maps **every** character of grapheme cluster
+    /// `cluster` at `weight`, the first in the source's own order — M99/T99.9
+    /// (`docs/plan-review-fixes-a78486f0.md`, R-n-text-2), the rule a
+    /// HarfBuzz stack and Pango follow. `None` when no one face does, or
+    /// when the source cannot say: the shaper then tries the faces
+    /// [`FaceSource::face_for`] gave the cluster's characters, and failing
+    /// that keeps each character's own.
+    ///
+    /// Provided, answering `None`, because a source of one face has
+    /// nothing to choose between; a source of several should answer, since
+    /// the per-character faces need not include the one that maps the
+    /// whole (a mark from a symbol face, its base from the primary, and a
+    /// CJK face holding both).
+    fn face_for_cluster(&self, cluster: &str, weight: f32) -> Option<u8> {
+        let _ = (cluster, weight);
+        None
+    }
 }
 
 /// One shaped glyph: what a rasteriser draws and where.
@@ -258,6 +277,12 @@ pub struct Shaper {
     units: Vec<Unit>,
     paras: Vec<Para>,
     breaks: Vec<(u32, bool)>,
+    /// The grapheme clusters of more than one character in the paragraph
+    /// being shaped, as byte ranges in rising order (M99/T99.9): a unit
+    /// starting strictly inside one is not a caret stop.
+    graphemes: Vec<(u32, u32)>,
+    /// A cluster's faces, while one is chosen for it.
+    candidates: Vec<u8>,
     /// The trailing insertion points at direction changes, before they
     /// are merged into the run's clusters (`ShapedRun::clusters`).
     closing: Vec<Cluster>,
@@ -467,26 +492,51 @@ impl Shaper {
     ) {
         self.logical.clear();
         self.units.clear();
+        self.graphemes.clear();
+        let slice = &text[para.start..para.end];
         let mut run: Option<(usize, bool, u8)> = None;
-        for (off, ch) in text[para.start..para.end].char_indices() {
-            let byte = para.start + off;
-            let rtl = bidi.is_some_and(|b| b.levels[off].is_rtl());
-            let face = self.face_of(src, ch, weight).0;
-            match run {
-                Some((s, r, f)) if r != rtl || f != face => {
-                    self.shape_run(src, text, (s, byte), r, f, px, weight);
-                    run = Some((byte, rtl, face));
-                }
-                None => run = Some((byte, rtl, face)),
-                _ => {}
+        // **One face per grapheme cluster** — M99/T99.9, R-n-text-2: the
+        // first face in stack order that maps every character of it, so a
+        // joiner or mark the primary face maps is shaped with its base and
+        // the shaper sees the whole sequence (र्‍य's eyelash ra, क्‍ष's half
+        // form, lam-ZWJ's initial form). Where no face maps the whole, each
+        // character keeps its own face, and the units are merged below.
+        let bytes = slice.as_bytes();
+        let mut gs = 0usize;
+        while gs < slice.len() {
+            // K99.9's response (`docs/results-costs-m99b.md`): an ASCII
+            // character followed by ASCII (or the end) is a cluster of
+            // its own, except CR before LF, so no boundary rule and no
+            // cluster face is asked for it.
+            let ascii = bytes[gs] < 0x80 && bytes.get(gs + 1).is_none_or(|&n| n < 0x80 && !(bytes[gs] == b'\r' && n == b'\n'));
+            let ge = if ascii { gs + 1 } else { fulgurite::text::grapheme_end(slice, gs) };
+            if slice[gs..ge].chars().nth(1).is_some() {
+                self.graphemes.push(((para.start + gs) as u32, (para.start + ge) as u32));
             }
+            let whole = if ascii { None } else { self.cluster_face(src, &slice[gs..ge], weight) };
+            for (off, ch) in slice[gs..ge].char_indices() {
+                let (off, byte) = (gs + off, para.start + gs + off);
+                let rtl = bidi.is_some_and(|b| b.levels[off].is_rtl());
+                let face = whole.unwrap_or_else(|| self.face_of(src, ch, weight).0);
+                match run {
+                    Some((s, r, f)) if r != rtl || f != face => {
+                        self.shape_run(src, text, (s, byte), r, f, px, weight);
+                        run = Some((byte, rtl, face));
+                    }
+                    None => run = Some((byte, rtl, face)),
+                    _ => {}
+                }
+            }
+            gs = ge;
         }
         if let Some((s, r, f)) = run {
             self.shape_run(src, text, (s, para.end), r, f, px, weight);
         }
 
         // Clusters, in logical order: consecutive glyphs with one
-        // cluster value.
+        // cluster value. `next` walks the multi-character clusters beside
+        // them, both in rising byte order.
+        let mut next = 0usize;
         let mut g = 0usize;
         while g < self.logical.len() {
             let byte = self.logical[g].cluster;
@@ -497,9 +547,67 @@ impl Shaper {
                 e += 1;
             }
             let space = text[byte as usize..].chars().next().is_some_and(char::is_whitespace);
-            self.units.push(Unit { byte, g0: g as u32, g1: e as u32, advance, space });
+            // **A caret stop is a grapheme boundary** — M99/T99.9: a unit
+            // that starts inside a cluster (one drawn from two faces, or
+            // two directions, so shaped as two runs) joins the unit before
+            // it, so no caret stop and no mid-word break falls inside it.
+            // The merged unit is placed with its first character's run; a
+            // direction change inside a cluster is a mark whose bidi class
+            // `unicode_bidi`'s tables are older than (an unassigned Arabic
+            // mark reads AL), and its glyphs stay beside their base.
+            while next < self.graphemes.len() && self.graphemes[next].1 <= byte {
+                next += 1;
+            }
+            let inside = self.graphemes.get(next).is_some_and(|&(a, _)| a < byte);
+            match self.units.last_mut() {
+                Some(u) if inside && u.g1 == g as u32 => {
+                    u.g1 = e as u32;
+                    u.advance += advance;
+                }
+                _ => self.units.push(Unit { byte, g0: g as u32, g1: e as u32, advance, space }),
+            }
             g = e;
         }
+    }
+
+    /// The face cluster `g` is shaped with — M99/T99.9: `None` for a
+    /// cluster of one character (its own face) or one whose characters
+    /// all come from one face; otherwise the first of its characters'
+    /// faces, in stack order (the face asked for, the other primary, then
+    /// the fallbacks by id), whose parsed face maps every character of it
+    /// (whitespace, line separators and default-ignorable characters need
+    /// no glyph). `None` too when no one face does.
+    fn cluster_face<S: FaceSource + ?Sized>(&mut self, src: &S, g: &str, weight: f32) -> Option<u8> {
+        let mut chars = g.chars();
+        let first = chars.next()?;
+        chars.next()?;
+        let mut candidates = core::mem::take(&mut self.candidates);
+        candidates.clear();
+        let one = self.face_of(src, first, weight).0;
+        candidates.push(one);
+        for ch in g.chars().skip(1) {
+            let f = self.face_of(src, ch, weight).0;
+            if !candidates.contains(&f) {
+                candidates.push(f);
+            }
+        }
+        let chosen = if candidates.len() == 1 {
+            None
+        } else if let Some(f) = src.face_for_cluster(g, weight).filter(|&f| self.ensure_face(src, f)) {
+            Some(f)
+        } else {
+            // Stack order: the face a space is given (the one `weight`
+            // asks for), the other primary, then the fallbacks by id.
+            let asked = self.face_of(src, ' ', weight).0;
+            candidates.sort_unstable_by_key(|&f| (f != asked, f));
+            let drawn = |c: char| !(c.is_whitespace() || line_separator(c) || fulgurite::text::default_ignorable(c));
+            candidates.iter().copied().find(|&f| match self.faces.get(f as usize) {
+                Some(Some((_, _, hb))) => g.chars().filter(|&c| drawn(c)).all(|c| hb.glyph_index(c).is_some()),
+                _ => false,
+            })
+        };
+        self.candidates = candidates;
+        chosen
     }
 
     /// Shape `text[range]`, one direction and one face, appending its

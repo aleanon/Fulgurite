@@ -12,7 +12,7 @@ fulgurite = { path = "../fulgurite", version = "0.1.0", default-features = false
 # M45/T45.5: editing steps by extended grapheme cluster. `no_std` and
 # allocation-free, and behind `alloc` anyway, so the leaf profile — which
 # takes neither — links none of its tables (docs/results-embedded.md).
-unicode-segmentation = { version = "1", optional = true, default-features = false }
+unicode-segmentation = { workspace = true, optional = true }
 # Only under `reload`, exactly as `fulgurite` gates its own.
 serde_json = { workspace = true, optional = true }
 

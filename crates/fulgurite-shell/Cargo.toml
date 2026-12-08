@@ -249,6 +249,9 @@ serde = { workspace = true, features = ["derive"] }
 # `ParagraphBidiInfo` costs (M99/T99.12), so a changing right-to-left label is held to exactly
 # that. The version the text crate's shaper uses, so it is one crate.
 unicode-bidi = { workspace = true }
+# M99/T99.9: `tests/cluster_face.rs` takes its members from
+# unicode-segmentation's grapheme rule, an oracle independent of core's.
+unicode-segmentation = { workspace = true }
 
 # M34/T34.1: needs the oracle compiled in; `just test` runs it with the
 # feature (`dev-shape`).
@@ -403,6 +406,12 @@ required-features = ["shaping", "fonts"]
 # no width, Basic and Complex, on the pinned and the system stacks.
 [[test]]
 name = "default_ignorable"
+required-features = ["shaping", "fonts"]
+
+# M99/T99.9: a grapheme cluster is shaped in one face, and no caret stop
+# falls inside one, on a multi-face system stack.
+[[test]]
+name = "cluster_face"
 required-features = ["shaping", "fonts"]
 
 # M81/T81.5: caret, selection and hit test over bidi runs, on a stack in

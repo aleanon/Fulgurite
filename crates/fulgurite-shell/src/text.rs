@@ -1106,7 +1106,13 @@ impl FontStack {
     /// Try the requested weight, then the other primary face; then, **per
     /// character**, the fallback faces in order (M45/T45.3); only then
     /// substitute — per character rather than per run, so one missing
-    /// symbol does not box the whole label.
+    /// symbol does not box the whole label. **A grapheme cluster of more
+    /// than one character comes first** (M99/T99.9, R-n-text-2): it takes
+    /// the first face in that order that maps every character of it, so a
+    /// mark or a joiner the primary maps is drawn from its base's face;
+    /// only a cluster no one face maps falls back to per character.
+    /// Caret stops on this path stay per character (fontdue's layout
+    /// reports one per glyph); the shaper's are per cluster.
     ///
     /// The returned text is borrowed when nothing was substituted, which
     /// is every steady-state call; substitution allocates, and so does a
@@ -1151,29 +1157,38 @@ impl FontStack {
         let mut segs: Vec<(usize, core::ops::Range<usize>)> = Vec::new();
         let mut out = String::with_capacity(text.len());
         let mut substituted = false;
-        for c in text.chars() {
-            let (fi, ch) = if default_ignorable(c) {
-                substituted = true;
-                (0, blank(c))
-            } else if c.is_whitespace() || wanted.lookup_glyph_index(c) != 0 {
-                (0, c)
-            } else if let Some((k, f)) = self.fallback_for(c) {
-                let id = 2 + k as u8;
-                let fi = faces.iter().position(|(_, i)| *i == id).unwrap_or_else(|| {
-                    faces.push((f, id));
-                    faces.len() - 1
-                });
-                (fi, c)
-            } else {
-                substituted = true;
-                (0, substitute(c))
-            };
-            let at = out.len();
-            out.push(ch);
-            match segs.last_mut() {
-                Some((f, r)) if *f == fi => r.end = out.len(),
-                _ => segs.push((fi, at..out.len())),
+        // **Per grapheme cluster, then per character** — M99/T99.9,
+        // R-n-text-2: a cluster of more than one character takes the first
+        // face in stack order that maps every character of it (a joiner
+        // or a mark the primary maps stays with its base's script face);
+        // where none does, each character takes its own, as before.
+        let mut gs = 0usize;
+        while gs < text.len() {
+            let ge = fulgurite::text::grapheme_end(text, gs);
+            let g = &text[gs..ge];
+            let whole = if g.chars().nth(1).is_some() { self.cluster_face(g, wanted, wanted_id, &mut faces) } else { None };
+            for c in g.chars() {
+                let (fi, ch) = if default_ignorable(c) {
+                    substituted = true;
+                    (whole.unwrap_or(0), blank(c))
+                } else if let Some(fi) = whole {
+                    (fi, c)
+                } else if c.is_whitespace() || wanted.lookup_glyph_index(c) != 0 {
+                    (0, c)
+                } else if let Some((k, f)) = self.fallback_for(c) {
+                    (Self::face_index(&mut faces, f, 2 + k as u8), c)
+                } else {
+                    substituted = true;
+                    (0, substitute(c))
+                };
+                let at = out.len();
+                out.push(ch);
+                match segs.last_mut() {
+                    Some((f, r)) if *f == fi => r.end = out.len(),
+                    _ => segs.push((fi, at..out.len())),
+                }
             }
+            gs = ge;
         }
         if faces.len() == 1 {
             // No fallback face drew anything: the old single-face path,
@@ -1183,6 +1198,33 @@ impl FontStack {
         }
         let text = if substituted { Cow::Owned(out) } else { Cow::Borrowed(text) };
         (Faces::Many(Box::new(Segments { faces, segs })), text)
+    }
+
+    /// `face`'s index in a run's face list, added if it is new.
+    fn face_index<'f>(faces: &mut Vec<(&'f Font, u8)>, face: &'f Font, id: u8) -> usize {
+        faces.iter().position(|(_, i)| *i == id).unwrap_or_else(|| {
+            faces.push((face, id));
+            faces.len() - 1
+        })
+    }
+
+    /// The first face in stack order — the asked-for primary, then the
+    /// fallbacks — that maps every character of cluster `g` (whitespace and
+    /// default-ignorable characters need no glyph), as an index into
+    /// `faces`; `None` when no one face does (M99/T99.9). Only a fallback
+    /// that answers from its character map for all of it is parsed.
+    fn cluster_face<'f>(&'f self, g: &str, wanted: &'f Font, wanted_id: u8, faces: &mut Vec<(&'f Font, u8)>) -> Option<usize> {
+        let drawn = |c: &char| !(c.is_whitespace() || default_ignorable(*c));
+        if g.chars().filter(drawn).all(|c| wanted.lookup_glyph_index(c) != 0) {
+            return Some(Self::face_index(faces, wanted, wanted_id));
+        }
+        self.fallback.iter().enumerate().find_map(|(k, slot)| {
+            if !g.chars().filter(drawn).all(|c| slot.covers(c)) {
+                return None;
+            }
+            let f = slot.get()?;
+            g.chars().filter(drawn).all(|c| f.lookup_glyph_index(c) != 0).then(|| Self::face_index(faces, f, 2 + k as u8))
+        })
     }
 
     /// Run fontdue's line layout for one styled run, one segment per
@@ -2069,6 +2111,30 @@ impl fulgurite_text::FaceSource for FontStack {
             Some((k, _)) => (2 + k as u8, ch),
             None => (id, substitute(ch)),
         }
+    }
+
+    /// The first face in `face_for`'s order (the face `weight` asks for,
+    /// the other primary, then the fallbacks) that maps every character of
+    /// `cluster` (M99/T99.9); whitespace, line endings and
+    /// default-ignorable characters need no glyph. A fallback is asked from
+    /// its character map first, and parsed only if that map holds them all.
+    fn face_for_cluster(&self, cluster: &str, weight: f32) -> Option<u8> {
+        let drawn = |c: &char| !(c.is_whitespace() || fulgurite::text::ends_line(*c) || default_ignorable(*c));
+        let all = |f: &Font| cluster.chars().filter(drawn).all(|c| f.lookup_glyph_index(c) != 0);
+        let (wanted, id) = self.face(weight);
+        if all(wanted) {
+            return Some(id);
+        }
+        let (other, oid) = self.other(weight);
+        if all(other) {
+            return Some(oid);
+        }
+        self.fallback.iter().enumerate().find_map(|(k, slot)| {
+            if !cluster.chars().filter(drawn).all(|c| slot.covers(c)) {
+                return None;
+            }
+            slot.get().filter(|f| all(f)).map(|_| 2 + k as u8)
+        })
     }
 
     /// The face's bytes, had on first use and kept for the process

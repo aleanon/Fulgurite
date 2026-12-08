@@ -1102,6 +1102,7 @@ dependencies = [
  "fulgurite-widgets",
  "serde",
  "serde_json",
+ "unicode-segmentation",
 ]
 
 [[package]]
@@ -1174,6 +1175,7 @@ dependencies = [
  "serde_json",
  "ttf-parser",
  "unicode-bidi",
+ "unicode-segmentation",
  "wide",
 ]
 

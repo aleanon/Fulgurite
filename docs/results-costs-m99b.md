@@ -62,6 +62,38 @@ rows at their exact counts. Firmware **+0 B** on all seven
 **If it fires**, the boundary check moves behind Basic's ASCII fast path,
 which no extending character is on.
 
+**Verdict: it fired, and its written response holds.** Eight invocations a
+side, interleaved base / control / fix (base `aac89312`, the control a
+never-taken panic at the top of `shape_paragraph` and of `prepare`, both
+present in the binary), medians of each invocation's median, ns.
+
+The first build asked `grapheme_end` and a cluster face for every
+character, ASCII included, and fired on the three Complex rows: 166,175.9
+against 152,137.2 (×1.092), 2,751,604.9 against 2,454,515.0 (×1.121) and
+2,916,240.0 against 2,642,440.5 (×1.104), past the larger spread (3.6%,
+2.7%, 5.8%). Its Basic rows held (×0.987, ×1.031, ×1.028 inside 5.9% and
+6.8%). The response the bound wrote: an ASCII character followed by ASCII
+(or the end), other than CR before LF, is a cluster of its own and asks
+neither the boundary rule nor a face; no extending character is ASCII.
+The shaper keeps only clusters of two or more characters, and walks them
+beside its units instead of searching. With it:
+
+| row | base | control | fix | larger spread | fix / base |
+|---|---:|---:|---:|---:|---:|
+| scene place, per run | 1,497.0 | 1,455.0 | 1,440.7 | 6.2% | 0.962 |
+| scene clusters, per run | 1,941.1 | 1,924.1 | 1,915.0 | 5.6% | 0.987 |
+| document 16 KB measure | 1,019,314.2 | 1,028,627.8 | 1,016,804.2 | 6.7% | 0.998 |
+| Complex mixed 1 KB, 600 px | 153,180.8 | 154,447.3 | 155,571.4 | 4.6% | 1.016 |
+| Complex mixed 16 KB, 600 px | 2,467,860.7 | 2,501,363.2 | 2,510,487.8 | 3.5% | 1.017 |
+| Complex lines 16 KB, 300 px | 2,657,074.8 | 2,672,323.2 | 2,678,717.8 | 4.9% | 1.008 |
+
+Every row inside the larger spread. The placement and cluster folds are
+equal on all three binaries: the arm's text is in one face per cluster at
+the base already, so the fix moves no glyph there. `tests/alloc_gate.rs`
+(33 tests, `shaping,fonts`) unchanged at its exact counts. Firmware **+0 B**
+on all seven (`just firmware-delta aac89312`), `just stack` unchanged: no
+core measurer calls `grapheme_end`.
+
 ## K99.10 — runs split by script (R-n-text-3)
 
 **Arm.** `costs-m99b complex` and `fulgurite-text`'s `place_line_cost`

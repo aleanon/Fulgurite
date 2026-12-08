@@ -73,6 +73,118 @@ pub fn default_ignorable(c: char) -> bool {
     (c as u32) >= 0xAD && crate::ucd::in_ranges(&crate::ucd::DEFAULT_IGNORABLE, c as u32)
 }
 
+/// `Grapheme_Cluster_Break`, as `scripts/gen_ucd.py` numbers it.
+mod gcb {
+    pub const OTHER: u8 = 0;
+    pub const CR: u8 = 1;
+    pub const LF: u8 = 2;
+    pub const CONTROL: u8 = 3;
+    pub const EXTEND: u8 = 4;
+    pub const ZWJ: u8 = 5;
+    pub const RI: u8 = 6;
+    pub const PREPEND: u8 = 7;
+    pub const SPACING_MARK: u8 = 8;
+    pub const L: u8 = 9;
+    pub const V: u8 = 10;
+    pub const T: u8 = 11;
+    pub const LV: u8 = 12;
+    pub const LVT: u8 = 13;
+}
+
+/// A character's `Grapheme_Cluster_Break`, with ASCII answered without the
+/// table.
+#[inline]
+fn gcb_of(c: char) -> u8 {
+    match c {
+        '\r' => gcb::CR,
+        '\n' => gcb::LF,
+        '\0'..='\x1f' | '\x7f' => gcb::CONTROL,
+        ' '..='\x7e' => gcb::OTHER,
+        _ => crate::ucd::class_of(&crate::ucd::GCB, c as u32),
+    }
+}
+
+/// **Where the extended grapheme cluster starting at byte `start` of
+/// `text` ends** — M99/T99.9 (`docs/plan-review-fixes-a78486f0.md`,
+/// R-n-text-2): UAX #29's boundary rules GB3–GB13 and GB999, GB9c's Indic
+/// conjuncts and GB11's emoji sequences included, over tables generated
+/// from the pinned UCD ([`UNICODE_VERSION`]). `text.len()` past the last
+/// one; `start` itself when `start` is the end.
+///
+/// The shell's text stack asks it to choose **one face per cluster** (the
+/// first in stack order that maps every character of it) and the shaper to
+/// keep **caret stops and its mid-word break on cluster boundaries** even
+/// where no one face maps a whole cluster. Core's own measurers do not ask
+/// (a firmware path), so no firmware links the tables.
+/// `crates/fulgurite/tests/ucd.rs` holds it to `unicode-segmentation`, an
+/// independent implementation, as a dev-dependency.
+///
+/// `start` must be on a `char` boundary.
+pub fn grapheme_end(text: &str, start: usize) -> usize {
+    use gcb::*;
+    let mut it = text[start..].char_indices();
+    let Some((_, first)) = it.next() else { return start };
+    let mut prev = gcb_of(first);
+    // Regional indicators in a row before the current character.
+    let mut ri = u32::from(prev == RI);
+    // GB11: 1 after Extended_Pictographic Extend*, 2 after its ZWJ.
+    let mut pict: u8 = if pictographic(first) { 1 } else { 0 };
+    // GB9c: 1 after an InCB consonant and its extenders, 2 once a linker
+    // followed it.
+    let mut conjunct: u8 = if incb_of(first) == INCB_CONSONANT { 1 } else { 0 };
+    for (off, c) in it {
+        let cur = gcb_of(c);
+        let joins = match (prev, cur) {
+            (CR, LF) => true,
+            (CR | LF | CONTROL, _) | (_, CR | LF | CONTROL) => false,
+            (L, L | V | LV | LVT) | (LV | V, V | T) | (LVT | T, T) => true,
+            (_, EXTEND | ZWJ | SPACING_MARK) | (PREPEND, _) => true,
+            _ if conjunct == 2 && incb_of(c) == INCB_CONSONANT => true,
+            (ZWJ, _) if pict == 2 && pictographic(c) => true,
+            (RI, RI) => ri % 2 == 1,
+            _ => false,
+        };
+        if !joins {
+            return start + off;
+        }
+        ri = if cur == RI { ri + 1 } else { 0 };
+        pict = if pictographic(c) || (pict == 1 && cur == EXTEND) {
+            1
+        } else if pict == 1 && cur == ZWJ {
+            2
+        } else {
+            0
+        };
+        conjunct = match incb_of(c) {
+            INCB_CONSONANT => 1,
+            INCB_LINKER if conjunct > 0 => 2,
+            INCB_EXTEND => conjunct,
+            _ => 0,
+        };
+        prev = cur;
+    }
+    text.len()
+}
+
+const INCB_CONSONANT: u8 = 1;
+const INCB_EXTEND: u8 = 2;
+const INCB_LINKER: u8 = 3;
+
+/// A character's `InCB` value (0 for none; nothing below U+0300 has one).
+#[inline]
+fn incb_of(c: char) -> u8 {
+    if (c as u32) < 0x300 {
+        return 0;
+    }
+    crate::ucd::class_of(&crate::ucd::INCB, c as u32)
+}
+
+/// `Extended_Pictographic` (nothing below U+00A9 is).
+#[inline]
+fn pictographic(c: char) -> bool {
+    (c as u32) >= 0xA9 && crate::ucd::in_ranges(&crate::ucd::EXTENDED_PICTOGRAPHIC, c as u32)
+}
+
 /// A value plus a dirty bit. Reads are transparent; every mutable access
 /// marks the node for re-measurement — §3's original `Dirty<String>`.
 #[derive(Debug, Default, Clone)]

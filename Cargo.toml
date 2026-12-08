@@ -86,6 +86,9 @@ serde_json = "1"
 libloading = "0.8"
 fontdue = "0.9"
 unicode-bidi = "0.3"
+# The widgets' grapheme walk, and core's and the shell's test oracle for
+# `fulgurite::text::grapheme_end` (M99/T99.9).
+unicode-segmentation = { version = "1", default-features = false }
 accesskit = "0.25"
 accesskit_winit = { version = "0.34", default-features = false }
 ttf-parser = { version = "0.25", default-features = false }

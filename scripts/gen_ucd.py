@@ -7,7 +7,8 @@ reaches core or the default window graph.
     python3 scripts/gen_ucd.py            # rewrite crates/fulgurite/src/ucd.rs
     python3 scripts/gen_ucd.py --check    # exit 1 if it is not current
 
-Input: the pinned extracts in crates/fulgurite/ucd/ (each names the
+Input: the pinned extracts in crates/fulgurite/ucd/ (DerivedCoreProperties,
+GraphemeBreakProperty and emoji-data; T99.9 added the last two) (each names the
 upstream file and its sha256 in its header). Output: sorted, merged
 inclusive ranges. The tables are held to an independent oracle by
 crates/fulgurite/tests/ucd.rs (the UCD file parsed by the test itself, and
@@ -49,9 +50,33 @@ def ranges(name, rows):
     return f"pub(crate) static {name}: [(u32, u32); {len(rows)}] = [\n{body}];\n"
 
 
+# Grapheme_Cluster_Break values, in `ucd::Gcb`'s discriminant order (0 is
+# Other, which has no rows).
+GCB = ["Other", "CR", "LF", "Control", "Extend", "ZWJ", "Regional_Indicator", "Prepend",
+       "SpacingMark", "L", "V", "T", "LV", "LVT"]
+# Indic_Conjunct_Break values, in `ucd::InCb`'s order (0 is None).
+INCB = ["None", "Consonant", "Extend", "Linker"]
+
+
+def classed(name, rows):
+    """Rows (lo, hi, class), adjacent rows of one class merged."""
+    out = []
+    for lo, hi, k in sorted(rows):
+        if out and out[-1][2] == k and lo == out[-1][1] + 1:
+            out[-1] = (out[-1][0], hi, k)
+        else:
+            out.append((lo, hi, k))
+    body = "".join(f"    (0x{lo:04X}, 0x{hi:04X}, {k}),\n" for lo, hi, k in out)
+    return f"pub(crate) static {name}: [(u32, u32, u8); {len(out)}] = [\n{body}];\n"
+
+
 def generate():
     dcp = merged((lo, hi) for lo, hi, v in data("DerivedCoreProperties-17.0.0-extract.txt")
                  if v[0] == "Default_Ignorable_Code_Point")
+    gcb = [(lo, hi, GCB.index(v[0])) for lo, hi, v in data("GraphemeBreakProperty-17.0.0-extract.txt")]
+    incb = [(lo, hi, INCB.index(v[1])) for lo, hi, v in data("DerivedCoreProperties-17.0.0-extract.txt")
+            if v[0] == "InCB"]
+    pict = merged((lo, hi) for lo, hi, v in data("emoji-data-17.0.0-extract.txt") if v[0] == "Extended_Pictographic")
     v = ".".join(map(str, VERSION))
     return (
         f"//! **GENERATED** by `scripts/gen_ucd.py` from the pinned Unicode {v}\n"
@@ -84,6 +109,35 @@ def generate():
         "\n"
         "/// `Default_Ignorable_Code_Point` (DerivedCoreProperties.txt).\n"
         + ranges("DEFAULT_IGNORABLE", dcp)
+        + "\n"
+        "/// The class of [`GCB`]'s and [`INCB`]'s rows, by value, searched by\n"
+        "/// [`class_of`] (0 where no row holds the code point).\n"
+        "#[inline]\n"
+        "pub(crate) fn class_of(table: &[(u32, u32, u8)], c: u32) -> u8 {\n"
+        "    match table.binary_search_by(|&(lo, hi, _)| {\n"
+        "        if hi < c {\n"
+        "            core::cmp::Ordering::Less\n"
+        "        } else if lo > c {\n"
+        "            core::cmp::Ordering::Greater\n"
+        "        } else {\n"
+        "            core::cmp::Ordering::Equal\n"
+        "        }\n"
+        "    }) {\n"
+        "        Ok(i) => table[i].2,\n"
+        "        Err(_) => 0,\n"
+        "    }\n"
+        "}\n"
+        "\n"
+        "/// `Grapheme_Cluster_Break` (auxiliary/GraphemeBreakProperty.txt), its\n"
+        f"/// value as the index into {GCB} (M99/T99.9).\n"
+        + classed("GCB", gcb)
+        + "\n"
+        "/// `InCB`, Indic_Conjunct_Break (DerivedCoreProperties.txt), its value\n"
+        f"/// as the index into {INCB} (M99/T99.9).\n"
+        + classed("INCB", incb)
+        + "\n"
+        "/// `Extended_Pictographic` (emoji/emoji-data.txt) (M99/T99.9).\n"
+        + ranges("EXTENDED_PICTOGRAPHIC", pict)
     )
 
 

@@ -168,3 +168,6 @@ FEATURE_GATED                  # the role table's feature excusal, retired by M9
 STACK_BYTES_PER_LEVEL          # the one-slope stack model's constants, withdrawn by M98/T98.24 for a cost
 PARTIAL_STACK_BYTES_PER_LEVEL  # per derived type (desc::level_stack_bytes); the plans and reviews that fitted them cite them
 BidiInfo                       # unicode_bidi's multi-paragraph type, which the shaper built until M99/T99.12 (ParagraphBidiInfo per paragraph since); results-allocation.md keeps the history
+Extended_Pictographic          # a Unicode property name (emoji-data.txt), whose table core generates (M99/T99.9)
+Grapheme_Cluster_Break         # a Unicode property name (UAX #29), whose table core generates (M99/T99.9)
+InCB                           # Unicode's short name for Indic_Conjunct_Break (DerivedCoreProperties.txt), M99/T99.9

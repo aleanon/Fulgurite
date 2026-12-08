@@ -155,6 +155,10 @@ opacity = ["rich-style"]
 # core refuses to compile with `observe` or `reload` on.
 fulgurite-widgets = { path = "../fulgurite-widgets" }
 serde = { workspace = true, features = ["derive"] }
+# M99/T99.9: the independent oracle for `text::grapheme_end` (rule 20 of
+# `docs/plan-review-fixes-a78486f0.md`: a unicode crate is a dev-dependency
+# of core, never a dependency; the tables are generated into core).
+unicode-segmentation = { workspace = true }
 
 [[test]]
 name = "reload"
