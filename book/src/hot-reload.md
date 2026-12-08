@@ -205,7 +205,7 @@ same path:
    the old worker cannot be stopped, so a job with a side effect, such as
    a write or a request, may perform it twice.
 
-Three things can go wrong, and none of them takes the window down:
+Four things can go wrong, and none of them takes the window down:
 
 - **A build fails.** The last good build keeps running, with the
   compiler's error in a bar over it.
@@ -216,6 +216,13 @@ Three things can go wrong, and none of them takes the window down:
 - **A shader does not compile.** WGSL is a string to the compiler, so
   the build takes; the GPU refuses the shader, its view draws its
   fallback, and the bar names it until a later reload compiles.
+
+Two things do take it down, kept state and all, because neither is a
+panic: new code that **overflows the stack** aborts the process, as in
+any Rust program, and a boot or handler that **never returns** freezes
+the window. A swap boots the new build on the window's own thread, so
+infinite recursion in a boot is the first of these
+(`docs/step4-hot-reload.md`, "What is not recovered").
 
 ### Several windows
 

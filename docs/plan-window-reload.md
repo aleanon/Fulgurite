@@ -294,7 +294,11 @@ the gate prints both strings.
 >   `fulgurite_reload::hot::Reloader`. That hashes the library, skips
 >   an unchanged one, copies a changed one to a path of its own, and boots
 >   the new session **before** dropping the old, so a refused or
->   panicking build leaves the old one running.
+>   panicking build leaves the old one running. *(Amended 2026-12-08,
+>   M99/T99.20, R-n-reload-3: panicking, not failing in every way. A boot
+>   that overflows the stack aborts the process and one that never
+>   returns freezes the loop, kept state and all; `docs/step4-hot-reload.md`,
+>   "What is not recovered".)*
 > - **Status.** A bar over the application shows why a build did not
 >   take (`hot::Barred`, the session's list plus the bar). The title
 >   reads "Reloading…" during a build, and `app.reloads` reports the

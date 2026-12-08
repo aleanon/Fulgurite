@@ -209,6 +209,16 @@ or one raised while already unwinding; and a library panic in a verb that
 does not wrap itself in `guard`, which still aborts the loader — the
 demo's script says so instead of leaving a bare `Aborted`. Task panics
 are M28's `Failure::Panicked`, not this.
+**A stack overflow and a boot that never returns** (M99/T99.20,
+R-n-reload-3) are not panics, so `catch_unwind` sees neither: an overflow
+aborts the process (exit 134, "has overflowed its stack"), and a boot or
+handler that loops freezes the loop. A hot swap boots the new build
+synchronously on the window's thread (`Reloader::swap_all`), so a boot
+that recurses takes the window and its `#[reload(keep)]` state down
+with it, as infinite recursion in any handler does in a window without
+hot reload. "A refused or panicking build leaves the old one running"
+means panicking, not failing in every way. Booting on a helper thread is
+not built (`docs/plan-review-fixes-a78486f0.md` §5).
 
 ## Reloading inside a window: where the `Host` lives (M37)
 
