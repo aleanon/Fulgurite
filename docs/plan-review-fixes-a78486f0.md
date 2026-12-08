@@ -1082,6 +1082,21 @@ added by it.
 | Q12 | Stop rule: how many **new** `R-n-close` members before a group stops fixing new ones, closes, and re-plans the rest? | **10 for M99a, 10 for M99d, 5 each for M99b and M99c.** T99.0 and T99.7 enumerate the catalogue against pixels and dispatch for the first time, and T99.24 scans every tier's EXPECTs at once, where several generic patterns are likely members | A lower cap re-plans sooner; a higher one lets a group run long. Either way R8's 28 are fixed in their groups |
 | Q13 | T99.1's hand-written containers: a paint-own hook required on `Node` (every firmware's vtables gain an entry, priced against K4), or signing such a container by its whole subtree (which re-baselines `just widget-drive`'s 4.0× bound for the demos inside Surface, Veil, Split, Collapsible, the choosers and `ScrollView`)? | **The hook**, if it fits K4 (550 B a task); if it does not, the task stops and the owner chooses between a K4 exception for it and the subtree signing with a new drive bound | The subtree signing from the start, with the drive's bound re-baselined and AGENT.md's per-action damage figures re-measured |
 
+**Rulings after building, 2026-12-09 (the owner).**
+
+- **Q9 re-ruled: (i).** Q9 (c)'s premise, that goldens and the raster
+  path would not move, is false on the fontdue path (§7, T99.14): fontdue
+  places a glyph at `floor(ceiled pen + xmin)`, so carets on fractional
+  pens sit on their glyphs only if glyphs are placed at `round(pen) +
+  floor(xmin)`. T99.14 is built that way: carets and placement on
+  fractional pens, every Basic text golden re-blessed with the reason,
+  the measured box kept ceiled; glyph bitmaps and `RASTERISED` unchanged.
+- **Q13 confirmed as built.** T99.1's observe-only
+  `Painter::elides_children` stands in place of the required `Node` hook
+  (§7).
+- **T99.9's `FaceSource::face_for_cluster` (provided, `None` by default)
+  is accepted**, though the plan said the trait would not change (§7).
+
 ## 5. What this plan does not do
 
 - **No whole-repository review next.** R8 §6 lists what is still unread;
