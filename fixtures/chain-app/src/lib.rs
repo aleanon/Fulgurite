@@ -40,7 +40,7 @@
 //! M99/T99.15** (R-n-reload-1): program 1 boots with one job and one
 //! subscription and has no spawner of its own (the session installs the
 //! pool), program 2 the same with a spawner of its own
-//! ([`Immediate`](fulgurite::spawn::Immediate), so its runs are counted at
+//! ([`Immediate`], so its runs are counted at
 //! spawn). Program 0, the main one, boots with neither, so every older gate
 //! here reads what it read. The boot job and the subscription count their
 //! runs **inside the job**, in this library's copy (`chain_app_boot_runs`,
