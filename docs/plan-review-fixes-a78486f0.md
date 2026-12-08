@@ -1616,7 +1616,7 @@ before it was applied (B1's `program.rs:1925–1931`, B3's
 | R-n-text-1 | S3 | T99.13 | open | every bidi line copies the whole text's levels |
 | R-n-text-2 | S2 | T99.9 | open | per-character face choice splits clusters across runs |
 | R-n-text-3 | S3 | T99.10 | open | runs do not split by script (Q2) |
-| R-n-text-4 | S2 | T99.11 | open | default-ignorables are drawn (Q3) |
+| R-n-text-4 | S2 | T99.11 | fixed | `995aa088`: `fulgurite::text::default_ignorable`, generated from the pinned UCD 17.0.0 (rule 20), asked by the stack in both modes; `default_ignorable.rs` red on 4,135 to 4,150 of 4,174 per leg (SHY +12 px, U+2060–U+2064 +20 px, ? for U+E0100) and green on all six legs; plant `default-ignorable-shy-dropped`; K99.11 holds (1.013 to 1.054 inside 5.9%), +0 B firmware |
 | R-n-text-5 | S3 | T99.12 | fixed | `ee5cf705`: paragraphs split by the shaper at LF, CR, NEL and U+2029, a CRLF once, each a `ParagraphBidiInfo`; `line_ends.rs`'s right-to-left sweep red on Complex (U+001C–U+001E broke, "a\r\na" broke 2) and green on all four measurers; plant `line-ends-rtl-crlf-split` |
 | R-n-text-6 | S3 | T99.14 | open | Basic and the shaper advance Latin differently (Q9) |
 | R-n-core-1 | S4 | T99.27 | fixed | `3198af30`: the wheel arm and `scroll_into_view` compare with the offset in use; the matrix's consumed column (788 wheel, 780 page cases) red on 2 shrunk-repeater cases before |
