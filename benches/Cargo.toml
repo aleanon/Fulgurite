@@ -145,3 +145,10 @@ path = "src/bin/costs_m97d.rs"
 [[bin]]
 name = "costs-m98c"
 path = "src/bin/costs_m98c.rs"
+
+# M99b's CPU-clock arms (docs/results-costs-m99b.md): the Basic path's
+# placement and clusters over --bin reshape's scene, and the shaper over
+# --bin textarea's mixed document (under `shaping`).
+[[bin]]
+name = "costs-m99b"
+path = "src/bin/costs_m99b.rs"
