@@ -1592,7 +1592,7 @@ before it was applied (B1's `program.rs:1925–1931`, B3's
 | R-n-text-2 | S2 | T99.9 | open | per-character face choice splits clusters across runs |
 | R-n-text-3 | S3 | T99.10 | open | runs do not split by script (Q2) |
 | R-n-text-4 | S2 | T99.11 | open | default-ignorables are drawn (Q3) |
-| R-n-text-5 | S3 | T99.12 | open | with bidi on, CRLF is two paragraphs |
+| R-n-text-5 | S3 | T99.12 | fixed | `ee5cf705`: paragraphs split by the shaper at LF, CR, NEL and U+2029, a CRLF once, each a `ParagraphBidiInfo`; `line_ends.rs`'s right-to-left sweep red on Complex (U+001C–U+001E broke, "a\r\na" broke 2) and green on all four measurers; plant `line-ends-rtl-crlf-split` |
 | R-n-text-6 | S3 | T99.14 | open | Basic and the shaper advance Latin differently (Q9) |
 | R-n-core-1 | S4 | T99.27 | fixed | `3198af30`: the wheel arm and `scroll_into_view` compare with the offset in use; the matrix's consumed column (788 wheel, 780 page cases) red on 2 shrunk-repeater cases before |
 | R-n-shell-1 | S2 | T99.7 | fixed | `03e4268c`: a row's Click runs `Host::activate_row`, the pass-2 walk started at the row, after the row is checked against the tree; row 2 half in view pressed #delete 1 and itself 0, now 0 and 1, a row scrolled away answered true and is refused; the agent's row action likewise; the family gate (catalogue 88 actions, rows 26) holds every advertised action to landing; plant `a11y-row-centre-press` |
