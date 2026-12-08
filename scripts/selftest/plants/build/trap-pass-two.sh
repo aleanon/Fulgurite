@@ -12,7 +12,7 @@ plant() {
     }
 }
 
-/// Whether a release' \
+/// **A platform'"'"'s Click on a row'"'"'s control**' \
         '        if table[i].parent == crate::desc::NO_PARENT {
             return false;
         }
@@ -20,5 +20,5 @@ plant() {
     }
 }
 
-/// Whether a release'
+/// **A platform'"'"'s Click on a row'"'"'s control**'
 }
