@@ -192,7 +192,9 @@ struct Logical {
     advance: f32,
     dx: f32,
     dy: f32,
-    /// A line separator's glyph: it takes no width and is not drawn.
+    /// A line separator's glyph, or a default-ignorable character's
+    /// ([`fulgurite::text::default_ignorable`], M99/T99.11): it takes no
+    /// width and is not drawn, whatever the face holds for it.
     separator: bool,
 }
 
@@ -278,6 +280,17 @@ fn rtl_class(c: char) -> bool {
 /// `crates/fulgurite-shell/tests/line_ends.rs` holds the two equal.
 fn line_separator(c: char) -> bool {
     fulgurite::text::ends_line(c)
+}
+
+/// A default-ignorable character the shaper needs as itself, because it
+/// changes how its neighbours shape: the joiners (U+200C, U+200D), the
+/// combining grapheme joiner, the variation selectors (standardised,
+/// ideographic and Mongolian U+180B–U+180D) and the emoji tag characters.
+/// Every other ignorable reaches rustybuzz as a zero-width space
+/// (M99/T99.11).
+fn shapes_others(c: char) -> bool {
+    matches!(c, '\u{200c}' | '\u{200d}' | '\u{34f}' | '\u{180b}'..='\u{180d}' | '\u{fe00}'..='\u{fe0f}'
+        | '\u{e0020}'..='\u{e007f}' | '\u{e0100}'..='\u{e01ef}')
 }
 
 /// A character after which a new bidi paragraph starts: one that ends a
@@ -509,7 +522,19 @@ impl Shaper {
             // Pushed one by one with the caller's byte: a substitute
             // (`\u{2212}` → `-`) keeps its source offset. A line
             // separator is shaped as a space and drawn as nothing.
-            let sub = if line_separator(ch) { ' ' } else { self.face_of(src, ch, weight).1 };
+            let sub = if line_separator(ch) {
+                ' '
+            } else if fulgurite::text::default_ignorable(ch) && !shapes_others(ch) {
+                // M99/T99.11: one rustybuzz hides (its own cluster, no
+                // advance), whichever ignorable it was. rustybuzz's list
+                // is older than the UCD's (U+180F, the Hangul fillers,
+                // the reserved members are drawn), and a mark among them
+                // merges into its base's cluster, where `separator` below
+                // cannot find its glyph.
+                '\u{200b}'
+            } else {
+                self.face_of(src, ch, weight).1
+            };
             buf.add(sub, (start + off) as u32);
         }
         buf.guess_segment_properties();
@@ -544,7 +569,16 @@ impl Shaper {
         let glyphs = rustybuzz::shape_with_plan(hb, &self.plans[pi].3, buf);
         let first = self.logical.len();
         for (info, pos) in glyphs.glyph_infos().iter().zip(glyphs.glyph_positions()) {
-            let separator = text[info.cluster as usize..].chars().next().is_some_and(line_separator);
+            // A default-ignorable character draws nothing (M99/T99.11,
+            // R-n-text-4): rustybuzz hides most of them as a zero-advance
+            // space, but its list is HarfBuzz's, which leaves the Hangul
+            // fillers, the Khmer inherent vowels, the Mongolian selectors
+            // and the reserved members drawn. Its own glyph is blanked
+            // here; one merged into a neighbour's cluster had no glyph.
+            let separator = text[info.cluster as usize..]
+                .chars()
+                .next()
+                .is_some_and(|c| line_separator(c) || fulgurite::text::default_ignorable(c));
             self.logical.push(Logical {
                 id: info.glyph_id as u16,
                 face,

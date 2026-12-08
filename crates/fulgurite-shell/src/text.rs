@@ -23,7 +23,7 @@ use fontdue::Font;
 use fulgurite::cx::{Cluster, GlyphSink, TextMeasure};
 use fulgurite::Size;
 use fulgurite::style::{TextDecoration, TextLook};
-use fulgurite::text::{DecorationMetrics, GlyphKey, LineAligner, Placement, TextPaint};
+use fulgurite::text::{default_ignorable, DecorationMetrics, GlyphKey, LineAligner, Placement, TextPaint};
 use std::sync::Arc;
 
 use crate::fonts::{FaceRef, Fallbacks, FontSource, Fonts, Primary, Shaping};
@@ -1070,7 +1070,7 @@ impl FontStack {
     /// (`tests/font_fallback.rs`), and the answer to "why is this a `?`".
     pub fn face_of(&self, ch: char, weight: f32) -> Option<usize> {
         let (wanted, _) = self.face(weight);
-        if ch.is_whitespace() || wanted.lookup_glyph_index(ch) != 0 || self.other(weight).0.lookup_glyph_index(ch) != 0 {
+        if ch.is_whitespace() || default_ignorable(ch) || wanted.lookup_glyph_index(ch) != 0 || self.other(weight).0.lookup_glyph_index(ch) != 0 {
             return Some(0);
         }
         self.fallback_for(ch).map(|(k, _)| k + 1)
@@ -1111,10 +1111,25 @@ impl FontStack {
     /// The returned text is borrowed when nothing was substituted, which
     /// is every steady-state call; substitution allocates, and so does a
     /// run that needs more than one face — both are fallback paths.
+    ///
+    /// **A default-ignorable character is blanked** — M99/T99.11,
+    /// R-n-text-4 (Q3): it needs no face and is laid out as a control
+    /// character ([`blank`]), which fontdue gives no glyph and no advance,
+    /// so it draws nothing in any face, the soft hyphen at a break
+    /// included, and is never a `?`. One character for one, so offsets
+    /// map back as a substitution's do.
     fn prepare<'t>(&self, text: &'t str, weight: f32) -> (Faces<'_>, Cow<'t, str>) {
         let (wanted, wanted_id) = self.face(weight);
-        let has_all =
-            |f: &Font| text.chars().all(|c| c.is_whitespace() || f.lookup_glyph_index(c) != 0);
+        let mut ignorable = false;
+        let mut has_all = |f: &Font| {
+            text.chars().all(|c| {
+                if default_ignorable(c) {
+                    ignorable = true;
+                    return true;
+                }
+                c.is_whitespace() || f.lookup_glyph_index(c) != 0
+            })
+        };
         // **One scan of the chosen face, not two** — M26/T26.17 Phase
         // D #13. This used to call `has_all(wanted)` to pick a face and
         // then `has_all(font)` again on the very face it had just asked
@@ -1124,11 +1139,11 @@ impl FontStack {
         // re-measures every row (`docs/results-frame-and-types.md`
         // T26.17 finding 13).
         if has_all(wanted) {
-            return (Faces::One(wanted, wanted_id), Cow::Borrowed(text));
+            return (Faces::One(wanted, wanted_id), blanked(text, ignorable));
         }
         let (other, other_id) = self.other(weight);
         if has_all(other) {
-            return (Faces::One(other, other_id), Cow::Borrowed(text));
+            return (Faces::One(other, other_id), blanked(text, ignorable));
         }
         // Per character: the face each one is drawn from, as an index
         // into `faces`, and a substitute where no face has it.
@@ -1137,7 +1152,10 @@ impl FontStack {
         let mut out = String::with_capacity(text.len());
         let mut substituted = false;
         for c in text.chars() {
-            let (fi, ch) = if c.is_whitespace() || wanted.lookup_glyph_index(c) != 0 {
+            let (fi, ch) = if default_ignorable(c) {
+                substituted = true;
+                (0, blank(c))
+            } else if c.is_whitespace() || wanted.lookup_glyph_index(c) != 0 {
                 (0, c)
             } else if let Some((k, f)) = self.fallback_for(c) {
                 let id = 2 + k as u8;
@@ -2000,7 +2018,9 @@ impl ttf_parser::OutlineBuilder for OutlinePen<'_> {
 /// variation selector — Latin with its extensions and IPA, spacing
 /// modifiers, Greek and Cyrillic (less their combining marks), Armenian,
 /// Latin and Greek extended, general punctuation (less the zero-width,
-/// joiner and bidi controls), super/subscripts and currency, the symbol
+/// joiner and bidi controls, and since M99/T99.11 the word joiner and the
+/// invisible operators U+2060–U+2064, which the range had held although
+/// this list said it did not), super/subscripts and currency, the symbol
 /// and arrow blocks, kana (less the combining voicing marks), unified CJK
 /// ideographs and Hangul syllables. Anything else — Hebrew, Arabic, every
 /// Indic and South-East Asian script, combining marks, emoji and every
@@ -2014,7 +2034,7 @@ pub fn needs_shaping(text: &str) -> bool {
             || (0x48a..0x591).contains(&c)
             || (0x1e00..0x2000).contains(&c)
             || (0x2010..0x2028).contains(&c)
-            || (0x2030..0x2066).contains(&c)
+            || (0x2030..0x2060).contains(&c)
             || (0x2070..0x20d0).contains(&c)
             || (0x2100..0x2c00).contains(&c)
             || (0x3040..0x3099).contains(&c)
@@ -2032,9 +2052,13 @@ impl fulgurite_text::FaceSource for FontStack {
     /// (whitespace always), the other primary face, the first fallback
     /// face that has it, and otherwise the asked-for face with
     /// `substitute`'s character.
+    ///
+    /// A default-ignorable character is never substituted (M99/T99.11): it
+    /// goes to the asked-for face as itself, and the shaper draws it as
+    /// nothing whatever that face holds for it.
     fn face_for(&self, ch: char, weight: f32) -> (u8, char) {
         let (wanted, id) = self.face(weight);
-        if ch.is_whitespace() || wanted.lookup_glyph_index(ch) != 0 {
+        if ch.is_whitespace() || default_ignorable(ch) || wanted.lookup_glyph_index(ch) != 0 {
             return (id, ch);
         }
         let (other, oid) = self.other(weight);
@@ -2079,6 +2103,28 @@ impl fulgurite_text::FaceSource for FontStack {
             }
         })
     }
+}
+
+/// What a default-ignorable character is laid out as on fontdue's path —
+/// M99/T99.11 (`FontStack::prepare`): a control character, which fontdue
+/// gives no glyph and no advance. A tab for the two whose line-break class
+/// allows a break after them (the soft hyphen, BA, and the zero-width
+/// space, ZW), so a run still wraps there; NUL, which attaches to what is
+/// before it (UAX #14's CM, as most of the set is), for the rest.
+fn blank(c: char) -> char {
+    match c {
+        '\u{ad}' | '\u{200b}' => '\t',
+        _ => '\0',
+    }
+}
+
+/// `text` with every default-ignorable character [`blank`]ed, borrowed
+/// when it holds none (the steady state).
+fn blanked(text: &str, any: bool) -> Cow<'_, str> {
+    if !any {
+        return Cow::Borrowed(text);
+    }
+    Cow::Owned(text.chars().map(|c| if default_ignorable(c) { blank(c) } else { c }).collect())
 }
 
 /// What a character no face in the stack has is drawn as — the tofu

@@ -399,6 +399,12 @@ required-features = ["shaping", "fonts"]
 name = "line_ends"
 required-features = ["shaping", "fonts"]
 
+# M99/T99.11: every default-ignorable code point places nothing and takes
+# no width, Basic and Complex, on the pinned and the system stacks.
+[[test]]
+name = "default_ignorable"
+required-features = ["shaping", "fonts"]
+
 # M81/T81.5: caret, selection and hit test over bidi runs, on a stack in
 # Complex mode.
 [[test]]

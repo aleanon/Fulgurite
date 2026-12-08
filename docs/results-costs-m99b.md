@@ -36,6 +36,25 @@ document row. `tests/alloc_gate.rs`' text rows unchanged from the base
 the placement control's spread, per row. **If it fires**, the check moves
 behind an ASCII fast path.
 
+**Verdict: the kill rule holds.** Eight invocations a side, interleaved
+base / control / fix (`1c311c13`, the control a never-taken panic at the
+top of `prepare`, present in the binary), medians of each invocation's
+median, ns:
+
+| row | base | control | fix | larger spread | fix / base |
+|---|---:|---:|---:|---:|---:|
+| scene place, per run | 1,479.9 | 1,436.0 | 1,498.6 | 5.7% | 1.013 |
+| scene clusters, per run | 1,903.1 | 1,915.6 | 2,001.5 | 5.9% | 1.052 |
+| document 16 KB measure | 1,012,026.5 | 1,020,568.5 | 1,066,508.5 | 5.9% | 1.054 |
+
+Every row is inside the larger spread (the control's), the last two by
+under a point: one comparison a character below U+00AD is what the Basic
+path pays. The placement and cluster folds are equal on all three
+binaries (`ec10a0f045240000`, `065dae5b7a4f4606`): no glyph moved.
+`tests/alloc_gate.rs` (33 tests, `shaping,fonts`) is unchanged, its text
+rows at their exact counts. Firmware **+0 B** on all seven
+(`just firmware-delta 1c311c13`): no core measurer calls the predicate.
+
 ## K99.9 — a cluster is shaped in one face (R-n-text-2)
 
 **Arm.** `costs-m99b basic` (Basic's per-character path, the default) and

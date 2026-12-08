@@ -237,6 +237,9 @@ pub mod retain;
 pub mod repeat;
 pub mod style;
 pub mod text;
+// Generated Unicode tables (M99/T99.11, `scripts/gen_ucd.py`), read
+// through `text`'s predicates.
+mod ucd;
 pub mod widget;
 // A display list as build-independent bytes (M37/T37.0). Measured as the
 // hot-reload boundary and **not** used for it: the window's boundary is
