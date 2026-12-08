@@ -387,10 +387,7 @@ impl Fixture for Unwired {
 /// nearest author id, the action), each with the finding whose fix closes
 /// it. A miss or a refusal not here fails; an entry here that landed fails
 /// too, so a fix removes its entries.
-const KNOWN: &[(&str, &str, &str, &str)] = &[
-    ("catalogue", "MenuBar", "Increment", "R-n-close-6"),
-    ("catalogue", "MenuBar", "Decrement", "R-n-close-6"),
-];
+const KNOWN: &[(&str, &str, &str, &str)] = &[];
 
 /// What the gate counted over one fixture.
 #[derive(Default, Debug)]

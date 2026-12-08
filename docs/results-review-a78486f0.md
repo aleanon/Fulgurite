@@ -1005,3 +1005,16 @@ T99.7's gate. `crates/fulgurite-widgets/src/video.rs` (`Video::observe`,
   `on_link`: the video's SetValue left the time at "0:05 / 1:05", the
   track's Increment, Decrement and SetValue left it at 0.0769, and the
   link's Click was refused, each advertised to the platform.
+
+**R-n-close-6: a closed `MenuBar`'s Increment and Decrement move a title
+nothing publishes.** S3, confirmed, shown by T99.7's gate.
+`crates/fulgurite-widgets/src/menu.rs` (`MenuBar::observe`). Filed by
+T99.7 (3 of Q12's 10 for M99a).
+
+- **Claim.** M97/T97.7: a reader "steps the roving title as Right and Left
+  do". On a closed bar the step changed `title`, which is drawn only while
+  the bar has focus and was in no published field: the value stays the
+  title list, no title is selected, the bar has no active descendant.
+- **Showing.** The catalogue's two-title bar: Increment and Decrement each
+  answered handled, and the value ("File,Edit"), the selection and the
+  active descendant read the same before and after.

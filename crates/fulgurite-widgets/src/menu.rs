@@ -1341,6 +1341,7 @@ impl Node for MenuBar {
     /// bounds, expanded while its menu is open — so a reader meets each
     /// title where it is and the agent finds one by its row and text
     /// (`#bar > %0 ~=File`; the cell's id is `instance_id(bar, k, 0)`).
+    /// The roving title is selected and the bar's active descendant.
     /// The open menu speaks for itself as a `Menu`, named by the title
     /// that opened it (M98/T98.19), so `~=File` alone names both.
     fn observe(
@@ -1379,6 +1380,15 @@ impl Node for MenuBar {
             });
             c.set_expanded(self.menu.open && k == self.title);
             let cid = fulgurite::observe::accesskit::NodeId(fulgurite::observe::instance_id(id, k as u64, 0));
+            // **The roving title, published** (M99/T99.7, R-n-close-6): a
+            // reader's Increment and Decrement move it on a closed bar, as
+            // Left and Right do, and it was drawn only under focus and
+            // published nowhere, so the steps were silent. Selected, and
+            // the bar's active descendant, as a link's is (M96/T96.16).
+            if k == self.title {
+                c.set_selected(true);
+                node.set_active_descendant(cid);
+            }
             extra.push((cid, c));
             node.push_child(cid);
         }
