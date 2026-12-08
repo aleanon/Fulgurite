@@ -226,10 +226,10 @@ in the canvas's and the measurer's `ShapeScratch`
 | a changing label that needs the shaper but not bidi (`cafe` + U+0301 + a number), 50 full frames; 2.00 shaped runs a frame | **0 / 0** | 0 |
 | plain Latin (`PlainApp`), 50 full frames: 0 runs through the shaper since K81a's response | **0 / 0** | 0 |
 | a still right-to-left screen, 40 frames over the damage | **0 / 0** | 0 |
-| a changing right-to-left label, 40 frames over the damage: 80 runs ordered by `unicode_bidi` | **960 / 960** | = 80 × 12, what `BidiInfo::new` plus one `visual_runs` allocate for that string, counted in the test |
+| a changing right-to-left label, 40 frames over the damage: 80 runs ordered by `unicode_bidi` | **960 / 960** | = 80 × 12, what `BidiInfo::new` plus one `visual_runs` allocate for that string, counted in the test (re-read at M99/T99.12, which builds a `ParagraphBidiInfo` per paragraph instead: 40 runs × 10 = 400 / 400 on the test's current fixture) |
 
 **The file's one text budget** is the last row: a right-to-left run
-allocates exactly what `unicode_bidi` does for it — the `BidiInfo` and
+allocates exactly what `unicode_bidi` does for it — the `ParagraphBidiInfo` (a `BidiInfo` before M99/T99.12) and
 each line's `visual_runs` — and nothing else, per run the shaper lays
 out (`TextCounters::bidi`). **Reopen** with a bidi pass into caller-kept
 buffers (`unicode_bidi` has no such API in 0.3), which would make it 0.

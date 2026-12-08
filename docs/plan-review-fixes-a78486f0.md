@@ -1561,6 +1561,17 @@ before it was applied (B1's `program.rs:1925–1931`, B3's
   `a_disabled_control_advertises_no_action` (a button and a slider, both
   ways), where that injection is the plant.
 
+- **T99.12's paragraphs end at `ends_line`'s class-B members only** (LF,
+  CR, NEL, U+2029; a CRLF once), not at every character `ends_line`
+  names: VT, FF and U+2028 end a line inside a paragraph, as UAX #9 has
+  them, so a direction set before a line separator carries past it.
+  Each paragraph's levels are a `ParagraphBidiInfo` over its own text,
+  which reads no class B inside it as a split, so U+001C–U+001E break
+  nothing. A paragraph with no right-to-left character in a bidi text
+  builds no levels (all level 0, what none lay out). The allocation
+  gate's right-to-left row counts a `ParagraphBidiInfo` now: 10
+  allocations a run, where the base's `BidiInfo` cost 12.
+
 ## Appendix — every finding, its task and its status
 
 <!-- ledger:start -->

@@ -246,7 +246,7 @@ fulgurite = { path = "../fulgurite", features = ["reload"] }
 # changes between two builds.
 serde = { workspace = true, features = ["derive"] }
 # M81/T81.3: `tests/alloc_gate.rs` `mod complex` counts what one
-# `BidiInfo` costs, so a changing right-to-left label is held to exactly
+# `ParagraphBidiInfo` costs (M99/T99.12), so a changing right-to-left label is held to exactly
 # that. The version the text crate's shaper uses, so it is one crate.
 unicode-bidi = { workspace = true }
 

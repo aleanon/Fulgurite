@@ -59,7 +59,7 @@ pub use fulgurite::cx::LineIx;
 use fulgurite::desc::Size;
 use fulgurite::text::GlyphKey;
 use rustybuzz::{Direction, Script, ShapePlan, UnicodeBuffer};
-use unicode_bidi::{BidiClass, BidiInfo};
+use unicode_bidi::{BidiClass, ParagraphBidiInfo};
 use unicode_linebreak::BreakOpportunity;
 
 /// Where a [`Shaper`] gets its faces: which face draws a character, and
@@ -145,13 +145,13 @@ pub struct ShapedRun {
     /// and the Hebrew word is neither cluster's leading edge, so a
     /// selection's tint could not end there (`docs/plan-shaped-paint.md`,
     /// "What building found"). A run with no direction change — every
-    /// run that builds no `BidiInfo` — has none, so its list is
+    /// run that builds no `ParagraphBidiInfo` — has none, so its list is
     /// unchanged. A reader that wants one place per offset takes the
     /// last cluster with that byte.
     pub clusters: Vec<Cluster>,
     pub lines: Vec<ShapedLine>,
     /// Whether `unicode_bidi` ordered this run: some character has a
-    /// right-to-left bidi class. A run without one builds no `BidiInfo`
+    /// right-to-left bidi class. A run without one builds no `ParagraphBidiInfo`
     /// and allocates nothing for it; one with one allocates what
     /// `unicode_bidi` does, which M81/T81.3's allocation gate counts per
     /// run of this kind.
@@ -206,14 +206,13 @@ struct Unit {
     space: bool,
 }
 
-/// A paragraph's range and base direction.
+/// A paragraph's range.
 #[derive(Clone, Copy, Debug)]
 struct Para {
     start: usize,
     end: usize,
+    /// Its base direction; set once its bidi levels exist.
     rtl: bool,
-    /// Index into `BidiInfo::paragraphs`, when bidi ran.
-    index: usize,
 }
 
 /// One line's place in the run being built.
@@ -227,15 +226,16 @@ struct LineAt {
 /// A text shaper over a [`FaceSource`] — M81/T81.2
 /// (`docs/plan-shaped-paint.md`, "The shaper").
 ///
-/// Per paragraph: `unicode_bidi` levels, **skipped when no character
-/// has a right-to-left bidi class**, so a Latin run builds no
-/// `BidiInfo`; the paragraph split into runs of one direction and one
+/// Per paragraph (split by this crate at LF, CR, NEL and U+2029, a CRLF
+/// once, since M99/T99.12): `unicode_bidi` levels, **skipped when no
+/// character has a right-to-left bidi class**, so a Latin run builds no
+/// `ParagraphBidiInfo`; the paragraph split into runs of one direction and one
 /// face; each run shaped by rustybuzz in logical order, characters
 /// pushed one by one with their own byte offsets so a substitute keeps
 /// its source byte; greedy line breaking at UAX #14 opportunities
 /// (`unicode-linebreak`) within `max_w`, a word wider than `max_w`
 /// broken between its clusters; then each line reordered visually
-/// (`BidiInfo::visual_runs`, which applies the line-level rules).
+/// (`ParagraphBidiInfo::visual_runs`, which applies the line-level rules).
 ///
 /// It keeps one parsed `rustybuzz::Face` per face id, rustybuzz's shape
 /// plans per (face, direction, script), its `UnicodeBuffer`, and its
@@ -278,6 +278,15 @@ fn rtl_class(c: char) -> bool {
 /// `crates/fulgurite-shell/tests/line_ends.rs` holds the two equal.
 fn line_separator(c: char) -> bool {
     fulgurite::text::ends_line(c)
+}
+
+/// A character after which a new bidi paragraph starts: one that ends a
+/// line ([`line_separator`]) and is bidi class B — LF, CR, NEL and U+2029
+/// (M99/T99.12). U+001C–U+001E are class B and end no line, so they split
+/// nothing; VT, FF and U+2028 end a line and are not B, so they break a
+/// line inside a paragraph.
+fn paragraph_separator(c: char) -> bool {
+    line_separator(c) && unicode_bidi::bidi_class(c) == BidiClass::B
 }
 
 impl Shaper {
@@ -336,17 +345,37 @@ impl Shaper {
         let wrap = max_w.is_finite() && max_w > 0.0;
 
         // Bidi only when something can be right to left: a Latin run
-        // builds no `BidiInfo` and allocates nothing for it.
-        let bidi = if text.chars().any(rtl_class) { Some(BidiInfo::new(text, None)) } else { None };
-        out.bidi = bidi.is_some();
+        // builds no bidi levels and allocates nothing for them.
+        let bidi = text.chars().any(rtl_class);
+        out.bidi = bidi;
         self.paras.clear();
-        match &bidi {
-            Some(info) => {
-                for (index, p) in info.paragraphs.iter().enumerate() {
-                    self.paras.push(Para { start: p.range.start, end: p.range.end, rtl: p.level.is_rtl(), index });
+        if bidi {
+            // **Paragraphs are this crate's, not `unicode_bidi`'s** —
+            // M99/T99.12, R-n-text-5. Bidi's own split (class B) ends a
+            // paragraph after a CR and again after the LF of a CRLF, so
+            // `\r\n` with an RTL character anywhere was two breaks, and
+            // after U+001C–U+001E, which no measurer breaks a line at. A
+            // paragraph ends at a character that both ends a line
+            // ([`fulgurite::text::ends_line`]) and separates bidi
+            // paragraphs (LF, CR, NEL, U+2029), a CRLF once; each gets
+            // its own levels ([`ParagraphBidiInfo`], which reads no class
+            // B inside it as a split). VT, FF and U+2028 end a line
+            // inside a paragraph, as UAX #9 has them.
+            let mut start = 0usize;
+            let mut chars = text.char_indices().peekable();
+            while let Some((i, c)) = chars.next() {
+                if !paragraph_separator(c) || (c == '\r' && chars.peek().is_some_and(|&(_, n)| n == '\n')) {
+                    continue;
                 }
+                let end = i + c.len_utf8();
+                self.paras.push(Para { start, end, rtl: false });
+                start = end;
             }
-            None => self.paras.push(Para { start: 0, end: text.len(), rtl: false, index: 0 }),
+            if start < text.len() || self.paras.is_empty() {
+                self.paras.push(Para { start, end: text.len(), rtl: false });
+            }
+        } else {
+            self.paras.push(Para { start: 0, end: text.len(), rtl: false });
         }
 
         // Break opportunities for the whole text, (byte, mandatory), in
@@ -361,10 +390,15 @@ impl Shaper {
         let mut closing = core::mem::take(&mut self.closing);
         closing.clear();
         for pi in 0..self.paras.len() {
-            let para = self.paras[pi];
+            let mut para = self.paras[pi];
+            let slice = &text[para.start..para.end];
+            // A paragraph with nothing right to left in a bidi text is
+            // all level 0, which is what no levels at all lay out.
+            let info = (bidi && slice.chars().any(rtl_class)).then(|| ParagraphBidiInfo::new(slice, None));
+            para.rtl = info.as_ref().is_some_and(|i| i.paragraph_level.is_rtl());
             last_rtl = para.rtl;
-            self.shape_paragraph(src, text, px, weight, para, bidi.as_ref());
-            self.break_and_place(px, wrap, max_w, para, bidi.as_ref(), &mut line, out, &mut closing);
+            self.shape_paragraph(src, text, px, weight, para, info.as_ref());
+            self.break_and_place(px, wrap, max_w, para, info.as_ref(), &mut line, out, &mut closing);
         }
 
         // Clusters arrive per line in visual order; the contract is
@@ -416,14 +450,14 @@ impl Shaper {
         px: f32,
         weight: f32,
         para: Para,
-        bidi: Option<&BidiInfo<'_>>,
+        bidi: Option<&ParagraphBidiInfo<'_>>,
     ) {
         self.logical.clear();
         self.units.clear();
         let mut run: Option<(usize, bool, u8)> = None;
         for (off, ch) in text[para.start..para.end].char_indices() {
             let byte = para.start + off;
-            let rtl = bidi.is_some_and(|b| b.levels[byte].is_rtl());
+            let rtl = bidi.is_some_and(|b| b.levels[off].is_rtl());
             let face = self.face_of(src, ch, weight).0;
             match run {
                 Some((s, r, f)) if r != rtl || f != face => {
@@ -544,7 +578,7 @@ impl Shaper {
         wrap: bool,
         max_w: f32,
         para: Para,
-        bidi: Option<&BidiInfo<'_>>,
+        bidi: Option<&ParagraphBidiInfo<'_>>,
         line: &mut LineIx,
         out: &mut ShapedRun,
         closing: &mut Vec<Cluster>,
@@ -603,7 +637,7 @@ impl Shaper {
         px: f32,
         at: LineAt,
         para: Para,
-        bidi: Option<&BidiInfo<'_>>,
+        bidi: Option<&ParagraphBidiInfo<'_>>,
         out: &mut ShapedRun,
         closing: &mut Vec<Cluster>,
     ) {
@@ -637,9 +671,13 @@ impl Shaper {
         };
         match bidi {
             Some(info) => {
-                let (levels, runs) = info.visual_runs(&info.paragraphs[para.index], lb..le);
+                // The paragraph's own offsets: its levels start at its
+                // first byte.
+                let ps = para.start;
+                let (levels, runs) = info.visual_runs(lb - ps..le - ps);
                 for r in runs {
-                    let rtl = levels[r.start].is_rtl();
+                    let r = r.start + ps..r.end + ps;
+                    let rtl = levels[r.start - ps].is_rtl();
                     // The line's units are in rising byte order (logical
                     // order), so the run's units are the slice between two
                     // bisections: linear in the line, where a `filter` and
@@ -668,7 +706,7 @@ impl Shaper {
                     let k = start + b - 1;
                     let next = if k + 1 < end {
                         let b = self.units[k + 1].byte as usize;
-                        (levels[b].is_rtl() != rtl).then_some(b as u32)
+                        (levels[b - ps].is_rtl() != rtl).then_some(b as u32)
                     } else if end == self.units.len() && rtl != para.rtl {
                         Some(para.end as u32)
                     } else {

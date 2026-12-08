@@ -64,6 +64,24 @@ fn baked() -> BakedFace {
 
 #[test]
 fn every_measurer_breaks_a_line_at_the_predicates_set_and_only_there() {
+    sweep("");
+}
+
+/// **The same set with a right-to-left character present** — M99/T99.12
+/// (`docs/plan-review-fixes-a78486f0.md`, R-n-text-5). An RTL character
+/// makes the shaper build bidi levels, and bidi has its own paragraph
+/// separators (class B: LF, CR, U+001C–U+001E, NEL, U+2029). Paragraphs
+/// were taken from those, so `\r\n` was two paragraphs (two breaks) and
+/// U+001C–U+001E broke a line no other measurer breaks. Every BMP scalar
+/// again, each after a Hebrew letter, on all four measurers, held to the
+/// left-to-right run's set.
+#[test]
+fn with_a_right_to_left_character_every_measurer_breaks_at_the_same_set() {
+    sweep("\u{5d0}");
+}
+
+/// The sweep, each string `prefix`, `a`, the scalar, `a`.
+fn sweep(prefix: &str) {
     let bytes = pinned::bytes();
     let mut basic = FontMetrics::new(FontStack::from_static(bytes, None).expect("the pinned face parses"));
     let mut complex =
@@ -80,6 +98,7 @@ fn every_measurer_breaks_a_line_at_the_predicates_set_and_only_there() {
         let mut buf = String::new();
         for c in (0..=0xFFFFu32).filter_map(char::from_u32) {
             buf.clear();
+            buf.push_str(prefix);
             buf.push('a');
             buf.push(c);
             buf.push('a');
@@ -88,11 +107,11 @@ fn every_measurer_breaks_a_line_at_the_predicates_set_and_only_there() {
                 broke.push(c);
             }
         }
-        let crlf = breaks(m, clusters, "a\r\na");
+        let crlf = breaks(m, clusters, &format!("{prefix}a\r\na"));
         let extra: Vec<String> = broke.iter().filter(|c| !want.contains(c)).map(|c| format!("U+{:04X}", *c as u32)).collect();
         let missing: Vec<String> = want.iter().filter(|c| !broke.contains(c)).map(|c| format!("U+{:04X}", *c as u32)).collect();
         println!(
-            "{name:<8} shaped {shaped} scalars; breaks at {} (want {}); not named {extra:?}; named, no break {missing:?}; \"a\\r\\na\" breaks {crlf} (want 1)",
+            "{name:<8} prefix {prefix:?} shaped {shaped} scalars; breaks at {} (want {}); not named {extra:?}; named, no break {missing:?}; \"a\\r\\na\" breaks {crlf} (want 1)",
             broke.len(),
             want.len()
         );

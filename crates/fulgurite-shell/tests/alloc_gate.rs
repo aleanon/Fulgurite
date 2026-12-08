@@ -2332,12 +2332,12 @@ fn lock(m: &'static std::sync::Mutex<()>) -> std::sync::MutexGuard<'static, ()> 
 ///
 /// - a changing left-to-right label that needs the shaper (a combining
 ///   mark), full redraws: **0** (no right-to-left character, so no
-///   `BidiInfo` is built); and plain Latin, which since K81a's response
+///   `ParagraphBidiInfo` is built); and plain Latin, which since K81a's response
 ///   never reaches the shaper: **0**, through fontdue;
 /// - a still right-to-left screen, drawn over its damage: **0**;
 /// - a changing right-to-left label, drawn over its damage: exactly what
 ///   `unicode_bidi` allocates for each run the shaper laid out — one
-///   `BidiInfo` and one `visual_runs` per line, counted here by calling
+///   `ParagraphBidiInfo` and one `visual_runs` per line, counted here by calling
 ///   them on the same strings — and nothing else. The file's one text
 ///   budget, with its reopen condition in the results doc: a bidi pass
 ///   into caller-kept buffers would make it 0.
@@ -2498,11 +2498,12 @@ mod complex {
     const VALUES: [&str; 2] = ["\u{5e9}\u{5dc}\u{5d5}\u{5dd} \u{5e2}\u{5d5}\u{5dc}\u{5dd}", "\u{5e2}\u{5d5}\u{5dc}\u{5dd} \u{5e9}\u{5dc}\u{5d5}\u{5dd}"];
 
     /// What `unicode_bidi` allocates for one single-line run of `text`, as
-    /// the shaper calls it: one `BidiInfo`, one `visual_runs`.
+    /// the shaper calls it: one `ParagraphBidiInfo` per paragraph (since
+    /// M99/T99.12 the shaper splits paragraphs itself), one `visual_runs`.
     fn bidi_allocs(text: &str) -> usize {
         let a = counters().0;
-        let info = unicode_bidi::BidiInfo::new(text, None);
-        let runs = info.visual_runs(&info.paragraphs[0], 0..text.len());
+        let info = unicode_bidi::ParagraphBidiInfo::new(text, None);
+        let runs = info.visual_runs(0..text.len());
         let n = counters().0 - a;
         drop((runs, info));
         n
