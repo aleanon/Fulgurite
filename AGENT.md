@@ -1557,6 +1557,24 @@ found" section rather than silently replacing itself.
   - **Questions Q1–Q13 DECIDED 2026-12-08, all as recommended** (§4).
     `python3 scripts/check_review_ledger.py m99` holds its ledger.
   - **Base: `7bbd0fbe`**, M98's last close (Q11; K2's milestone base).
+  - **M99d and M99a DONE 2026-12-08: `just ci-verify 2e1a250b` green** (39
+    steps, 0 failed, 0 skipped) on its first run, one record for both. M99d:
+    `check_static_plants` reads recipes from just's graph, the selftest
+    runner refuses a plant whose EXPECT its green output matches, retired
+    claims are read in every comment form, a GIF's frames and times are
+    charged and summed honestly, and a wheel compares the offset in use.
+    M99a: every pixel a step changes is inside the agent's damage
+    (`damage_covers.rs`, 869 members red at the base), a container signs
+    its own paint, damage is ink and the focus ring a change; `TestApp`'s
+    agent sees every frame, scroll into view is the framework's reveal, a
+    recording keeps every step; every action the platform tree advertises
+    lands on its node (82 of 82), and a disabled node advertises none.
+    T99.1 signs a container through an observe-only `Painter::elides_children`
+    rather than Q13's required `Node` hook (0 B on every firmware), flagged
+    for the owner. Filed R-n-close-1..6. API breaks: `AgentHost::frame_to`
+    (required), `TreeMut::of_root` and `Journal::record` take the ring,
+    `pass::reveal` takes a rect, `scrollIntoView` answers `moved`, a
+    recording's header carries the palette.
 
 Unsequenced: ~~`docs/plan-harness.md`.~~ — **M12 DONE 2026-09-20.**
 T12.3 and T12.4 landed 2026-09-04; T12.1 (a locator and expectation API,

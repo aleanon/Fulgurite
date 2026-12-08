@@ -11,6 +11,11 @@
 > one applied in place, none rejected (§6).** **Q1–Q13 were DECIDED
 > 2026-12-08 by the owner, all as recommended** (§4). Nothing is built;
 > M99 starts after M98's last close (Q11): **`7bbd0fbe`**, `just ci-verify` green 2026-12-07, its K2 base.
+>
+> **M99d and M99a DONE 2026-12-08: `just ci-verify 2e1a250b` green** (39
+> steps, 0 failed, 0 skipped), one record for both; R-n-close-1..6 filed.
+> T99.1 departs from Q13 (§7), flagged for the owner. M99b and M99c are
+> open.
 
 ## 0. Where it stands
 
