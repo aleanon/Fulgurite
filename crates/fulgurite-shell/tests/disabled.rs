@@ -121,6 +121,58 @@ fn a_disabled_button_does_not_advertise_focus() {
     }
 }
 
+/// **A disabled control advertises no action at all** — M99/T99.8
+/// (R-n-shell-3, Q6 (a)). Dispatch refuses every action on a disabled
+/// node (`pass::disabled_at`), and only `Focus` was taken off, so a
+/// disabled button still offered `Click` and a disabled slider
+/// `Increment`, `Decrement` and `SetValue`, each refused when the
+/// platform asked. Both ways, each control disabled by its own rule under
+/// an enabled parent: enabled, the actions are there.
+#[cfg(feature = "a11y")]
+#[test]
+fn a_disabled_control_advertises_no_action() {
+    use fulgurite::observe::accesskit::{Action as Ak, NodeId};
+    #[derive(StaticTree, Default)]
+    #[widget(row, spacing = 20.0)]
+    struct SUi {
+        #[widget_id("press")]
+        press: Button<SApp>,
+        #[widget_id("level")]
+        level: fulgurite_widgets::Slider<SApp>,
+    }
+    #[derive(DeriveApp, Default)]
+    struct SApp {
+        #[tree]
+        ui: SUi,
+    }
+    const ALL: [Ak; 7] = [Ak::Click, Ak::Focus, Ak::Increment, Ak::Decrement, Ak::SetValue, Ak::Expand, Ak::ScrollDown];
+    for disabled in [false, true] {
+        let mut app = SApp::default();
+        app.ui.press.label = "Press";
+        app.ui.press.on_click = Some(|_: &mut SApp, _: &EventCtx| {});
+        app.ui.level = fulgurite_widgets::Slider::with_value(0.5);
+        app.ui.level.on_change = Some(|_: &mut SApp, _: &EventCtx| {});
+        let mut h: Host<SApp> = Host::new(app, 400, 100);
+        static OFF: [Rule; 2] = [Rule::new(Selector::Id("press"), Patch::new().disabled(true)), Rule::new(Selector::Id("level"), Patch::new().disabled(true))];
+        let sheet: &'static [Rule] = if disabled { &OFF } else { &[] };
+        h.set_stylesheet(sheet);
+        h.pump();
+        let tree = h.accessibility_tree("disabled");
+        for (wid, want) in [("press", &[Ak::Click, Ak::Focus][..]), ("level", &[Ak::Increment, Ak::Decrement, Ak::SetValue, Ak::Focus][..])] {
+            let i = fulgurite::style::index_of_wid(<SUi as fulgurite::Widget>::SUB_TABLE, wid).unwrap();
+            let (_, n) = tree.nodes.iter().find(|(id, _)| *id == NodeId(i as u64 + 1)).expect("in the tree");
+            let has: Vec<Ak> = ALL.iter().copied().filter(|a| n.supports_action(*a)).collect();
+            println!("disabled={disabled}: #{wid} is_disabled={}, advertises {has:?}", n.is_disabled());
+            assert_eq!(n.is_disabled(), disabled, "setup: #{wid}'s disabled flag is not what the sheet set");
+            if disabled {
+                assert!(has.is_empty(), "a disabled #{wid} advertises {has:?}");
+            } else {
+                assert!(want.iter().all(|a| has.contains(a)), "an enabled #{wid} advertises {has:?}, want {want:?}");
+            }
+        }
+    }
+}
+
 // --- a control inside a disabled container: M91, R-l-2 -------------------
 // Only the `a11y` and `agent` tests below use this fixture, so it is
 // compiled with them: a build with neither (`just simd`, `just threads`) ran

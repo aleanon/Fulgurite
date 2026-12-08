@@ -383,6 +383,29 @@ impl Fixture for Unwired {
     }
 }
 
+/// **The catalogue disabled at its root** — M99/T99.8, R-n-shell-3 (Q6
+/// (a)): every node disabled by the root's rule (`Kind("Ui")`). Dispatch
+/// refuses every action on a disabled node and below it
+/// (`pass::disabled_at`), so the platform must be offered none: the
+/// gate's count of advertised actions is bounded at 0 here. A node
+/// disabled by its own rule under an enabled parent is `disabled.rs`'s
+/// case: disabling every node (`Any`) here could not show it, since each
+/// node is then also under a disabled parent (an injection keeping the
+/// self-disabled node's actions left that fixture green).
+struct DisabledUnder;
+impl Fixture for DisabledUnder {
+    type A = catalogue::CatApp;
+    const NAME: &'static str = "disabled-under";
+    const W: u32 = 800;
+    const H: u32 = 6000;
+    fn session(&self) -> Local<catalogue::CatApp, Crashing> {
+        session(catalogue::CatApp { ui: catalogue::build() }, {
+            static SHEET: [Rule; 1] = [Rule::new(Selector::Kind("Ui"), Patch::new().disabled(true))];
+            &SHEET
+        }, Self::W, Self::H)
+    }
+}
+
 /// **The members found red when the gate was written** (fixture, the
 /// nearest author id, the action), each with the finding whose fix closes
 /// it. A miss or a refusal not here fails; an entry here that landed fails
@@ -394,6 +417,8 @@ const KNOWN: &[(&str, &str, &str, &str)] = &[];
 struct Tally {
     nodes: usize,
     hidden: usize,
+    /// Shown nodes announced disabled.
+    disabled: usize,
     undecodable: usize,
     actions: usize,
     landed: usize,
@@ -552,6 +577,7 @@ fn sweep<F: Fixture>(f: &F) -> Tally {
             t.hidden += 1;
             continue;
         }
+        t.disabled += usize::from(n.is_disabled());
         let owner = if id & (1 << 63) == 0 {
             Some(*id as usize - 1)
         } else {
@@ -623,8 +649,19 @@ fn sweep<F: Fixture>(f: &F) -> Tally {
 #[test]
 fn every_advertised_action_lands_on_its_node() {
     let (cat, rows, unwired) = (sweep(&Catalogue), sweep(&Rows), sweep(&Unwired));
+    let off_under = sweep(&DisabledUnder);
     let mut bad = Vec::new();
-    for (name, t) in [("catalogue", &cat), ("rows", &rows), ("unwired", &unwired)] {
+    {
+        let (name, t) = ("disabled-under", &off_under);
+        println!("{name}: nodes {}, disabled {} (bound {}), actions advertised {} (bound 0)", t.nodes, t.disabled, t.nodes - t.hidden, t.actions);
+        if t.disabled < t.nodes - t.hidden {
+            bad.push(format!("setup: {name}: {} of {} shown nodes are disabled", t.disabled, t.nodes - t.hidden));
+        }
+        if t.actions > 0 {
+            bad.push(format!("{name}: {} action(s) advertised on disabled nodes", t.actions));
+        }
+    }
+    for (name, t) in [("catalogue", &cat), ("rows", &rows), ("unwired", &unwired), ("disabled-under", &off_under)] {
         println!(
             "{name}: nodes {}, hidden {} (not in the domain), undecodable {} (bound 0), actions {}, landed {}, refused {} (bound 0), missed {} (bound 0)",
             t.nodes,

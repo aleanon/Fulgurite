@@ -132,8 +132,14 @@ pub fn emit_root(
 }
 
 /// **A disabled node's subtree is disabled** (M91, R-l-2), applied to a
-/// whole emitted tree: every descendant is marked disabled and loses
-/// `Focus`, as dispatch refuses it (`pass::disabled_at`).
+/// whole emitted tree: every descendant is marked disabled, and the node
+/// and every descendant lose **every** action, as dispatch refuses every
+/// action on them, `ScrollPage` included (`pass::disabled_at`;
+/// M99/T99.8, R-n-shell-3, Q6 (a)). Only `Focus` went until M99, so a
+/// disabled button still offered Click and a disabled slider Increment,
+/// and the platform was refused each. Here and not in [`emit_node`]
+/// because a widget's `observe` adds its actions after `emit_node` marks
+/// the node.
 ///
 /// A pass over the finished tree, not a flag in [`emit_node`], because
 /// the static walks hand each field its *own* table and state slice: a
@@ -149,6 +155,9 @@ fn inherit_disabled(nodes: &mut [(NodeId, AkNode)]) {
     by_id.sort_unstable();
     let mut stack: Vec<usize> =
         nodes.iter().enumerate().filter(|(_, (_, n))| n.is_disabled()).map(|(k, _)| k).collect();
+    for &k in &stack {
+        nodes[k].1.clear_actions();
+    }
     let mut kids: Vec<NodeId> = Vec::new();
     while let Some(k) = stack.pop() {
         kids.clear();
@@ -157,7 +166,7 @@ fn inherit_disabled(nodes: &mut [(NodeId, AkNode)]) {
             let Ok(p) = by_id.binary_search_by_key(&c.0, |e| e.0) else { continue };
             let j = by_id[p].1;
             let n = &mut nodes[j].1;
-            n.remove_action(accesskit::Action::Focus);
+            n.clear_actions();
             if !n.is_disabled() {
                 n.set_disabled();
                 stack.push(j);

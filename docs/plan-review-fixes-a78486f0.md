@@ -1547,6 +1547,15 @@ before it was applied (B1's `program.rs:1925–1931`, B3's
   runs. That judge is the plan's, and is a limit for any widget that
   consumes an activation it cannot serve.
 
+- **T99.8's catalogue leg disables the root** (`Kind("Ui")`), not every
+  node: a catalogue with every node disabled (`Any`) read 45 actions
+  advertised before the fix, as the root-only one did, but stayed green
+  under an injection that kept a self-disabled node's actions, since each
+  node there is also under a disabled parent. The self case, a control
+  disabled by its own rule under an enabled row, is `disabled.rs`'s
+  `a_disabled_control_advertises_no_action` (a button and a slider, both
+  ways), where that injection is the plant.
+
 ## Appendix — every finding, its task and its status
 
 <!-- ledger:start -->
