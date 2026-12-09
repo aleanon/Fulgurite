@@ -42,9 +42,11 @@ fn laid(sheet: &'static [Rule]) -> Host<App> {
     h
 }
 
-/// Each widget's node width, line count and the spans placed past its
+/// One widget's name, node width, line count and the spans placed past its
 /// content width.
-fn over(h: &Host<App>) -> Vec<(&'static str, f32, usize, Vec<(String, f32)>)> {
+type Reading = (&'static str, f32, usize, Vec<(String, f32)>);
+
+fn over(h: &Host<App>) -> Vec<Reading> {
     let table = <Ui as Widget>::SUB_TABLE;
     let mut out = Vec::new();
     for (name, wid, r) in [("RichText", "rt", &h.app.ui.rt), ("Markdown", "md", h.app.ui.md.rich())] {
