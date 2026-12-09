@@ -1,0 +1,4 @@
+// expect: 1
+fn probe(v: &[(&str, u8)]) {
+    let _: Vec<_> = v.iter().map(|p| p).map(__TY__::__NAME__).collect();
+}

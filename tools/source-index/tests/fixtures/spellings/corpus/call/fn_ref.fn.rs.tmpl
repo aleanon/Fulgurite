@@ -1,0 +1,4 @@
+// expect: 1
+fn probe(v: &[u8]) {
+    let _: Vec<_> = v.iter().map(__PATH__).collect();
+}

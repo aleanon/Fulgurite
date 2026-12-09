@@ -1,0 +1,5 @@
+// expect: 1
+#[cfg(feature = "test-hooks")]
+fn probe(s: &str) {
+    let _ = { __SITE__ };
+}

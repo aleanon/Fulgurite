@@ -518,3 +518,17 @@ Take a measurement round: `just compare`, `compare-embedded`, `just consumers`, 
 
 Defects found while building or closing the fixes are filed here as
 `R-o-close-<n>`, each with a ledger row in the plan's appendix.
+
+**R-o-close-1: `frame_take` does not see a buffer in a tuple struct
+taken.** S3, confirmed, shown by T100.11's corpus (`field.tuple`: 0 sites
+for `Vec`, `VecDeque` and `String`, against 1 for the five other field
+spellings). `tools/source-index/src/scans/frame_take.rs`, `Body::type_of`.
+Filed by T100.11 (M100b, 1 of Q9's 10).
+
+- **Claim.** A buffer place is a field "reached as `self.f`, `p.f` or
+  deeper (each step's struct read from the index)". `type_of` answers only
+  a named member (`syn::Member::Named`), so `core::mem::take(&mut
+  self.0)` on `struct Probe(Vec<u8>)` is not a take of a declared buffer,
+  and a kept buffer in a tuple struct can be freed every frame with the
+  scan green. The index records a tuple field under its position (`"0"`),
+  so the type is there to read.

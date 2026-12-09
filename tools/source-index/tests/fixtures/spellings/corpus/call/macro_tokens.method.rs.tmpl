@@ -1,0 +1,4 @@
+// expect: 1
+fn probe(x: &__RECV__, y: &__RECV__) {
+    probe_macro!(x => x.__NAME__(y));
+}

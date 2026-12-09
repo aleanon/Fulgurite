@@ -1,0 +1,7 @@
+// expect: 0
+#[cfg(test)]
+mod tests;
+// file: tests.rs
+fn probe(s: &str) {
+    let _ = { __SITE__ };
+}

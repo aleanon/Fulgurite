@@ -1,0 +1,6 @@
+// expect: 1
+use __PATH__ as renamed;
+
+fn probe(a: u8) {
+    let _ = renamed(a);
+}

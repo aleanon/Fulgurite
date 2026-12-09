@@ -1,0 +1,4 @@
+// expect: 1
+fn probe(a: u8) {
+    probe_macro!(a => __PATH__(a));
+}

@@ -1,0 +1,4 @@
+// expect: 1
+fn probe(v: &[&__RECV__]) {
+    let _: Vec<_> = v.iter().copied().map(__RPATH__::__NAME__).collect();
+}

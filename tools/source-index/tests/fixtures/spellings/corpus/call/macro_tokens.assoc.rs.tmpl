@@ -1,0 +1,4 @@
+// expect: 1
+fn probe(a: &str) {
+    probe_macro!(a => __TY__::__NAME__(a, b));
+}

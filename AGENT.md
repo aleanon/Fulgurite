@@ -1929,5 +1929,12 @@ one parsed index of the source,
 `just check` and `just ci` include; their plants are the `build` tier's,
 `check_static_plants.sh` holds `scans:` (and both recipes' dependencies)
 to them as it does `static:`, and each scan's header says what the index
-cannot see. The first three read `book/src/*.md` as well as `docs/*.md`,
+cannot see. **Since M100/T100.11 a scan's logic is the index crate's
+(`src/scans/`), and `tests/corpus.rs` holds every scan to one spelling
+corpus** (`tests/fixtures/spellings/corpus/`: a call, a take, a literal, a
+code region and a field declaration, each in every spelling R7 and R9
+found, instantiated with the scan's own targets): each spelling is
+classified to its exact site count or named in the scan's header as
+`// cannot-see: <role>.<spelling>`. **A new spelling is added to the
+corpus, never to one scan.** The first three read `book/src/*.md` as well as `docs/*.md`,
 from 2026-09-10.

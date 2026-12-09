@@ -1,0 +1,4 @@
+// expect: 1
+fn probe(x: &__RECV__, y: &__RECV__) {
+    assert!(x.__NAME__(y), "a call inside a macro");
+}

@@ -21,11 +21,30 @@
 //!   default ([`FnDef`]), with whether it is `#[must_use]`;
 //! - every call site, by resolved path or by method name, **inside macro
 //!   invocations too** where the tokens parse as expressions (`assert!`,
-//!   `matches!`, `vec!`, `format!`'s arguments) ([`Call`]);
+//!   `matches!`, `vec!`, `format!`'s arguments) ([`Call`]), a qualified
+//!   self's type put in front (`<str>::len` -> `str::len`);
+//! - every function **named by value** outside a call's function position
+//!   (`map(char::to_lowercase)`), in a list of its own ([`Index::refs`],
+//!   M100/T100.11), so a scan that reads calls without filtering on kind
+//!   reads what it read;
 //! - every struct and its fields' declared types, and every `type` alias,
 //!   so a field typed through an alias resolves ([`Index::type_name`]);
 //! - every identifier in each function, macro tokens included
-//!   ([`FnDef::idents`]).
+//!   ([`FnDef::idents`]);
+//! - the `cfg` that holds for a whole file ([`File::cfg`]): its own inner
+//!   `#![cfg]`, and the `cfg` of an out-of-line `mod x;` that names it
+//!   (`#[cfg(test)] mod tests;` makes `tests.rs` test code), M100/T100.11.
+//!
+//! # The scans
+//!
+//! Every structural scan's site logic is in [`scans`], one module per
+//! scan, and its test file (`tests/<name>.rs`) keeps its header and its
+//! judgement. `tests/corpus.rs` holds every scan that reads a role (a call,
+//! a take, a literal, a code region, a field declaration) to one corpus of
+//! spellings, `tests/fixtures/spellings/corpus/`, instantiated with the
+//! scan's own targets: each spelling classified, or named in the scan's
+//! header as `// cannot-see: <role>.<spelling>` (M100/T100.11, rule 24). A
+//! new spelling is added to the corpus, never to one scan.
 //!
 //! # What it cannot see
 //!
@@ -33,6 +52,11 @@
 //! here, in each scan's header, and asserted by `tests/index.rs`, which
 //! holds fixtures the index must report as **unseen** ([`Index::unseen`]):
 //!
+//! - **a call inside macro tokens that do not parse as expressions**
+//!   (`m!(a => f(a))`): a macro's arguments are read as an expression list,
+//!   or one expression and the rest; the corpus's `call.macro_tokens`;
+//! - **a function named by its bare name** (`map(fold)` of a function in
+//!   the same module): [`Index::refs`] cannot tell it from a binding;
 //! - **items a `macro_rules!` emits** with metavariable types
 //!   (`stateless!`, `no_handlers!`, `leaf_common!` emitting `place` inside a
 //!   `Node` impl): a macro's body is tokens, not items;
@@ -60,6 +84,8 @@ use quote::ToTokens;
 use syn::punctuated::Punctuated;
 use syn::visit::{self, Visit};
 
+pub mod scans;
+
 /// The 1-based line a span starts on.
 pub fn line(span: Span) -> usize {
     span.start().line
@@ -73,6 +99,11 @@ pub struct File {
     /// Every `use` in the file, alias to full path (`tint` ->
     /// `crate::caret::spans`; a plain `use a::b` maps `b` to `a::b`).
     pub renames: BTreeMap<String, Vec<String>>,
+    /// The `cfg` attributes that hold for the whole file (M100/T100.11):
+    /// its own inner `#![cfg(..)]`, and the outer `cfg` of every `mod x;`
+    /// that names it, transitively (`#[cfg(test)] mod tests;` makes
+    /// `tests.rs` test code). Empty for a file no indexed `mod` names.
+    pub cfg: Vec<syn::Attribute>,
 }
 
 /// An `impl` block.
@@ -168,6 +199,8 @@ pub enum CallKind {
     Method,
     /// `a::b::name(..)`, `name(..)`, `Trait::name(&mut x, ..)` (UFCS).
     Path,
+    /// `a::b::name` named by value, not called ([`Index::refs`]).
+    Ref,
 }
 
 /// A call site.
@@ -245,18 +278,22 @@ impl File {
 impl Index {
     /// Every `.rs` under every `crates/*/src`, recursively.
     pub fn workspace() -> Index {
-        let root = workspace_root();
+        Index::workspace_at(&workspace_root())
+    }
+
+    /// Every `.rs` under every `crates/*/src` of the tree at `root`.
+    pub fn workspace_at(root: &Path) -> Index {
         let mut dirs: Vec<String> = Vec::new();
         let mut crates: Vec<PathBuf> =
             std::fs::read_dir(root.join("crates")).expect("crates/").flatten().map(|e| e.path()).collect();
         crates.sort();
         for c in crates {
             if c.join("src").is_dir() {
-                dirs.push(format!("{}/src", c.strip_prefix(&root).unwrap().display()));
+                dirs.push(format!("{}/src", c.strip_prefix(root).unwrap().display()));
             }
         }
         let dirs: Vec<&str> = dirs.iter().map(String::as_str).collect();
-        Index::of_dirs(&root, &dirs)
+        Index::of_dirs(root, &dirs)
     }
 
     /// Every `.rs` under each of `dirs` (relative to `root`), recursively.
@@ -286,10 +323,76 @@ impl Index {
                 let mut renames = BTreeMap::new();
                 let mut u = Uses(&mut renames);
                 u.visit_file(&ast);
-                File { path, ast, renames }
+                let cfg = ast.attrs.iter().filter(|a| a.path().is_ident("cfg")).cloned().collect();
+                File { path, ast, renames, cfg }
             })
             .collect();
-        Index { root: root.to_path_buf(), files }
+        let mut ix = Index { root: root.to_path_buf(), files };
+        ix.inherit_mod_cfg();
+        ix
+    }
+
+    /// Carries each out-of-line `mod x;`'s `cfg` into the file it names
+    /// (`x.rs` or `x/mod.rs` beside the declaring module, or its
+    /// `#[path]`), to a fixed point, so a file reached through
+    /// `#[cfg(test)] mod tests;` is known as test code.
+    fn inherit_mod_cfg(&mut self) {
+        fn decls(items: &[syn::Item], dir: &str, out: &mut Vec<(String, Vec<syn::Attribute>)>) {
+            for it in items {
+                let syn::Item::Mod(m) = it else { continue };
+                let cfg: Vec<syn::Attribute> = m.attrs.iter().filter(|a| a.path().is_ident("cfg")).cloned().collect();
+                let name = m.ident.to_string();
+                match &m.content {
+                    Some((_, inner)) => decls(inner, &format!("{dir}/{name}"), out),
+                    None => {
+                        let path = m.attrs.iter().find(|a| a.path().is_ident("path")).and_then(|a| match &a.meta {
+                            syn::Meta::NameValue(nv) => match &nv.value {
+                                syn::Expr::Lit(syn::ExprLit { lit: syn::Lit::Str(s), .. }) => Some(s.value()),
+                                _ => None,
+                            },
+                            _ => None,
+                        });
+                        match path {
+                            Some(p) => out.push((format!("{dir}/{p}"), cfg)),
+                            None => {
+                                out.push((format!("{dir}/{name}.rs"), cfg.clone()));
+                                out.push((format!("{dir}/{name}/mod.rs"), cfg));
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        for _ in 0..16 {
+            let mut give: Vec<(String, Vec<syn::Attribute>)> = Vec::new();
+            for f in &self.files {
+                let (dir, stem) = match f.path.rsplit_once('/') {
+                    Some((d, n)) => (d.to_string(), n.trim_end_matches(".rs").to_string()),
+                    None => (String::new(), f.path.trim_end_matches(".rs").to_string()),
+                };
+                let dir = if matches!(stem.as_str(), "lib" | "main" | "mod") { dir } else { format!("{dir}/{stem}") };
+                let mut out = Vec::new();
+                decls(&f.ast.items, &dir, &mut out);
+                for (child, mut cfg) in out {
+                    cfg.extend(f.cfg.iter().cloned());
+                    give.push((child.trim_start_matches('/').to_string(), cfg));
+                }
+            }
+            let mut changed = false;
+            for (child, cfg) in give {
+                let Some(c) = self.files.iter_mut().find(|f| f.path == child) else { continue };
+                for a in cfg {
+                    let t = a.to_token_stream().to_string();
+                    if !c.cfg.iter().any(|b| b.to_token_stream().to_string() == t) {
+                        c.cfg.push(a);
+                        changed = true;
+                    }
+                }
+            }
+            if !changed {
+                break;
+            }
+        }
     }
 
     /// The file at `path`, if indexed.
@@ -328,6 +431,25 @@ impl Index {
         for f in &self.files {
             let mut v = Calls { file: f, out: &mut out, in_fn: Vec::new(), owner: Vec::new(), in_macro: Vec::new() };
             v.visit_file(&f.ast);
+        }
+        out
+    }
+
+    /// Every function or item **named by value** outside a call's function
+    /// position, macro arguments included: `map(char::to_lowercase)`,
+    /// `let h = io::stderr;`, `<str>::len` (M100/T100.11). Kept apart from
+    /// [`Index::calls`], so a scan that reads calls without filtering on
+    /// [`CallKind`] reads what it read; a scan that reads the call role
+    /// reads both. A path is reported when it has two or more segments, a
+    /// qualified self, or a first segment a `use` names; a bare local name
+    /// (`map(fold)` of a function in the same module) is not, since the
+    /// index cannot tell it from a binding.
+    pub fn refs(&self) -> Vec<Call> {
+        let mut out = Vec::new();
+        for f in &self.files {
+            let mut v = Calls { file: f, out: &mut Vec::new(), in_fn: Vec::new(), owner: Vec::new(), in_macro: Vec::new() };
+            let mut r = Refs { calls: &mut v, refs: &mut out };
+            r.visit_file(&f.ast);
         }
         out
     }
@@ -638,7 +760,7 @@ impl<'ast> Visit<'ast> for Calls<'_> {
 
     fn visit_expr_call(&mut self, c: &'ast syn::ExprCall) {
         if let syn::Expr::Path(p) = &*c.func {
-            let path = resolve(self.file, &p.path);
+            let path = qualified_path(self.file, p.qself.as_ref(), &p.path);
             if let Some(callee) = path.last().cloned() {
                 self.out.push(Call {
                     file: self.file.path.clone(),
@@ -675,6 +797,102 @@ impl<'ast> Visit<'ast> for Calls<'_> {
         }
         self.in_macro.pop();
     }
+}
+
+/// [`Index::refs`]'s walk: [`Calls`]'s scopes, recording path expressions
+/// outside a call's function position.
+struct Refs<'a, 'b> {
+    calls: &'a mut Calls<'b>,
+    refs: &'a mut Vec<Call>,
+}
+
+impl<'ast> Visit<'ast> for Refs<'_, '_> {
+    fn visit_item_impl(&mut self, i: &'ast syn::ItemImpl) {
+        self.calls.owner.push(type_last(&i.self_ty));
+        visit::visit_item_impl(self, i);
+        self.calls.owner.pop();
+    }
+
+    fn visit_item_fn(&mut self, f: &'ast syn::ItemFn) {
+        self.calls.in_fn.push(f.sig.ident.to_string());
+        self.calls.owner.push(None);
+        visit::visit_item_fn(self, f);
+        self.calls.owner.pop();
+        self.calls.in_fn.pop();
+    }
+
+    fn visit_impl_item_fn(&mut self, f: &'ast syn::ImplItemFn) {
+        let name = match self.calls.owner.last().cloned().flatten() {
+            Some(o) => format!("{o}::{}", f.sig.ident),
+            None => f.sig.ident.to_string(),
+        };
+        self.calls.in_fn.push(name);
+        visit::visit_impl_item_fn(self, f);
+        self.calls.in_fn.pop();
+    }
+
+    fn visit_trait_item_fn(&mut self, f: &'ast syn::TraitItemFn) {
+        self.calls.in_fn.push(f.sig.ident.to_string());
+        visit::visit_trait_item_fn(self, f);
+        self.calls.in_fn.pop();
+    }
+
+    fn visit_expr_call(&mut self, c: &'ast syn::ExprCall) {
+        // The function position is a call, not a reference.
+        if !matches!(&*c.func, syn::Expr::Path(_)) {
+            self.visit_expr(&c.func);
+        }
+        for a in &c.args {
+            self.visit_expr(a);
+        }
+    }
+
+    fn visit_expr_path(&mut self, p: &'ast syn::ExprPath) {
+        let file = self.calls.file;
+        let path = qualified_path(file, p.qself.as_ref(), &p.path);
+        let named = p.qself.is_some() || p.path.segments.len() > 1 || p.path.segments.first().is_some_and(|s| file.renames.contains_key(&s.ident.to_string()));
+        if let (true, Some(callee)) = (named, path.last().cloned()) {
+            self.refs.push(Call {
+                file: file.path.clone(),
+                line: line(p.path.segments.last().map_or_else(Span::call_site, |s| s.ident.span())),
+                in_fn: self.calls.here(),
+                callee,
+                path,
+                kind: CallKind::Ref,
+                in_macro: self.calls.in_macro.last().cloned(),
+            });
+        }
+    }
+
+    fn visit_macro(&mut self, mac: &'ast syn::Macro) {
+        let name = last_segment(&mac.path).unwrap_or_default();
+        self.calls.in_macro.push(name);
+        for e in macro_exprs(mac) {
+            <Self as Visit<'_>>::visit_expr(self, &e);
+        }
+        self.calls.in_macro.pop();
+    }
+}
+
+/// A path as `use` renames resolve it, with a qualified self's type put in
+/// front (`<str>::len` -> `["str", "len"]`; `<T as Tr>::f` keeps `Tr::f`,
+/// which `syn` already spells).
+fn qualified_path(file: &File, qself: Option<&syn::QSelf>, path: &syn::Path) -> Vec<String> {
+    let mut out = resolve(file, path);
+    if let Some(q) = qself {
+        if q.position == 0 {
+            if let syn::Type::Path(tp) = &*q.ty {
+                let mut front = resolve(file, &tp.path);
+                front.extend(out);
+                out = front;
+            } else if let Some(n) = type_last(&q.ty) {
+                out.insert(0, n);
+            } else if let syn::Type::Slice(_) | syn::Type::Array(_) = &*q.ty {
+                out.insert(0, "[]".into());
+            }
+        }
+    }
+    out
 }
 
 struct Structs<'a> {

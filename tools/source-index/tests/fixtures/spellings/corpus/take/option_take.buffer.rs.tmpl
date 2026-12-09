@@ -1,0 +1,11 @@
+// expect: 1
+pub struct Probe {
+    __NAME__: __TYPE__,
+    opt: Option<__TYPE__>,
+}
+
+impl Probe {
+    fn probe(&mut self) {
+        let _v = self.opt.take();
+    }
+}

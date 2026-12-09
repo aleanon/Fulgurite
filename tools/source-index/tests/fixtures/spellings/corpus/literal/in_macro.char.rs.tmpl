@@ -1,0 +1,4 @@
+// expect: 1
+fn probe(s: &str, b: &[u8]) -> bool {
+    matches!(s.chars().next(), Some('__CHAR__'))
+}

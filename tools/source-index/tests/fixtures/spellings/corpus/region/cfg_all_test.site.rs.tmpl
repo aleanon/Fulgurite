@@ -1,0 +1,5 @@
+// expect: 0
+#[cfg(all(test, feature = "hot"))]
+fn probe(s: &str) {
+    let _ = { __SITE__ };
+}

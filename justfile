@@ -94,6 +94,7 @@ static:
 # macro-emitted items, what a call does at run time).
 scans:
     cargo test -q -p fulgurite-source-index --test index # M98/T98.7: R7's planted-mutation set is found, and the index's blind spots are reported unseen
+    cargo test -q -p fulgurite-source-index --test corpus # M100/T100.11: every scan that reads a role (call, take, literal, region, field) classifies each corpus spelling, instantiated with its own targets, to the exact site count, or names it `// cannot-see:` (both directions); members missed today are KNOWN with the finding that fixes them; the scans are src/scans' modules and every test file calls one
     cargo test -q -p fulgurite-source-index --test catalogue_rows # M98/T98.8: every `impl Node` in fulgurite-widgets has a row in the catalogue's table (a11y_roles.rs ROWS), however it is spelled
     cargo test -q -p fulgurite-source-index --test arena_owners # M98/T98.8: every `arena_mut` owner, however its impl is spelled, has a row in the empty-and-filled sweep (fulgurite-widgets/tests/arena_owners.rs)
     cargo test -q -p fulgurite-source-index --test containers # M98/T98.9: core's hand-written containers have an own-size case, and every type with a widget slot a forwards case (the catalogue's containers are found by the program, a11y_roles.rs)

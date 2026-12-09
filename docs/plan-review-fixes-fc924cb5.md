@@ -1679,8 +1679,47 @@ mask); PR-F-11, PR-S-6 and PR-R-7 (the mtime clock); PR-F-8 and PR-S-10
 
 ## 7. What building found
 
-Nothing yet; filled while building, one entry per departure from a task
-as written.
+One entry per departure from a task as written, and each `R-o-close`
+member with the cap it counts against (Q9).
+
+- **T100.11's red reading at the base** (`tests/corpus.rs`, 84 (scan,
+  member) pairs, 266 instantiations): 26 pairs missed. 18 are R9's own
+  (R-o-gates-1: `case_fold` on `call.path`, `call.type_qualified`,
+  `call.trait_qualified`, `call.fn_ref`; R-o-gates-2: `frame_take` on
+  `take.reassign`, `take.drain_collect_path`; R-o-gates-3: `region.cfg_not_test`,
+  `region.cfg_any_test`, `region.out_of_line_mod` in `diagnostic_lines`
+  and `line_breaks`, and in `line_breaks` also `region.feature_test_hooks`
+  (its `"test"` substring match) and `region.test_attr` (it skips
+  `cfg(test)` but not `#[test]`); R-o-gates-4: `literal.byte`,
+  `literal.byte_string`; R-o-gpu-6: `cache_bounds` on `field.one_line`,
+  `field.tuple`, `field.attr_same_line` and `field.pub_in_path`, the last a
+  spelling R9 did not plant that the same text search misses). They are
+  `KNOWN`, keyed to the finding, until T100.12–T100.16. Five were
+  `call.fn_ref` in `diagnostic_lines`, `dispatch_answers`,
+  `ident_from_string` and `overlay_readers` (two kinds in
+  `dispatch_answers`): the plan's "scans that read the call role read
+  both" lists, done in T100.11, turned them green. One is new,
+  **R-o-close-1** (1 of Q9's 10 for M100b): `frame_take` does not see a
+  tuple struct's buffer (`self.0`) taken. The rest of the call role's
+  spellings the index cannot see in any scan: `call.macro_tokens` (a call
+  in macro tokens that do not parse as expressions), named `// cannot-see:`
+  in the six call-role scans and in the crate doc.
+- **T100.11's plant is not the plan's example.** The plan's new spelling,
+  `<str>::to_ascii_lowercase`, is in the corpus from the start as
+  `call.type_qualified` (`case_fold` misses it, R-o-gates-1), and once
+  T100.12 lands no scan would miss it, so a plant of it would go green:
+  a plant must stay red. The plant adds `call.macro_at` (`m!(@at
+  x.f(y))`), an index limit, which every call-role scan with a method
+  target misses by name (EXPECT: `case_fold`).
+- **T100.11's index change (1) reaches `calls()` too, in one respect**: a
+  qualified self's type is put in front of the path (`<str>::f` was
+  `["f"]`, and is `["str", "f"]`), so `ident_from_string`'s
+  `<Ident>::new` reads as `Ident::new`. No callee changes, and every scan
+  passed on the workspace before and after.
+- **T100.11 adds a scan to `just scans`** (`--test corpus`), with two
+  `build` plants (`corpus-new-spelling`, `corpus-cannot-see-dropped`).
+  Seventeen scans moved; the two test files that are not scans are
+  `index.rs` and `corpus.rs`.
 
 ## Appendix — every finding, its task and its status
 
@@ -1725,6 +1764,7 @@ as written.
 | R-o-embedded-docs-goals-1 | S3 | T100.18 | open | `Option` priced at 0 B a level, -24 B at depth 14; no `Option` or `Either` series |
 | R-o-embedded-docs-goals-2 | S4 | T100.39 | open | the book's first page says every snippet is included; 18 are inline |
 | R-o-embedded-docs-goals-3 | S4 | T100.40 | open | §8 of the competitive results contradicts itself on the CPU |
+| R-o-close-1 | S3 | T100.11 | open | `frame_take` misses a tuple struct's buffer taken (`self.0`); the corpus's `field.tuple`, KNOWN |
 | R-o-critic-1 | S3 | T100.10 | open | past nine clips the canvas and `Band` drop a closed scope's sibling; 1,088 px against 64 (Q1) |
 <!-- ledger:end -->
 

@@ -1,0 +1,12 @@
+// expect: 1
+pub struct Probe {
+    __NAME__: __TYPE__,
+    opt: Option<__TYPE__>,
+}
+
+impl Probe {
+    fn probe(&mut self) {
+        let mut other = __BASE__::new();
+        core::mem::swap(&mut self.__NAME__, &mut other);
+    }
+}
