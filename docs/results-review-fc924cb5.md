@@ -532,3 +532,15 @@ Filed by T100.11 (M100b, 1 of Q9's 10).
   and a kept buffer in a tuple struct can be freed every frame with the
   scan green. The index records a tuple field under its position (`"0"`),
   so the type is there to read.
+
+**R-o-close-2: `overlay_readers` does not see a sink field declared through
+a `type` alias.** S3, confirmed, shown by the corpus (`field.type_alias`:
+0 sites for a `Box<dyn OverlaySink>` field declared `sink: Kept`, against
+1 for the other five field spellings). `tools/source-index/src/scans/overlay_readers.rs`,
+`is_sink_type`. Filed by R-o-close-1's sibling sweep (M100b, 2 of Q9's 10).
+
+- **Claim.** A reader is a call of a sink method on a field "whose
+  declared type is one of those"; `is_sink_type` reads the identifiers
+  of the declared type's tokens, so `type Kept = Box<dyn OverlaySink>;`
+  and a field `sink: Kept` read as no sink, and `self.sink.len()` is not
+  a reader. The index resolves aliases (`Index::type_aliases`).

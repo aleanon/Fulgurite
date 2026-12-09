@@ -21,7 +21,8 @@
 //! - a parameter or typed `let` whose type holds `dyn OverlaySink`, `impl
 //!   OverlaySink`, a type that implements it (`Overlays`, `NoOverlays`), or
 //!   a generic parameter bounded by it (on the function or its `impl`);
-//! - a field (`self.f`, `p.f` for a parameter `p` of a workspace struct)
+//! - a field (`self.f`, `p.f` for a parameter `p` of a workspace struct,
+//!   or a tuple struct's `self.0`, R-o-close-1)
 //!   whose declared type is one of those, the struct's own generic bounds
 //!   read;
 //! - or a UFCS `OverlaySink::m(..)` call,

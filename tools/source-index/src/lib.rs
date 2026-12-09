@@ -500,6 +500,15 @@ impl Index {
     }
 }
 
+/// A field access's member as [`StructDef::fields`] names it: an
+/// identifier, or a tuple field's position (`self.0` -> `"0"`).
+pub fn member_name(m: &syn::Member) -> String {
+    match m {
+        syn::Member::Named(n) => n.to_string(),
+        syn::Member::Unnamed(i) => i.index.to_string(),
+    }
+}
+
 /// The last segment of a path.
 pub fn last_segment(p: &syn::Path) -> Option<String> {
     p.segments.last().map(|s| s.ident.to_string())

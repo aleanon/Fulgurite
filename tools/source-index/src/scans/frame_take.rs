@@ -151,9 +151,9 @@ impl Body<'_> {
             syn::Expr::Path(p) if p.path.is_ident("self") => syn::parse_str(self.owner.as_deref()?).ok(),
             syn::Expr::Path(p) if p.path.segments.len() == 1 => self.locals.get(&p.path.segments[0].ident.to_string()).cloned(),
             syn::Expr::Field(f) => {
-                let syn::Member::Named(n) = &f.member else { return None };
+                // A named field or a tuple struct's position (R-o-close-1).
                 let base = self.type_of(&f.base)?;
-                self.ty.field(&base, &n.to_string(), &self.krate)
+                self.ty.field(&base, &crate::member_name(&f.member), &self.krate)
             }
             _ => None,
         }

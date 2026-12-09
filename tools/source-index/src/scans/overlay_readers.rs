@@ -154,8 +154,8 @@ impl Walk<'_> {
                 self.fns.last().is_some_and(|f| f.2.contains(&n))
             }
             syn::Expr::Field(fe) => {
-                let syn::Member::Named(field) = &fe.member else { return false };
-                let field = field.to_string();
+                // A named field or a tuple struct's position (R-o-close-1).
+                let field = crate::member_name(&fe.member);
                 match &*fe.base {
                     syn::Expr::Path(p) if p.path.is_ident("self") => {
                         let owner = self.impl_ctx.last().and_then(|c| c.0.clone());
@@ -297,15 +297,20 @@ impl<'ast> Visit<'ast> for Walk<'_> {
 }
 
 /// The corpus's view: the call role, with the sink's methods on a receiver
-/// declared `&mut dyn OverlaySink`.
+/// declared `&mut dyn OverlaySink`, and the field role (a sink field
+/// declared each way, then read through `self`).
 pub fn scan() -> Scan {
     Scan {
         name: "overlay_readers",
-        roles: &[Role::Call],
+        roles: &[Role::Call, Role::Field],
         dir: "crates/fulgurite/src",
-        targets: |_| METHODS.iter().map(|m| Target::method(m, "dyn OverlaySink", "OverlaySink", "OverlaySink")).collect(),
+        targets: |_| {
+            let mut t: Vec<Target> = METHODS.iter().map(|m| Target::method(m, "dyn OverlaySink", "OverlaySink", "OverlaySink")).collect();
+            t.push(Target::typed("Box<dyn OverlaySink>", "sink", &["field"]));
+            t
+        },
         site: "",
-        field_use: "",
+        field_use: "impl Probe {\n    fn probe(&mut self) {\n        let _ = self.__ACCESS__.len();\n    }\n}",
         sites: Some(sites),
     }
 }

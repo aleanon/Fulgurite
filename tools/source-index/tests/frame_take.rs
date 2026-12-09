@@ -15,7 +15,7 @@
 //! A **buffer place** is a field whose declared type (through references
 //! and `type` aliases) is a `Vec`, a `VecDeque`, a `String`, an `Option`
 //! of one, or a workspace struct (not generic) with a field that is one,
-//! transitively (`ShadowScratch`, a GPU frame's scratch), reached as `self.f`, `p.f` or deeper (each step's struct read
+//! transitively (`ShadowScratch`, a GPU frame's scratch), reached as `self.f`, `p.f`, a tuple struct's `self.0` (R-o-close-1) or deeper (each step's struct read
 //! from the index), or a parameter declared `&mut` one. In the frame's
 //! four crates (`fulgurite`, `fulgurite-shell`, `fulgurite-wgpu`,
 //! `fulgurite-winit`), a **take** of one is
