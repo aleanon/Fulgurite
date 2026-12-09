@@ -1825,7 +1825,7 @@ member with the cap it counts against (Q9).
 | R-o-close-3 | S4 | T100.5 | fixed | `9079bf7e`: a step offered only where it moves; state sweep Volume Min/Max advertised -> not; 20 -> 16 failures |
 | R-o-close-4 | S4 | T100.5 | fixed | `73f727e3`: a step offered only where it moves; Quantity at 0 and 10 advertised -> not; 16 -> 12 failures |
 | R-o-close-5 | S4 | T100.5 | fixed | `1cc776bf`: a step offered only where a handle moves; Price at 0 and 1 advertised -> not; 12 -> 8 failures |
-| R-o-close-6 | S4 | T100.5 | open | `SplitPane` advertises the step it cannot take at its end |
+| R-o-close-6 | S4 | T100.5 | fixed | `06b1028c`: a step offered only where the split moves; Sidebar at 0.06 and 0.94 advertised -> not; 8 -> 4 failures |
 | R-o-close-7 | S4 | T100.5 | open | `PaneGrid` advertises the step it cannot take at its end |
 | R-o-critic-1 | S3 | T100.10 | open | past nine clips the canvas and `Band` drop a closed scope's sibling; 1,088 px against 64 (Q1) |
 <!-- ledger:end -->
