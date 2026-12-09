@@ -400,11 +400,17 @@ impl<A: Widget, B: Widget, const V: bool> Node for SplitPane<A, B, V> {
         node.set_numeric_value(self.split as f64);
         // The actions `on_event` takes, the range `set_split` keeps to,
         // and the name (M95/T95.11, R-i-widgets-5).
+        // A step only where `set_split` would move (M100/T100.5,
+        // R-o-close-6; M99's Q6 (a), "advertise what dispatch does").
         use fulgurite::observe::accesskit::Action as Ak;
-        node.add_action(Ak::Increment);
-        node.add_action(Ak::Decrement);
-        node.add_action(Ak::SetValue);
         let (lo, hi) = self.bounds();
+        if self.split < hi {
+            node.add_action(Ak::Increment);
+        }
+        if self.split > lo {
+            node.add_action(Ak::Decrement);
+        }
+        node.add_action(Ak::SetValue);
         node.set_min_numeric_value(lo as f64);
         node.set_max_numeric_value(hi as f64);
         node.set_numeric_value_step(0.05);
