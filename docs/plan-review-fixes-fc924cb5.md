@@ -1793,7 +1793,7 @@ member with the cap it counts against (Q9).
 | R-o-widgets-text-5 | S3 | T100.30 | open | a no-break space breaks a `RichText` line |
 | R-o-widgets-other-1 | S2 | T100.3 | open | open lists publish no keyboard row; `a11y_follows_keys` judged with popups closed |
 | R-o-widgets-other-2 | S2 | T100.4 | open | the divider's grab margin takes 6 of 8 scrollbar columns (Q4) |
-| R-o-widgets-other-3 | S3 | T100.5 | open | a collapsed `RangeSlider` cannot widen by key or `Increment` |
+| R-o-widgets-other-3 | S3 | T100.5 | fixed | `770f5ced`: collapsed, the step picks the handle; `range_collapsed.rs` Right 0.50..0.50 -> 0.50..0.55; state sweep 24 failures -> 20, all R-o-close-3..7 |
 | R-o-shell-1 | S3 | T100.27 | open | a GIF's peak 1.31x its limit with a large frame first |
 | R-o-shell-2 | S3 | T100.21 | open | a second write in one mtime tick is missed by the live `.lss` |
 | R-o-shell-3 | S3 | T100.20 | open | contrast walk reads through `StrokedRect` and `Line` ink |
