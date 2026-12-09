@@ -423,10 +423,17 @@ impl<S: 'static> Node for Slider<S> {
     ) {
         use fulgurite::observe::accesskit::Role;
         node.set_role(Role::Slider);
-        // The actions `on_event` handles, and no others (M54/T54.4).
+        // The actions `on_event` handles, and no others (M54/T54.4); a
+        // step only where it would move (M100/T100.5, R-o-close-3: at an
+        // end the action moves nothing, so it is not offered — M99's Q6
+        // (a), "advertise what dispatch does", as `Strip` does).
         use fulgurite::observe::accesskit::Action as Ak;
-        node.add_action(Ak::Increment);
-        node.add_action(Ak::Decrement);
+        if self.value < 1.0 {
+            node.add_action(Ak::Increment);
+        }
+        if self.value > 0.0 {
+            node.add_action(Ak::Decrement);
+        }
         node.add_action(Ak::SetValue);
         if !self.label.get().is_empty() {
             node.set_label(self.label.get());
