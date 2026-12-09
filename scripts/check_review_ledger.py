@@ -147,6 +147,17 @@ PAIRS = {
         "subsections": (),
         "floor": 28,
     },
+    # M100: the review at fc924cb5 ("R9"). `## 4. Findings by area` (38, as
+    # `R-o-<area>-<n>`), `## 5. The critic` (R-o-critic-1), and `## 7.
+    # Found while closing` (`R-o-close-n`). T98.30's option C, carried from
+    # M98 with no R9 id, sits in a second table this script does not read.
+    "m100": {
+        "plan": "docs/plan-review-fixes-fc924cb5.md",
+        "results": "docs/results-review-fc924cb5.md",
+        "sections": ("Findings by area", "The critic", "Found while closing"),
+        "subsections": (),
+        "floor": 39,
+    },
 }
 STATUSES = {
     "open", "fixed", "fixed-unshown", "not-reproduced",

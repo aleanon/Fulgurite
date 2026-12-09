@@ -1613,6 +1613,18 @@ found" section rather than silently replacing itself.
     divider taking its pane's scrollbar.
   - Speed and mobile were not judged: no bench, comparison or Android run
     since M92's figures. M100 is planned from it.
+  - **M100 — `docs/plan-review-fixes-fc924cb5.md`** (T100.0–T100.41), the
+    plan for it. Groups: M100a routing, reach and placement (the five S2s,
+    their family siblings and R-o-critic-1), first; M100b gates that
+    converge (one spelling corpus every index scan is held to, landing
+    floors in `damage_covers`, `Option` and `Either` stack series), beside
+    M100a; M100c costs and resource bounds, each with a kill rule, and
+    T98.30's option C (the owner's ruling of 2026-12-07); M100d text reach,
+    `.lss` semantics, platform edges and docs. T100.41 measures speed,
+    embedded and mobile again at M100's close, in recipes, not gates.
+  - **Base: `fc924cb5`**, the review's commit (K2's milestone base).
+  - **Questions Q1–Q9 open** (§4). `python3 scripts/check_review_ledger.py
+    m100` holds its ledger (39 rows, all open). Nothing is built.
 
 Unsequenced: ~~`docs/plan-harness.md`.~~ — **M12 DONE 2026-09-20.**
 T12.3 and T12.4 landed 2026-09-04; T12.1 (a locator and expectation API,

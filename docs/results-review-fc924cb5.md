@@ -7,7 +7,7 @@ scan the source index feeds, and to read what R7's §5 listed as unread
 (the shell's text path, the reload crate with one real swap driven, the
 window crate's `a11y.rs`). It reviewed and built nothing; its probes are
 under `target/review-probes/r9-*` and are not committed. Its fix plan is
-M100, which the owner queued after it.
+M100, `docs/plan-review-fixes-fc924cb5.md`.
 
 ## 1. Method and counts
 

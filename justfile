@@ -76,6 +76,7 @@ static:
     python3 scripts/check_review_ledger.py m97 # M97: the same for the a24949d4 review (R6) and its plan
     python3 scripts/check_review_ledger.py m98 # M98: the same for the f0cbf519 review (R7) and its plan
     python3 scripts/check_review_ledger.py m99 # M99: the same for the a78486f0 targeted round (R8) and its plan
+    python3 scripts/check_review_ledger.py m100 # M100: the same for the fc924cb5 review (R9) and its plan
     python3 scripts/check_retired_claims.py # M96/T96.18, M97/T97.20: no comment under crates/*/src, examples/ or fixtures/ claims a retired mechanism (arenas styled from a probe or template instance; a GPU image-atlas size limit)
     python3 scripts/check_retired_claims.py --selftest # M99/T99.23: the comment reader finds a phrase in a trailing, block, nested block and doc comment, and not in a string literal
     ./scripts/check_manifests.sh        # M92/T92.97: every library crate's package carries both licence texts, a description, a repository, and a version on each internal dependency
