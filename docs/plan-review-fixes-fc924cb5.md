@@ -1741,6 +1741,15 @@ member with the cap it counts against (Q9).
   false)` modal; Tip `(false, false, true)` popup; Menu `(false, true,
   false)` popup; Anchored, Toast and Cleared `(false, false, false)`, a
   window-anchored popup holding a label and one holding a closable toast.
+- **T100.0 moved a plant it did not name** (`689c650f`):
+  `overlay-readers-untyped-local` misread `overlaid`'s Tab rule's topmost
+  entry, whose only consequence was to send Tab to `dispatch_at`'s
+  whole-table walk; once that walk took the trap the misreading walked
+  nowhere and the plant stayed green in `selftest-build`. It now misreads
+  the trap itself (the topmost entry of any kind for the topmost modal),
+  red on the matrix's Trap row ("Trap x Ev(Text): 12 failures"). The
+  plant's purpose (a sink read through an untyped local, which the
+  overlay-readers scan names as unseen) is unchanged.
 - **T100.11's plant is not the plan's example.** The plan's new spelling,
   `<str>::to_ascii_lowercase`, is in the corpus from the start as
   `call.type_qualified` (`case_fold` misses it, R-o-gates-1), and once
