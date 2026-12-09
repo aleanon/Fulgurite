@@ -69,7 +69,6 @@ const KNOWN: &[(&str, &str, &str)] = &[
     ("line_breaks", "region.feature_test_hooks", "R-o-gates-3"),
     ("line_breaks", "region.out_of_line_mod", "R-o-gates-3"),
     ("line_breaks", "region.test_attr", "R-o-gates-3"),
-    ("overlay_readers", "field.type_alias", "R-o-close-2"),
 ];
 
 const ROLES: [Role; 5] = [Role::Call, Role::Take, Role::Literal, Role::Region, Role::Field];

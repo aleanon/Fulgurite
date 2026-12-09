@@ -319,11 +319,23 @@ pub fn scan() -> Scan {
 /// a sink method's name were judged by receiver.
 fn found(ix: &Index) -> (BTreeSet<String>, Vec<Reader>, usize) {
     let impls: BTreeSet<String> = ix.impls_of(SINK).into_iter().map(|i| i.self_name).collect();
+    // A `type` alias that names a sink is one (R-o-close-2), through
+    // chains of aliases: `type Kept = Box<dyn OverlaySink>;`.
+    let mut sinky = impls.clone();
+    let aliases = ix.type_aliases();
+    loop {
+        let more: BTreeSet<String> =
+            aliases.iter().filter(|(n, t)| !sinky.contains(*n) && is_sink_type(t, &sinky, &BTreeSet::new())).map(|(n, _)| n.clone()).collect();
+        if more.is_empty() {
+            break;
+        }
+        sinky.extend(more);
+    }
     let structs: BTreeMap<String, StructDef> = ix.structs().into_iter().map(|s| (s.name.clone(), s)).collect();
     let mut readers = Vec::new();
     let mut seen = 0;
     for f in &ix.files {
-        let mut s = Walk { file: f, impls: &impls, structs: &structs, impl_ctx: Vec::new(), fns: Vec::new(), out: Vec::new(), seen_methods: 0 };
+        let mut s = Walk { file: f, impls: &sinky, structs: &structs, impl_ctx: Vec::new(), fns: Vec::new(), out: Vec::new(), seen_methods: 0 };
         s.visit_file(&f.ast);
         seen += s.seen_methods;
         readers.extend(s.out);
