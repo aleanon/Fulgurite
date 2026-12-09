@@ -570,3 +570,15 @@ confirmed. `split.rs`, `observe`: "Sidebar" at its bounds 0.06 and 0.94.
 **R-o-close-7: `PaneGrid` advertises its step at its ends.** S4,
 confirmed. `split.rs`, `observe`: "Workspace", the keyboard's divider at
 its bounds.
+
+**R-o-close-8: `Button` hands the renderer a label rect past its right
+padding.** S4, confirmed, shown by T100.2's leaf sweep
+(`crates/fulgurite-shell/tests/wrapper_contract.rs`, the `Button` case:
+its run ends at 200 against a content box ending at 186) and by
+`crates/fulgurite-widgets/tests/button_label_room.rs`. `ops.rs`,
+`Button::paint`. Filed by T100.2 (M100a, 6 of Q9's 10).
+
+- **Claim.** `layout` measures and wraps the label in the padded room;
+  `paint` gave the run `(x + w).max(r[2])`, the box's own right edge, and
+  a renderer lays a run out in its rect, so a long label could re-wrap
+  wider than measured and ink the right padding.

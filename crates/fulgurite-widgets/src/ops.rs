@@ -909,11 +909,18 @@ impl<S: 'static, T: TextStorage, const ROW: bool> Node for Button<S, T, ROW> {
         // not the ink: that is what every toolkit centres, and it puts
         // capitals a hair below centre in faces with a deep descent
         // (Noto Sans: 0.03 em) — the same hair a browser leaves.
+        //
+        // **The rect ends at the content box** (M100/T100.2, R-o-close-8):
+        // a renderer lays a run out in its rect, and `layout` measured and
+        // wrapped the label in the padded room, so the rect reaching the
+        // box's edge let a long label re-wrap wider and ink the right
+        // padding. At least the measured width, so a centred line never
+        // re-wraps narrower.
         let text = self.measured.size();
         let x = r[0] + ((r[2] - r[0]) - text.w).max(0.0) / 2.0;
         let y = r[1] + ((r[3] - r[1]) - text.h).max(0.0) / 2.0;
         out.text_weighted(
-            [x, y, (x + text.w).max(r[2]), y + text.h],
+            [x, y, (x + text.w).max(r[2] - st[i].pad.2), y + text.h],
             self.label.as_ref(),
             st[i].font_size,
             st[i].font_weight,
