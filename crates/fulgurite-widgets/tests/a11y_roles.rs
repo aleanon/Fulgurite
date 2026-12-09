@@ -863,3 +863,50 @@ fn every_catalogue_container_has_an_own_size_case() {
     assert!(containers.len() >= 20, "setup: only {} containers in the catalogue", containers.len());
     assert!(missing.is_empty(), "catalogue containers with no `own-size: <Type>` case in wrapper_contract.rs: {missing:?}");
 }
+
+/// **Every catalogue leaf that paints text has an own-size case** —
+/// M100/T100.2 (R-o-widgets-text-2's family). `wrapper_contract.rs`'s
+/// one-node branch judges a leaf by its text runs; the leaves are found
+/// here, not listed there: a catalogue row with no child rows and no arena
+/// whose own `paint` emits a `Cmd::Text` (laid out at 800 px) must have an
+/// `own-size: <Type>` case. Printed, floor: `RichText`, `Markdown`,
+/// `Label`, `TextArea`.
+#[test]
+fn every_catalogue_text_leaf_has_an_own_size_case() {
+    let mut ui = build();
+    let table = <Ui as Widget>::SUB_TABLE;
+    let styles = pass::default_styles(&ui);
+    let mut st = vec![fulgurite::NodeState::default(); <Ui as Widget>::NODE_COUNT];
+    pass::layout(&mut ui, &styles, &mut st, Constraints { min_w: 0.0, max_w: 800.0, min_h: 0.0, max_h: 20000.0 });
+    let cases = std::fs::read_to_string(
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../fulgurite-shell/tests/wrapper_contract.rs"),
+    )
+    .expect("wrapper_contract.rs");
+    let has_case = |t: &str| {
+        cases.lines().any(|l| {
+            l.trim_start().strip_prefix("// own-size: ").is_some_and(|r| r.split(|c: char| !c.is_alphanumeric()).next() == Some(t))
+        })
+    };
+    let mut leaves = BTreeMap::new();
+    for r in ROWS {
+        let i = at_wid(table, r.wid).unwrap_or_else(|| panic!("setup: no #{}", r.wid));
+        let rows = table.iter().filter(|d| d.parent as usize == i).count();
+        if rows > 0 || ui.node_mut(i).arena_count() > 0 {
+            continue;
+        }
+        let mut list = fulgurite::display::DisplayList::new();
+        ui.node(i).paint(&st, i, &mut list);
+        let texts = list.cmds.iter().filter(|c| matches!(c, fulgurite::display::Cmd::Text { .. })).count();
+        if texts > 0 {
+            leaves.entry(r.impl_name).or_insert((r.wid, texts));
+        }
+    }
+    let missing: Vec<String> =
+        leaves.iter().filter(|(t, _)| !has_case(t)).map(|(t, (wid, n))| format!("{t} (#{wid}: {n} text runs)")).collect();
+    println!("catalogue text leaves: {} {:?}", leaves.len(), leaves.keys().collect::<Vec<_>>());
+    println!("with no `own-size:` case: {missing:?} (bound [])");
+    for t in ["RichText", "Markdown", "Label", "TextArea"] {
+        assert!(leaves.contains_key(t), "setup: {t} is not found as a text leaf");
+    }
+    assert!(missing.is_empty(), "catalogue text leaves with no `own-size: <Type>` case in wrapper_contract.rs: {missing:?}");
+}

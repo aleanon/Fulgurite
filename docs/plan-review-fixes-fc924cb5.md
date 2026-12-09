@@ -1760,6 +1760,21 @@ member with the cap it counts against (Q9).
   nor `PaneGrid` publishes, so their keys are printed as not judged rather
   than guessed. The sweep's base reading: 24 failures over five nodes; after
   the nudge fix 20, all at an end (R-o-close-3..7, 5 of Q9's 10 for M100a).
+- **T100.2's leaf branch has two shapes, and cannot see a leaf's
+  clusters.** A single-line field (`TextInput`, `NumberInput`) never wraps
+  and keeps its whole run in its rect by design (B7), so its case is
+  `field_size`: one run under a clip inside its box. The catalogue's text
+  leaves are 17 kinds (printed by `a11y_roles.rs`), not the plan's floor of
+  four, so the gate has 14 new cases. "Unwrapped wider than the box" is
+  measured from the case's text by the host's measurer, not from a wide
+  layout: a filling leaf's run rect is its box, and an eliding one's is its
+  cut. **The plan's TextArea injection (the offer in `own_inner_w`) stays
+  green here**: the renderer re-wraps each run in its rect, so paint stays
+  inside the box while the clusters behind the carets were laid at the
+  offer, and the block stand-in has no clusters to read. It is red in
+  `ime_area.rs`'s `a_fixed_width_area_wraps_at_its_own_width` ("`LATIN` did
+  not wrap in a 200 px area", both strategies), which the header names. The
+  sweep found R-o-close-8 (`Button`'s rect past its padding), fixed first.
 - **T100.11's plant is not the plan's example.** The plan's new spelling,
   `<str>::to_ascii_lowercase`, is in the corpus from the start as
   `call.type_qualified` (`case_fold` misses it, R-o-gates-1), and once

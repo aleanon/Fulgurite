@@ -122,6 +122,11 @@ type PlacedUnder = (u32, u32, u32, u32, u32, u32);
 
 /// Wrapped, styled text.
 ///
+/// **It wraps at its own box** (M100/T100.2, R-o-widgets-text-2): a
+/// `Fixed` width or a `max-width` is the room its words are placed in, as
+/// `Label`'s is; until then it wrapped at its offer and its box cut the
+/// line. The paragraph's height follows from that width.
+///
 /// Its three per-word stores are `Vec`s sized when the text is parsed and
 /// never on a layout — this module's header, "What it costs".
 #[derive(Default)]
@@ -538,7 +543,14 @@ impl RichText {
         // the wrap and the wrap depend on the answer; text fills the
         // width it is given and shrinks in height, which is what
         // `type_defaults` says and what this relies on.
-        let inner = (limits.max_w - me.padding.horizontal()).max(0.0);
+        //
+        // **The node's own box, not the offer** (M100/T100.2,
+        // R-o-widgets-text-2): a `Fixed` width or a `max-width` is the
+        // room, as `Label`'s (`ops::text_room`). Wrapping at the offer
+        // laid a `Fixed(100)` paragraph in a 400 px column on one line
+        // and cut it at 100.
+        let inner = crate::ops::text_room(limits, &me);
+        let own_w = inner + me.padding.horizontal();
         self.fit();
         let count = self.spans.len();
         let at = (self.edits, me.font_size.to_bits(), cx.scale().to_bits(), cx.generation());
@@ -562,7 +574,7 @@ impl RichText {
                     let s = fulgurite::ops::resolve_self(
                         limits,
                         &me,
-                        Size { w: limits.max_w, h: h + me.padding.vertical() },
+                        Size { w: own_w, h: h + me.padding.vertical() },
                     );
                     self.height = s.h;
                     return fulgurite::ops::record_painted(st, i, limits, s, &me);
@@ -625,7 +637,7 @@ impl RichText {
             x += lead + w + gap;
         }
         let content =
-            Size { w: limits.max_w, h: if count == 0 { 0.0 } else { y + line_h } };
+            Size { w: own_w, h: if count == 0 { 0.0 } else { y + line_h } };
         if keep {
             self.placed_under = Some((under, content.h));
         }
@@ -969,6 +981,9 @@ impl Default for MarkdownTheme {
 /// [`link_target`] over the application's own source, because a handler
 /// receives the application's state and, under a `#[state]` split, the
 /// tree is not reachable from it at all.
+///
+/// Its paragraph is a [`RichText`]'s, so it **wraps at its own box** —
+/// a `Fixed` width or a `max-width`, not the offer (M100/T100.2).
 ///
 /// # Images — M87/T87.4
 ///

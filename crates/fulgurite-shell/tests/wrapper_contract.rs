@@ -9,6 +9,22 @@
 //!   content, is out of flow and not asked). A `Fixed(220)` `SearchField`
 //!   once laid its field out 148 px past its own edge; R5 found
 //!   `RichTextEditor` and `Labelled` doing it after three sweeps.
+//! - **A leaf's parts are its text runs** (M100/T100.2,
+//!   R-o-widgets-text-2): a one-node case passed whatever its spans did,
+//!   so a `RichText` wrapping at its offer painted 194 px past a 100 px
+//!   box with this gate green. Every text run a leaf paints, as its
+//!   command's ink before any clip, must lie inside its content box
+//!   (`leaf_size`); a single-line field, which never wraps, keeps its one
+//!   run under a clip inside its box instead (`field_size`). Each leaf
+//!   case shows its text can overflow: the text, measured unwrapped by the
+//!   host's measurer, is wider than the box, printed. Which leaves paint
+//!   text is found from the catalogue
+//!   (`fulgurite-widgets/tests/a11y_roles.rs`,
+//!   `every_catalogue_text_leaf_has_an_own_size_case`). **What it cannot
+//!   see**: a leaf's own cluster layout, which only a face produces and
+//!   which carets and hits read, since the renderer re-wraps each run in
+//!   its rect; `TextArea`'s is held by `ime_area.rs`'s
+//!   `a_fixed_width_area_wraps_at_its_own_width`.
 //! - **Handler forwarding**: a probe button in every slot a caller fills,
 //!   pressed at its centre, runs its handler. `PaneGrid` routed none, so a
 //!   control in any of its panes was hit and pressed and never ran.
@@ -74,6 +90,62 @@ fn own_size<A: App>(name: &str, app: A) -> Vec<(usize, f32)> {
 /// each materialized row root's state, and each is judged as an in-flow
 /// node is (its row number stands for the node index).
 fn own_size_rows<A: App>(name: &str, app: A, rows: fn(&A) -> Vec<fulgurite::NodeState>) -> Vec<(usize, f32)> {
+    own_size_in(name, app, rows, None)
+}
+
+/// The text runs node `w` paints itself, each as the ink of its command
+/// before any clip (`display::cmd_ink`, M99/T99.3): a leaf's clip would
+/// hide the very overflow asked about. Beside each, the clip it was
+/// painted under (the open clips intersected), if any.
+fn text_runs<A: App>(h: &Host<A>, w: usize) -> Vec<(fulgurite::display::Rect, Option<fulgurite::display::Rect>)> {
+    use fulgurite::display::Cmd;
+    let mut list = fulgurite::display::DisplayList::new();
+    h.app.tree().node(w).paint(&h.states, w, &mut list);
+    let mut clips: Vec<fulgurite::display::Rect> = Vec::new();
+    let mut out = Vec::new();
+    for c in &list.cmds {
+        match c {
+            Cmd::PushClip { rect, .. } => {
+                let r = clips.last().map_or(*rect, |o| [o[0].max(rect[0]), o[1].max(rect[1]), o[2].min(rect[2]), o[3].min(rect[3])]);
+                clips.push(r);
+            }
+            Cmd::PopClip => {
+                clips.pop();
+            }
+            Cmd::Text { .. } => out.extend(fulgurite::display::cmd_ink(c).map(|r| (r, clips.last().copied()))),
+            _ => {}
+        }
+    }
+    out
+}
+
+/// How a text leaf keeps its text in its box.
+#[derive(Clone, Copy, PartialEq)]
+enum Fit {
+    /// It wraps or cuts its text to its content box: every run inside it.
+    Wraps,
+    /// **A single-line field scrolls one run under its own clip** (B7: a
+    /// field never wraps; its run's rect holds the whole run, and the clip
+    /// alone decides what shows, `input.rs`): one run, painted under a
+    /// clip that lies inside the node's box.
+    Scrolls,
+}
+
+/// [`own_size`] for a **leaf that emits text** — M100/T100.2: `text` is
+/// what the case gave it, measured unwrapped at the leaf's own font size
+/// by the measurer the host lays out with (the block stand-in), and that
+/// width must exceed [`BOX_W`] (rule 26: a text that fits proves nothing
+/// about a leaf's box), printed beside it.
+fn leaf_size<A: App>(name: &str, text: &str, app: A) -> Vec<(usize, f32)> {
+    own_size_in(name, app, |_| Vec::new(), Some((text, Fit::Wraps)))
+}
+
+/// [`leaf_size`] for a single-line field ([`Fit::Scrolls`]).
+fn field_size<A: App>(name: &str, text: &str, app: A) -> Vec<(usize, f32)> {
+    own_size_in(name, app, |_| Vec::new(), Some((text, Fit::Scrolls)))
+}
+
+fn own_size_in<A: App>(name: &str, app: A, rows: fn(&A) -> Vec<fulgurite::NodeState>, text: Option<(&str, Fit)>) -> Vec<(usize, f32)> {
     let mut h: Host<A> = Host::new(app, WINDOW.0, WINDOW.1);
     h.set_stylesheet(&[Rule::new(Selector::Id("w"), Patch::new().width(Length::Fixed(BOX_W)))]);
     h.pump();
@@ -100,6 +172,40 @@ fn own_size_rows<A: App>(name: &str, app: A, rows: fn(&A) -> Vec<fulgurite::Node
             laid.iter().enumerate().map(|(k, s)| (k, s.pos.x + s.size.w)).filter(|&(_, end)| end > edge + 0.5).collect();
         println!("{name:16} {:>5.1} wide, {:>3} arena rows laid out inside, {} past its edge {:?}", h.states[w].size.w, laid.len(), over.len(), over);
         return over;
+    }
+    if flow.is_empty() && fulgurite::style::subtree_range(table, w).len() == 1 {
+        // **A leaf's parts are its text runs** (M100/T100.2,
+        // R-o-widgets-text-2): this branch passed a leaf whatever its
+        // spans did, so a `RichText` wrapping at its offer painted 194 px
+        // past a 100 px box with the gate green. Every run it paints must
+        // lie inside its content box.
+        let runs = text_runs(&h, w);
+        if !runs.is_empty() {
+            let (text, fit) = text.unwrap_or_else(|| panic!("{name}: setup: a leaf that paints text; its case must be `leaf_size`, which shows its text can overflow"));
+            let natural = fulgurite::cx::TextMeasure::measure(&mut fulgurite::cx::BlockMetrics, text, h.styles[w].font_size, 0.0).w;
+            assert!(natural > BOX_W, "{name}: setup: its text is {natural:.1} wide unwrapped, which fits {BOX_W}, so it cannot show an overflow");
+            let (s, pad) = (h.states[w], h.styles[w].padding);
+            let (left, right) = (s.pos.x + pad.left, s.pos.x + s.size.w - pad.right);
+            let boxed = |c: &fulgurite::display::Rect| c[0] >= s.pos.x - 0.5 && c[2] <= s.pos.x + s.size.w + 0.5;
+            let over: Vec<(usize, f32)> = runs
+                .iter()
+                .enumerate()
+                .filter(|(_, (r, clip))| {
+                    let past = r[0] < left - 0.5 || r[2] > right + 0.5;
+                    past && !(fit == Fit::Scrolls && runs.len() == 1 && clip.is_some_and(|c| boxed(&c)))
+                })
+                .map(|(k, (r, _))| (k, r[2]))
+                .collect();
+            let how = if fit == Fit::Scrolls { "a field, one run under its own clip" } else { "a leaf" };
+            println!(
+                "{name:16} {:>5.1} wide, {how}: {} text run(s), unwrapped {natural:.1} (> {BOX_W}), content {left:.1}..{right:.1}, clips {:?}, {} past it {over:?}",
+                s.size.w,
+                runs.len(),
+                runs.iter().map(|r| r.1).collect::<Vec<_>>(),
+                over.len()
+            );
+            return over;
+        }
     }
     if flow.is_empty() {
         let n = fulgurite::style::subtree_range(table, w).len() - 1;
@@ -246,6 +352,29 @@ tree!(video, Video<App>);
 // which no `layout` spelling had shown the old scan.
 tree!(toast, Toast<String>);
 
+// The leaves that paint text (M100/T100.2): their parts are text runs,
+// and every catalogue leaf that paints one has a case
+// (`fulgurite-widgets/tests/a11y_roles.rs`,
+// `every_catalogue_text_leaf_has_an_own_size_case`).
+tree!(label, Label<String>);
+tree!(button, Button<App, String>);
+tree!(text_input, TextInput<String>);
+tree!(text_area, TextArea<String>);
+tree!(option_list, OptionList<2>);
+tree!(tabs, Tabs<2>);
+tree!(command_list, CommandList);
+tree!(pagination, Pagination);
+tree!(tree_view, Tree<2>);
+tree!(rich_text, RichText);
+tree!(vector_text, VectorText<String>);
+tree!(badge, Badge<String>);
+tree!(chip, Chip<String, App>);
+tree!(avatar, Avatar<String>);
+
+const LONG: &str = "a sentence long enough to pass two hundred pixels unwrapped";
+const LONG_ENTRIES: [fulgurite::menu::MenuEntry; 2] =
+    [fulgurite::menu::MenuEntry::new("an entry long enough to pass two hundred pixels", 1), fulgurite::menu::MenuEntry::new("Save", 2)];
+
 // Core's hand-written containers (M97/T97.5, R-k-core-frame-2):
 // The parsed index holds every core `impl Node` to a case (M98/T98.9).
 tree!(list, fulgurite::hatch::List<Probe>);
@@ -315,11 +444,47 @@ fn apps() -> Vec<Case> {
             own_size("SearchField", search_field::with(SearchField::new("a query long enough to fill any field it is typed into")))
         })),
         // own-size: NumberInput
-        ("NumberInput", Box::new(|| own_size("NumberInput", number_input::with(NumberInput::new(1.5, 0.0, 10.0, 0.5))))),
+        ("NumberInput", Box::new(|| field_size("NumberInput", "1500000000000000000000000000000.00", number_input::with(NumberInput::new(1.5e30, 0.0, 1e31, 0.5))))),
         // own-size: Markdown
-        ("Markdown", Box::new(|| own_size("Markdown", markdown::with(Markdown::new("A paragraph of **markdown** long enough to wrap at two hundred pixels."))))),
+        ("Markdown", Box::new(|| leaf_size("Markdown", "A paragraph of markdown long enough to wrap at two hundred pixels.", markdown::with(Markdown::new("A paragraph of **markdown** long enough to wrap at two hundred pixels."))))),
         // own-size: Selectable
-        ("Selectable", Box::new(|| own_size("Selectable", selectable::with(Selectable::new("selectable text long enough to wrap inside its own box"))))),
+        ("Selectable", Box::new(|| leaf_size("Selectable", "selectable text long enough to wrap inside its own box", selectable::with(Selectable::new("selectable text long enough to wrap inside its own box"))))),
+        // own-size: Label
+        ("Label", Box::new(|| leaf_size("Label", LONG, label::with(Label::new(LONG.into()))))),
+        // own-size: Button
+        ("Button", Box::new(|| leaf_size("Button", LONG, {
+            let mut b = Button::<button::App, String>::default();
+            b.label = LONG.into();
+            button::with(b)
+        }))),
+        // own-size: TextInput
+        ("TextInput", Box::new(|| field_size("TextInput", LONG, text_input::with(TextInput::new(LONG))))),
+        // own-size: TextArea
+        ("TextArea", Box::new(|| leaf_size("TextArea", LONG, text_area::with(TextArea::new(LONG))))),
+        // own-size: OptionList
+        ("OptionList", Box::new(|| leaf_size("OptionList", LONG, option_list::with(OptionList::new([LONG, "two"]))))),
+        // own-size: Strip
+        ("Strip", Box::new(|| leaf_size("Strip", "a first tab with a long title", tabs::with(Tabs::new(["a first tab with a long title", "a second tab with a long title"]))))),
+        // own-size: CommandList
+        ("CommandList", Box::new(|| leaf_size("CommandList", "an entry long enough to pass two hundred pixels", command_list::with(CommandList::new(&LONG_ENTRIES))))),
+        // own-size: Pagination
+        ("Pagination", Box::new(|| leaf_size("Pagination", "1 … 49999 50000 50001 … 100000", pagination::with(Pagination::new(100_000))))),
+        // own-size: Tree
+        ("Tree", Box::new(|| leaf_size("Tree", LONG, tree_view::with(Tree::new([Branch::new(LONG, 0), Branch::new("leaf", 1)]))))),
+        // own-size: RichText
+        ("RichText", Box::new(|| leaf_size("RichText", LONG, rich_text::with(RichText::new(LONG))))),
+        // own-size: VectorText
+        ("VectorText", Box::new(|| leaf_size("VectorText", LONG, vector_text::with(VectorText::new(LONG.into(), 0.0))))),
+        // own-size: Badge
+        ("Badge", Box::new(|| leaf_size("Badge", LONG, badge::with(Badge::new(LONG.into()))))),
+        // own-size: Chip
+        ("Chip", Box::new(|| leaf_size("Chip", LONG, chip::with(Chip::new(LONG.into()))))),
+        // own-size: Avatar
+        ("Avatar", Box::new(|| leaf_size("Avatar", LONG, {
+            let mut a = Avatar::<String>::default();
+            a.set(LONG.into());
+            avatar::with(a)
+        }))),
         // own-size: Chooser
         ("Chooser", Box::new(|| own_size("Chooser", pick_list::with(PickList::new(["One", "Two", "Three", "Four"]))))),
         // own-size: Picker
