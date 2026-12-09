@@ -574,8 +574,15 @@ impl Node for NumberInput {
         _extra: &mut fulgurite::observe::ObsVec<(fulgurite::observe::accesskit::NodeId, fulgurite::observe::accesskit::Node)>,
     ) {
         node.set_role(fulgurite::observe::accesskit::Role::SpinButton);
-        node.add_action(fulgurite::observe::accesskit::Action::Increment);
-        node.add_action(fulgurite::observe::accesskit::Action::Decrement);
+        // A step only where it would move (M100/T100.5, R-o-close-4): at
+        // `max` an Increment moves nothing, so it is not offered — M99's
+        // Q6 (a), "advertise what dispatch does".
+        if self.value < self.max {
+            node.add_action(fulgurite::observe::accesskit::Action::Increment);
+        }
+        if self.value > self.min {
+            node.add_action(fulgurite::observe::accesskit::Action::Decrement);
+        }
         node.add_action(fulgurite::observe::accesskit::Action::SetValue);
         if !self.label.get().is_empty() {
             node.set_label(self.label.get());

@@ -849,10 +849,6 @@ fn driven<F: Fixture>(f: &F, id: u64, state: State) -> Result<Local<F::A, Crashi
 /// label, the state, what failed), each with the finding that closes it.
 /// A failure not here fails; an entry here that passes fails too.
 const STATE_KNOWN: &[(&str, &str)] = &[
-    ("Quantity Min advertised Decrement", "R-o-close-4"),
-    ("Quantity Min landed Decrement", "R-o-close-4"),
-    ("Quantity Max advertised Increment", "R-o-close-4"),
-    ("Quantity Max landed Increment", "R-o-close-4"),
     ("Price Min advertised Decrement", "R-o-close-5"),
     ("Price Min landed Decrement", "R-o-close-5"),
     ("Price Max advertised Increment", "R-o-close-5"),
