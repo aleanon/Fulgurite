@@ -1629,9 +1629,11 @@ found" section rather than silently replacing itself.
     cannot be exact in fixed memory), option C's check counts the heap's
     top and minor faults (mmap alone read a false zero), and the menu
     event carries its source.
-  - **Questions Q1–Q10 open** (§4); Q10 is new: option C fails
-    `font_heap.rs`' per-area bound. `python3 scripts/check_review_ledger.py
-    m100` holds its ledger (39 rows, all open). Nothing is built.
+  - **Questions Q1–Q10 DECIDED 2026-12-09, all as recommended** (§4).
+    Q10 (a): option C keeps only the focused area's layout and gives it
+    back on blur, since a kept layout for every area fails `font_heap.rs`'
+    per-area bound. `python3 scripts/check_review_ledger.py m100` holds
+    its ledger (39 rows, all open). Nothing is built until the owner's go.
 
 Unsequenced: ~~`docs/plan-harness.md`.~~ — **M12 DONE 2026-09-20.**
 T12.3 and T12.4 landed 2026-09-04; T12.1 (a locator and expectation API,

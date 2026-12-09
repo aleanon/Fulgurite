@@ -10,8 +10,9 @@
 > three adversarial reviews of the plan** (48 findings, 13 blocking: 46
 > applied, 2 applied in part, none rejected outright; §6), which rewrote
 > the clip fix by path, the option C check and two of the user-facing fixes
-> whose first form would have lost text or a target. **Q1–Q10 are open**
-> (§4). **Nothing is built**, and nothing is built without the owner's go.
+> whose first form would have lost text or a target. **Q1–Q10 DECIDED
+> 2026-12-09, all as recommended** (§4). **Nothing is built**, and nothing
+> is built without the owner's go.
 > **Base: `fc924cb5`**, the review's commit, which is M99's close
 > (`d2dba34f`) plus docs, so no crate differs between them.
 
@@ -1468,7 +1469,12 @@ each close's `just ci-verify`, CI's display is fresh (rule 12).
   is the only route by which the speed and mobile verdicts are read again
   before the next round.
 
-## 4. Questions for the owner — open
+## 4. Questions for the owner — Q1–Q10 DECIDED
+
+**All ten were DECIDED 2026-12-09 by the owner, each as recommended**;
+the alternatives below are kept as the record of what was declined. Q10
+(a) narrows M92's "one buffer of clusters" claim to unfocused areas:
+only the focused `TextArea` keeps its layout, and gives it back on blur.
 
 Asked 2026-12-09 and revised the same day after the plan's three reviews
 (§6), each with a recommended answer and what changes otherwise. Q1–Q5 are
