@@ -233,7 +233,7 @@ fn a_hidden_enum_hides_its_active_variant() {
     pass::paint(&shown, &st, &mut list);
     assert!(texts(&list).contains(&"WORDS".to_owned()), "setup: the shown variant draws");
     assert_eq!(
-        pass::next_focusable_in(table, &st, &styles, None, 0..table.len()),
+        pass::next_focusable_in(table, &st, &styles, None, &pass::scope_of(&None, table.len())),
         Some(button as u32),
         "setup: the shown variant's button is a Tab stop"
     );
@@ -261,7 +261,7 @@ fn a_hidden_enum_hides_its_active_variant() {
         "a hidden enum's active variant still has geometry"
     );
     assert_eq!(
-        pass::next_focusable_in(table, &st, &styles, None, 0..table.len()),
+        pass::next_focusable_in(table, &st, &styles, None, &pass::scope_of(&None, table.len())),
         None,
         "a hidden enum's active variant is still a Tab stop"
     );

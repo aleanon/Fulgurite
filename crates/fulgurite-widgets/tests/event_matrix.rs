@@ -47,7 +47,13 @@
 //!   rather than `pass::top_active`'s topmost non-passive one sees the
 //!   tip), and with a non-passive menu open inside the modal (M98/T98.0,
 //!   R-m-core-frame-2: a rule that reads `top_active` sees the menu, not
-//!   the modal). The fixtures give each walk out of the modal somewhere
+//!   the modal). **Then once per class `overlaid` leaves to `dispatch_at`**
+//!   (M100/T100.0, R-o-core-frame-1), the keys and actions only: a
+//!   non-passive popup anchored to the window open in the modal (neither
+//!   modal nor a menu an outside press closes; each run prints the top
+//!   overlay's `(modal, consumes, passive)` and asserts it), a closable
+//!   toast in such a popup, focus on its ×, and the first with focus
+//!   cleared inside the modal, a walk from no focus. The fixtures give each walk out of the modal somewhere
 //!   to land (M98/T98.0): a singly focusable sibling beside each modal
 //!   (`#lone`, `#lone2`, shown only here, for the arrow group's climb), a
 //!   `ContextMenu` around the whole page (`#ctx`, for a context request
@@ -204,6 +210,16 @@ struct Dialog {
     /// not the modal (R-m-core-frame-2, the plan's B3).
     #[widget_id("menu")]
     menu: fulgurite_widgets::popup::Popup<Label<String>>,
+    /// A non-passive popup anchored to the window, open in the trap's
+    /// fourth pass (M100/T100.0, R-o-core-frame-1): the class `overlaid`
+    /// leaves to `dispatch_at` (neither modal nor a menu a press outside
+    /// closes), whose Tab walked the whole table.
+    #[widget_id("anchored")]
+    anchored: fulgurite_widgets::popup::Popup<Label<String>>,
+    /// A closable [`Toast`](fulgurite_widgets::Toast) in such a popup, the
+    /// fifth pass: the same class, the plan's second floor member.
+    #[widget_id("toast")]
+    toast: fulgurite_widgets::popup::Popup<fulgurite_widgets::Toast<String>>,
     /// Words on the panel that take nothing: a press on them, or an
     /// action aimed at them, is the panel's to decline, and what declines
     /// it bubbles towards the page (the plan's B4–B6).
@@ -220,6 +236,10 @@ struct Dialog2 {
     tip2: fulgurite_widgets::popup::Popup<Label<String>>,
     #[widget_id("menu2")]
     menu2: fulgurite_widgets::popup::Popup<Label<String>>,
+    #[widget_id("anchored2")]
+    anchored2: fulgurite_widgets::popup::Popup<Label<String>>,
+    #[widget_id("toast2")]
+    toast2: fulgurite_widgets::popup::Popup<fulgurite_widgets::Toast<String>>,
     #[widget_id("note2")]
     note2: Label<String>,
 }
@@ -481,6 +501,18 @@ fn app() -> MatApp {
     for menu in [&mut m.over.0.panel.menu, &mut m.page.content.inner.panel.menu2] {
         *menu = fulgurite_widgets::popup::Popup::new(Label::new("a menu".into()));
         menu.passive = false;
+    }
+    for a in [&mut m.over.0.panel.anchored, &mut m.page.content.inner.panel.anchored2] {
+        *a = fulgurite_widgets::popup::Popup::new(Label::new("a snackbar".into()));
+        a.passive = false;
+        a.anchor = fulgurite_widgets::popup::Anchor::WindowBottom;
+    }
+    for t in [&mut m.over.0.panel.toast, &mut m.page.content.inner.panel.toast2] {
+        let mut toast = fulgurite_widgets::Toast::new("Saved".to_string());
+        toast.closable = true;
+        *t = fulgurite_widgets::popup::Popup::new(toast);
+        t.passive = false;
+        t.anchor = fulgurite_widgets::popup::Anchor::WindowBottom;
     }
     let mut cat = catalogue::build();
     cat.button.on_click = Some(bump);
@@ -1556,6 +1588,27 @@ impl Which {
     fn menu(self) -> usize {
         self.pick("menu", "menu2")
     }
+
+    /// Where a case starts in `mode`: the modal's button, or the toast's ×,
+    /// which an opening toast takes focus to (as a snackbar's button does).
+    fn start(self, mode: Mode) -> usize {
+        match mode {
+            Mode::Toast => subtree_range(T, self.top(mode)).find(|&i| T[i].is_focusable()).expect("the toast's × is focusable"),
+            _ => self.ok(),
+        }
+    }
+
+    /// The node the trap's top overlay is in `mode`: the modal itself, or
+    /// the popup the mode opens over it.
+    fn top(self, mode: Mode) -> usize {
+        match mode {
+            Mode::Plain => self.modal(),
+            Mode::Tip => self.pick("tip", "tip2"),
+            Mode::Menu => self.menu(),
+            Mode::Anchored | Mode::Cleared => self.pick("anchored", "anchored2"),
+            Mode::Toast => self.pick("toast", "toast2"),
+        }
+    }
 }
 
 /// What else is open over the modal in a pass of the trap.
@@ -1572,6 +1625,31 @@ enum Mode {
     /// modal, is off (the plan's B3); and a press elsewhere in the modal
     /// must close the menu (R-m-core-frame-2).
     Menu,
+    /// A non-passive popup anchored to the window open inside it
+    /// (M100/T100.0, R-o-core-frame-1): it is the topmost non-passive
+    /// overlay, not modal, and a press outside it does not close it, so
+    /// `overlaid` takes no key for it and Tab reached `dispatch_at`'s
+    /// whole-table walk.
+    Anchored,
+    /// A closable toast in such a popup: the same class, its second member.
+    Toast,
+    /// `Anchored`, with focus cleared inside the modal (a control disabled
+    /// after it took focus answers `None` from the next dispatch): a walk
+    /// from no focus.
+    Cleared,
+}
+
+impl Mode {
+    /// The classes `overlaid` distinguishes, each with its members.
+    const ALL: [Mode; 6] = [Mode::Plain, Mode::Tip, Mode::Menu, Mode::Anchored, Mode::Toast, Mode::Cleared];
+
+    /// Whether the pointer half of the trap runs: the pointer's rules do
+    /// not read focus or the class of a popup that does not cover the
+    /// point, so the three earlier passes hold them, and the later ones
+    /// cross the keys and actions (the plan's column).
+    fn pointer(self) -> bool {
+        matches!(self, Mode::Plain | Mode::Tip | Mode::Menu)
+    }
 }
 
 /// What lies outside the open modal's span: every state, focus, the
@@ -1607,6 +1685,10 @@ fn open_trap<I: Invalidation>(s: &mut Side<I>, w: Which, mode: Mode) {
             v.open();
             v.panel.tip.open = mode == Mode::Tip;
             v.panel.menu.open = mode == Mode::Menu;
+            v.panel.anchored.open = matches!(mode, Mode::Anchored | Mode::Cleared);
+            v.panel.toast.open = mode == Mode::Toast;
+            // A case's Enter on the × hid it: shown again, as it is opened.
+            v.panel.toast.content.show(None);
         }
         Which::Inner => {
             let v = &mut s.h.app.ui.ctx.content.page.content.inner;
@@ -1614,16 +1696,31 @@ fn open_trap<I: Invalidation>(s: &mut Side<I>, w: Which, mode: Mode) {
             v.open();
             v.panel.tip2.open = mode == Mode::Tip;
             v.panel.menu2.open = mode == Mode::Menu;
+            v.panel.anchored2.open = matches!(mode, Mode::Anchored | Mode::Cleared);
+            v.panel.toast2.open = mode == Mode::Toast;
+            v.panel.toast2.content.show(None);
         }
     }
     s.h.invalidate_all();
     s.pump();
     s.pump();
-    s.focus(w.ok());
+    start_focus(s, w, mode);
     // `focus` sets the field; an input publishes it into the states, so
     // the snapshot a case starts from is not a stale ring a case before
     // it left.
     s.ev(Event::Modifiers(Mods::NONE));
+}
+
+/// Put focus where a case starts: the modal's button, or none in the
+/// cleared row (as a dispatch leaves it after the focused control was
+/// disabled).
+fn start_focus<I: Invalidation>(s: &mut Side<I>, w: Which, mode: Mode) {
+    s.focus(w.start(mode));
+    if mode == Mode::Cleared {
+        s.h.input.focus = None;
+        s.h.invalidate_all();
+        s.pump();
+    }
 }
 
 /// Whether the modal's menu is open on this side.
@@ -1685,7 +1782,18 @@ fn trap_with(out: &mut Out, w: Which, mode: Mode) {
     assert!(p.b.h.open_overlays() > 0 && p.e.h.open_overlays() > 0, "setup: the modal is not open");
     let want = 1 + (mode != Mode::Plain) as usize;
     assert_eq!((p.b.h.open_overlays(), p.e.h.open_overlays()), (want, want), "setup: {mode:?}: the overlays open are not the modal and what the mode opens");
-    assert_eq!((fb, fe), (Some(ok), Some(ok)), "setup: focus did not settle on the modal's button");
+    let want_focus = (mode != Mode::Cleared).then_some(w.start(mode) as u32);
+    assert_eq!((fb, fe), (want_focus, want_focus), "setup: {mode:?}: focus did not settle where the case starts");
+    // The class of the top overlay, read from its node as `overlaid`
+    // reads it (M100/T100.0): printed with the member that stands for it.
+    {
+        let n = p.b.h.app.ui.node(w.top(mode));
+        let class = (n.is_modal(), n.dismissal_consumes_press() && n.dismissed_by_outside_press(), !fulgurite::pass::overlay_takes_focus(n));
+        println!("trap ({w:?}, {mode:?}): top overlay {} node {} class (modal, consumes, passive) {class:?}", n.kind_name(), w.top(mode));
+        if matches!(mode, Mode::Anchored | Mode::Toast | Mode::Cleared) {
+            assert_eq!(class, (false, false, false), "setup: {mode:?}'s popup is not the class `overlaid` leaves to dispatch_at");
+        }
+    }
     assert!(lone.size.w > 0.0 && lone.size.h > 0.0, "setup: the modal's lone sibling is not laid out");
     if mode == Mode::Menu {
         assert!(menu_open(&p.b, w) && menu_open(&p.e, w), "setup: the modal's menu is not open");
@@ -1738,7 +1846,7 @@ fn trap_with(out: &mut Out, w: Which, mode: Mode) {
         points.push((format!("{what} (inside)"), (x, y), true));
     }
     println!("trap ({w:?}, {mode:?}): {behind} candidate centres behind the modal, 2 points on its panel");
-    for (k, (who, (x, y), inside)) in points.clone().into_iter().enumerate() {
+    for (k, (who, (x, y), inside)) in points.clone().into_iter().enumerate().filter(|_| mode.pointer()) {
         judge(&mut p, out, V::Move, &format!("move over {who}"), &mut |p| {
             each!(p, s => s.ev(Event::PointerMove { x, y }));
         });
@@ -1815,7 +1923,7 @@ fn trap_with(out: &mut Out, w: Which, mode: Mode) {
     for start in [0.0, 100.0] {
         each!(p, s => {
             s.scroll_to(start);
-            s.focus(w.ok());
+            start_focus(s, w, mode);
         });
         for &kind in KeyKind::ALL {
             let Ok(keys) = trap_keys(kind) else { continue };
@@ -1897,7 +2005,7 @@ fn trap_with(out: &mut Out, w: Which, mode: Mode) {
 #[test]
 fn trap() {
     let mut out = Out::default();
-    for mode in [Mode::Plain, Mode::Tip, Mode::Menu] {
+    for mode in Mode::ALL {
         trap_with(&mut out, Which::Over, mode);
         trap_with(&mut out, Which::Inner, mode);
     }

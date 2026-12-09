@@ -858,7 +858,7 @@ impl<R: Retention, I: Invalidation, O: OverlaySink, Q: AsRef<[Event]> + AsMut<[E
                 if p.input.focus.is_some_and(|f| span.contains(&(f as usize))) {
                     return;
                 }
-                if let Some(f) = pass::next_focusable_in(table, p.states, p.styles, None, span) {
+                if let Some(f) = pass::next_focusable_in(table, p.states, p.styles, None, &pass::FocusScope::subtree(table, t as usize)) {
                     let from = held.map_or(p.input.focus, |(_, from)| from);
                     self.overlay_focus = Some((t, from));
                     p.input.focus = Some(f);
@@ -1411,7 +1411,7 @@ impl<R: Retention, I: Invalidation, O: OverlaySink, Q: AsRef<[Event]> + AsMut<[E
             let opened = top.is_some_and(|t| {
                 let span = subtree_range(table, t as usize);
                 held != Some(t)
-                    && pass::next_focusable_in(table, p.states, p.styles, None, span.clone()).is_some()
+                    && pass::next_focusable_in(table, p.states, p.styles, None, &pass::FocusScope::subtree(table, t as usize)).is_some()
                     && !p.input.focus.is_some_and(|f| span.contains(&(f as usize)))
             });
             self.focus_owed = opened || (top.is_none() && held.is_some());

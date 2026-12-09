@@ -4,6 +4,16 @@
 //! functions so hosts, tests and benchmarks have one obvious way in.
 //! The flat iterative passes they replaced are recorded in
 //! `docs/results-traversal.md`.
+//!
+//! **The modal trap.** Every walk that starts inside an open modal ends
+//! at its root ([`modal_span`], M98/T98.1), and every focus walk is handed
+//! a [`FocusScope`], which only [`scope_of`] (from the trap) and
+//! [`FocusScope::subtree`] (an overlay's own nodes) construct, so a walk
+//! over the whole table while a modal is open cannot be written by
+//! omission (M100/T100.0, R-o-core-frame-1): `dispatch_at`'s own Tab walk
+//! was the one left outside the trap, and any topmost overlay that was
+//! neither the modal nor a menu Tab closes (a window-anchored snackbar)
+//! fell through to it and walked out of the dialog.
 // M97/T97.9 (R-k-gates-2): `let _ = f()` and `let _: T = f()` over a
 // `#[must_use]` dispatch answer are refused here, a bare call by rustc's
 // `unused_must_use`; every other shape that does not consume the answer
@@ -598,10 +608,11 @@ fn overlaid<S: crate::event::App, O: crate::overlay::OverlaySink>(
                     return true;
                 }
             }
+            let scope = FocusScope::subtree(table, top);
             let to = if back {
-                prev_focusable_in(table, st, style, input.focus, span)
+                prev_focusable_in(table, st, style, input.focus, &scope)
             } else {
-                next_focusable_in(table, st, style, input.focus, span)
+                next_focusable_in(table, st, style, input.focus, &scope)
             };
             if to.is_some() {
                 input.focus = to;
@@ -620,11 +631,13 @@ fn overlaid<S: crate::event::App, O: crate::overlay::OverlaySink>(
             // plan's B3): a menu open in a dialog is the topmost
             // non-passive overlay, so this branch, not the modal's, took
             // Tab, and the step walked the whole table out of the dialog.
-            let step = |f: Option<u32>| match &trap {
-                Some(r) if back => prev_focusable_in(table, st, style, f, r.clone()),
-                Some(r) => next_focusable_in(table, st, style, f, r.clone()),
-                None if back => prev_focusable(table, st, style, f),
-                None => next_focusable(table, st, style, f),
+            let scope = scope_of(&trap, table.len());
+            let step = |f: Option<u32>| {
+                if back {
+                    prev_focusable_in(table, st, style, f, &scope)
+                } else {
+                    next_focusable_in(table, st, style, f, &scope)
+                }
             };
             let mut to = step(input.focus);
             for _ in 0..table.len() {
@@ -1435,11 +1448,24 @@ fn dispatch_at<S: crate::event::App>(
         // Shift+Tab goes back, which is half of what Tab means and was
         // missing until T15.6 — a form you can only walk forwards is a
         // form you cannot correct.
-        *focus = if mods.has(crate::event::Mods::SHIFT) {
-            prev_focusable(table, st, style, *focus)
+        //
+        // **Inside the open modal's span, from any focus** — M100/T100.0,
+        // R-o-core-frame-1. This walked the whole table, and `overlaid`
+        // takes Tab itself only when the topmost non-passive overlay is the
+        // modal or a menu Tab closes: under a window-anchored snackbar in a
+        // dialog, Tab walked to the page behind it and Enter pressed what
+        // it landed on. `None` focus included (a control disabled after it
+        // took focus), as the modal's own branch walks it. A modal with
+        // nothing focusable keeps focus where it is (M44/T44.9).
+        let scope = scope_of(&trap, table.len());
+        let to = if mods.has(crate::event::Mods::SHIFT) {
+            prev_focusable_in(table, st, style, *focus, &scope)
         } else {
-            next_focusable(table, st, style, *focus)
+            next_focusable_in(table, st, style, *focus, &scope)
         };
+        if to.is_some() || trap.is_none() {
+            *focus = to;
+        }
         return true;
     }
 
@@ -2213,8 +2239,7 @@ pub fn settle_overlays<S: crate::event::App, O: crate::overlay::OverlaySink>(
         // leaves focus where it is. The rule is
         // [`overlay_takes_focus`], which the driver asks too (M95/T95.2).
         if overlay_takes_focus(state.tree().node(o as usize)) {
-            let span = crate::style::subtree_range(table, o as usize);
-            if let Some(f) = next_focusable_in(table, st, style, None, span) {
+            if let Some(f) = next_focusable_in(table, st, style, None, &FocusScope::subtree(table, o as usize)) {
                 input.focus = Some(f);
             }
         }
@@ -2538,25 +2563,48 @@ fn focusable(
 }
 
 
-/// The previous focusable, wrapping — Shift+Tab, and Up/Left.
-fn prev_focusable(
-    table: &[crate::desc::NodeDesc],
-    st: &[NodeState],
-    style: &[Style],
-    from: Option<u32>,
-) -> Option<u32> {
-    prev_focusable_in(table, st, style, from, 0..table.len())
+/// **The range a focus walk may visit** — M100/T100.0
+/// (`docs/plan-review-fixes-fc924cb5.md`, R-o-core-frame-1, rule 22).
+///
+/// Constructed only by [`scope_of`], from the open modal's span (the
+/// trap), and by [`FocusScope::subtree`], an overlay's own nodes, so every
+/// walk names where its scope came from. The whole-table walks this
+/// replaced took no scope, and the one Tab walk left on them walked out of
+/// an open dialog.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct FocusScope(core::ops::Range<usize>);
+
+impl FocusScope {
+    /// The subtree rooted at `node`: an overlay that opens takes its own
+    /// first focusable, and a modal's own branch walks its span.
+    pub fn subtree(table: &[crate::desc::NodeDesc], node: usize) -> FocusScope {
+        FocusScope(crate::style::subtree_range(table, node))
+    }
+
+    /// The table range it covers.
+    pub fn range(&self) -> core::ops::Range<usize> {
+        self.0.clone()
+    }
 }
 
-/// The previous focusable within `scope`, wrapping.
+/// **The scope a Tab walk takes**: the open modal's span when `trap`
+/// ([`modal_span`]) names one, from any focus, else the whole table of
+/// `len` nodes — M100/T100.0. A test that wants the whole table asks with
+/// no trap.
+pub fn scope_of(trap: &Option<core::ops::Range<usize>>, len: usize) -> FocusScope {
+    FocusScope(trap.clone().unwrap_or(0..len))
+}
+
+/// The previous focusable within `scope`, wrapping — Shift+Tab, and
+/// Up/Left.
 fn prev_focusable_in(
     table: &[crate::desc::NodeDesc],
     st: &[NodeState],
     style: &[Style],
     from: Option<u32>,
-    scope: core::ops::Range<usize>,
+    scope: &FocusScope,
 ) -> Option<u32> {
-    let (lo, hi) = (scope.start, scope.end.min(table.len()));
+    let (lo, hi) = (scope.0.start, scope.0.end.min(table.len()));
     let n = hi.saturating_sub(lo);
     if n == 0 {
         return None;
@@ -2612,29 +2660,21 @@ fn group_members<'a>(
         })
 }
 
-fn next_focusable(
-    table: &[crate::desc::NodeDesc],
-    st: &[NodeState],
-    style: &[Style],
-    from: Option<u32>,
-) -> Option<u32> {
-    next_focusable_in(table, st, style, from, 0..table.len())
-}
-
-/// The same, restricted to a subtree — `docs/plan-capabilities.md`
-/// T15.1's focus trap.
+/// The next focusable within `scope`, wrapping —
+/// `docs/plan-capabilities.md` T15.1's focus trap.
 ///
-/// `scope` is a half-open range of table indices. Tab wraps **within**
-/// it, which is what a modal needs: a dialog that lets Tab walk out to
-/// the window behind it is a dialog a keyboard user cannot use.
+/// `scope` ([`FocusScope`]) is a half-open range of table indices. Tab
+/// wraps **within** it, which is what a modal needs: a dialog that lets
+/// Tab walk out to the window behind it is a dialog a keyboard user cannot
+/// use.
 pub fn next_focusable_in(
     table: &[crate::desc::NodeDesc],
     st: &[NodeState],
     style: &[Style],
     from: Option<u32>,
-    scope: core::ops::Range<usize>,
+    scope: &FocusScope,
 ) -> Option<u32> {
-    let (lo, hi) = (scope.start, scope.end.min(table.len()));
+    let (lo, hi) = (scope.0.start, scope.0.end.min(table.len()));
     let n = hi.saturating_sub(lo);
     if n == 0 {
         return None;

@@ -249,6 +249,12 @@ or `not-reproduced`.**
 R-m-core-frame-2, R-m-critic-1 (Q3).** R-m-critic-1 is unverified:
 **shown red first, or `not-reproduced`.**
 
+*(Note, 2026-12-09: "every walk" missed one. `dispatch_at`'s own Tab walk
+took no trap, and a topmost overlay that was neither the modal nor a menu
+Tab closes (a window-anchored snackbar) fell through to it; M100/T100.0,
+R-o-core-frame-1, hands every focus walk a `FocusScope`,
+`docs/plan-review-fixes-fc924cb5.md`.)*
+
 - **Red.** Each is T98.0's `KNOWN` entry, reproduced from R7's probes as
   committed cases. R-m-core-frame-1: after Right from the modal's only
   button, focus is Some(1) behind it, not Some(5); with Right and Enter in

@@ -1713,6 +1713,34 @@ member with the cap it counts against (Q9).
   (`self.<field>.len()` on a `Box<dyn OverlaySink>`), which showed its
   tuple member red (0 sites) and its `type_alias` member red: an alias is
   read by identifier, not resolved.
+- **T100.0's `scope_of` takes the trap and the table's length, not the
+  focus** (`scope_of(&trap, len)`): the rule is "from any focus", so the
+  focus has nothing to decide. A second constructor,
+  `FocusScope::subtree(table, node)`, is the scope of an overlay's own
+  nodes, which the settle (an opening overlay takes its first focusable,
+  in `pass.rs` and the driver twice) and the modal's own Tab branch walk;
+  those walks are not the trap's and were never whole-table. Every walk
+  call and its scope: `overlaid`'s modal branch, `subtree(modal)`; its
+  closed-menu step, `scope_of(&trap)`; `dispatch_at`'s Tab,
+  `scope_of(&trap)`; the settle, `subtree(overlay)`; `driver.rs` twice,
+  `subtree(top)`; `tests/visible.rs` twice, `scope_of(&None)`.
+- **R9's second case is not red** (T100.0): a menu the application closed
+  before the Tab's pump is still in the last paint's overlay list, but
+  `overlay_node` reads the popup's `open`, so `top_active` answers the
+  modal and the modal's own branch walks its span (focus 7 -> 4, `ok`,
+  under both strategies, at the base and after). `modal_trap.rs` keeps it
+  as a fixture.
+- **T100.0's cleared-focus fixture clears at the Tab's own dispatch**:
+  a control disabled after it took focus keeps `input.focus` until the
+  next event, whose dispatch clears it and then routes; so the Tab walks
+  from `None` in the same call, which is the case. The matrix's row sets
+  `focus = None` directly, the same state.
+- **T100.0's matrix column runs keys and actions only** for its three new
+  passes (`Mode::pointer`): the pointer's rules do not read focus, and the
+  three earlier passes hold them. Classes printed: Plain `(true, false,
+  false)` modal; Tip `(false, false, true)` popup; Menu `(false, true,
+  false)` popup; Anchored, Toast and Cleared `(false, false, false)`, a
+  window-anchored popup holding a label and one holding a closable toast.
 - **T100.11's plant is not the plan's example.** The plan's new spelling,
   `<str>::to_ascii_lowercase`, is in the corpus from the start as
   `call.type_qualified` (`case_fold` misses it, R-o-gates-1), and once
