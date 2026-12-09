@@ -1570,11 +1570,28 @@ found" section rather than silently replacing itself.
     recording keeps every step; every action the platform tree advertises
     lands on its node (82 of 82), and a disabled node advertises none.
     T99.1 signs a container through an observe-only `Painter::elides_children`
-    rather than Q13's required `Node` hook (0 B on every firmware), flagged
-    for the owner. Filed R-n-close-1..6. API breaks: `AgentHost::frame_to`
+    rather than Q13's required `Node` hook (0 B on every firmware), which
+    the owner kept on 2026-12-09. Filed R-n-close-1..6. API breaks: `AgentHost::frame_to`
     (required), `TreeMut::of_root` and `Journal::record` take the ring,
     `pass::reveal` takes a rect, `scrollIntoView` answers `moved`, a
     recording's header carries the palette.
+  - **M99 DONE 2026-12-09: `just ci-verify d2dba34f` green** (39 steps, 0
+    failed, 0 skipped) on its first run, one record for M99b and M99c.
+    Ledger: 34 of 34 fixed, R-i-platform-3 included (R-n-close-1..6, none
+    from M99b or M99c). M99b: a grapheme cluster is shaped in one face and
+    no caret stop falls inside one, a run is shaped as its own script, a
+    wrapped bidi line reorders only its own levels, default-ignorables draw
+    nothing, a CRLF breaks once; and Basic carets ride the unrounded pen
+    with each glyph placed at it rounded (Q9 (i), the owner's re-ruling:
+    every Basic golden re-blessed, kerning's residual recorded, 2.3 px).
+    K99.9 and K99.14 fired and their written responses hold; K99.10,
+    K99.11 and K99.13 hold (`docs/results-costs-m99b.md`). M99c: a refused
+    swap starts nothing, a swap tells the new session what an open tells it
+    (R-i-platform-3), the hot watcher follows what the build reads and
+    builds nothing for a `.lss`, the ABI stamp says when it cannot hash its
+    sources, and a refused shader is reported by name. API breaks:
+    `Backend::set_shaders` returns `Vec<String>`; additions
+    `FaceSource::face_for_cluster` (provided) and `FontStack::with_kerning`.
 
 Unsequenced: ~~`docs/plan-harness.md`.~~ — **M12 DONE 2026-09-20.**
 T12.3 and T12.4 landed 2026-09-04; T12.1 (a locator and expectation API,

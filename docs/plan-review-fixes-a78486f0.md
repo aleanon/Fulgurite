@@ -14,8 +14,11 @@
 >
 > **M99d and M99a DONE 2026-12-08: `just ci-verify 2e1a250b` green** (39
 > steps, 0 failed, 0 skipped), one record for both; R-n-close-1..6 filed.
-> T99.1 departs from Q13 (§7), flagged for the owner. M99b and M99c are
-> open.
+> T99.1 departs from Q13 (§7); the owner kept it on 2026-12-09.
+>
+> **M99 DONE 2026-12-09: `just ci-verify d2dba34f` green** (39 steps, 0
+> failed, 0 skipped) on its first run, one record for M99b and M99c.
+> Ledger: 34 of 34 fixed.
 
 ## 0. Where it stands
 
