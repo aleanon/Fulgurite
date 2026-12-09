@@ -1763,7 +1763,7 @@ member with the cap it counts against (Q9).
 <!-- ledger:start -->
 | finding | severity | task | status | note |
 |---|---|---|---|---|
-| R-o-core-frame-1 | S2 | T100.0 | open | Tab under a window-anchored non-passive popup in a modal walks out of the span; `modal_tab.rs` |
+| R-o-core-frame-1 | S2 | T100.0 | fixed | `e02cb7c5`: every focus walk takes a `FocusScope`; `modal_trap.rs` Window and Cleared red -> green; matrix trap Key 32 failures under the whole-table walk -> 0 |
 | R-o-core-style-lss-1 | S3 | T100.32 | open | a later short `box-shadow` keeps an earlier offset and colour (Q5) |
 | R-o-core-style-lss-2 | S3 | T100.33 | open | offer and box decide an unbounded `Fill` axis differently; 67.5 against 168.75 |
 | R-o-core-style-lss-3 | S4 | T100.37 | open | read only; `state()`'s rustdoc against the compiled fallback (Q6) |
