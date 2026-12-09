@@ -1822,7 +1822,7 @@ member with the cap it counts against (Q9).
 | R-o-embedded-docs-goals-3 | S4 | T100.40 | open | §8 of the competitive results contradicts itself on the CPU |
 | R-o-close-1 | S3 | T100.11 | fixed | `7e088fa7`: a tuple field read by position (`member_name`); corpus `field.tuple` Vec=0 VecDeque=0 String=0 -> 1 each; sibling `overlay_readers` Box=0 -> 1; Named-only restored red in both |
 | R-o-close-2 | S3 | T100.11 | fixed | `c5674967`: an alias naming a sink is a sink, to a fixed point; corpus `field.type_alias` Box=0 -> 1; the alias walk removed is red by name |
-| R-o-close-3 | S4 | T100.5 | open | `Slider` advertises the step it cannot take at its end |
+| R-o-close-3 | S4 | T100.5 | fixed | `9079bf7e`: a step offered only where it moves; state sweep Volume Min/Max advertised -> not; 20 -> 16 failures |
 | R-o-close-4 | S4 | T100.5 | open | `NumberInput` advertises the step it cannot take at its end |
 | R-o-close-5 | S4 | T100.5 | open | `RangeSlider` advertises the step it cannot take at its end |
 | R-o-close-6 | S4 | T100.5 | open | `SplitPane` advertises the step it cannot take at its end |
