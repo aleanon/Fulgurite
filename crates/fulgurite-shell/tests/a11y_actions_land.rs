@@ -848,12 +848,7 @@ fn driven<F: Fixture>(f: &F, id: u64, state: State) -> Result<Local<F::A, Crashi
 /// **The members found red when the state sweep was written** (the node's
 /// label, the state, what failed), each with the finding that closes it.
 /// A failure not here fails; an entry here that passes fails too.
-const STATE_KNOWN: &[(&str, &str)] = &[
-    ("Workspace Min advertised Decrement", "R-o-close-7"),
-    ("Workspace Min landed Decrement", "R-o-close-7"),
-    ("Workspace Max advertised Increment", "R-o-close-7"),
-    ("Workspace Max landed Increment", "R-o-close-7"),
-];
+const STATE_KNOWN: &[(&str, &str)] = &[];
 
 /// **Every stepping action lands in every state** — M100/T100.5 (the
 /// family of R-o-widgets-other-3). T99.7's gate ran on the catalogue as

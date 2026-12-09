@@ -1392,12 +1392,19 @@ where
         // The divider the keyboard and a reader's actions move: its
         // fraction, its range, the actions, and the name (M95/T95.11,
         // R-i-widgets-5).
+        // A step only where `set_divider` would move it (M100/T100.5,
+        // R-o-close-7; M99's Q6 (a), "advertise what dispatch does").
         use fulgurite::observe::accesskit::Action as Ak;
-        node.add_action(Ak::Increment);
-        node.add_action(Ak::Decrement);
-        node.add_action(Ak::SetValue);
         let (lo, hi) = self.range(self.kbd);
-        node.set_numeric_value(self.fraction(self.kbd) as f64);
+        let at = self.fraction(self.kbd);
+        if at < hi {
+            node.add_action(Ak::Increment);
+        }
+        if at > lo {
+            node.add_action(Ak::Decrement);
+        }
+        node.add_action(Ak::SetValue);
+        node.set_numeric_value(at as f64);
         node.set_min_numeric_value(lo as f64);
         node.set_max_numeric_value(hi as f64);
         node.set_numeric_value_step(0.05);
