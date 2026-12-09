@@ -1593,6 +1593,27 @@ found" section rather than silently replacing itself.
     `Backend::set_shaders` returns `Vec<String>`; additions
     `FaceSource::face_for_cluster` (provided) and `FontStack::with_kerning`.
 
+- **`docs/results-review-fc924cb5.md`** ("R9", 2026-12-09): the ninth
+  whole-repository review, run at M99's close (ten reviewers who could
+  probe, each on its own Xephyr, a skeptic each, a critic). **39 findings:
+  no S0 or S1, 5 S2, 28 S3, 6 S4**, 32 shown by a probe. No M98 or M99 fix
+  reopened as written.
+  - **The main causes:** a fix reaching one member of its family and not
+    the rest, still enumerated by hand (Tab is the one walk left outside
+    T98.1's modal trap; the tray skips the disabled mask; `fill` presses
+    Enter where paste does not); two computations of one quantity that
+    disagree (a wrapped bidi `TextArea`'s caret 115 px from its glyphs;
+    `RichText` wrapping at its offer, not its box; the canvas folding clips
+    past nine scopes where the GPU does not); and the source index's scans
+    still bound to spelling (UFCS, function pointers, byte literals,
+    `cfg(not(test))`, tuple fields).
+  - **The S2s:** Tab out of a modal under a window-anchored popup; the
+    `TextArea` bidi caret; `RichText`/`Markdown` wrapping at the offer; an
+    open list's keyboard row never published to a screen reader; a split's
+    divider taking its pane's scrollbar.
+  - Speed and mobile were not judged: no bench, comparison or Android run
+    since M92's figures. M100 is planned from it.
+
 Unsequenced: ~~`docs/plan-harness.md`.~~ — **M12 DONE 2026-09-20.**
 T12.3 and T12.4 landed 2026-09-04; T12.1 (a locator and expectation API,
 `fulgurite_agent::harness::TestApp`) and T12.2 (golden images with a
