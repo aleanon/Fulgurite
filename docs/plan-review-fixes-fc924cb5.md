@@ -1773,7 +1773,7 @@ member with the cap it counts against (Q9).
 | R-o-embedded-docs-goals-1 | S3 | T100.18 | open | `Option` priced at 0 B a level, -24 B at depth 14; no `Option` or `Either` series |
 | R-o-embedded-docs-goals-2 | S4 | T100.39 | open | the book's first page says every snippet is included; 18 are inline |
 | R-o-embedded-docs-goals-3 | S4 | T100.40 | open | §8 of the competitive results contradicts itself on the CPU |
-| R-o-close-1 | S3 | T100.11 | open | `frame_take` misses a tuple struct's buffer taken (`self.0`); the corpus's `field.tuple`, KNOWN |
+| R-o-close-1 | S3 | T100.11 | fixed | `7e088fa7`: a tuple field read by position (`member_name`); corpus `field.tuple` Vec=0 VecDeque=0 String=0 -> 1 each; sibling `overlay_readers` Box=0 -> 1; Named-only restored red in both |
 | R-o-close-2 | S3 | T100.11 | open | `overlay_readers` misses a sink field declared through a `type` alias; the corpus's `field.type_alias`, KNOWN |
 | R-o-critic-1 | S3 | T100.10 | open | past nine clips the canvas and `Band` drop a closed scope's sibling; 1,088 px against 64 (Q1) |
 <!-- ledger:end -->
