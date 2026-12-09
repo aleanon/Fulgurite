@@ -1827,7 +1827,7 @@ member with the cap it counts against (Q9).
 | R-o-close-5 | S4 | T100.5 | fixed | `1cc776bf`: a step offered only where a handle moves; Price at 0 and 1 advertised -> not; 12 -> 8 failures |
 | R-o-close-6 | S4 | T100.5 | fixed | `06b1028c`: a step offered only where the split moves; Sidebar at 0.06 and 0.94 advertised -> not; 8 -> 4 failures |
 | R-o-close-7 | S4 | T100.5 | fixed | `ab3134d9`: a step offered only where the divider moves; Workspace at 0.06 and 0.94 advertised -> not; 4 -> 0 failures |
-| R-o-close-8 | S4 | T100.2 | open | `Button` hands the renderer a label rect past its right padding |
+| R-o-close-8 | S4 | T100.2 | fixed | `9b1af39c`: the rect ends at the content box; `button_label_room.rs` 200 -> 186 |
 | R-o-critic-1 | S3 | T100.10 | open | past nine clips the canvas and `Band` drop a closed scope's sibling; 1,088 px against 64 (Q1) |
 <!-- ledger:end -->
 
