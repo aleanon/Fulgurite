@@ -1623,7 +1623,14 @@ found" section rather than silently replacing itself.
     `.lss` semantics, platform edges and docs. T100.41 measures speed,
     embedded and mobile again at M100's close, in recipes, not gates.
   - **Base: `fc924cb5`**, the review's commit (K2's milestone base).
-  - **Questions Q1–Q9 open** (§4). `python3 scripts/check_review_ledger.py
+  - **Revised 2026-12-09 after three adversarial reviews of the plan** (§6:
+    48 findings, 13 blocking, applied in place; two in part, none
+    rejected). The clip fix is split by path (the `Band`'s streaming paint
+    cannot be exact in fixed memory), option C's check counts the heap's
+    top and minor faults (mmap alone read a false zero), and the menu
+    event carries its source.
+  - **Questions Q1–Q10 open** (§4); Q10 is new: option C fails
+    `font_heap.rs`' per-area bound. `python3 scripts/check_review_ledger.py
     m100` holds its ledger (39 rows, all open). Nothing is built.
 
 Unsequenced: ~~`docs/plan-harness.md`.~~ — **M12 DONE 2026-09-20.**

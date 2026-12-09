@@ -6,8 +6,12 @@
 > probe, 7 by reading only. This plan fixes all 39 in four groups, each
 > closing on its own `just ci-verify`, and carries one task the owner ruled
 > into M100 before the review ran: **T98.30's option C** (a `TextArea`
-> owns its layout buffers, ruled 2026-12-07). **Q1–Q9 are open** (§4).
-> **Nothing is built**, and nothing is built without the owner's go.
+> owns its layout buffers, ruled 2026-12-07). **Revised 2026-12-09 after
+> three adversarial reviews of the plan** (48 findings, 13 blocking: 46
+> applied, 2 applied in part, none rejected outright; §6), which rewrote
+> the clip fix by path, the option C check and two of the user-facing fixes
+> whose first form would have lost text or a target. **Q1–Q10 are open**
+> (§4). **Nothing is built**, and nothing is built without the owner's go.
 > **Base: `fc924cb5`**, the review's commit, which is M99's close
 > (`d2dba34f`) plus docs, so no crate differs between them.
 
@@ -150,7 +154,7 @@ both in its commit body. **Every task that adds a dependency edge** runs
 
 **T100.0 — every focus walk is handed its scope: R-o-core-frame-1.**
 
-- **Red.** `r9-core-frame/probe/tests/modal_tab.rs` as a committed test in
+- **Red.** `r9-core-frame/probe/tests/modal_tab.rs` as a new committed test,
   `crates/fulgurite-widgets/tests/modal_trap.rs`: a `Ui { first: Button,
   modal: Modal<Panel { ok: Button, snack: Popup<Snack { undo }> }>, last:
   Button }` with `on_click` on `first` and `last`; the snack anchored
@@ -163,26 +167,38 @@ both in its commit body. **Every task that adds a dependency edge** runs
   control stays green (focus 4, `ok`). R9's second case, a menu inside the
   modal that the application closed earlier in the same pump, is added as
   a second fixture; R9's skeptic did not run it, so its red reading is
-  taken here before the fix and recorded, or recorded as not red.
-- **Fix.** `pass.rs:1439–1441`, dispatch_at's Tab branch, walks within the
-  modal span when focus is inside it, as the arrow climb (`walk_root`,
-  `:2312`) and the `overlaid` branch (`:602–627`) already do.
-- **Siblings: the compiler** (rule 22). `next_focusable` and
-  `prev_focusable` (`pass.rs:2542`, `:2615`), the two whole-table walks,
-  are deleted; every caller calls the `_in` form with a scope computed by
-  one function from the trap (`scope_of(&trap, focus, table.len())`), so a
-  walk without a scope does not compile. Four calls use the whole-table
-  walks at `fc924cb5` (`pass.rs:626–627`, `:1439–1441`); the commit body
-  prints every walk call and the scope it is handed. **And the program**: the event
-  matrix (`crates/fulgurite-widgets/tests/event_matrix.rs`) gains a
-  setup column, "focus inside a modal, the top overlay non-modal and
-  non-consuming", whose members are every overlay kind the catalogue can
-  open inside a `Modal` (found by opening each and reading
-  `open_overlays()`, floor: the window-anchored `Popup`), crossed with
-  every `KeyKind` and `ActionKind` the matrix already enumerates; the
-  rule is "focus stays in the span, no handler outside it runs".
-- **Injections.** The whole-table wrapper restored at `:1441` alone (red
-  on the window-anchored member, by name); the new column with its trap
+  taken here before the fix and recorded, or recorded as not red. A third
+  fixture clears focus inside the open modal (its focused control made
+  disabled, `pass.rs:1406–1412`), then Tab (PR-F-8).
+- **Fix.** The rule is "a modal is open and holds a focusable": then Tab
+  and Shift+Tab walk the modal's span from any focus, `None` included, as
+  the `overlaid` branch already does whatever the focus (`pass.rs:601–605`).
+  A modal with nothing focusable leaves focus behind it, as M44/T44.9
+  decided. dispatch_at's Tab branch (`pass.rs:1439–1441`) takes the same
+  scope as the arrow climb (`walk_root`, `:2312`).
+- **Siblings: the compiler** (rule 22). A walk is handed a FocusScope, a
+  newtype only `scope_of(&trap, focus, table.len())` constructs (PR-F-8,
+  PR-S-10): deleting the two whole-table wrappers (`pass.rs:2542`, `:2615`)
+  is not enough, because `next_focusable_in` is `pub` and takes any `Range`
+  (`tests/visible.rs:236`, `:264` pass `0..table.len()`; `driver.rs:861`,
+  `:1414` call it). With the newtype, a walk without a scope from the trap
+  does not compile; a test that wants the whole table asks `scope_of` with
+  no modal. Four calls use the whole-table walks at `fc924cb5`
+  (`pass.rs:626–627`, `:1439–1441`); the commit body prints every walk call
+  and the scope it is handed. **And the program**: the event matrix
+  (`crates/fulgurite-widgets/tests/event_matrix.rs`, whose modal holds one
+  button) gains a setup column, "focus inside a modal, the top overlay
+  above it", enumerated over the classes `overlaid` distinguishes
+  (`(is_modal, consumes, passive)`, `pass.rs:577–580`), not over widget
+  kinds: each class reachable in the catalogue gets one member placed in
+  the modal (floor: the window-anchored `Popup` and a `Toast`), plus the
+  cleared-focus row, crossed with every `KeyKind` and `ActionKind` the
+  matrix enumerates; the rule is "focus stays in the span, no handler
+  outside it runs". The classes are printed with the member each used.
+- **Injections.** The whole-table walk restored at `:1441` (it must be
+  written through `scope_of` with no trap, so the injection names the
+  scope; red on the window-anchored member, by name); the `None` focus
+  walked over the whole table (red on the cleared-focus row); the trap
   removed from the arrow climb (red on arrows, showing the column reaches
   more than Tab).
 - **Docs.** `pass.rs`'s module doc on the trap; T98.1's claim in
@@ -192,44 +208,57 @@ both in its commit body. **Every task that adds a dependency edge** runs
 **T100.1 — a wrapped bidi line's carets sit on its glyphs:
 R-o-widgets-text-1 (Q8).**
 
-- **Red.** `r9-widgets-text/fz/src/bin/areabidi.rs` as a committed test
-  (`crates/fulgurite-shell/tests/bidi_wrap_carets.rs`, Complex, the pinned
+- **Red.** `r9-widgets-text/fz/src/bin/areabidi.rs`'s case, committed as
+  `crates/fulgurite-shell/tests/bidi_wrap_carets.rs` (Complex, the pinned
   Noto Sans plus Noto Sans Hebrew stack under `FULGURITE_REQUIRE_FONTS`,
   rule 21): a `TextArea` at `Fixed(166)`, 16 px, holding "hello world
-  שלום עולם more text here"; for each grapheme, `caret_rect` x against the
-  painted glyph edge of that byte when the painted line is shaped as
-  paint shapes it. At the base: 115.4 px apart at byte 27. The sweep is
-  `wrapdir.rs`'s: three strings, widths 60 to 150; at the base 11 lines
-  differ by 31.5 to 115.4 px, each one whose own base direction differs
-  from its paragraph's, and every line whose direction agreed reads 0.0.
-  Bound: 1 px, printed with the largest difference and the line.
-- **Fix (Q8 (a)).** UAX #9 reorders a line by its paragraph's embedding
+  שלום עולם more text here". **The oracle is the raster, not the
+  measurer** (PR-S-3): R9's probe took "the painted glyph edge" from
+  `m.shape(line, …)` on each line alone, which imitates paint and would
+  stay red, or prove nothing, once paint changes. The test renders the
+  area through the shell's `Canvas` with a recording `TextPaint` that logs
+  where the canvas places each glyph (its cluster byte and x), and
+  compares `caret_rect` x for each grapheme with that placement. At the
+  base R9 read 115.4 px apart at byte 27; the committed test reads its own
+  figure from the raster and prints it. The sweep is `wrapdir.rs`'s three
+  strings at widths 60 to 150 (at the base 11 lines differ by 31.5 to
+  115.4 px, each one whose own base direction differs from its
+  paragraph's), **plus** a neutral at a line edge ("abc שלום (עולם)"
+  wrapped before "(") and an isolate left open across a break (PR-F-7).
+  Bound: 1 px, printed with the largest difference and the line; Q8 says
+  what the last two strings are held to.
+- **Fix (Q8 (a)).** UAX #9 reorders a line at its paragraph's embedding
   level, which is what the clusters do (T99.13's L1 and L2) and paint does
   not: the canvas shapes each painted line alone and takes the line's own
-  first strong character (`crates/fulgurite-text/src/lib.rs:973`). The
-  text paint path is told the paragraph's base direction: a direction
-  argument on `Painter::text_run` (`display.rs:1477`), carried into
-  `Cmd::Text`, the wire encoding and every raster. A required method gains
-  an argument, so every wrapper of `Painter` is a call site the compiler
-  shows (AGENT.md: a provided method is wrong for a wrapper). The
-  alternative, reshaping a line alone in `reline` whenever its direction
-  differs, follows paint's reading and contradicts UAX #9 and every other
-  measurer.
+  first strong character (`crates/fulgurite-text/src/lib.rs:973`). Paint
+  is told the paragraph's base direction **in `TextLook`'s free bits**
+  (`style.rs:1184–1202`: alignment in bits 0–1, decoration in 2–3, bits
+  4–7 free; PR-F-7). `TextLook` already flows through `Painter::text_run`,
+  `Cmd::Text`, the wire (`wire.rs:276`) and `TextPaint::place`, and the run
+  caches already key on it (GPU `runs.rs:151`, `:159`, and the canvas's
+  kept store), so no `Painter` argument is added, `Cmd` does not grow
+  (`glass_cmd.rs:19` pins it at 60 B, PR-R-10), and no cache key can miss
+  the direction. `from_bits` and the wire version change. The residual
+  Q8 names (a neutral or an isolate resolved against the line alone) is
+  measured by the sweep's last two strings and held as Q8 decides.
 - **Siblings: the program.** Every widget that paints wrapped text with
   carets or hit testing under Complex: `Label`, `Selectable`, `TextArea`,
-  `RichTextEditor`, enumerated as the catalogue kinds whose
-  observe publishes text and whose paint emits more than one text run for
-  one paragraph at a narrow width (printed, floor: `TextArea`). Each runs
-  the sweep; the hit test (a press at each glyph's centre lands on its
+  `RichTextEditor`, enumerated as the catalogue kinds whose observe
+  publishes text and whose paint emits more than one text run for one
+  paragraph at a narrow width (printed, floor: `TextArea`). Each runs the
+  sweep; the hit test (a press at each placed glyph's centre lands on its
   byte) is asserted beside the caret.
-- **Injections.** `reline`'s continue for `lines_differ` lines kept and
-  paint told the line's own direction (the base: red by line); the
-  direction dropped on the wire alone (red on the GPU leg of
-  `gpu-parity`, since the canvas and GPU then disagree).
-- **Docs.** `TextArea`'s rustdoc on bidi, `docs/results-text.md`'s bidi
-  section, `book/src/text.md`.
-- **Checks.** Core changes (`Painter`, `Cmd`, wire): `just
-  firmware-delta`, `just stack`; the wire version bumps.
+- **Injections.** Paint told the line's own direction (the base: red by
+  line); the direction bit dropped in the wire's encoding, caught by a
+  `wire.rs` round-trip test that compares every `Cmd::Text` field (the
+  wire is not on `gpu-parity`'s path, which renders in process; PR-S-3);
+  the direction ignored by the GPU's `TextPaint::place` alone (red on
+  `gpu-parity`, which holds canvas and GPU to one another).
+- **Docs.** `TextLook`'s rustdoc (the bit), `TextArea`'s rustdoc on bidi,
+  `docs/results-text.md`'s bidi section, `book/src/text.md`.
+- **Checks.** Core changes (`TextLook`, wire): `just firmware-delta`, `just
+  stack`; `glass_cmd.rs`'s 60 B pin unchanged. **If K4 fires**, the
+  direction moves to Q8 (c)'s marker carrier, which changes no core type.
 
 **T100.2 — a leaf lays its content out in its own box:
 R-o-widgets-text-2.**
@@ -243,20 +272,27 @@ R-o-widgets-text-2.**
 - **Fix.** `rich.rs:532` takes its wrap width from the node's own resolved
   width (`ops::text_room`, as `Label` does) and honours `style.limits`
   (`max-width`); `rich.rs:621–622` stops setting `content.w` to the offer.
-- **Siblings: the program.** `wrapper_contract.rs`'s own-size family
+- **Siblings: the program.**
+  `crates/fulgurite-shell/tests/wrapper_contract.rs`'s own-size family
   (`own_size_rows`, `:76`) judged leaves by "in-flow nodes", so a one-node
   leaf took the "one node, its parts are not nodes" branch (`:106`) and
   passed whatever its spans did. That branch now judges the **leaf's own
   text runs**: every text command a leaf emits, measured by its ink
   before its clip (`display::cmd_ink`, T99.3), lies inside the node's
-  content box when the node is `Fixed` narrower than its offer. The
-  members are every catalogue leaf that emits a text run (the display
-  list says which), printed, floor: `RichText`, `Markdown`, `Label`,
-  `TextArea`. `RichText` gains its row.
+  content box when the node is `Fixed` narrower than its offer. The file's
+  cases are closures written by hand (`:264–362`), and the catalogue check
+  beside them holds containers only, so a second catalogue check is added
+  (PR-S-12): every catalogue leaf that emits a text run (the display list
+  says which) has a case, printed, floor: `RichText`, `Markdown`, `Label`,
+  `TextArea`. **Each member asserts that it can overflow** (rule 26): its
+  unwrapped text is wider than the case's box (`BOX_W`, 200 px, `:43`),
+  printed, so a text that fits cannot pass vacuously. `RichText` gains its
+  row.
 - **Injections.** The offer restored in `rich.rs:532` (red on RichText and
   Markdown by name); the offer put back into a fixed `TextArea`'s
   `own_inner_w` (R9's injection: red on TextArea, showing the family
-  reaches beyond the two).
+  reaches beyond the two); a leaf's case removed (red from the catalogue
+  check by name).
 - **Docs.** `RichText` and `Markdown` rustdoc; `wrapper_contract.rs`'s
   header (its one-node branch).
 
@@ -277,11 +313,12 @@ R-o-widgets-other-1.**
   (T99.7), so a reader can choose a row.
 - **Siblings: the program.** `a11y_follows_keys.rs` judged with every
   popup closed and compared node i's own paint. It now opens every popup
-  the catalogue can open: for each focusable node, each opener
-  (`Action::Expand`, `ContextRequest`, `Down` on a MenuBar title) is tried
-  and kept when `open_overlays()` rises, printed, floor: PickList,
-  Combobox, Menu, ContextMenu and a MenuBar menu. With the popup open,
-  each navigation key is pressed and the **whole frame's** paint is
+  the catalogue can open, with the openers enumerated rather than listed
+  (PR-S-20): for each focusable node, every `ActionKind` and `KeyKind` the
+  matrix knows is tried as an opener on a fresh catalogue, and kept when
+  `open_overlays()` rises; the openers found are printed per node, floor:
+  PickList, Combobox, Menu, ContextMenu and a MenuBar menu. With the popup
+  open, each navigation key is pressed and the **whole frame's** paint is
   compared with the **whole** emitted tree. T99.7's action gate picks up
   the new row actions (each lands on its row).
 - **Injections.** The active descendant dropped from `OptionList` alone
@@ -300,20 +337,32 @@ R-o-widgets-other-1.**
   0.500 → 0.576 instead of scrolling.
 - **Fix (Q4 (a)).** `SplitPane::hit` (`split.rs:303–324`) and
   `PaneGrid::divider_at` (`split.rs:982`, `:987`) ask the pane on each
-  side of the bar for the part of the grab margin inside that pane, and
-  claim the margin only where no child answers a hit; the bar itself
-  stays the divider's.
+  side of the bar, and yield the part of the grab margin inside that pane
+  **only to a child that claims pointer input at that point**: a part a
+  hit reports through `Hit::inner` (a scrollbar's track or thumb) or a
+  node that takes a press or a drag. Asking "does any child answer a hit"
+  would yield almost everywhere, because `Node::hit` answers the deepest
+  node under the point (`widget.rs:73–74`), a plain `Label` included, and
+  shrink the 18 px target to the 6 px bar the comment at `split.rs:309–312`
+  exists to prevent (PR-F-5). The bar itself stays the divider's.
 - **Siblings: the program.** A sweep over every container kind in the
   catalogue that places children side by side (from the catalogue's
   container rows, M98/T98.9) and every scroller kind (`ScrollView`,
   `Repeat`, `DataGrid`, found as the kinds that answer `Scroll`), each
   scroller placed against each edge of each container: every column of
   every scrollbar answers the scroller, and a drag on it changes the
-  scroll and nothing else. Printed as pairs swept, floor: the SplitPane
-  and PaneGrid pairs. `panedrag.rs`'s PaneGrid case joins it.
+  scroll and nothing else. **And the other direction** (PR-F-5): beside a
+  pane holding a plain `Label`, every column of the 18 px margin answers
+  the divider. R9's unreported probe
+  `r9-widgets-other/probe/tests/panedrag.rs` (a `PaneGrid` whose panes
+  hold a `Slider` and a `RangeSlider` pressed 25 px inside the divider)
+  joins as a third row: a press on a control that drags keeps the
+  control's drag. Printed as pairs swept, floor: the SplitPane and
+  PaneGrid pairs.
 - **Injections.** The margin restored ahead of the children in
   `SplitPane::hit` alone (red on SplitPane pairs); the same in
-  `divider_at` (red on PaneGrid).
+  `divider_at` (red on PaneGrid); the yield widened to any hit (red on the
+  `Label` row).
 - **Docs.** The grab-margin comment in `split.rs`.
 
 **T100.5 — a collapsed range opens from the keyboard and from a reader:
@@ -331,14 +380,23 @@ R-o-widgets-other-3.**
   advertises lands") ran on the catalogue as booted, where no range is
   collapsed. It gains states: every node that advertises `Increment` or
   `Decrement` is driven to its minimum, its maximum and, where it has two
-  values, collapsed, through `SetValue` (the values it publishes), and
-  each advertised action must land in each state, or the node must stop
-  advertising it there. A matrix row holds the keyboard to the action
-  (Right and Up do what `Increment` does). Printed as nodes by states,
-  floor: the RangeSlider collapsed.
-- **Injections.** `nudge`'s collapsed branch removed (red, by name); the
-  low handle's `Increment` advertised at its maximum with the action
-  refused (red on the advertise-in-state rule).
+  values, collapsed, through `SetValue` (the values it publishes). **An
+  action has landed when the value the node publishes changed** (PR-S-8;
+  `handled` alone is not landing). A matrix row holds the keyboard to the
+  action (Right and Up do what `Increment` does). Printed as nodes by
+  states, floor: the RangeSlider collapsed.
+- **Decided here, not asked (PR-S-8):** at an extreme, a node stops
+  advertising the action it cannot perform. That is M99's Q6 (a)
+  ("advertise what dispatch does", decided by the owner) and `Strip`'s
+  practice (`nav.rs:550`). `Slider` (`slider.rs:428`), `NumberInput`
+  (`field.rs:577`) and `RangeSlider` (`range.rs:351`) advertise
+  `Increment` unconditionally, so the gate is expected red on at least
+  those three at their maximum (and `Decrement` at their minimum) at the
+  base. Their red count is printed before the fix, and each is filed as an
+  `R-o-close` member against M100a's cap (Q9).
+- **Injections.** `nudge`'s collapsed branch removed (red, by name); a
+  slider's `Increment` advertised at its maximum (red on the
+  advertise-in-state rule).
 
 **T100.6 — an insert leaves the caret on a grapheme boundary:
 R-o-widgets-text-4.**
@@ -347,50 +405,82 @@ R-o-widgets-text-4.**
   Home, insert 🇳 gives caret 4, not a boundary, and typing 'x' gives
   "🇳x🇴"; "\u{301}" with 'e' inserted before it gives caret 1 and "ex\u{301}";
   TextArea "a\n〛" caret 3; `compose(Preedit(🇳))` before 🇴 gives preedit
-  0..4, caret 4. Assert `edit::is_boundary(text, caret)` and that the
-  preedit's end is a boundary.
+  0..4, caret 4. Assert `edit::is_boundary(text, caret)` after every
+  insert, paste and compose.
 - **Fix.** `TextInput::insert` (`input.rs:560`) and `TextArea::insert`
-  step the caret through `crate::edit` (to the next boundary at or after
-  the inserted text's end), as the field's doc (`input.rs:117–120`) says
-  every path does; `compose` records the preedit range the same way.
+  answer the inserted range's end apart from the caret, and step the
+  caret through `crate::edit` to the next boundary at or after that end,
+  as the field's doc (`input.rs:117–120`) says every path does. **The
+  preedit range stays exactly the inserted bytes** (PR-F-4):
+  `compose` records `preedit = at..inserted_end` (`input.rs:476` records
+  `at..self.caret` today), because the next composition removes exactly
+  that range (`:420–422`); a range snapped to the boundary would make the
+  next Preedit or Cancel delete the 🇴 the composition merged with. Only
+  the caret and its displayed position snap. So the Red asserts the
+  caret is on a boundary and the preedit is the composed bytes, not that
+  the preedit's end is a boundary. Same for `TextArea`.
 - **Siblings: the program.** The fuzz harness `fz/src/main.rs` committed
-  as a seeded test (40 seeds × 200 steps under Complex, the case R9's run
-  hit in 2 seeds) over every catalogue kind that consumes `Event::Text`
-  (the event matrix knows which; printed, floor: TextInput, TextArea,
-  NumberInput, SearchField, RichTextEditor), asserting a boundary caret
-  and preedit after every insert, paste and compose, plus R9's other
-  invariants (no panic). Seeds are fixed so the run is the same on every
-  machine.
+  as a seeded test (40 seeds × 200 steps under Complex) over every
+  catalogue kind that consumes `Event::Text` (the event matrix knows
+  which; printed, floor: TextInput, TextArea, NumberInput, SearchField,
+  RichTextEditor), asserting a boundary caret after every insert, paste
+  and compose, the preedit equal to the composed bytes, plus R9's other
+  invariants (no panic). The harness loads `/usr/share/fonts` today
+  (`main.rs:12`); the committed test uses the pinned faces under
+  `FULGURITE_REQUIRE_FONTS` (rule 21, PR-S-21), and its base red is re-read
+  under them (R9's "2 seeds" came from the system faces). Seeds are fixed
+  so the run is the same on every machine.
 - **Injections.** The snap removed from `TextInput::insert` alone (red on
-  TextInput, NumberInput and SearchField); from `compose` alone (red on
-  the preedit assertion).
+  TextInput, NumberInput and SearchField); the preedit range snapped with
+  the caret (red: a second Preedit deletes 🇴, by name; PR-F-4).
 
 **T100.7 — a disabled menu entry never reaches `on_menu`, from any path:
 R-o-platform-1.**
 
 - **Red.** R9's showing, committed. (a) Headless, in
-  `crates/fulgurite-shell/tests/`: a program whose `enabled` clears bit 0
-  and whose `on_menu` counts; `Event::Menu(1)` posted to its session
-  directly, as the tray's `UserEvent::Menu` arm does (`lib.rs:2542`):
-  the hook runs at the base (count 1). (b) Live, in `scripts/tray_drive.py`:
-  the context menu's injection (3) for the tray, `Event(1, "clicked")` on
-  a disabled entry sent over the private bus (`r9-platform/run_traydis.sh`'s
-  arrangement): at the base the probe logged `on_menu id=1` and exited
-  through the disabled entry's `Request::Quit`.
-- **Fix.** The mask is checked in `HostHooks::menu_hook` (`hooks.rs:303`),
-  the one function every path reaches, and the accelerator's own check
-  (`hooks.rs:384`) becomes that one.
+  `crates/fulgurite-shell/tests/`: a program with a tray whose
+  `TraySpec::enabled` clears entry 0 (id 1) and whose `on_menu` counts;
+  `Event::Menu` for id 1 posted to its session as the tray's
+  `UserEvent::Menu` arm does (`lib.rs:2542`): the hook runs at the base
+  (count 1). (b) Live, in `scripts/tray_drive.py`: the context menu's
+  injection (3) for the tray, `Event(1, "clicked")` on a disabled entry
+  sent over the private bus (`r9-platform/run_traydis.sh`'s arrangement):
+  at the base the probe logged `on_menu id=1` and exited through the
+  disabled entry's `Request::Quit`.
+- **Fix: the event carries its menu** (PR-F-6, PR-S-4). `menu_hook(app,
+  id)` (`hooks.rs:303`) cannot check a mask from an id: the masks are
+  indexed by entry **position** (`MenuMask::enabled(n)`, `menu.rs:79`;
+  the accelerator checks `enabled(n)` at `hooks.rs:384`), and there are
+  separate menus with separate masks (`Program::menu(sections, enabled)`,
+  `program.rs:1215`; `TraySpec { menu, enabled }`, `tray.rs:45–50`) whose
+  ids nothing makes unique. So `Event::Menu` gains its source
+  (`Event::Menu { id, from: MenuSource }`, `App` or `Tray`; an API break
+  M92's D4 allows), and `menu_hook` maps the id to its position in that
+  source's model and checks that source's mask before calling `on_menu`.
+  The accelerator's own check (`hooks.rs:384`) becomes this one. Drawn
+  `CommandList`s keep filtering by their own mask (`menu.rs:74`, `:179`)
+  before posting, and are checked again here. Decided in the task, not
+  asked: which menu an id belongs to is a fact the event must carry, and
+  every alternative (unique ids across menus) is a rule the application
+  could break silently.
 - **Siblings: the compiler and the index.** `menu_hook` is the only way an
   `Event::Menu` reaches `on_menu`; a scan in `tools/source-index/tests`
-  lists every construction of `Event::Menu` and every call of the
-  program's `on_menu` (through T100.11's corpus: path, method, UFCS,
-  function pointer) and refuses a call of `on_menu` outside `menu_hook`.
-  Plant (`build`): a second call site that skips it.
-- **Injections.** The mask check removed from `menu_hook` (red on the
-  headless test, the context menu's and the menu bar's existing gates, and
-  the tray leg).
+  (after T100.11, §3) lists every construction of `Event::Menu` (each must
+  name its source, which the new field makes the compiler hold) and every
+  call of the program's `on_menu`, and refuses a call of `on_menu` outside
+  `menu_hook`. Plant (`build`): a second call site that skips it.
+- **The wrong-mask case** (PR-S-4): a headless fixture with one id in both
+  the tray and the app menu, masked differently; posting it from each
+  source checks that source's mask, and a check against the other mask is
+  red.
+- **Injections.** The mask check removed from `menu_hook`: red on the
+  tray-posted and accelerator paths, and on the live tray leg. (It cannot
+  turn the context menu's or the menu bar's gates red: `take_menus`,
+  `hooks.rs:404–425`, forwards only ids their widgets already filtered,
+  PR-S-4.) The source ignored and the app mask read for a tray id (red on
+  the wrong-mask case).
 - **Docs.** `docs/results-desktop-integration.md`'s tray section, the
-  `Program::on_menu` rustdoc.
+  `Program::on_menu` and `Event::Menu` rustdoc.
 
 **T100.8 — the agent's fill follows the line-break predicate:
 R-o-agent-reload-macros-1.**
@@ -408,16 +498,29 @@ R-o-agent-reload-macros-1.**
   recorded.
 - **Siblings: the index.** `line_breaks.rs` reads one directory
   (`crates/fulgurite-widgets/src`). It reads every `crates/*/src` (the
-  workspace's directories, listed by the index, not by hand), so the
-  agent's two functions and `fulgurite-shell/src/text.rs`'s
-  `ends_in_break` (R9 §5, spelled out as a literal) are sites; each is
-  made a call of `ends_line` or carries a `// line-break:` reason. The
-  scan prints the directories it read.
+  workspace's directories, listed by the index), so the agent's two
+  functions and `fulgurite-shell/src/text.rs`'s `ends_in_break` (R9 §5,
+  spelled out as a literal) are sites. **The widening is counted first**
+  (PR-S-9, PR-F-14): a grep at `fc924cb5` finds about 150 character and
+  string line-break literals outside the widgets crate (`fulgurite-lss`
+  59, agent 31, winit 21, core 15, shell 13, reload 10, text 2, wgpu 2)
+  and about 36 byte literals; most are lexers counting lines, transport
+  framing and output. So outside the widgets crate a site is a literal
+  that **tests, splits or searches text a user can type or a program can
+  set** (a comparison, a pattern, `split`, `find`, `contains`, `lines`),
+  and not one in a formatting or print macro's string, which is output; a
+  `// line-break:` reason may cover a whole function. The scan prints the
+  directories read, the sites found per crate and the literals set aside
+  as output, so the narrowing is visible beside its count. Each site is a
+  call of `ends_line` or carries a reason. If the base count of sites
+  needing a reason exceeds 40, the task stops and the scope is put to the
+  owner under Q9 rather than reasons written in bulk.
 - **Injections.** `ends_in_break`'s literal restored without a reason
   (red by name in the shell crate); `fill_value`'s old set restored (red
   on the U+2028 case).
 - **Docs.** `input.fill`'s doc in the agent crate and the skill's method
-  list if it describes line breaks.
+  list if it describes line breaks; `line_breaks.rs`'s header (its site
+  definition outside the widgets crate).
 
 **T100.9 — a fill refuses before it acts: R-o-agent-reload-macros-2.**
 
@@ -429,14 +532,18 @@ R-o-agent-reload-macros-1.**
 - **Fix.** `fill` decides before it feeds: a line break into a node that
   does not take line breaks is refused before any event is posted, which
   is the method's own comment and `Host::paste_as_typing`'s rule (M94/T94.7).
-- **Siblings: the program.** Every agent method that sends text, read from
-  the method table (`METHODS`, T99.6) by class rather than listed here,
-  sent each `ends_line` character into a single-line and a multi-line
-  field: no Enter reaches a single-line field or its ancestors, and a
-  multi-line field stores `\n`. Printed as methods by characters by field
-  kinds, floor: `input.fill`, `input.paste`.
+- **Siblings: the program.** `MethodClass` (`Query`, `Step`,
+  `WindowQuery`, `WindowStep`) has no class for "sends text" (PR-S-16), so
+  the method table (`METHODS`, T99.6) gains a text-carrying marker, and
+  `methods.rs`' scan refuses a method that reads a `text` parameter
+  without it. Every marked method is sent each `ends_line` character into
+  a single-line and a multi-line field: no Enter reaches a single-line
+  field or its ancestors, and a multi-line field stores `\n`. Printed as
+  methods by characters by field kinds, floor: `input.fill`,
+  `input.paste`.
 - **Injections.** The pre-check removed (red on fill by name); paste's own
-  rule bypassed (red on paste, showing the matrix reaches it).
+  rule bypassed (red on paste, showing the matrix reaches it); the marker
+  dropped from `input.paste` (red from the scan).
 
 **T100.10 — a closed deep clip scope restores its parent's clip:
 R-o-critic-1 (Q1).**
@@ -445,80 +552,123 @@ R-o-critic-1 (Q1).**
   the shell `Canvas` at 64×64: `outer` full-window clips, scope A (the full
   window), scope B (`[0,0,8,8]`) holding an 8×8 rect, B closed, then a
   32×32 rect inside A. Assert 1,088 px inked at every `outer` from 0 to 12.
-  At `fc924cb5`: 1,088 at 0, 6 and 7; 64 at 8, 9 and 12. The same list
-  through `fulgurite-device/tests/parity.rs` (the `Band`) and through
-  `gpu-parity` (the GPU draws 1,088).
-- **Fix (Q1 (a)).** `ClipStack::pop` (`raster.rs:326`) restores the fold
-  when a deep scope closes and others stay open. A fixed stack cannot keep
-  every deep rect, so the rasteriser re-derives the fold from the list:
-  when a deep scope closes with `deep > 1`, it re-intersects the still-open
-  deep scopes' rects, found by walking the list back from the pop. This
-  costs nothing until a tree passes nine clip levels, allocates nothing,
-  and keeps every raster exact. If K4 fires, Q1's fallback applies.
-- **Siblings: the program.** Every holder of a clip stack: the canvas, the
-  `Band`, the GPU's exact `Vec<Rect>` (`fulgurite-wgpu/src/lib.rs:563`),
-  `contrast.rs`'s exact stack (R9 §5: past the fold it judges ink the
-  canvas never draws), and the journal's `ClipContext` folding past
-  `CLIP_SLOTS` (R9 §5: no `damage_covers` family is deeper than nine
-  clips). The members are found by the index (every field whose type is
-  `ClipStack`, `ClipContext` or a `Vec<Rect>` pushed and popped by a clip
-  command; printed). One generated list, a nest of depth 0 to 16 with a
-  closed sibling scope at each depth, runs through all five; each must
-  ink, judge or damage what the canvas inks at depth 0. The catalogue's
+  At `fc924cb5`: 1,088 at 0, 6 and 7; 64 at 8, 9 and 12. The same nest run
+  **through every clip path** (PR-S-1): the canvas raster
+  (`software.rs:1594`), the canvas's text pass `prepare` (`software.rs:257`,
+  its own `ClipStack`), the `Band`'s list path `render_scene`
+  (`fulgurite-device/src/lib.rs:824`, `alloc` only), the `Band`'s
+  streaming `Painter` path (`push_clip`/`pop_clip`, `:793–798`, the
+  firmware's paint path) driven in `fulgurite-device`'s own tests, and the
+  GPU through `gpu-parity` (it draws 1,088).
+- **Fix, by path (Q1).** The paths differ in what they can see
+  (PR-F-1, PR-S-1). **List-driven** (canvas raster, canvas `prepare`,
+  `render_scene`): when a deep scope closes with others open, the
+  rasteriser re-derives the fold by re-intersecting the still-open deep
+  scopes' rects, found by walking its list back from the pop; it
+  allocates nothing and is exact. `ClipStack::pop` (`raster.rs:326`) has no
+  list, so the walk lives in the loops that hold one, and `ClipStack`
+  gains a method to replace the fold. **Streaming** (`Band` as `Painter`):
+  with no list and fixed memory a closed deep rect cannot be recovered, so
+  exactness needs memory growing with depth. Q1 decides this path; the
+  recommendation is a recorded limit and a refusal at boot of a tree whose
+  clip nesting exceeds `MAX_CLIPS` when painted through a streaming
+  painter.
+- **Siblings: the program.** Every holder of a clip stack that decides
+  ink: the three list paths, the streaming path, the GPU's exact
+  `Vec<Rect>` (`fulgurite-wgpu/src/lib.rs:563`) and `contrast.rs`'s exact
+  stack (R9 §5: past the fold it judges ink the canvas never draws). The
+  members are found by the index (every field or local of type `ClipStack`
+  or a `Vec<Rect>` pushed and popped by a clip command; printed). One
+  generated list, a nest of depth 0 to 16 with a closed sibling scope at
+  each depth, runs through all of them; each must ink or judge what the
+  canvas inks at depth 0, except the streaming path where Q1 records a
+  limit (asserted as that limit: the boot refusal fires). **The journal's
+  `ClipContext` is not a member** (PR-F-1): past `CLIP_SLOTS` it folds its
+  history conservatively, over-damaging and never missing
+  (`retain.rs:1029–1032`), which `damage_covers` accepts. The catalogue's
   deepest clip nesting is counted and printed, which decides whether R9's
-  S3 stands (R9 §5: S2 if a shipped tree reaches 10 clip levels).
-- **Injections.** The fold left unrestored (the base: red at depth ≥ 9 on
-  canvas and Band); `ClipContext`'s fold left unrestored (red on the
-  journal member alone).
+  S3 stands (S2 if a shipped tree reaches 10 clip levels).
+- **Injections.** The fold left unrestored on the canvas raster (the base:
+  red at depth ≥ 9), on `prepare` alone (red on the text leg), on
+  `render_scene` alone (red on the `Band`'s list leg); the boot refusal
+  removed (red on the streaming leg).
 - **Docs.** `ClipStack`'s rustdoc ("the conservative direction: it draws
-  less, never more" is false, since it hides a sibling), `MAX_CLIPS`'s.
+  less, never more" is false, since it hides a sibling), `MAX_CLIPS`'s,
+  and the device crate's paint path (the limit, if Q1 records one).
 - **Checks.** Core: `just firmware-delta` (K4), `just stack`.
-- **Kill rule K100.10** (rule 19). *Arm:* `benches --bin raster_rows`
-  extended with a list nine clips deep and one sixteen deep (built first,
-  in its own commit), printing canvas instructions per frame. *Bound:*
-  the nine-deep row unchanged beyond the larger of the base's and a
-  placement control's spread (the fix runs nothing there); the
-  sixteen-deep row at most 1.10× the base. *Firmware:* K4.
+- **Kill rule K100.10** (rule 19; PR-R-8, PR-S-13). *Arm:* `benches --bin
+  raster_rows` extended (built first, in its own commit) with: a list nine
+  clips deep; a list sixteen deep; and a list at depth 12 holding N = 1, 10,
+  100 and 1,000 closed sibling scopes (deep rows, each clipping), the
+  shape where walking back from each pop is quadratic. Timed on the
+  thread's CPU clock, interleaved with a placement control, as
+  `raster_rows` measures (a measurement recipe, not `just ci`). *Bounds:*
+  the nine-deep row inside the larger of the base's and the placement
+  control's spread (every pop gains a branch, so this is the branch's
+  price, not zero); the sixteen-deep row at most 1.10× the base; the
+  sibling rows' time per sibling at N = 1,000 at most 2× its value at
+  N = 10 (a linear walk passes, a quadratic one fails), printed against N.
+  *Firmware:* K4. *If it fires:* the walk remembers the last re-derived
+  fold and the list index it was taken at, so each closed sibling is
+  passed once; if that also fires, the list paths take Q1's streaming
+  answer too.
 
 ### M100b — gates that converge (beside M100a)
 
 **T100.11 — one spelling corpus, and every scan held to it (Q2).**
 Closes nothing alone; it is the red showing for T100.12–T100.16 and the
-gate each of them turns green.
+gate each of them turns green. It lands before any task that adds a scan
+(§3).
 
 - **The corpus.** `tools/source-index/tests/fixtures/spellings/` holds
-  R7's set today and is read by `index.rs` only. It becomes the corpus,
+  R7's set today and is read by `index.rs`, `dispatch_answers.rs` and
+  `frame_take.rs` (PR-S-11). It becomes a corpus of **templates**,
   organised by **role**, each role written in every spelling R7 and R9
-  found:
-  - *a call of a named function*: method, path (UFCS), qualified
-    (`<T as Tr>::f`), function pointer (`map(char::to_lowercase)`), a
-    `use` rename, a call inside a macro argument;
-  - *a take of a field*: `mem::take`, `mem::replace`, `mem::swap`,
+  found, and **instantiated per scan with that scan's own targets**
+  (PR-F-9, PR-S-11): a scan's names (`case_fold`'s fold list, the dispatch
+  entry points, the declared buffers) are substituted into each template,
+  so "classified" is decidable for every scan. The roles:
+  - *a call of a target function*: method, path (UFCS), qualified
+    (`<T as Tr>::f`), function referenced by value (`map(char::to_lowercase)`),
+    a `use` rename, a call inside a macro argument;
+  - *a take of a target field*: `mem::take`, `mem::replace`, `mem::swap`,
     `Option::take`, a method `.drain(..).collect()`, a UFCS
     `Vec::drain(&mut x, ..).collect()`, `split_off`, plain reassignment
     (`self.x = Vec::new()`);
   - *a literal*: char, string, raw string, byte, byte string;
   - *a code region*: plain, `cfg(test)`, `cfg(not(test))`,
     `cfg(any(feature = "hot", test))`, `cfg(all(test, ..))`,
-    `cfg(feature = "test-hooks")`, `#[test]`;
+    `cfg(feature = "test-hooks")`, `#[test]`, and an out-of-line
+    `#[cfg(test)] mod tests;` whose code is in another file (PR-F-9; real
+    at `fulgurite-lss/src/lib.rs:27–28` and `fulgurite-reload/src/lib.rs:151–152`);
   - *a field declaration*: multi-line, one-line struct, tuple struct,
     attribute on the same line, `pub(in path)`, a type alias of the field's
     type.
+- **Two index changes, named** (PR-F-9). (1) The index records a function
+  referenced by value: the index's call kind is a method or a path today
+  (`tools/source-index/src/lib.rs:166–171`), so `map(char::to_lowercase)`
+  is in no list. It is recorded in a separate list (a reference, not a
+  call), so `calls()` is unchanged for `ident_from_string.rs:47` and
+  `overlay_readers.rs:371`, which do not filter on kind; scans that read
+  the call role read both. (2) A `mod` declaration's `cfg` is carried into
+  the file it names, so `fulgurite-lss/src/tests.rs` is test code.
 - **The meta-test** `tools/source-index/tests/corpus.rs`. Each scan's site
   logic moves into the library (`tools/source-index/src/scans/`), behind
-  one function per scan and a declaration of the roles it reads; the test
-  files call it on the workspace as now. The meta-test runs every scan
-  over the corpus: **every member of every role a scan reads is either
-  classified (reported as a site, or a region correctly judged) or named
-  in that scan's "What it cannot see" header** (read from the file), and a
-  header entry that the scan in fact classifies is refused (both
-  directions, rule 3's "allow the right shapes"). The scan list is the
-  `scans/` module directory, and the test refuses a file in
-  `tools/source-index/tests` that calls no scan entry (so a new scan
-  cannot stay outside it).
+  one entry per scan taking a root, its directories and its target names,
+  and a declaration of the roles it reads; the test files call it on the
+  workspace as now. The meta-test instantiates the corpus for every scan
+  and asserts, per (member, spelling), **the exact site count the scan
+  reports** (one site per instantiated member), or that the member is
+  named in the scan's header in a machine-readable line, `// cannot-see:
+  <role>.<member>` (PR-F-9). A `cannot-see` line for a member the scan in
+  fact reports is refused (both directions, rule 2). The scan list is the
+  `scans/` module directory; the test files under
+  `tools/source-index/tests` that are not scans (`index.rs`, `corpus.rs`)
+  are listed by name in the meta-test, and any other file that calls no
+  scan entry is refused (PR-S-11).
 - **Plants** (`build`): a new spelling added to one role (a call through
   `<str>::to_ascii_lowercase` with a type qualifier) turns every scan that
-  reads that role red by name; a header entry removed for a member the
+  reads that role red by name; a `cannot-see` line removed for a member the
   scan cannot see turns that scan red. Each shown red alone.
 - **At the base it is red** on R-o-gates-1..4 and R-o-gpu-6's members,
   which is their showing; the tree passes only with those members in a
@@ -646,9 +796,13 @@ R-o-embedded-docs-goals-1.**
   records the over-pricing (≈190 B a level) as known.
 - **Siblings: the index.** `fwq.rs`'s series list (`:455–466`) was written
   by hand. A scan reads every `impl Widget` in core and the widgets crate
-  whose `STACK` is not `LEAF_STACK_BYTES` (every container) and requires a
-  `series!` naming its type, or a reason line; it prints the containers
-  and the series. Red at the base on `Option` and `Either`.
+  that is a **container: an impl whose `STACK` names another type's
+  `STACK`** (`W::STACK`, `<A as Widget>::STACK`), and requires a `series!`
+  naming its type, or a reason line; it prints the containers and the
+  series. "`STACK` is not `LEAF_STACK_BYTES`" would also catch leaves with
+  their own price (`field.rs:334`, 352 B; `rich.rs:2040`, 752 B;
+  `selectable.rs:319`, 400 B; PR-S-17). Red at the base on `Option` and
+  `Either`. Lands after T100.11 (§3).
 - **Injections.** `Option`'s term reverted (red on the series and the
   slope); a series line removed for `Card` (red by name from the scan).
 - **Docs.** `docs/results-embedded.md` ("The stack model per derived
@@ -687,7 +841,10 @@ R-o-shell-3.**
   (ink between the outer and inner rects) and `Line` (ink within its
   width), each answering the ink's colour as ground or a miss outside it.
 - **Siblings: the compiler** (rule 22). The `_ => Ground::Miss` arm is
-  removed: every `Cmd` variant is decided in the `match`, so a new command
+  removed, and **every arm is made unguarded** (PR-F-13): each arm at
+  `contrast.rs:193–206` carries a guard today, so with `_` gone rustc still
+  demands a fallback and the match is not exhaustive by variant. Each
+  variant gets one arm with its `holds` test inside it, so a new command
   does not compile until the walk says what it is. A command it cannot
   measure answers "unmeasured", by the module's rule.
 - **Injections.** The `StrokedRect` arm removed with a wildcard restored
@@ -698,22 +855,31 @@ R-o-shell-3.**
 R-o-shell-2.**
 
 - **Red.** `r9-shell/lssmtime` as a test in
-  `crates/fulgurite-shell/tests/lss_live.rs`, on `lss_live.rs`'s Page/Ui:
-  write sheet A, wait for `sheet_stale`, pump, write sheet B with the same
-  mtime (set explicitly, so the test depends on no clock's granularity),
-  poll and pump, read `#title`'s colour. At the base
-  the frame keeps A's colour (`Color(0,0,1,255)`; R9: 165 of 200 missed
-  under forced timing). Assert B's.
-- **Fix.** `MtimeKey` (`program.rs:210–242`) keys on the file's mtime and
-  length, and a change whose mtime is within one coarse tick of the read
-  is read again at the next poll; a re-read whose content is unchanged
-  asks for no frame (D10: a wake, not a frame). `fs::metadata` and a
-  plain read only; the reader stays out of the poll (K3).
-- **Fixture** (rule 16). `lss_live.rs::write` sets mtimes seconds apart
-  so two writes are two mtimes; the new case sets equal mtimes on
-  purpose, and the module doc says which cases do which.
-- **Injections.** The mtime-only key restored (red on the equal-mtime
-  case); the settle re-read removed (red with a same-length B).
+  `crates/fulgurite-shell/tests/lss_live.rs`, on its Page/Ui: write sheet
+  A, wait for `sheet_stale`, pump, write sheet B **of the same length with
+  the same mtime** (set explicitly), poll and pump, read `#title`'s colour.
+  At the base the frame keeps A's colour (`Color(0,0,1,255)`; R9: 165 of
+  200 missed under forced timing). Assert B's.
+- **Fix, with no clock** (PR-R-7, PR-F-11, PR-S-6). "Within one coarse
+  tick of the read" needs a `now` that `MtimeKey` (`program.rs:210–242`)
+  does not have, and the real one would make the test depend on the wall
+  clock, which the owner's rule forbids. Instead: `MtimeKey` keys on the
+  file's mtime and length, and **after any detected change it re-reads
+  once more at the next poll and compares content**; a re-read whose
+  content is unchanged asks for no frame (D10: a wake, not a frame). The
+  second read catches a write that landed after the first read in the
+  same tick: such a write is at most one tick after the first read, and
+  the re-read is a whole poll (250 ms) after it. No clock is compared. `fs::metadata` and a plain read only; the
+  reader stays out of the poll (K3).
+- **Two cases, each showing one mechanism alone** (PR-S-6): case 1, B of a
+  different length with the same mtime (only the length key can see it);
+  case 2, B of the same length with the same mtime (only the re-read can
+  see it). `lss_live.rs::write` (`:56–61`) sets mtimes `now + ahead`, so
+  two writes are two mtimes; the module doc says which cases set equal
+  mtimes on purpose.
+- **Injections.** The length dropped from the key (red on case 1 only);
+  the post-change re-read removed (red on case 2 only); each shown red
+  with the other mechanism unable to fire on its case.
 
 ### M100c — costs and resource bounds, each with a kill rule
 
@@ -725,25 +891,34 @@ need the reference GPU free; each records the driver it ran on.
 
 **T100.22 — the GPU blur's work is bounded by its capture: R-o-gpu-1.**
 
-- **Red.** (a) `"Glass.material.blur = 1e9"` removed from `COSTLY` in
-  `finite_odd_values_agree_across_backends` (`parity.rs:2582`): the run
-  does not finish (the case M98 §7 recorded). (b) A count-based gate: every
-  `KIND_BLUR` quad's `params.z + params.w + 1` at most its capture's
-  width or height; at the base it is the sigma's window. The CPU search
-  (`software::full_res_windows`) is counted too: 15 ms at sigma 1e6, 13.8 s
-  at 1e9 (R9's probe).
+- **Red.** (a) A count-based gate, the committed red: every `KIND_BLUR`
+  quad's `params.z + params.w + 1` at most its capture's width or height;
+  at the base it is the sigma's window. (b) The CPU search's work counted,
+  not timed (PR-S-18): `software::full_res_windows`' search iterations
+  (`software.rs:2733`), at most the surface's largest side after the fix;
+  R9's probe timed it at 15 ms at sigma 1e6 and 13.8 s at 1e9. (c) With
+  `"Glass.material.blur = 1e9"` removed from `COSTLY` in
+  `finite_odd_values_agree_across_backends` (`parity.rs:2582`) the run does
+  not finish at the base (the case M98 §7 recorded): a hang, not a failure
+  by name, so it is recorded, not the gate.
 - **Fix.** `l` and `r` are clamped to the capture's extent where
   `lib.rs:2649–2667` fills them; the window search stops at the surface's
   largest side. Every tap past the capture is already skipped
   (`shader.wgsl:425`), so no pixel changes: R9 read 0 bytes differing by
   more than 8 at every sigma.
-- **Ships if** the finite-odd sweep with `blur = 1e9` restored finishes
-  with 0 bytes differing by more than 8 between backends, and the
-  count gate holds.
-- **Kill rule K100.22.** *Arm:* `benches --bin glass-cost` at the default
-  sigma (12), GPU time per frame. *Bound:* inside the larger of the base's
-  and a placement control's spread. *If it fires:* the clamp moves to the
-  CPU side only (the windows handed to the shader), the count gate stays.
+- **Ships if** the finite-odd sweep with `blur = 1e9` restored to it
+  finishes with 0 bytes differing by more than 8 between backends, and
+  both counts hold.
+- **Kill rule K100.22** (PR-R-1). `benches --bin glass-cost` is a
+  software-canvas bench and never runs the GPU change, so it is not the
+  arm. *Arm, GPU:* `crates/fulgurite-wgpu/examples/glass_cost.rs` (M22's
+  GPU arm) at the default sigma (12), full-screen at 1080p, and
+  `gpu_costs.rs glass` (the window search), each GPU time per frame on the
+  reference GPU. *Arm, CPU:* `benches --bin glass-cost`'s window-search
+  half, on the thread's CPU clock. *Bound:* each inside the larger of the
+  base's and a placement control's spread. *If it fires:* the clamp moves
+  to the CPU side only (the windows handed to the shader), and the count
+  gates stay.
 - **Docs.** `parity.rs`'s `COSTLY` comment and M98 §7's reason ("both
   backends do work in proportion", false for the canvas) get a note.
 
@@ -758,40 +933,58 @@ canvas does: R-o-gpu-2.**
   adds no reset and no give-up.
 - **Fix.** The atlas's insert answers three ways (placed, full, never
   fits), and a glyph that never fits is drawn from its own coverage
-  through a one-off texture, or skipped with its run kept, as the canvas
-  draws it uncached (`GlyphCache::fill_miss`, `glyphs.rs:166`).
+  through a one-off texture, as the canvas draws it uncached
+  (`GlyphCache::fill_miss`, `glyphs.rs:166`).
 - **Siblings: the compiler** (rule 22). The three-way answer is an enum
   every atlas insert returns (glyph, path, image), matched without `_`, so
   each atlas decides "never fits" for itself. R9's below-the-limit
   observation (one large, mostly off-screen glyph grows the atlas to its
   power of two and keeps it) is measured and recorded with the row.
-- **Kill rule K100.23.** *Arm:* the GPU text arms of `docs/results-gpu.md`.
-  *Bound:* inside the spread (the common path takes the "placed" arm
-  only). *If it fires:* the enum stays and the uncached draw moves out of
-  line.
+- **Kill rule K100.23** (PR-R-3). *Arm:* `gpu_costs.rs instance` (the
+  1080p text page, 12,601 instances) and `gpu_costs.rs runs`, GPU time per
+  frame. *Bound:* inside the larger of the base's and a placement
+  control's spread (the common path takes the "placed" arm only). *If it
+  fires:* the enum stays and the uncached draw moves out of line.
 - **Injections.** "Never fits" read as "full" again (red: resets per
   frame).
 
-**T100.24 — a short coverage slice draws what it has and panics nothing:
+**T100.24 — a short coverage slice draws what it has, on every raster:
 R-o-gpu-3.**
 
+- **One contract** (PR-R-4, PR-S-7): a slice shorter than w×h draws the
+  rows and columns it covers and nothing past them, which is what the
+  `Band` already does (`fulgurite-device/src/lib.rs:530`,
+  `cov.get(..).copied().unwrap_or(0)`) and what `blit_glyph`'s rustdoc
+  claims. No raster panics, and every raster inks the same.
 - **Red.** `Hole::Short` added to `hostile_seams.rs`'s `Holey` (the real
   `(w, h)`, the slice cut by one byte): at the base the GPU panics at
   `lib.rs:3965` ("range end index 120 out of range for slice of length
   119") and the canvas at `software.rs:448` ("index out of bounds: the len
-  is 119 but the index is 119"), through `GlyphCache::fill_miss`'s
-  refusal and `draw_uncached`.
-- **Fix.** A coverage slice shorter than w×h is refused where it enters
-  each raster (one function, answering a drawn-nothing glyph), and
-  `blit_glyph`'s loop is bounded by the slice as its rustdoc says it is.
+  is 119 but the index is 119"), through `GlyphCache::fill_miss`'s refusal
+  and `draw_uncached`. The gate asserts **ink parity** across canvas, GPU
+  and `Band`, not only no panic: the `Band` does not panic at the base, so
+  its red, under the injection below, is a parity disagreement. The
+  `Band`'s leg lives in `fulgurite-device`'s own tests, where it needs no
+  adapter.
+- **Fix.** `blit_glyph`'s loop is bounded by the slice, as its rustdoc says;
+  the GPU's `write_texture` copies `min(len, w×h×bpp)` and zero-fills the
+  rest of the slot.
 - **Siblings: the index.** Every consumer of a `TextPaint::coverage`
   slice (the canvas, the GPU's `write_texture`, `fulgurite-device`'s
   `lib.rs:521`, the glyph cache) found as the closures passed to
-  `coverage` and the functions they reach; each runs the hostile seam
-  (the device's `Band` joins `hostile_seams`' backends).
-- **Injections.** The refusal removed from the device path alone (red on
-  the `Band`).
-- **Docs.** `TextPaint::coverage`'s contract states the slice length.
+  `coverage` and the functions they reach (after T100.11, §3); each runs
+  the hostile seam.
+- **Kill rule K100.24.** `fulgurite-device` is linked into firmware
+  (`fixtures/embedded/Cargo.toml:34`). *Quantity:* `just firmware-delta`
+  (K4) for the device change, and a glyph-blit row added to `benches --bin
+  raster_rows` first (rule 19), on the thread's CPU clock against a
+  placement control. *If it fires:* the
+  bound moves out of the per-pixel loop to one length check per glyph.
+- **Injections.** The device's `unwrap_or(0)` made to drop the whole glyph
+  on a short slice (red on parity, the `Band` by name); the canvas's bound
+  removed (red: the panic).
+- **Docs.** `TextPaint::coverage`'s contract states the slice length and
+  what a short one draws.
 
 **T100.25 — the image atlas is judged on whole-surface draws:
 R-o-gpu-4.**
@@ -809,29 +1002,52 @@ R-o-gpu-4.**
   the draw's coverage as an argument, so the rule cannot be carried to one
   atlas and not another; `AtlasStats` is destructured without `..` in the
   gate, so a new atlas's shrink counter must be asserted.
-- **Kill rule K100.25.** *Arm:* the image arms of `docs/results-gpu.md`.
-  *Bound:* uploads per frame unchanged (an exact count) and frame time
-  inside the spread.
+- **Kill rule K100.25** (PR-R-2). `docs/results-gpu.md` has no image cost
+  arm (`gpu_costs.rs` draws one 64×64 image inside `churn`), so one is
+  built first, in its own commit: `gpu_costs.rs images`, near-square
+  images of 600², 1100² and 2100² drawn whole and then partially, printing
+  uploads (an exact count), upload bytes and GPU time per frame. *Bound:*
+  uploads and upload bytes unchanged from the base on the whole-draw rows
+  (exact) and lower or equal on the partial rows; frame time inside the
+  larger of the base's and a placement control's spread. *If it fires:*
+  the partial draws count toward the quiet run again only once they span
+  the image atlas's own content, and the row is re-read.
 - **Injections.** The early return removed (red: 1 shrink a round).
 
 **T100.26 — a long, thin image costs what it holds: R-o-gpu-5.**
 
 - **Red.** `r9-gpu/glassbig/src/bin/strip.rs` as a test: a 20000×64 image
-  (5.12 MB); assert `atlas_stats().image_size² × 4` within 16× the
-  image's bytes. At the base it is 32,768² (4 GiB, 838×), and VRAM rose
+  (5.12 MB). At the base the atlas is 32,768² (4 GiB, 838×), and VRAM rose
   1,136 → 5,230 MiB on the RTX 4070.
-- **Fix.** An image whose atlas square would exceed 16× its own bytes gets
-  a texture of its own, sized to it (within the device's limit, split into
-  tiles past it); the atlas keeps the near-square images T91.66 sized it
-  for.
-- **Ships if** VRAM for 20000×64 is at most 16× its bytes, read by the
-  counted size (not `nvidia-smi`, which is a measurement, not a gate).
-- **Kill rule K100.26.** *Arm:* the near-square image arms (1100 and
-  2100 px, T91.66's). *Bound:* inside the spread; an exact count of
-  uploads unchanged.
-- **Injections.** The own-texture branch disabled (red, 838×).
+- **The quantity is all image texture bytes** (PR-S-2). `AtlasStats`
+  (`lib.rs:596–650`) has `image_size` and no field for a texture outside
+  the atlas, so after the fix `image_size² × 4` would pass whatever size
+  the own texture had. `AtlasStats` gains `image_texture_bytes`: the atlas
+  plus every own texture and tile, counted where they are created. The
+  test asserts it within 16× the image's bytes, printed beside the bound.
+- **Fix.** The criterion is the **growth one image forces** (PR-R-2): an
+  image that would grow the atlas past the edge its other contents need,
+  by more than 16× its own bytes, gets a texture of its own sized to it
+  (within the device's limit, split into tiles past it). Small images stay
+  in the atlas whatever their ratio to its edge (a 64×64 image against the
+  1,024² floor is the floor, not growth). The atlas keeps near-square
+  images.
+- **Ships if** `image_texture_bytes` for 20000×64 is at most 16× its bytes
+  (a counted size; `nvidia-smi` is a measurement, not a gate).
+- **Kill rule K100.26** (PR-R-2). *Arm:* T100.25's `gpu_costs.rs images`
+  (600², 1100², 2100²: near-square, so the fix does not move them), plus
+  the strips of `crates/fulgurite-wgpu/tests/image_frames.rs:419` (1100×60
+  and 300×2100) as a printed row, since the new rule does move them.
+  *Bound:* the near-square rows' uploads unchanged (exact) and frame time
+  inside the larger of the base's and a placement control's spread. *If
+  it fires:* the own-texture branch is taken only past the device's
+  largest atlas edge, and the 16× bound is re-read for the strip alone.
+- **Injections.** The own-texture branch disabled (red, 838×); an own
+  texture rounded up to a power-of-two square (red by name on
+  `image_texture_bytes`).
 - **Docs.** `docs/results-gpu.md`'s image atlas section (R-g-gpu-7's
-  decision, its worst case now bounded).
+  decision, its worst case now bounded; the "near-square" wording of
+  T91.66's strips corrected: they are 1100×60 and 300×2100).
 
 **T100.27 — a GIF's peak is held to its limit whatever the order of its
 frames: R-o-shell-1.**
@@ -848,8 +1064,13 @@ frames: R-o-shell-1.**
   `:513`, `held`).
 - **Kill rule K100.27.** *Quantity:* the smallest accepted limit for a
   uniform-frame GIF (the existing `a_gifs_peak_is_held_to_its_limit`
-  shapes), an exact number. *Bound:* unchanged; a rise means uniform files
-  are over-charged and the charge is wrong.
+  shapes), an exact number found by the bisection this task builds, which
+  is run **on the uniform shapes at the base first**, in its own commit,
+  so the base figure exists before the fix (PR-R-12). *Bound:* unchanged;
+  a rise means uniform files are over-charged and the charge is wrong.
+  *If it fires:* the charge counts `scratch.capacity()` only when a frame
+  is smaller than the largest decoded so far, and the uniform figure is
+  re-read; if it still rises, the task stops with both numbers.
 - **Siblings: the program.** The sweep is over frame orders (large first,
   small first, alternating) and the existing uniform and tiny-frame cases,
   and the 1 MiB slack those cases allowed is replaced by the stated
@@ -858,48 +1079,71 @@ frames: R-o-shell-1.**
 - **Docs.** `docs/results-images.md`'s bound.
 
 **T100.28 — a `TextArea` owns its layout's buffers: T98.30's option C
-(Q7).** Not an R9 finding; the owner's ruling of 2026-12-07
+(Q7, Q10).** Not an R9 finding; the owner's ruling of 2026-12-07
 (`docs/plan-review-fixes-f0cbf519.md` §7, `docs/results-costs-m98c.md`
 T98.30).
 
-- **First, the check the ruling asked for.** Does glibc's dynamic mmap
-  threshold already remove the churn in a running application? Counted,
-  not timed: mmap and munmap calls per keystroke (`strace -c` or a
-  counting preload shim, in a measurement recipe), over 200
-  keystrokes in a 62 KB `TextArea`, after a warm-up of 1,000, in (a) the
-  live showcase's `TextArea` demo driven through the agent and (b) a
-  headless `Host`, each in a fresh process.
-  At the base (`docs/results-costs-m98c.md`): 27 allocations and frees a
-  keystroke, the largest 4,194,304 B, and 1.18 ms of churn with the
-  threshold free in the arm. **If both read zero mmap and munmap calls a
-  keystroke after warm-up**, the churn is the arm's, not an
-  application's: the readings are recorded in `docs/results-costs-m98c.md`
-  T98.30 and the task stops for the owner (Q7), building nothing.
-- **Fix (if the churn is real).** The layout buffers a run past
-  `ShapeScratch::KEEP_GLYPHS` (`text.rs:2528`) grows are lent by the
-  caller: a `TextArea` holds an opaque buffer set the measurer fills and
-  reuses, through a `TextMeasure` entry that takes it, and drops it with
-  the area. The measurer itself keeps nothing past `KEEP_GLYPHS`, so
+- **What the review of this plan found in the ruling's premise** (PR-F-3).
   `tests/font_heap.rs`'s `a_text_area_keeps_one_buffer_of_clusters`
-  ("the measurer keeps N B ... after its text area is gone", bound 1 MiB)
-  holds as it is: the area is gone, and its buffers with it.
+  (`:809–843`) asserts two things. The first (`:820`) is the measurer's
+  1 MiB after the area is gone, which the ruling keeps. The second
+  (`:826`, and `:841` for Complex) is that **the area** keeps under 1.5
+  cluster sizes per byte of text: `kept` is what the area held, freed when
+  it is dropped (`:790–795`). `Cluster` (`cx.rs:51`: a `u32` byte, an
+  `f32` x, a `LineIx`, a flag) is 16 B, so the bound is about 24 B a byte.
+  The layout option C moves into the area is about 209 B a byte (T98.30:
+  184,025,100 B for a 901,120 B document), about 13 cluster sizes, so an
+  area that owns it fails the second assertion. Option C as ruled cannot
+  keep `font_heap.rs` as it is; Q10 asks the owner which bound gives.
+- **First, the check the ruling asked for** (PR-F-2, PR-S-5, PR-R-5).
+  Counted, not timed, per keystroke after a warm-up of 1,000 keystrokes,
+  200 measured: `brk`, `madvise`, `mprotect`, mmap and munmap calls
+  (`strace -c -f`, a measurement recipe) and minor page faults
+  (`getrusage`'s `ru_minflt`, a count). Counting mmap and munmap alone
+  reads a false zero: a C reproduction of T98.30's pattern (two doubling
+  buffers to 4 MiB and a 3,968,064 B block a keystroke) read **0 mmap and 0
+  munmap** after warm-up, but `brk` rose **11 a keystroke** and **3,381
+  minor faults a keystroke** (about 13 MiB of zero-filled pages): glibc's
+  dynamic threshold moves the churn to heap trim and regrow, it does not
+  remove it. Arms: (a) the live showcase's `TextArea` demo filled to
+  ≥ 62 KB through the agent (`input.fill`), **asserting before counting**
+  that the area's value length is ≥ 62 KB and its glyph count exceeds
+  `ShapeScratch::KEEP_GLYPHS` (16,384 glyphs, `text.rs:2528`), since the
+  churn exists only past it; (b) a headless `Host` with the same area.
+  Each in a fresh process. **The stop condition is no growth of the heap's
+  top and no minor faults per keystroke after warm-up**, on both arms; if
+  it holds, the readings go in `docs/results-costs-m98c.md` T98.30 and
+  the task stops for the owner (Q7), building nothing.
+- **Fix (if Q7's counts show the churn, and as Q10 decides).** The layout buffers a run
+  past `KEEP_GLYPHS` grows are lent by the caller: a `TextArea` holds an
+  opaque buffer set the measurer fills and reuses, through a `TextMeasure`
+  entry that takes it, and gives it back when the area loses focus (Q10
+  (a)). The measurer itself keeps nothing past
+  `KEEP_GLYPHS`, so `font_heap.rs`'s first assertion holds as it is.
 - **Red.** The count arm committed as an `alloc_gate.rs`-shaped test
-  (per-thread counter): 27 allocations a keystroke at the base; assert
-  the steady state allocates no block past `KEEP_GLYPHS`' size. And
-  `font_heap.rs` run against the fix with the buffers kept by the measurer
-  instead (the first attempt's shape, 184,025,100 B): red, which shows the
-  fix is the area's and not the measurer's.
-- **Kill rule K100.28** (M98's, kept). *Arms:* `costs-m97d textarea`'s
-  keystroke row with the threshold free and pinned, and the unselected
-  paint row. *Bounds:* the threshold-free keystroke inside the pinned
-  base's spread (the claim: 4.36 → about 3.2 ms); the pinned keystroke and
-  the paint row inside the larger of the base's and a placement control's
-  spread; `alloc_gate.rs`' text arms unchanged (exact);
-  `font_heap.rs`' 1 MiB unchanged; K4 for any core change (`TextMeasure`
-  is core). *If it fires:* the task is dropped and the cost stays
-  recorded.
+  (per-thread counter): 27 allocations a keystroke at the base, the
+  largest 4,194,304 B; assert the steady state allocates no block larger
+  than the measurer's kept scratch at `KEEP_GLYPHS` glyphs, printed in
+  bytes (`KEEP_GLYPHS` is a glyph count, not a size; PR-F-3). And
+  `font_heap.rs` run with the buffers kept by the measurer instead (the
+  first attempt's shape, 184,025,100 B): red on the first assertion, which
+  shows the fix is the area's and not the measurer's. The retained bytes
+  per area are printed beside the second assertion's bound.
+- **Kill rule K100.28** (M98's, revised; PR-R-6). *Arms:* `costs-m97d
+  textarea`'s keystroke row with the threshold free and pinned, and the
+  unselected paint row. *Bounds:* the threshold-free keystroke **at or
+  below the pinned base's maximum** (one-sided, as K82c was read; M98's
+  kept-layout median, 3,182,837 ns, sat below the pinned base's minimum,
+  3,192,672, so a two-sided spread would fire on success); the pinned
+  keystroke and the paint row inside the larger of the base's and a
+  placement control's spread; `alloc_gate.rs`' text arms unchanged
+  (exact); `font_heap.rs`' 1 MiB unchanged; K4 for any core change
+  (`TextMeasure` is core). **If it fires, the task stops and reports to
+  the owner with the numbers**: whether this trade is worth it is the
+  owner's ruling to make, not a kill rule's (M98 §7's own words).
 - **Docs.** `docs/results-costs-m98c.md` T98.30 (the verdict), the
-  `TextMeasure` and `TextArea` rustdoc, `ShapeScratch`'s.
+  `TextMeasure` and `TextArea` rustdoc, `ShapeScratch`'s, and
+  `font_heap.rs`'s header if Q10 re-scopes its bound.
 
 ### M100d — text reach, `.lss` semantics, platform edges and docs
 
@@ -909,18 +1153,21 @@ R-o-widgets-text-3 (Q3).**
 - **Red.** `r9-widgets-text/fz/src/bin/richrtl.rs` as a test:
   `RichText::new` and `Markdown::new` of "אחת שתיים שלוש" on a Complex
   stack: at the base `[("אחת", 0), ("שתיים", 32), ("שלוש", 74)]`, the
-  logical first word leftmost. Assert, for an all-RTL paragraph, that the
-  first logical word's x exceeds the last's.
+  logical first word leftmost. Reading it for an all-RTL paragraph (the
+  first logical word's x exceeds the last's) is the defect's statement.
 - **Fix (Q3 (a)).** Documented now: `RichText`'s and `Markdown`'s rustdoc
   and `book/src/text.md` (whose per-run limit at `:402–406` a reader could
-  take to cover this) name both widgets as laying words out left to right,
-  and the test is committed as an expected failure with that reason (the
-  doc's sentence is its assertion, rule 18). The build goes to the
+  take to cover this) name both widgets as laying words out left to
+  right. The committed test **asserts the current left-to-right order**,
+  with the doc's sentence as its message (PR-S-19: Rust has no expected
+  failure, and `#[ignore]` would never run), so building the order later
+  turns it red and the doc moves with it (rule 18). The build goes to the
   direction and translation milestone M92's D13 queued.
 - **If Q3 is (b)** (build it): a paragraph level per `RichText` line from
   the shaper (`ParagraphBidiInfo`, T99.12), words placed in visual order
-  per line, carets and hit testing through the same order; the test turns
-  green and T100.1's sweep adds both widgets.
+  per line, carets and hit testing through the same order; the test
+  asserts right-to-left order and T100.1's sweep adds both widgets (so
+  T100.29 then waits for T100.1, §3).
 
 **T100.30 — a no-break space does not break a line:
 R-o-widgets-text-5.**
@@ -945,25 +1192,33 @@ R-o-widgets-text-5.**
 **T100.31 — the input method's cursor reaches the widget:
 R-o-platform-2.** Read only: **shown first.**
 
-- **Red.** Type-level first: `Composition::Preedit(&str)`
-  (`event.rs:159–166`) has no field for winit's cursor range, and
-  `lib.rs:3600` matches `Ime::Preedit(text, _)`. The behavioural red is a
-  window test feeding `Ime::Preedit("あいう", Some((3,3)))` then
-  `Some((0,0))` through the window crate's IME arm into a session:
-  `Session::caret_rect` answers the same rect at the end of the preedit
-  for both at the base. Assert they differ, at the first and the third
-  character. If the window crate's arm cannot be driven without an input
-  method (Xephyr has none), the test calls the arm's handler with a
-  synthetic `Ime` event, which is what the arm receives.
+- **Red** (PR-S-14). The IME arm is inline in `window_event`
+  (`fulgurite-winit/src/lib.rs:3595–3608`), so there is no handler to call
+  with a synthetic event. First, with no API change, the arm's mapping is
+  extracted into a pure `composition_of(&Ime) -> Composition`, and a test
+  feeding it `Ime::Preedit("あいう", Some((3,3)))` and `Some((0,0))` shows
+  it red: both map to the same `Composition` (the cursor is dropped;
+  `Composition::Preedit(&str)`, `event.rs:159–166`, has no field for it).
+  Then, at the session: both preedits put `Session::caret_rect` at the end
+  of the preedit. Assert they differ, at the first and the third
+  character. No input method is needed (Xephyr has none).
 - **Fix.** `Composition::Preedit` gains the cursor (a byte range inside the
   preedit, or `None` to hide the caret); API break, which M92's D4 allows.
   `TextInput`, `TextArea` and every widget composing through them place
   the caret inside the preedit; `set_ime_cursor_area` follows it.
-- **Siblings: the compiler.** Every `match` on `Composition` is a call
-  site the new field makes the compiler show.
-- **Injections.** The cursor dropped in the arm again (red).
-- **Docs.** `Composition`'s rustdoc; `docs/plan-desktop.md` T14.8 gets a
-  note.
+- **Siblings: the compiler, and two the compiler shows only partly**
+  (PR-F-12). Every `match` on `Composition` is a call site the new field
+  makes the compiler show. Beyond it: the agent constructs
+  `Composition::Preedit` for its compose method
+  (`fulgurite-agent/src/lib.rs:1105`), so the wire method gains a cursor
+  parameter and a recording's step carries it; and `Session::compose`
+  crosses the hot-reload library boundary (`session.rs:245`), so the ABI
+  stamp must change with the type, checked by building the stamp before
+  and after and comparing.
+- **Injections.** The cursor dropped in `composition_of` again (red); the
+  type changed without the stamp's input (red on the stamp comparison).
+- **Docs.** `Composition`'s rustdoc; the agent's compose method; the skill's
+  method list; `docs/plan-desktop.md` T14.8 gets a note.
 
 **T100.32 — a `box-shadow` declaration replaces the whole shadow:
 R-o-core-style-lss-1 (Q5).**
@@ -977,17 +1232,31 @@ R-o-core-style-lss-1 (Q5).**
   full form, are cases beside it.
 - **Fix (Q5 (a)).** `box_shadow()` (`lower.rs:2231`) lowers every form to
   all three setters (`shadow`, `shadow_offset`, `shadow_color`), with the
-  drop and the default colour for the parts the form omits; both the
+  drop and the default colour for the parts the form omits; the
   compile-time and the live lowering share the function.
+- **The third lowering** (PR-F-10). The Rust `Patch::shadow(spread)` sets
+  only the spread (`style.rs:3730–3733`). It stays a single-field setter
+  (a Rust author composes setters explicitly, and every `Patch` setter is
+  one field); `Patch` gains `box_shadow(spread, offset, colour)`, the
+  `.lss` property's counterpart, writing all three. The hand-written
+  sheets that mirror an `.lss` move to it where their `.lss` uses the
+  short form: `examples/showcase/src/main.rs`'s `stylesheet()` against
+  `showcase.lss:32`, `:39`, `:43`, `:70`, and `counter-window`'s against
+  `app.lss:39`. Their mirror tests
+  (`the_lss_mirror_is_the_hand_written_sheet`,
+  `examples/showcase/src/main.rs:2066–2087`, and counter-window's) are
+  checks of this task and go red until both sides move.
 - **Siblings: the program.** Every `.lss` shorthand that lowers to more
   than one setter (read from `fulgurite_lss::lower::PROPERTIES`; `padding`,
   `border`, `box-shadow`, and any other the table holds) is tested for
   whole replacement: a later full declaration over an earlier one leaves
   nothing of the earlier. Printed, floor: `box-shadow`.
-- **Injections.** The one-length form lowered to `shadow` alone (red).
-- **Docs.** `book/src/styling.md:456`, `Takes::BoxShadow`'s rustdoc.
-- **Checks.** No core change expected; `just firmware-delta` if
-  `include_lss!` output moves.
+- **Injections.** The one-length form lowered to `shadow` alone (red);
+  the showcase's `stylesheet()` left on `shadow` (red on its mirror test).
+- **Docs.** `book/src/styling.md:456`, `Takes::BoxShadow`'s rustdoc,
+  `Patch::shadow`'s (one field, and where to find the whole property).
+- **Checks.** `just firmware-delta` if `include_lss!` output moves (a
+  firmware sheet with the short form now writes three fields).
 
 **T100.33 — an unbounded axis is decided the same way for the offer and
 the box: R-o-core-style-lss-2.**
@@ -1004,8 +1273,12 @@ the box: R-o-core-style-lss-2.**
   rustdoc and contradicts `limited_offer`'s own.
 - **Siblings: the program.** A sweep over every combination of `Length`
   kind, `min`/`max` limits, `aspect-ratio` and bounded or unbounded offer
-  on each axis (generated, printed with its count): the content's offer
-  and the box agree on each axis.
+  on each axis (generated, printed with its count). **The invariant per
+  `Length` kind** (PR-S-15): under `Shrink` the box is the content and the
+  offer only a maximum, so the box is at most the offer's maximum; where
+  the style fixes the axis (`Fixed`, `Fill` under a bounded offer, or the
+  axis an aspect ratio derives from a fixed one) the box equals the offer.
+  The largest disagreement is printed beside each rule.
 - **Injections.** The narrowed maximum restored in `limited_offer` (red).
 - **Checks.** Core: `just firmware-delta`, `just stack`.
 
@@ -1054,10 +1327,12 @@ Read only: **shown first.**
 **T100.36 — an exported recording refuses a window step by name:
 R-o-agent-reload-macros-4.** Read only: **shown first.**
 
-- **Red.** In `crates/fulgurite-agent/tests/session.rs`: note
-  `input.click`, then `app.quit` (reply ok), export with `export_fn`,
-  include the result and run it: it is expected to panic at the `app.quit`
-  step with "failed", while `replay` returns `WindowOnly`.
+- **Red.** In `crates/fulgurite-agent/tests/session_replay_fails.rs`,
+  which already holds the committed-export pattern
+  (`include!("exported/*.rs")`, `:279–282`; PR-S-22): note `input.click`,
+  then `app.quit` (reply ok), export with `export_fn`, include the result
+  and run it: it is expected to panic at the `app.quit` step with
+  "failed", while `replay` returns `WindowOnly`.
 - **Fix.** `export_fn` (`session.rs:341`) reads `method_class` as `replay`
   does (`:288`): a window step is exported as a comment naming it and the
   refusal, or the export refuses with `WindowOnly`.
@@ -1117,37 +1392,56 @@ finding. R9 §2 judged speed and mobile "not judged": no bench, comparison
 or Android run since M92's figures, from before seven milestones.
 
 - **Runs**, each a measurement recipe and never a gate (the owner's rule:
-  nothing in `just ci` depends on an idle machine): `just compare`
-  (`docs/results-competitive.md` §8), `just compare-embedded` (§9, the
-  LVGL arm), `just consumers` (`docs/results-consumers.md`, the five
-  consumers and Android's headroom, 4.7 KB at M92), and `just
-  mobile-drive` on the emulator. Each quiet, beside its baseline commit
-  re-measured in the same session, judged by median and p90 as M92's
-  close was (`docs/results-load-independence.md`).
-- **Records.** Each doc gains a dated section at M100's last close commit;
-  R9 §2's speed and mobile rows are re-judged in
-  `docs/results-review-fc924cb5.md` as an addendum, not rewritten.
+  nothing in `just ci` depends on an idle machine; none of these is in
+  `ci.sh`): `just compare` (`docs/results-competitive.md` §8), `just
+  compare-embedded` (§9, the LVGL arm), `just consumers`
+  (`docs/results-consumers.md`, the five consumers and Android's
+  headroom, 4.7 KB at M92), and `just mobile-drive` on the emulator. Each
+  quiet, beside its baseline commit re-measured in the same session,
+  judged by median and p90 as M92's close was
+  (`docs/results-load-independence.md`).
+- **A recipe that cannot run** (PR-R-11) — no emulator for `mobile-drive`,
+  no sibling Lumen paths for `compare`, no thumb toolchain for
+  `compare-embedded` — is recorded as not run, with the reason, in its
+  doc's dated section. It does not hold M100's close and is not a
+  failure; the verdict it would have fed stays "not judged".
+- **Records.** Each doc gains a dated section; R9 §2's speed and mobile
+  rows are re-judged in `docs/results-review-fc924cb5.md` as an addendum,
+  not rewritten. **The docs land after M100's close, with their own SHA**
+  (PR-R-11), so the close does not wait for a quiet-machine session; the
+  queue entry cites that SHA beside the close record.
+- **A reading that regresses** is recorded as an open item for the next
+  round, in the doc and in AGENT.md's M100 entry (PR-R-11). Every group has
+  closed by then, so it is not an `R-o-close` member and does not count
+  against Q9.
 - **Why a task and not §5.** The verdicts the queue quotes rest on M92's
   LOADED run at `6cbbc9eb`; a fix plan that closes without them leaves two
-  of seven goals unread for another round. It gates nothing, so a reading
-  that regresses is filed as `R-o-close-<n>` with its figure, not a close
-  failure.
+  of seven goals unread for another round.
 
 ## 3. Order and closes
 
 | Group | Tasks | Depends on | Closes on |
 |---|---|---|---|
-| M100a | T100.0–T100.10 | Q1, Q4, Q8, Q9; first; K100.10's arm before T100.10; T100.7's scan and T100.8's directories use T100.11's library when it has landed, else land their index half at M100b's close (rule 13) | `just ci-verify` |
-| M100b | T100.11–T100.21 | Q2, Q9; beside M100a; T100.11 before T100.12–T100.16 | `just ci-verify` |
-| M100c | T100.22–T100.28 | Q7, Q9; the reference GPU free (T100.22–T100.26); each kill rule's arm before its fix | `just ci-verify` |
-| M100d | T100.29–T100.40 | Q3, Q5, Q6, Q9; T100.29 and T100.30 after T100.2 (the same `rich.rs` layout) | `just ci-verify` |
-| close | T100.41 | every group's code in | its docs land before M100's last `just ci-verify` |
+| M100a | T100.0–T100.10 | Q1, Q4, Q8, Q9; first; K100.10's arm before T100.10; T100.11 before T100.7, T100.8 and T100.10 (their scans) | `just ci-verify` |
+| M100b | T100.11–T100.21 | Q2, Q9; beside M100a; T100.11 first, before T100.12–T100.16 and T100.18 | `just ci-verify` |
+| M100c | T100.22–T100.28 | Q7, Q9, Q10; the reference GPU free (T100.22–T100.26); each kill rule's arm before its fix (`gpu_costs.rs images` before T100.25 and T100.26, K100.27's bisection at the base before T100.27); T100.11 before T100.24 | `just ci-verify` |
+| M100d | T100.29–T100.40 | Q3, Q5, Q6, Q9; T100.29 and T100.30 after T100.2 (the same `rich.rs` layout), and T100.29 after T100.1 if Q3 is (b); T100.11 before T100.34 and T100.35 | `just ci-verify` |
+| close | T100.41 | every group closed | its docs land after M100's last `just ci-verify`, with their own SHA |
 
 M100a goes first: the five S2s are user-facing and three sit in families
 M98 and M99 already claimed closed. M100b does not wait for it: its scans
 and gates change no behaviour, and T100.11 is the showing for five of its
 findings. M100c needs the GPU and judges each fix by its own arm; it may
-run beside either. M100d waits only for T100.2.
+run beside either. M100d waits for T100.2 (and T100.1 under Q3 (b)).
+
+**T100.11 lands before any task that adds a scan** (PR-R-9): T100.7,
+T100.8, T100.10, T100.18, T100.24, T100.34 and T100.35, besides
+T100.12–T100.16. Its meta-test refuses a file in `tools/source-index/tests`
+that calls no scan entry, so a scan written before the library exists
+would be written twice; and a task whose siblings wait for a later scan is
+not done (rule 22), so its ledger row could not be `fixed` at its group's
+close. T100.11 changes no behaviour and is the first commit of M100b, so
+M100a's scan-bearing tasks wait for one commit, not for M100b's close.
 
 Closes may share one record when each group's last commit is an ancestor
 of the green run's commit; each queue entry cites its record's SHA. Before
@@ -1176,22 +1470,34 @@ each close's `just ci-verify`, CI's display is fresh (rule 12).
 
 ## 4. Questions for the owner — open
 
-Asked 2026-12-09, each with a recommended answer and what changes
-otherwise. Q1–Q5 are R9 §6's Q2–Q6, rephrased; R9's Q1 is settled (§0) and
-its Q7 (the base) is this plan's premise, since `fc924cb5` is M99's close
-plus docs. Q6–Q9 are this plan's.
+Asked 2026-12-09 and revised the same day after the plan's three reviews
+(§6), each with a recommended answer and what changes otherwise. Q1–Q5 are
+R9 §6's Q2–Q6, rephrased; R9's Q1 is settled (§0) and its Q7 (the base)
+is this plan's premise, since `fc924cb5` is M99's close plus docs. Q6–Q10
+are this plan's; Q10 is new from the review (PR-F-3).
+
+Three points the reviews raised are decided in their tasks, not asked,
+because each follows from a rule already decided: the menu an
+`Event::Menu` came from is carried on the event (T100.7: which menu an id
+belongs to is a fact, and unique ids across menus would be a rule an
+application could break silently); a node at an extreme stops advertising
+the action it cannot perform (T100.5: M99's Q6 (a), "advertise what
+dispatch does"); and `Patch::shadow` stays a one-field setter beside a new
+whole-property `Patch::box_shadow` (T100.32: every `Patch` setter is one
+field, and Q5 is about the `.lss` property).
 
 | | Question | Recommended | If otherwise |
 |---|---|---|---|
-| Q1 | R-o-critic-1: past nine clip scopes, how do the canvas and the `Band` keep a closed scope's sibling? | **(a) Exact on every raster** (T100.10): a closing deep scope re-derives the fold from the list's still-open scopes; no memory, no cost under nine levels; judged by K4 and K100.10 | (b) If K4 or K100.10 fires: the fold is recorded as a cross-backend limit, the GPU stays exact (R9: making it fold too hides siblings everywhere), and a new lint refuses a tree deeper than `MAX_CLIPS` clip levels at boot. (c) `MAX_CLIPS` raised to the catalogue's deepest nesting plus a margin: 16 B of stack a level on every firmware, and the defect returns one level further down |
-| Q2 | The index's scans: harden every one with a shared spelling corpus, or retire those with a behavioural backstop (`frame_take`, whose backstop is `alloc_gate.rs`)? | **(a) The corpus for all, retire none in M100** (T100.11–T100.16): a meta-test holds each scan to every spelling of the roles it reads, or to its stated blind spots | (b) Retire `frame_take` and `case_fold`, the two whose families have behavioural gates; their claims are withdrawn from AGENT.md and their headers, and R-o-gates-1 and -2 close `decided-against` with the backstop cited |
-| Q3 | `RichText` and `Markdown` lay a right-to-left sentence out left to right. Build the word order, or document it? | **(a) Document it now** (T100.29) in both widgets' rustdoc and `book/src/text.md`, and route the build to the direction and translation milestone M92's D13 queued | (b) Build it in M100d: a paragraph level per line from the shaper, words placed in visual order, carets and hits through the same order (T100.29's "if (b)") |
-| Q4 | `SplitPane` and `PaneGrid` claim 6 px of a pane's scrollbar. What does the grab margin yield? | **(a) The pane is asked first for the margin on its side**, and the margin is the divider's only where no child answers (T100.4); the bar itself stays the divider's | (b) The margin shrinks to the bar plus 2 px on each side, a smaller target than the 18 px the comment argues for accessibility. (c) The margin stays and scrollbars inset away from a divider |
-| Q5 | `box-shadow` composition across rules? | **(a) CSS's: one property, replaced whole** (T100.32): every form writes all three setters, with the drop and the default colour for what it omits | (b) Field by field as now, and `book/src/styling.md` and `Takes::BoxShadow` say that a later short form keeps an earlier offset and colour; R-o-core-style-lss-1 closes `decided-against` |
+| Q1 | R-o-critic-1: past nine clip scopes, a closed scope's fold hides its sibling. The paths differ: the canvas raster, the canvas's `prepare` and `Band::render_scene` hold the display list; the `Band` as a streaming `Painter` (the firmware's paint path) holds nothing but a fixed stack. What does each do? | **(a) List paths exact, the streaming path a stated limit** (T100.10): the list paths re-derive the fold from the still-open scopes on the list, judged by K100.10 and K4; the streaming path keeps its fixed memory, the fold is recorded as its limit, and a tree whose clip nesting exceeds `MAX_CLIPS` is refused at boot when painted through a streaming painter. The GPU and the contrast walk stay exact; the journal's `ClipContext` is not changed (it over-damages, never misses) | (b) The streaming path exact too: a clip stack sized to the tree's deepest clip nesting, a boot-time figure, costing 16 B of RAM a level on every firmware that nests past nine, and growth with depth. (c) `MAX_CLIPS` raised to the catalogue's deepest nesting plus a margin on every path: 16 B of stack a level, and the defect returns one level further down. (d) If K100.10 fires on the list paths too: every raster takes the streaming answer |
+| Q2 | The index's scans: harden every one with a shared spelling corpus, or retire those with a behavioural backstop (`frame_take`, whose backstop is `alloc_gate.rs`)? | **(a) The corpus for all, retire none in M100** (T100.11–T100.16): a corpus of templates instantiated per scan, and a meta-test holding each scan to an exact site count per spelling or a machine-readable `cannot-see` line | (b) Retire `frame_take` and `case_fold`, the two whose families have behavioural gates; their claims are withdrawn from AGENT.md and their headers, and R-o-gates-1 and -2 close `decided-against` with the backstop cited |
+| Q3 | `RichText` and `Markdown` lay a right-to-left sentence out left to right. Build the word order, or document it? | **(a) Document it now** (T100.29) in both widgets' rustdoc and `book/src/text.md`, a test asserting today's order with the doc's reason, and route the build to the direction and translation milestone M92's D13 queued | (b) Build it in M100d, after T100.1: a paragraph level per `RichText` line from the shaper, words placed in visual order, carets and hits through the same order |
+| Q4 | `SplitPane` and `PaneGrid` claim 6 px of a pane's scrollbar. What does the grab margin yield? | **(a) The margin yields only to a child that claims pointer input there** (T100.4): a part a hit reports through `Hit::inner` (a scrollbar) or a node that takes a press or a drag; beside a plain `Label` the full 18 px stays the divider's, and the bar itself is always the divider's | (b) The margin shrinks to the bar plus 2 px on each side, a smaller target than the 18 px the comment argues for accessibility. (c) The margin stays and scrollbars inset away from a divider |
+| Q5 | `box-shadow` composition across rules? | **(a) CSS's: one property, replaced whole** (T100.32): every `.lss` form writes all three setters, with the drop and the default colour for what it omits; the hand-written mirror sheets move to `Patch::box_shadow` | (b) Field by field as now, and `book/src/styling.md` and `Takes::BoxShadow` say that a later short form keeps an earlier offset and colour; R-o-core-style-lss-1 closes `decided-against` |
 | Q6 | A live window reads a sheet it cannot load. Which sheet does it draw? | **(a) The compiled sheet**, as the code and `lss_live.rs` pin; `state()`'s rustdoc is corrected (T100.37) | (b) The last good sheet: `read_lss` keeps it, the test is re-pinned, and a broken save no longer reverts earlier good edits |
-| Q7 | T98.30's option C: if T100.28's first check finds no mmap churn a keystroke in a running application after warm-up, is option C still built? | **(a) No**: the readings are recorded in `docs/results-costs-m98c.md`, the churn is the arm's (a fresh allocator), and the task closes with nothing built | (b) Build it anyway for the allocation count (27 a keystroke, the largest 4 MiB, to none), under the same kill rule |
-| Q8 | R-o-widgets-text-1: paint and carets disagree on a wrapped line's direction. Which moves? | **(a) Paint**: a line is reordered at its paragraph's level (UAX #9; what the clusters, `Label` and `TextInput` do), so the text paint path is told the paragraph's direction; `Painter::text_run`, `Cmd::Text` and the wire change (D4 allows it) (T100.1) | (b) The clusters: `reline` reshapes a line alone when its direction differs, following paint's reading; no API change, and a wrapped continuation line starting with Hebrew is laid out right to left inside a left-to-right paragraph |
-| Q9 | Stop rule: how many **new** `R-o-close` members before a group stops fixing new ones, closes, and re-plans the rest? | **10 for M100a, 10 for M100b, 5 each for M100c and M100d.** T100.0, T100.3, T100.4 and T100.5 enumerate catalogue families for the first time, and T100.11's corpus meets all seventeen scans at once | A lower cap re-plans sooner; a higher one lets a group run long. Either way R9's 39 are fixed in their groups |
+| Q7 | T98.30's option C: what reading shows the churn is real, and if there is none, is option C still built? | **(a) The stop condition is no growth of the heap's top and no minor faults per keystroke after warm-up**, counted as `brk`, `madvise`, `mprotect`, mmap and munmap calls plus `ru_minflt`, on an area asserted to hold more than `KEEP_GLYPHS` glyphs, in the live showcase and a headless `Host` (T100.28). If it holds, the readings are recorded and nothing is built; if not, option C is built under a one-sided K100.28, and a firing stops the task and reports to the owner rather than dropping it | (b) Build it whatever the counts, for the allocation count (27 a keystroke, the largest 4 MiB, to none), under the same kill rule. (c) Judge by mmap and munmap alone, as the first draft did: a C reproduction of the pattern read 0 of each with `brk` at 11 and 3,381 minor faults a keystroke, so (c) would stop on a false zero |
+| Q8 | R-o-widgets-text-1: paint and carets disagree on a wrapped line's direction. Which moves, and how is the direction carried? | **(a) Paint, told the paragraph's base direction in `TextLook`'s free bits 4–7** (T100.1): `TextLook` already reaches `Painter::text_run`, `Cmd::Text`, the wire and every `TextPaint::place`, and the run caches key on it, so no argument is added and `Cmd` stays 60 B. The residual, a neutral at a line edge or an isolate across a break resolved against the line alone, is measured by the sweep and recorded as a limit in the bidi section, with a test asserting today's reading | (b) The clusters: `reline` reshapes a line alone when its direction differs, following paint's reading; no API change, and a wrapped continuation line starting with Hebrew is laid out right to left inside a left-to-right paragraph. (c) Paint, told the direction by a U+200E or U+200F mark prepended to each painted line's run: no core type changes, but every text cache keys on a string that is not the node's, and every raster must skip the mark's zero-width glyph. (d) (a) plus full UAX #9 across the paragraph: per-cluster embedding levels handed to paint, a `Cmd::Text` that grows, and the residual closed |
+| Q9 | Stop rule: how many **new** `R-o-close` members before a group stops fixing new ones, closes, and re-plans the rest? | **10 for M100a, 10 for M100b, 5 each for M100c and M100d.** T100.0, T100.3, T100.4 and T100.5 enumerate catalogue families for the first time, T100.5's extremes are expected to file at least three, and T100.11's corpus meets all seventeen scans at once; T100.41's regressions are outside the cap | A lower cap re-plans sooner; a higher one lets a group run long. Either way R9's 39 are fixed in their groups |
+| Q10 | Option C moves about 209 B of layout per byte of text into the area, and `font_heap.rs`' second assertion (`:826`, `:841`) holds what the area keeps under 1.5 cluster sizes per byte, about 24 B (PR-F-3). Which gives? | **(a) The bound is re-scoped, and only a focused area holds the layout** (T100.28): the area takes the buffers when it gains focus and gives them back when it loses it, so one area at a time holds them; `font_heap.rs` holds an unfocused area to the 1.5 bound as now and a focused one to its measured layout per byte, printed; M92/T92.70's "one buffer of clusters" claim is narrowed to unfocused areas | (b) The area keeps only a buffer set capped below `KEEP_GLYPHS`, so the bound holds as written; but the churn exists only past `KEEP_GLYPHS`, so (b) removes none of it, and option C becomes a move of the measurer's scratch. (c) Option C is not built, and T98.30 closes with Q7's counts recorded. (d) (a) with the layout held for the area's whole life: 184,025,100 B for M98's 901,120 B document in every area that ever held it |
 
 ## 5. What this plan does not do
 
@@ -1241,10 +1547,129 @@ These stay open and are listed so they are not lost.
   T100.17 the injection into M99a's two headline gates, and T100.41 the
   speed and mobile readings; the rest is the next targeted round's.
 
-## 6. What the review of this plan found
+## 6. What the review of this plan found (2026-12-09)
 
-Reserved. This plan has not been reviewed; a review's findings, and what
-each changed, go here before Q1–Q9 are decided.
+Three adversarial reviews read the plan at `cdf594ae`: one for the
+protocol and its rules (PR-R-1..12), one for whether each fix works
+(PR-F-1..14), one for whether each showing can go red (PR-S-1..22). **48
+findings: 13 blocking, 26 should-fix, 9 nits** (the brief counted 47;
+the files hold 12, 14 and 22). Each was checked against
+the code before it was applied. **46 are applied as written and 2 in
+part; none is rejected outright.** Duplicates are applied once and
+cross-referenced: PR-F-1, PR-S-1, PR-R-8 and PR-S-13 (the clip fix);
+PR-F-2, PR-S-5 and PR-R-5 (T100.28's count); PR-F-6 and PR-S-4 (the tray
+mask); PR-F-11, PR-S-6 and PR-R-7 (the mtime clock); PR-F-8 and PR-S-10
+(the focus scope); PR-F-9 and PR-S-11 (the corpus); PR-S-7 and PR-R-4
+(T100.24's contract).
+
+**Applied in part, with the reason:**
+
+- **PR-R-12, its first bullet** ("`panedrag.rs` exists nowhere"): the
+  probe exists, at `target/review-probes/r9-widgets-other/probe/tests/panedrag.rs`
+  (a `PaneGrid` holding a `Slider` and a `RangeSlider`, pressed 25 px
+  inside the divider); R9 does not report it. T100.4 now names it as R9's
+  unreported probe. The other five bullets are applied as written.
+- **PR-F-14 and PR-S-9** (T100.8's widened site count) disagree on the
+  number: about 36 byte literals (PR-F-14) and about 150 character and
+  string literals (PR-S-9) are two counts of different literal kinds, and
+  both are cited. The narrowing PR-S-9 asks for is applied; the threshold
+  at which the task stops and asks (40 sites needing a reason) is this
+  plan's, not either review's.
+
+**By task:**
+
+- **T100.0.** PR-F-8, PR-S-10: the rule is "a modal open with a focusable
+  walks its span from any focus, `None` included", which keeps M44/T44.9;
+  a FocusScope newtype only `scope_of` constructs, because deleting the
+  whole-table wrappers leaves `next_focusable_in` public over any range;
+  the matrix column is over `overlaid`'s classes, not kinds, plus a
+  cleared-focus row. PR-R-12: `modal_trap.rs` is marked new.
+- **T100.1.** PR-F-7: the direction travels in `TextLook`'s free bits
+  4–7, so no `Painter` argument and no `Cmd` growth, and the caches
+  already key on it; neutral-edge and open-isolate strings join the sweep.
+  PR-S-3: the oracle is the raster (a recording `TextPaint` on the canvas),
+  not the measurer, and the wire injection is caught by a `wire.rs`
+  round-trip test, since `gpu-parity` does not use the wire. PR-R-10: the
+  60 B `Cmd` pin is named, with the K4 fallback (Q8 (c)).
+- **T100.2.** PR-S-12: a second catalogue check gives every text-emitting
+  leaf a case, and each member asserts that its text is wider than its box;
+  `wrapper_contract.rs`'s path is given (PR-R-12).
+- **T100.3.** PR-S-20: the openers are found by trying every `ActionKind`
+  and `KeyKind`, not listed.
+- **T100.4.** PR-F-5: the margin yields only to a child that claims
+  pointer input (a `Hit::inner` part, or a press or drag taker), since any
+  hit answers almost everywhere; a `Label` row holds the 18 px. PR-R-12:
+  `panedrag.rs` (above).
+- **T100.5.** PR-S-8: "landed" is a changed published value; the gate is
+  expected red on `Slider`, `NumberInput` and `RangeSlider` at their
+  extremes, and what an extreme advertises is decided in the task under
+  M99's Q6 (a).
+- **T100.6.** PR-F-4: the preedit range stays the inserted bytes and only
+  the caret snaps, with an injection showing a snapped range deletes 🇴.
+  PR-S-21: the fuzz test runs on pinned faces and re-reads its base red.
+- **T100.7.** PR-F-6, PR-S-4: `Event::Menu` carries its source, because
+  the masks are positional and per menu and ids are not unique across
+  menus; a same-id-in-two-menus case; the expected reds are the tray and
+  accelerator paths only, since `take_menus` forwards pre-filtered ids.
+- **T100.8.** PR-F-14, PR-S-9: the widened site set is counted first and
+  narrowed outside the widgets crate (above).
+- **T100.9.** PR-S-16: a text-carrying marker on the method table.
+- **T100.10.** PR-F-1, PR-S-1: the fix is split by path (list-driven exact,
+  streaming a limit or memory, Q1); every path, `prepare` and the `Band`'s
+  two included, runs the nest; `ClipContext` leaves the family, since it
+  over-damages and never misses. PR-R-8, PR-S-13: K100.10 gains rows at
+  sixteen deep and with 1 to 1,000 closed sibling scopes, judged on the
+  CPU clock against a control, with a linearity bound and an "if it
+  fires".
+- **T100.11.** PR-F-9, PR-S-11: the corpus is templates instantiated per
+  scan; exact site counts per spelling; `cannot-see` lines machine-read;
+  the index records a function referenced by value (apart from `calls()`,
+  so two existing scans are unchanged) and carries a `mod`'s `cfg` into
+  its file; the non-scan test files are listed. PR-R-9: it lands before
+  every scan-adding task (§3).
+- **T100.18.** PR-S-17: a container is an impl whose `STACK` names
+  another type's.
+- **T100.20.** PR-F-13: every `ground_at` arm is unguarded, so removing
+  `_` makes the match exhaustive.
+- **T100.21.** PR-F-11, PR-S-6, PR-R-7: no clock; one re-read after any
+  detected change, and two cases each only one mechanism can see.
+- **T100.22.** PR-R-1: the GPU arm is the wgpu crate's GPU glass examples;
+  `glass-cost` keeps the CPU half on the thread's clock. PR-S-18: the CPU
+  search's iterations are counted, and the hang is recorded as one.
+- **T100.23.** PR-R-3: K100.23's arm is `gpu_costs.rs` `instance` and
+  `runs`.
+- **T100.24.** PR-S-7, PR-R-4: one contract (draw the covered part), ink
+  parity across canvas, GPU and `Band`, the `Band` leg in its own crate,
+  and K100.24 with K4 for the device change.
+- **T100.25, T100.26.** PR-R-2, PR-S-2: an image arm built first with
+  near-square images; the criterion is the growth one image forces; the
+  quantity is every image texture byte (a new `AtlasStats` field), with an
+  injection for a power-of-two own texture; T91.66's strips are named as
+  strips; both kill rules gain "if it fires" (PR-R-12).
+- **T100.27.** PR-R-12: the bisection runs on the uniform shapes at the
+  base first, and K100.27 gains "if it fires".
+- **T100.28.** PR-F-2, PR-S-5, PR-R-5: the check counts `brk`, `madvise`,
+  `mprotect`, mmap and munmap, and minor faults, on an area asserted past
+  `KEEP_GLYPHS` (glyphs, not bytes). PR-R-6: K100.28 is one-sided, and a
+  firing reports to the owner. PR-F-3: option C fails `font_heap.rs`'s
+  second assertion, now Q10.
+- **T100.29.** PR-S-19: the test asserts today's order, since Rust has no
+  expected failure.
+- **T100.31.** PR-S-14: `composition_of` is extracted and shown red
+  first. PR-F-12: the agent's compose and the ABI stamp are siblings.
+- **T100.32.** PR-F-10: `Patch::shadow` stays one field and
+  `Patch::box_shadow` is added; the mirror sheets and their tests move.
+- **T100.33.** PR-S-15: the invariant is stated per `Length` kind.
+- **T100.36.** PR-S-22: the case goes in `session_replay_fails.rs`.
+- **T100.41.** PR-R-11: a recipe that cannot run is recorded as not run;
+  a regression is open for the next round, outside Q9's cap; the docs
+  land after M100's close with their own SHA.
+- **§3.** PR-R-9, PR-R-12: T100.11 before every scan-adding task; M100d's
+  dependence on T100.1 under Q3 (b).
+- **§4.** Q1 split by path; Q7 rewritten around the heap's top and minor
+  faults; Q8 gains the `TextLook` carrier and the residual; Q10 added. The
+  menu source, the extremes and `Patch::shadow` are decided in their tasks
+  with their reasons, not asked.
 
 ## 7. What building found
 
