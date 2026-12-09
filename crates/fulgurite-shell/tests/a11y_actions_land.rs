@@ -763,3 +763,232 @@ fn unwired_family_is_the_fixture() {
     println!("unwired reporters in the fixture: {names:?} (want {want:?})");
     assert_eq!(names, want, "the unwired fixture does not hold one control per unwired reporter");
 }
+
+// ---- the state sweep (M100/T100.5) ----------------------------------------
+
+/// Send `a` (with `data`) to `id` through the adapter's mapping, then two
+/// frames: the routed answer.
+fn send<A: App + 'static>(s: &mut Local<A, Crashing>, id: u64, a: Ak, data: Option<f64>, w: u32, h: u32) -> bool {
+    use fulgurite::observe::accesskit::ActionData;
+    let req = ActionRequest { action: a, target_tree: TreeId::ROOT, target_node: NodeId(id), data: data.map(ActionData::NumericValue) };
+    let Some((t, act)) = fulgurite::observe::action_of(&req) else { return false };
+    let routed = s.a11y_action(t, act);
+    s.frame(16.0, w, h);
+    s.frame(16.0, w, h);
+    routed
+}
+
+/// A key pressed and released at the focus, then two frames.
+fn press<A: App + 'static>(s: &mut Local<A, Crashing>, k: fulgurite::Key, w: u32, h: u32) {
+    s.host.post(fulgurite::Event::Key { key: k, down: true });
+    s.host.post(fulgurite::Event::Key { key: k, down: false });
+    s.frame(16.0, w, h);
+    s.frame(16.0, w, h);
+}
+
+/// The two values a range publishes as text, `"lo..hi"`.
+fn two_values(n: &AkNode) -> Option<(f64, f64)> {
+    let (a, b) = n.value()?.split_once("..")?;
+    Some((a.trim().parse().ok()?, b.trim().parse().ok()?))
+}
+
+/// What a node publishes as its value: the number and the text.
+fn published(n: &AkNode) -> (Option<f64>, Option<String>) {
+    (n.numeric_value(), n.value().map(str::to_owned))
+}
+
+/// The states a stepping control is driven to.
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum State {
+    Min,
+    Max,
+    Collapsed,
+}
+
+/// A fresh session with `id` focused and driven to `state` through the
+/// node's own actions: `SetValue` to the bound, and where the value the
+/// node publishes is not there yet (a range moves its active handle), a
+/// step toward it and `SetValue` again. `None` when the state was not
+/// reached, with what was read.
+fn driven<F: Fixture>(f: &F, id: u64, state: State) -> Result<Local<F::A, Crashing>, String> {
+    let mut s = f.session();
+    send(&mut s, id, Ak::Focus, None, F::W, F::H);
+    let read = |s: &Local<F::A, Crashing>| node(s, id).ok_or_else(|| format!("{id:#x} left the tree"));
+    let n = read(&s)?;
+    let (lo, hi) = (n.min_numeric_value().unwrap_or(0.0), n.max_numeric_value().unwrap_or(1.0));
+    match state {
+        State::Min | State::Max => {
+            let (to, step) = if state == State::Min { (lo, Ak::Decrement) } else { (hi, Ak::Increment) };
+            for _ in 0..4 {
+                send(&mut s, id, Ak::SetValue, Some(to), F::W, F::H);
+                let n = read(&s)?;
+                if n.numeric_value().is_some_and(|v| (v - to).abs() < 1e-6) {
+                    return Ok(s);
+                }
+                if !n.supports_action(step) {
+                    return Err(format!("at {:?}, short of {to}, and {step:?} not advertised", published(&n)));
+                }
+                send(&mut s, id, step, None, F::W, F::H);
+            }
+            Err(format!("{:?} after four tries toward {to}", published(&read(&s)?)))
+        }
+        State::Collapsed => {
+            let Some((a, b)) = two_values(&n) else { return Err("one value".into()) };
+            let other = if n.numeric_value().is_some_and(|v| (v - a).abs() < 1e-6) { b } else { a };
+            send(&mut s, id, Ak::SetValue, Some(other), F::W, F::H);
+            let n = read(&s)?;
+            match two_values(&n) {
+                Some((a, b)) if (a - b).abs() < 1e-6 => Ok(s),
+                v => Err(format!("not collapsed: {v:?}")),
+            }
+        }
+    }
+}
+
+/// **The members found red when the state sweep was written** (the node's
+/// label, the state, what failed), each with the finding that closes it.
+/// A failure not here fails; an entry here that passes fails too.
+const STATE_KNOWN: &[(&str, &str)] = &[
+    ("Volume Min advertised Decrement", "R-o-close-3"),
+    ("Volume Min landed Decrement", "R-o-close-3"),
+    ("Volume Max advertised Increment", "R-o-close-3"),
+    ("Volume Max landed Increment", "R-o-close-3"),
+    ("Quantity Min advertised Decrement", "R-o-close-4"),
+    ("Quantity Min landed Decrement", "R-o-close-4"),
+    ("Quantity Max advertised Increment", "R-o-close-4"),
+    ("Quantity Max landed Increment", "R-o-close-4"),
+    ("Price Min advertised Decrement", "R-o-close-5"),
+    ("Price Min landed Decrement", "R-o-close-5"),
+    ("Price Max advertised Increment", "R-o-close-5"),
+    ("Price Max landed Increment", "R-o-close-5"),
+    ("Sidebar Min advertised Decrement", "R-o-close-6"),
+    ("Sidebar Min landed Decrement", "R-o-close-6"),
+    ("Sidebar Max advertised Increment", "R-o-close-6"),
+    ("Sidebar Max landed Increment", "R-o-close-6"),
+    ("Workspace Min advertised Decrement", "R-o-close-7"),
+    ("Workspace Min landed Decrement", "R-o-close-7"),
+    ("Workspace Max advertised Increment", "R-o-close-7"),
+    ("Workspace Max landed Increment", "R-o-close-7"),
+];
+
+/// **Every stepping action lands in every state** — M100/T100.5 (the
+/// family of R-o-widgets-other-3). T99.7's gate ran on the catalogue as
+/// booted, where no range is collapsed and no control is at an end. Here
+/// every node of the catalogue that advertises `Increment` or `Decrement`
+/// and publishes a numeric value with its bounds (the domain, printed) is
+/// driven, on a fresh session, to its minimum, its maximum and, where it
+/// publishes two values, collapsed (the states reached are printed, floor:
+/// the `RangeSlider` collapsed). In each state:
+///
+/// - **it advertises what dispatch does** (M99's Q6 (a), decided in the
+///   task): at its maximum no `Increment`, at its minimum no `Decrement`;
+/// - **every stepping action it advertises lands**: the value it
+///   publishes moves the way the action names (rule 14: `handled` alone is
+///   not landing);
+/// - **the keyboard does what the action does**: Up and, on a slider, Right
+///   publish what `Increment` publishes; Down and Left what `Decrement`
+///   does. A text field's Left and Right move its caret, so a field is held
+///   to Up and Down only.
+#[test]
+fn every_advertised_action_lands_in_every_state() {
+    use fulgurite::Key;
+    use fulgurite::observe::accesskit::Role;
+    let f = Catalogue;
+    let first = f.session();
+    let nodes: Vec<(u64, AkNode)> = first.a11y_tree().expect("a tree").update.nodes.into_iter().map(|(k, n)| (k.0, n)).collect();
+    let mut bad: Vec<(String, String)> = Vec::new();
+    let mut domain = Vec::new();
+    let mut unjudged = Vec::new();
+    let (mut reached, mut checked) = (Vec::new(), 0usize);
+    for (id, n) in &nodes {
+        let steps = n.supports_action(Ak::Increment) || n.supports_action(Ak::Decrement);
+        if !steps || n.is_hidden() || n.numeric_value().is_none() || n.min_numeric_value().is_none() || n.max_numeric_value().is_none() {
+            continue;
+        }
+        let label = n.label().unwrap_or_default().to_string();
+        let name = format!("{:?} {id:#x} {label:?}", n.role());
+        domain.push(name.clone());
+        let states: &[State] = if two_values(n).is_some() { &[State::Min, State::Max, State::Collapsed] } else { &[State::Min, State::Max] };
+        for &state in states {
+            let s = match driven(&f, *id, state) {
+                Ok(s) => s,
+                Err(why) => {
+                    bad.push((format!("{label} {state:?} reach"), format!("{name}: could not reach {state:?}: {why}")));
+                    continue;
+                }
+            };
+            let at = node(&s, *id).expect("the node is in the tree");
+            reached.push(format!("{name} {state:?} {:?}", published(&at)));
+            let (v, lo, hi) = (at.numeric_value().unwrap(), at.min_numeric_value().unwrap(), at.max_numeric_value().unwrap());
+            if (v - hi).abs() < 1e-6 && at.supports_action(Ak::Increment) {
+                bad.push((format!("{label} {state:?} advertised Increment"), format!("{name} {state:?}: advertises Increment at its maximum {v}")));
+            }
+            if (v - lo).abs() < 1e-6 && at.supports_action(Ak::Decrement) {
+                bad.push((format!("{label} {state:?} advertised Decrement"), format!("{name} {state:?}: advertises Decrement at its minimum {v}")));
+            }
+            for (a, up, keys) in [
+                (Ak::Increment, true, [Key::Up, Key::Right]),
+                (Ak::Decrement, false, [Key::Down, Key::Left]),
+            ] {
+                if !at.supports_action(a) {
+                    continue;
+                }
+                checked += 1;
+                let mut s = driven(&f, *id, state).expect("reached once");
+                send(&mut s, *id, a, None, Catalogue::W, Catalogue::H);
+                let after = node(&s, *id).expect("the node is in the tree");
+                let now = after.numeric_value();
+                let moved = match now {
+                    Some(now) if up => now > v,
+                    Some(now) => now < v,
+                    None => false,
+                };
+                println!("  {name} {state:?} {a:?}: {:?} -> {:?}", published(&at), published(&after));
+                if !moved {
+                    bad.push((format!("{label} {state:?} landed {a:?}"), format!("{name} {state:?}: {a:?} did not land: {:?} -> {:?}", published(&at), published(&after))));
+                }
+                // The keys a role steps by: a slider both axes, a spin
+                // button's field Up and Down; a splitter's axis is its
+                // orientation, which none publishes, so it is printed as
+                // not judged rather than guessed.
+                let keys: &[Key] = match at.role() {
+                    Role::Slider => &keys,
+                    Role::SpinButton => &keys[..1],
+                    _ => {
+                        unjudged.push(format!("{name} {a:?}"));
+                        &[]
+                    }
+                };
+                for &k in keys {
+                    let mut s = driven(&f, *id, state).expect("reached once");
+                    press(&mut s, k, Catalogue::W, Catalogue::H);
+                    let by_key = node(&s, *id).expect("the node is in the tree");
+                    if published(&by_key) != published(&after) {
+                        bad.push((format!("{label} {state:?} key {k:?}"), format!("{name} {state:?}: {k:?} published {:?}, {a:?} {:?}", published(&by_key), published(&after))));
+                    }
+                }
+            }
+        }
+    }
+    println!("domain ({}): {domain:?}", domain.len());
+    for r in &reached {
+        println!("reached: {r}");
+    }
+    println!("keys not judged (no orientation published): {unjudged:?}");
+    println!("stepping actions judged: {checked}; failures: {}", bad.len());
+    assert!(reached.iter().any(|r| r.contains("Collapsed") && r.contains("Slider")), "setup: no range was collapsed");
+    assert!(domain.len() >= 3, "setup: only {} stepping node(s) in the domain", domain.len());
+    let mut fail = Vec::new();
+    for (key, msg) in &bad {
+        match STATE_KNOWN.iter().find(|k| k.0 == key) {
+            Some(k) => println!("  known ({}): {msg}", k.1),
+            None => fail.push(msg.clone()),
+        }
+    }
+    for k in STATE_KNOWN {
+        if !bad.iter().any(|b| b.0 == k.0) {
+            fail.push(format!("stale STATE_KNOWN entry: {k:?} passes"));
+        }
+    }
+    assert!(fail.is_empty(), "{} failure(s):\n  {}", fail.len(), fail.join("\n  "));
+}

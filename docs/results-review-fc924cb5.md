@@ -544,3 +544,29 @@ a `type` alias.** S3, confirmed, shown by the corpus (`field.type_alias`:
   of the declared type's tokens, so `type Kept = Box<dyn OverlaySink>;`
   and a field `sink: Kept` read as no sink, and `self.sink.len()` is not
   a reader. The index resolves aliases (`Index::type_aliases`).
+
+**R-o-close-3 to -7 share one shape: a stepping control advertises the
+step it cannot take at its end.** Each is S4, confirmed, shown by T100.5's
+state sweep (`crates/fulgurite-shell/tests/a11y_actions_land.rs`,
+`every_advertised_action_lands_in_every_state`): driven to its minimum or
+maximum, it advertises `Decrement` or `Increment`, and the action, sent,
+moves nothing. M99's Q6 (a) is "advertise what dispatch does", which
+`Strip` already follows (`nav.rs:550`). Filed by T100.5 (M100a, 1 to 5 of
+Q9's 10; the plan expected at least three).
+
+**R-o-close-3: `Slider` advertises its step at its ends.** S4, confirmed.
+`slider.rs`, `observe`: "Volume" at 0 and at 1.
+
+**R-o-close-4: `NumberInput` advertises its step at its ends.** S4,
+confirmed. `field.rs`, `observe`: "Quantity" at 0 and at 10.
+
+**R-o-close-5: `RangeSlider` advertises its step at its ends.** S4,
+confirmed. `range.rs`, `observe`: "Price" with the active handle at 0, and
+with the high handle at 1.
+
+**R-o-close-6: `SplitPane` advertises its step at its ends.** S4,
+confirmed. `split.rs`, `observe`: "Sidebar" at its bounds 0.06 and 0.94.
+
+**R-o-close-7: `PaneGrid` advertises its step at its ends.** S4,
+confirmed. `split.rs`, `observe`: "Workspace", the keyboard's divider at
+its bounds.

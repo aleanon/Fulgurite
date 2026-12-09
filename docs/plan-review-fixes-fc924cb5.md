@@ -1750,6 +1750,16 @@ member with the cap it counts against (Q9).
   red on the matrix's Trap row ("Trap x Ev(Text): 12 failures"). The
   plant's purpose (a sink read through an untyped local, which the
   overlay-readers scan names as unseen) is unchanged.
+- **T100.5's keyboard row is in the state sweep, not the event matrix**
+  (`a11y_actions_land.rs`, `every_advertised_action_lands_in_every_state`):
+  the row needs a node driven to a state through its published values, which
+  the sweep already does and the matrix does not. The keys are judged by
+  role: a slider's Up and Right against `Increment` (Down and Left against
+  `Decrement`), a spin button's Up and Down only (its Left and Right move
+  the caret). A splitter's axis is its orientation, which neither `SplitPane`
+  nor `PaneGrid` publishes, so their keys are printed as not judged rather
+  than guessed. The sweep's base reading: 24 failures over five nodes; after
+  the nudge fix 20, all at an end (R-o-close-3..7, 5 of Q9's 10 for M100a).
 - **T100.11's plant is not the plan's example.** The plan's new spelling,
   `<str>::to_ascii_lowercase`, is in the corpus from the start as
   `call.type_qualified` (`case_fold` misses it, R-o-gates-1), and once
@@ -1812,6 +1822,11 @@ member with the cap it counts against (Q9).
 | R-o-embedded-docs-goals-3 | S4 | T100.40 | open | §8 of the competitive results contradicts itself on the CPU |
 | R-o-close-1 | S3 | T100.11 | fixed | `7e088fa7`: a tuple field read by position (`member_name`); corpus `field.tuple` Vec=0 VecDeque=0 String=0 -> 1 each; sibling `overlay_readers` Box=0 -> 1; Named-only restored red in both |
 | R-o-close-2 | S3 | T100.11 | fixed | `c5674967`: an alias naming a sink is a sink, to a fixed point; corpus `field.type_alias` Box=0 -> 1; the alias walk removed is red by name |
+| R-o-close-3 | S4 | T100.5 | open | `Slider` advertises the step it cannot take at its end |
+| R-o-close-4 | S4 | T100.5 | open | `NumberInput` advertises the step it cannot take at its end |
+| R-o-close-5 | S4 | T100.5 | open | `RangeSlider` advertises the step it cannot take at its end |
+| R-o-close-6 | S4 | T100.5 | open | `SplitPane` advertises the step it cannot take at its end |
+| R-o-close-7 | S4 | T100.5 | open | `PaneGrid` advertises the step it cannot take at its end |
 | R-o-critic-1 | S3 | T100.10 | open | past nine clips the canvas and `Band` drop a closed scope's sibling; 1,088 px against 64 (Q1) |
 <!-- ledger:end -->
 

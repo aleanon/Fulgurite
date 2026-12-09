@@ -144,7 +144,17 @@ impl RangeSlider {
         }
     }
 
+    /// Step the active handle by `by`. **Collapsed, the step's direction
+    /// picks the handle** — M100/T100.5 (R-o-widgets-other-3), `nearest`'s
+    /// M57/B25 rule for the keyboard and a reader's `Increment`: a forward
+    /// step takes the high handle, a backward one the low, and the handle
+    /// taken stays active. Stepping the low handle forward there moved
+    /// nothing, since `set_low` clamps to `high`, so a range collapsed by
+    /// key or by `SetValue` could not be opened again but by pointer.
     fn nudge(&mut self, by: f32) -> bool {
+        if self.low == self.high && by.is_finite() && by != 0.0 {
+            self.high_active = by > 0.0;
+        }
         if self.high_active {
             self.set_high(self.high + by)
         } else {
