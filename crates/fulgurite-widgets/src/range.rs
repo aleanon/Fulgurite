@@ -358,8 +358,23 @@ impl Node for RangeSlider {
         _extra: &mut fulgurite::observe::ObsVec<(fulgurite::observe::accesskit::NodeId, fulgurite::observe::accesskit::Node)>,
     ) {
         node.set_role(fulgurite::observe::accesskit::Role::Slider);
-        node.add_action(fulgurite::observe::accesskit::Action::Increment);
-        node.add_action(fulgurite::observe::accesskit::Action::Decrement);
+        // A step only where `nudge` would move a handle (M100/T100.5,
+        // R-o-close-5; M99's Q6 (a), "advertise what dispatch does"):
+        // collapsed, forward is the high handle's and backward the low's;
+        // otherwise the active handle's, which the other one bounds.
+        let (up, down) = if self.low == self.high {
+            (self.high < 1.0, self.low > 0.0)
+        } else if self.high_active {
+            (self.high < 1.0, self.high > self.low)
+        } else {
+            (self.low < self.high, self.low > 0.0)
+        };
+        if up {
+            node.add_action(fulgurite::observe::accesskit::Action::Increment);
+        }
+        if down {
+            node.add_action(fulgurite::observe::accesskit::Action::Decrement);
+        }
         node.add_action(fulgurite::observe::accesskit::Action::SetValue);
         if !self.label.get().is_empty() {
             node.set_label(self.label.get());
