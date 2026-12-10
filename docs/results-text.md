@@ -1957,3 +1957,50 @@ layout moved; a run's ink now ends up to a pixel a glyph short of its
 box's right edge, which an end-aligned line absorbs (its room is
 measured from ink, `LineAligner`). The cost is K99.14's
 (`docs/results-costs-m99b.md`).
+
+## M100/T100.1 — a wrapped bidi line is painted at its paragraph's level (2026-12-10)
+
+R9's R-o-widgets-text-1 (`docs/results-review-fc924cb5.md`): a `TextArea`
+under `Shaping::Complex` places its clusters with each paragraph's base
+direction, its first strong character's (UAX #9 P2, P3), and paints each
+visual line as its own run, which the renderer shaped alone and gave **the
+line's** first strong character. An English paragraph that wraps onto a
+line starting with a Hebrew word therefore painted that line right to left
+under carets laid out left to right. Q8 (a) moves paint: `TextArea` tells
+the renderer its paragraph's direction in `TextLook`'s bits 4–5
+(`TextLook::base`, `wire::VERSION` 7 → 8), which `place_run_into` hands
+to `Shaper::shape_in`. `Cmd` is unchanged (`glass_cmd.rs`' 60 B pin).
+
+`crates/fulgurite-shell/tests/bidi_wrap_carets.rs` (`just fonts`), the
+oracle the canvas's own placement (a recording `TextPaint` logging the
+clusters each run's glyphs were placed from), five strings at widths 60
+to 180, 16 px:
+
+| stack | graphemes judged | largest caret-to-glyph difference, before → after | presses off their glyph, before → after | bound |
+|---|---|---|---|---|
+| pinned (DejaVu Sans) | 381 | **124.3** → **0.0** px | 81 → **0** | 1 px; 0 |
+| system (Noto Sans + Noto Sans Hebrew) | 357 | **81.2** → **0.0** px | 39 → **0** | 1 px; 0 |
+
+**The residual, a recorded limit (Q8 (a)).** UAX #9 resolves a neutral
+(N1, N2) and an isolate against the whole paragraph; paint resolves them
+against the line, at the paragraph's level. So a neutral at a line's edge
+("abc שלום (עולם) abc" wrapped before "(") and an isolate left open across
+a break still differ, and the test holds today's reading within 0.5 px so
+a change is seen:
+
+| string | pinned | system |
+|---|---|---|
+| neutral at a line edge | 46.6 px | 43.2 px |
+| isolate open across a break | 39.2 px | 37.8 px |
+
+Closing it is Q8 (d): per-cluster embedding levels handed to paint, a
+`Cmd::Text` that grows.
+
+**Where the paragraph's direction comes from.** The document's own
+clusters, before `reline` replaces a Latin line's: a paragraph's `'\n'`,
+and the text's end, sit at the paragraph's level (UAX #9 L1), so their
+`rtl` is its direction (`TextArea`'s `rtl_paras`, empty and never
+allocated when no paragraph runs right to left). Read after `reline`, a
+right-to-left paragraph whose last line is Latin read left to right (the
+sweep's fourth string: 109.5 px with the read removed). Without an
+allocator paint is told nothing; no measurer below `std` shapes bidi text.

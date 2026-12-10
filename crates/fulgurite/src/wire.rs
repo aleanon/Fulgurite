@@ -75,7 +75,13 @@ use crate::desc::Point;
 /// in bits 2–3 (each 0 to 2; anything else refuses the buffer). The layout
 /// is version 6's, and an undecorated run's byte is the same, but a byte a
 /// version-6 reader refused now means something, so the version says so.
-pub const VERSION: u8 = 7;
+///
+/// 8 since M100/T100.1: the byte's bits 4–5 are the paragraph's base
+/// direction ([`crate::style::TextLook::base`], 0 to 2; 3, or anything in
+/// bits 6–7, refuses the buffer). The layout is version 7's, and a run
+/// with no direction has the same byte, but a byte a version-7 reader
+/// refused now means something.
+pub const VERSION: u8 = 8;
 
 /// Append `list`'s encoding to `out`.
 pub fn encode(list: &DisplayList, out: &mut Vec<u8>) {
@@ -666,6 +672,43 @@ mod tests {
             assert!(decode(&bad).is_none(), "a decoration of 3 decoded");
         }
         const { assert!(VERSION >= 7, "Cmd::Text's byte gained a decoration and VERSION was not bumped") };
+        // M100/T100.1: and the base direction, in bits 4–5. Every look a
+        // run can carry round-trips with every other field of the run, and
+        // a direction of 3, or a bit past 5, is refused.
+        use crate::i18n::Direction;
+        let mut looks = 0;
+        for align in [TextAlign::Start, TextAlign::Center, TextAlign::End] {
+            for deco in crate::style::TextDecoration::ALL {
+                for base in [None, Some(Direction::LeftToRight), Some(Direction::RightToLeft)] {
+                    let look = crate::style::TextLook::new(align, deco).with_base(base);
+                    assert_eq!((look.align(), look.decoration(), look.base()), (align, deco, base), "setup: the look packs");
+                    let mut l = DisplayList::new();
+                    l.text_run([1.0, 2.0, 81.0, 42.0], "\u{5e9} b", 15.0, 700.0, 20, look, Color(1, 2, 3, 4));
+                    let mut b = Vec::new();
+                    encode(&l, &mut b);
+                    let d = decode(&b).expect("decodes");
+                    assert_eq!(d.cmds, l.cmds, "{look:?}: the run did not survive the trip");
+                    let text = |l: &DisplayList| match l.cmds[0] {
+                        Cmd::Text { text, .. } => l.str_of(text).to_owned(),
+                        c => panic!("decoded {c:?}, not a text run"),
+                    };
+                    assert_eq!(text(&d), text(&l), "{look:?}: the run's text did not survive the trip");
+                    looks += 1;
+                }
+            }
+        }
+        println!("base direction: {looks} looks round-trip whole (version {VERSION})");
+        let mut l = DisplayList::new();
+        l.text_run([0.0, 0.0, 80.0, 40.0], "a", 16.0, 400.0, 0, crate::style::TextLook::START, Color::BLACK);
+        let mut b = Vec::new();
+        encode(&l, &mut b);
+        let at = 1 + 1 + 4 + 1 + 16 + 8 + 4 + 4 + 1;
+        for bad_byte in [0b11_0000u8, 0b100_0000, 0b1000_0000] {
+            let mut bad = b.clone();
+            bad[at] = bad_byte;
+            assert!(decode(&bad).is_none(), "a look byte of {bad_byte:#010b} decoded");
+        }
+        const { assert!(VERSION >= 8, "Cmd::Text's byte gained a base direction and VERSION was not bumped") };
         let mut l = DisplayList::new();
         l.text_weighted([0.0, 0.0, 80.0, 40.0], "a", 16.0, 400.0, Color::BLACK);
         let mut b = Vec::new();

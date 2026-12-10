@@ -387,7 +387,8 @@ impl Shaper {
     }
 
     /// Shape `text` at `px` and `weight`, wrapped to `max_w` (no wrap
-    /// when it is not finite and positive), into `out`.
+    /// when it is not finite and positive), into `out`. Each paragraph's
+    /// base direction is its own first strong character's (UAX #9 P2, P3).
     pub fn shape<S: FaceSource + ?Sized>(
         &mut self,
         src: &S,
@@ -395,6 +396,28 @@ impl Shaper {
         px: f32,
         weight: f32,
         max_w: f32,
+        out: &mut ShapedRun,
+    ) {
+        self.shape_in(src, text, px, weight, max_w, None, out)
+    }
+
+    /// [`Shaper::shape`] with every paragraph's base direction given —
+    /// M100/T100.1 (`docs/plan-review-fixes-fc924cb5.md`,
+    /// R-o-widgets-text-1): `Some(true)` right to left, `Some(false)` left
+    /// to right, `None` each paragraph's own (UAX #9 HL1). What a renderer
+    /// shapes one line of a wrapped paragraph with, so the line is
+    /// reordered at its paragraph's level, as the paragraph's clusters
+    /// were. A run with nothing right to left in it is laid out as one
+    /// left-to-right run whatever it is told, as before.
+    #[allow(clippy::too_many_arguments)]
+    pub fn shape_in<S: FaceSource + ?Sized>(
+        &mut self,
+        src: &S,
+        text: &str,
+        px: f32,
+        weight: f32,
+        max_w: f32,
+        base: Option<bool>,
         out: &mut ShapedRun,
     ) {
         out.clear();
@@ -457,7 +480,8 @@ impl Shaper {
             let slice = &text[para.start..para.end];
             // A paragraph with nothing right to left in a bidi text is
             // all level 0, which is what no levels at all lay out.
-            let info = (bidi && slice.chars().any(rtl_class)).then(|| ParagraphBidiInfo::new(slice, None));
+            let level = base.map(|rtl| if rtl { Level::rtl() } else { Level::ltr() });
+            let info = (bidi && slice.chars().any(rtl_class)).then(|| ParagraphBidiInfo::new(slice, level));
             para.rtl = info.as_ref().is_some_and(|i| i.paragraph_level.is_rtl());
             last_rtl = para.rtl;
             self.shape_paragraph(src, text, px, weight, para, info.as_ref());

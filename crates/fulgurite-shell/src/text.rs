@@ -1673,7 +1673,7 @@ impl FontStack {
         #[cfg(feature = "shaping")]
         if self.complex(text) {
             MEASURED.fetch_add(1, core::sync::atomic::Ordering::Relaxed);
-            return self.shape_complex(scratch, text, px, weight, max_w);
+            return self.shape_complex(scratch, text, px, weight, max_w, None);
         }
         let layout = &mut scratch.layout;
         let (faces, prepared) = self.prepare(text, weight);
@@ -1711,7 +1711,7 @@ impl FontStack {
             // The shaper's clusters, already in the contract's terms:
             // source order, leading-edge x, `rtl` set (M81/T81.2).
             MEASURED.fetch_add(1, core::sync::atomic::Ordering::Relaxed);
-            let size = self.shape_complex(scratch, text, px, weight, max_w);
+            let size = self.shape_complex(scratch, text, px, weight, max_w, None);
             for c in &scratch.shaped.run.clusters {
                 if sink.is_full() {
                     break;
@@ -1849,10 +1849,12 @@ impl FontStack {
     }
 
     /// Shape `text` into the scratch's run and return its box.
-    fn shape_complex(&self, scratch: &mut ShapeScratch, text: &str, px: f32, weight: f32, max_w: f32) -> Size {
+    /// `base` is the paragraph's direction when the run is one line of
+    /// one ([`fulgurite_text::Shaper::shape_in`]), `None` for its own.
+    fn shape_complex(&self, scratch: &mut ShapeScratch, text: &str, px: f32, weight: f32, max_w: f32, base: Option<bool>) -> Size {
         let sh = &mut scratch.shaped;
         sh.shaper.set_kerning(self.kerning);
-        sh.shaper.shape(self, text, px, weight, max_w, &mut sh.run);
+        sh.shaper.shape_in(self, text, px, weight, max_w, base, &mut sh.run);
         COMPLEX.fetch_add(1, core::sync::atomic::Ordering::Relaxed);
         if sh.run.bidi {
             BIDI.fetch_add(1, core::sync::atomic::Ordering::Relaxed);
@@ -1906,7 +1908,10 @@ impl FontStack {
     #[allow(clippy::too_many_arguments)]
     fn place_shaped(&self, scratch: &mut ShapeScratch, text: &str, px: f32, weight: f32, line_height: u8, look: TextLook, max_w: f32) -> Size {
         let (align, decoration) = (look.align(), look.decoration());
-        let size = self.shape_complex(scratch, text, px, weight, Self::paint_width(max_w));
+        // The paragraph's direction, when the run is one line of one
+        // (M100/T100.1, `TextLook::base`).
+        let base = look.base().map(|d| d.is_rtl());
+        let size = self.shape_complex(scratch, text, px, weight, Self::paint_width(max_w), base);
         SHAPED.fetch_add(1, core::sync::atomic::Ordering::Relaxed);
         let (font, id) = self.face(weight);
         let shift = scratch.caps.shift(id, font, px);
@@ -2515,6 +2520,18 @@ impl ShapeScratch {
     /// The last run's placements.
     pub fn placed(&self) -> &[Placement] {
         &self.placed
+    }
+
+    /// The last **shaped** run's layout — M100/T100.1
+    /// (`docs/plan-review-fixes-fc924cb5.md`, R-o-widgets-text-1): the
+    /// clusters its glyphs were placed from, before a line's alignment
+    /// moved them. Only a run `place_run_into` shaped (`Shaping::Complex`
+    /// and a run that needs it) writes it; after a run fontdue laid out it
+    /// still holds the shaped run before. What `tests/bidi_wrap_carets.rs`
+    /// reads as the raster's own cluster positions.
+    #[cfg(feature = "shaping")]
+    pub fn shaped_run(&self) -> &fulgurite_text::ShapedRun {
+        &self.shaped.run
     }
 
     /// Glyphs past which a run's layout is not kept warm (M92/T92.100,

@@ -1775,6 +1775,32 @@ member with the cap it counts against (Q9).
   `ime_area.rs`'s `a_fixed_width_area_wraps_at_its_own_width` ("`LATIN` did
   not wrap in a 200 px area", both strategies), which the header names. The
   sweep found R-o-close-8 (`Button`'s rect past its padding), fixed first.
+- **T100.1's oracle reads the canvas's clusters, not its glyphs.** A
+  `Placement` carries no cluster byte, so the recording `TextPaint` places
+  each run through `FontStack::place_run_into`, as the canvas's painter
+  does, and reads the clusters the glyphs were placed from through a new
+  accessor, `ShapeScratch::shaped_run` (shaped runs only; a Latin line
+  fontdue lays out is relined by the same rule and is not judged). Its
+  first draft matched a logged run by text alone and read the left-to-right
+  paragraph's "שלום " for the right-to-left one's: a run is cached by text
+  **and look**, so the match is by both. The press is a quarter of a glyph
+  in from its leading edge: the middle is a tie with the neighbour's edge,
+  which the hit test may take either way (R9's probe pressed nothing).
+- **T100.1's paragraph direction is read from the document's clusters**
+  (`TextArea::rtl_paras`, alloc only): a paragraph's `'\n'` and the text's
+  end sit at the paragraph's level, so their `rtl` is its direction, read
+  before `reline` replaces a Latin line's (a right-to-left paragraph whose
+  last line is Latin read 109.5 px with the read removed). The sweep gained
+  that string and a two-paragraph one beyond R9's three. The family
+  enumerated by the program is `TextArea`, `Label` and `Selectable` in one
+  tree (only the area paints a paragraph as more than one run and answers
+  a caret); `RichTextEditor` places words, whose right-to-left order is
+  Q3 (a)'s documented limit (T100.29). **The GPU injection was not run**:
+  the GPU places through the same `StackPainter::place`, and no
+  `gpu-parity` scene holds a direction-differing line, so it could not go
+  red; the wire injection (bits 4–5 dropped in `encode`) is red in
+  `wire.rs`. Q8 (a)'s residual reads 46.6 / 39.2 px (pinned) and 43.2 /
+  37.8 px (system), held within 0.5 px.
 - **T100.11's plant is not the plan's example.** The plan's new spelling,
   `<str>::to_ascii_lowercase`, is in the corpus from the start as
   `call.type_qualified` (`case_fold` misses it, R-o-gates-1), and once

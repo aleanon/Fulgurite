@@ -1180,8 +1180,10 @@ impl TextDecoration {
     pub const ALL: [TextDecoration; 3] = [TextDecoration::None, TextDecoration::Underline, TextDecoration::LineThrough];
 }
 
-/// **A run's alignment and decoration in one byte** — M64/T64.12:
-/// [`TextAlign`] in bits 0–1 and [`TextDecoration`] in bits 2–3.
+/// **A run's alignment, decoration and base direction in one byte** —
+/// M64/T64.12: [`TextAlign`] in bits 0–1 and [`TextDecoration`] in bits
+/// 2–3; since M100/T100.1 the paragraph's base direction in bits 4–5
+/// ([`TextLook::base`]).
 ///
 /// **A raw byte, decoded where it is drawn.** `ops::record_painted` copies it
 /// from [`TextFlow`] into [`crate::NodeState::text_look`] byte for byte, a
@@ -1192,7 +1194,8 @@ impl TextDecoration {
 /// byte of its own and why the decoration shares it rather than taking
 /// another.
 ///
-/// **The byte is an enum of its sixteen patterns**, not a bare `u8`, so it
+/// **The byte is an enum of its sixty-four patterns** (sixteen until
+/// M100/T100.1 took bits 4–5), not a bare `u8`, so it
 /// keeps a niche as the [`TextAlign`] it replaced in
 /// [`crate::NodeState`] had one: rustc orders one-byte fields by the values
 /// they leave unused, and a bare `u8` moved `NodeState`'s layout and grew
@@ -1201,20 +1204,23 @@ impl TextDecoration {
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 pub struct TextLook(LookBits);
 
-/// [`TextLook`]'s byte: bits 0–1 the alignment, 2–3 the decoration.
+/// [`TextLook`]'s byte: bits 0–1 the alignment, 2–3 the decoration, 4–5
+/// the paragraph's base direction (M100/T100.1).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 #[repr(u8)]
 #[allow(dead_code)]
+#[rustfmt::skip]
 enum LookBits {
     #[default]
-    B0 = 0, B1, B2, B3, B4, B5, B6, B7, B8, B9, B10, B11, B12, B13, B14, B15,
+    B0 = 0, B1, B2, B3, B4, B5, B6, B7, B8, B9, B10, B11, B12, B13, B14, B15, B16, B17, B18, B19, B20, B21, B22, B23, B24, B25, B26, B27, B28, B29, B30, B31, B32, B33, B34, B35, B36, B37, B38, B39, B40, B41, B42, B43, B44, B45, B46, B47, B48, B49, B50, B51, B52, B53, B54, B55, B56, B57, B58, B59, B60, B61, B62, B63,
 }
 
 impl LookBits {
-    /// `b`'s low four bits.
+    /// `b`'s low six bits.
     #[inline(always)]
+    #[rustfmt::skip]
     const fn of(b: u8) -> LookBits {
-        match b & 0b1111 {
+        match b & 0b11_1111 {
             0 => LookBits::B0,
             1 => LookBits::B1,
             2 => LookBits::B2,
@@ -1230,7 +1236,55 @@ impl LookBits {
             12 => LookBits::B12,
             13 => LookBits::B13,
             14 => LookBits::B14,
-            _ => LookBits::B15,
+            15 => LookBits::B15,
+            16 => LookBits::B16,
+            17 => LookBits::B17,
+            18 => LookBits::B18,
+            19 => LookBits::B19,
+            20 => LookBits::B20,
+            21 => LookBits::B21,
+            22 => LookBits::B22,
+            23 => LookBits::B23,
+            24 => LookBits::B24,
+            25 => LookBits::B25,
+            26 => LookBits::B26,
+            27 => LookBits::B27,
+            28 => LookBits::B28,
+            29 => LookBits::B29,
+            30 => LookBits::B30,
+            31 => LookBits::B31,
+            32 => LookBits::B32,
+            33 => LookBits::B33,
+            34 => LookBits::B34,
+            35 => LookBits::B35,
+            36 => LookBits::B36,
+            37 => LookBits::B37,
+            38 => LookBits::B38,
+            39 => LookBits::B39,
+            40 => LookBits::B40,
+            41 => LookBits::B41,
+            42 => LookBits::B42,
+            43 => LookBits::B43,
+            44 => LookBits::B44,
+            45 => LookBits::B45,
+            46 => LookBits::B46,
+            47 => LookBits::B47,
+            48 => LookBits::B48,
+            49 => LookBits::B49,
+            50 => LookBits::B50,
+            51 => LookBits::B51,
+            52 => LookBits::B52,
+            53 => LookBits::B53,
+            54 => LookBits::B54,
+            55 => LookBits::B55,
+            56 => LookBits::B56,
+            57 => LookBits::B57,
+            58 => LookBits::B58,
+            59 => LookBits::B59,
+            60 => LookBits::B60,
+            61 => LookBits::B61,
+            62 => LookBits::B62,
+            _ => LookBits::B63,
         }
     }
 }
@@ -1255,10 +1309,11 @@ impl TextLook {
         self.0 as u8
     }
 
-    /// A stored byte, if it is one [`TextLook::new`] makes: `None` for an
-    /// alignment of 3, a decoration of 3, or anything in bits 4–7.
+    /// A stored byte, if it is one [`TextLook::new`] and
+    /// [`TextLook::with_base`] make: `None` for an alignment of 3, a
+    /// decoration of 3, a direction of 3, or anything in bits 6–7.
     pub const fn from_bits(b: u8) -> Option<TextLook> {
-        if b & 0b11 == 3 || (b >> 2) & 0b11 == 3 || b >> 4 != 0 {
+        if b & 0b11 == 3 || (b >> 2) & 0b11 == 3 || (b >> 4) & 0b11 == 3 || b >> 6 != 0 {
             None
         } else {
             Some(TextLook(LookBits::of(b)))
@@ -1295,6 +1350,39 @@ impl TextLook {
     #[inline]
     pub const fn with_decoration(self, decoration: TextDecoration) -> TextLook {
         TextLook(LookBits::of((self.bits() & !0b1100) | (decoration as u8) << 2))
+    }
+
+    /// The paragraph's base direction the run is laid out in — M100/T100.1
+    /// (`docs/plan-review-fixes-fc924cb5.md`, R-o-widgets-text-1, Q8 (a)):
+    /// `None`, the default, for the run's own first strong character, which
+    /// is UAX #9's rule for a run that is a whole paragraph.
+    ///
+    /// **A run that is one line of a wrapped paragraph needs its
+    /// paragraph's**: a renderer shapes the run alone, and a line of an
+    /// English paragraph that starts with a Hebrew word would otherwise be
+    /// laid out right to left while the carets, which were placed in the
+    /// whole paragraph, sit left to right (R9 read 115.4 px between them).
+    /// `TextArea` sets it on every line it paints. A renderer that lays
+    /// out no bidi text (fontdue's path) has nothing to read it for.
+    #[inline]
+    pub const fn base(self) -> Option<crate::i18n::Direction> {
+        match (self.bits() >> 4) & 0b11 {
+            1 => Some(crate::i18n::Direction::LeftToRight),
+            2 => Some(crate::i18n::Direction::RightToLeft),
+            _ => None,
+        }
+    }
+
+    /// `self` with its base direction set to `base` (bits 4–5), the
+    /// alignment and the decoration kept.
+    #[inline]
+    pub const fn with_base(self, base: Option<crate::i18n::Direction>) -> TextLook {
+        let d = match base {
+            None => 0,
+            Some(crate::i18n::Direction::LeftToRight) => 1,
+            Some(crate::i18n::Direction::RightToLeft) => 2,
+        };
+        TextLook(LookBits::of((self.bits() & !0b11_0000) | d << 4))
     }
 }
 

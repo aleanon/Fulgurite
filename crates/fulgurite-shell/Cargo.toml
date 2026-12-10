@@ -426,6 +426,12 @@ required-features = ["shaping", "fonts"]
 name = "bidi_caret"
 required-features = ["shaping", "fonts"]
 
+# M100/T100.1: a wrapped bidi line's carets and presses sit on the glyphs
+# the canvas placed, pinned and system stacks.
+[[test]]
+name = "bidi_wrap_carets"
+required-features = ["shaping", "fonts"]
+
 # M82/T82.7: outlines from the measurer, which exist only under
 # `vector-text`; `just test` runs it with the feature named, so the default
 # selection never builds an empty binary.

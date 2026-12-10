@@ -32,6 +32,17 @@
 //! keystroke misses a frame; a paragraph cache is what would change that,
 //! and nothing here has one.
 //!
+//! # Bidirectional text
+//!
+//! Each paragraph runs the way its first strong character does, and every
+//! wrapped line of it is laid out at that level: the carets, the
+//! selection and a click from the document's clusters, and paint because
+//! each painted line carries its paragraph's direction in
+//! [`fulgurite::style::TextLook::base`] (M100/T100.1, R-o-widgets-text-1).
+//! A neutral at a line's edge, or an isolate left open across a break, is
+//! resolved by paint against the line alone, a recorded limit
+//! (`docs/results-text.md`, M100/T100.1).
+//!
 //! # Keys and clicks
 //!
 //! Selection (M14/T14.4) and composition (M14/T14.8) work as in the
@@ -147,6 +158,23 @@ pub struct TextArea<S: TextBuffer = fulgurite::text::DefaultTextStorage> {
     /// the same way when the text is shaped.
     #[cfg(feature = "alloc")]
     line_ends: alloc::vec::Vec<f32>,
+    /// **The right-to-left paragraphs, by the byte that ends each** (its
+    /// `'\n'`, or the text's length) — M100/T100.1
+    /// (`docs/plan-review-fixes-fc924cb5.md`, R-o-widgets-text-1, Q8 (a)),
+    /// rising. Read from the document's own clusters before `reline`
+    /// replaces any line's: a paragraph's separator, and the text's end,
+    /// sit at the paragraph's level (UAX #9 L1), so their `rtl` is the
+    /// paragraph's direction. `paint_lines` hands each line's paragraph
+    /// direction to paint in [`fulgurite::style::TextLook::base`], so a
+    /// renderer shaping the line alone reorders it as the clusters were;
+    /// it took the line's own first strong character, and an English
+    /// paragraph wrapping onto a Hebrew word painted that line right to
+    /// left under carets laid out left to right. Empty, and never
+    /// allocated, when no paragraph runs right to left. **Without an
+    /// allocator** paint is told nothing and a line keeps its own
+    /// direction: no measurer that shapes bidi text exists below `std`.
+    #[cfg(feature = "alloc")]
+    rtl_paras: alloc::vec::Vec<u32>,
     /// **Where the last character a full cluster store kept ends**, and
     /// its line — M96/T96.15 (R-j-text-2), on the tier with no
     /// allocator: a full `InlineClusters<N>` refused the end cluster, so
@@ -225,6 +253,8 @@ impl<S: TextBuffer> Default for TextArea<S> {
             relined: S::Scratch::default(),
             #[cfg(feature = "alloc")]
             line_ends: alloc::vec::Vec::new(),
+            #[cfg(feature = "alloc")]
+            rtl_paras: alloc::vec::Vec::new(),
             #[cfg(not(feature = "alloc"))]
             cut_end: None,
             shaped_key: None,
@@ -865,7 +895,7 @@ impl<S: TextBuffer> TextArea<S> {
                     s.font_size,
                     s.font_weight,
                     s.line_height,
-                    fulgurite::style::TextLook::START,
+                    self.line_look(start),
                     s.fg,
                 );
             }
@@ -1040,6 +1070,46 @@ impl<S: TextBuffer> TextArea<S> {
             let one = self.cut_end.map(|(_, x)| [x]);
             let ends: &[f32] = one.as_ref().map_or(&[], |a| a);
             crate::caret::spans(cl, sel, ends, self.cut_end.map_or(0, |(l, _)| l), &mut f);
+        }
+    }
+
+    /// Fill `rtl_paras` from the document's clusters, before `reline`
+    /// replaces a line's (M100/T100.1): each paragraph's end — a `'\n'`,
+    /// or the text's length — whose last cluster runs right to left.
+    #[cfg(feature = "alloc")]
+    fn read_rtl_paras(&mut self) {
+        let text = self.text.as_ref().as_bytes();
+        let cl = self.clusters.as_slice();
+        self.rtl_paras.clear();
+        for (k, c) in cl.iter().enumerate() {
+            let b = c.byte as usize;
+            let ends = b == text.len() || text[b] == b'\n';
+            // The last cluster with the byte, which is the one a reader
+            // takes (`fulgurite::cx::Cluster`).
+            if ends && c.rtl && cl.get(k + 1).is_none_or(|n| n.byte != c.byte) {
+                self.rtl_paras.push(c.byte);
+            }
+        }
+    }
+
+    /// The base direction paint lays the line starting at `start` out in:
+    /// its paragraph's (M100/T100.1, `rtl_paras`).
+    fn line_look(&self, start: usize) -> fulgurite::style::TextLook {
+        #[cfg(feature = "alloc")]
+        {
+            use fulgurite::i18n::Direction;
+            let rtl = !self.rtl_paras.is_empty() && {
+                let text = self.text.as_ref();
+                let end = text.get(start..).and_then(|t| t.find('\n')).map_or(text.len(), |n| start + n);
+                self.rtl_paras.binary_search(&(end as u32)).is_ok()
+            };
+            let d = if rtl { Direction::RightToLeft } else { Direction::LeftToRight };
+            fulgurite::style::TextLook::START.with_base(Some(d))
+        }
+        #[cfg(not(feature = "alloc"))]
+        {
+            let _ = start;
+            fulgurite::style::TextLook::START
         }
     }
 
@@ -1273,6 +1343,8 @@ impl<S: TextBuffer> Node for TextArea<S> {
             // fontdue, so the caret before "dog" sat 25 px left of the
             // glyph. When the measurer says so, each painted line is
             // shaped again alone, and its clusters are the line's.
+            #[cfg(feature = "alloc")]
+            self.read_rtl_paras();
             if cx.text.lines_differ(self.text.as_ref()) {
                 let more = self.reline(cx, px, me.font_weight, inner_w);
                 self.shaped_h += more as f32 * self.line_h;

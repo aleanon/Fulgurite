@@ -365,6 +365,13 @@ reader would expect, never the letters between two selected parts:
 {{#include ../../crates/fulgurite-widgets/src/caret.rs:tint_rule}}
 ```
 
+A `TextArea` paints each wrapped line as its own run, so it tells the
+renderer which way the line's **paragraph** runs (M100/T100.1): a line of
+an English paragraph that starts with a Hebrew word is laid out left to
+right, as its carets are. A neutral at a line's edge, or an isolate left
+open across a break, is still resolved against the line alone, which is a
+recorded limit (`docs/results-text.md`, M100/T100.1).
+
 Left and Right still step through the text in reading order, not across
 the screen (`docs/plan-shaped-paint.md`, "Not in M81"); the gates and
 their numbers are in `docs/results-text.md` (M81/T81.5).
