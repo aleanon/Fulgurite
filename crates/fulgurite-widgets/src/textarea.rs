@@ -1078,6 +1078,8 @@ impl<S: TextBuffer> TextArea<S> {
     /// or the text's length — whose last cluster runs right to left.
     #[cfg(feature = "alloc")]
     fn read_rtl_paras(&mut self) {
+        // line-break: a `TextArea`'s value holds only `'\n'` as a line break
+        // (`paint_lines` says why), and the shaper ends a paragraph there
         let text = self.text.as_ref().as_bytes();
         let cl = self.clusters.as_slice();
         self.rtl_paras.clear();
@@ -1095,6 +1097,8 @@ impl<S: TextBuffer> TextArea<S> {
     /// The base direction paint lays the line starting at `start` out in:
     /// its paragraph's (M100/T100.1, `rtl_paras`).
     fn line_look(&self, start: usize) -> fulgurite::style::TextLook {
+        // line-break: a `TextArea`'s value holds only `'\n'` as a line break
+        // (`paint_lines` says why), so the paragraph ends at the next one
         #[cfg(feature = "alloc")]
         {
             use fulgurite::i18n::Direction;
