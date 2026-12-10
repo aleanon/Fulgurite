@@ -1876,7 +1876,7 @@ member with the cap it counts against (Q9).
 | R-o-widgets-text-1 | S2 | T100.1 | fixed | `286ce94e`: paint takes the paragraph's direction in `TextLook` bits 4–5; `bidi_wrap_carets.rs` 124.3 / 81.2 px and 81 / 39 presses -> 0.0 px, 0 (pinned / system); residual recorded (Q8) |
 | R-o-widgets-text-2 | S2 | T100.2 | fixed | `0788cef8`: the room is the own box; `rich_own_box.rs` 1 line, 7 spans past -> 4 lines, 0; `wrapper_contract` judges 17 text leaves by their runs |
 | R-o-widgets-text-3 | S3 | T100.29 | open | RTL words placed left to right (Q3) |
-| R-o-widgets-text-4 | S3 | T100.6 | open | insert leaves the caret inside a grapheme; preedit end likewise |
+| R-o-widgets-text-4 | S3 | T100.6 | fixed | `d3219b8c`: the caret steps to the boundary at or after an insert, the preedit keeps its bytes; `insert_boundary.rs` 6 bad seeds of 40 -> 0 |
 | R-o-widgets-text-5 | S3 | T100.30 | open | a no-break space breaks a `RichText` line |
 | R-o-widgets-other-1 | S2 | T100.3 | fixed | `0419e695`: rows published, the highlighted one the active descendant; `list_highlight_a11y.rs` red -> green; the open-popup sweep 28 silent -> 0 |
 | R-o-widgets-other-2 | S2 | T100.4 | fixed | `945a52e2`: the margin yields to a pane's child that takes a press (`hit::claims_press`); `split_yield.rs` 6 of 8 bar columns -> 0, 12 pairs, the catalogue column 6 unclaimed -> 0 |
