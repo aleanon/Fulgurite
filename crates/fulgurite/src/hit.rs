@@ -29,6 +29,52 @@ pub struct Hit {
     pub local: Point,
 }
 
+/// Whether the press `h` landed on, inside the subtree of `w` (whose root
+/// is main-table index `base`), is that subtree's to take — M100/T100.4
+/// (R-o-widgets-other-2).
+///
+/// Walks from the hit node to `w`'s root and answers `true` at the first
+/// node that is focusable (a control takes a press by taking focus, and
+/// its click or drag follows) or that answers
+/// [`Node::takes_press`](crate::widget::Node::takes_press) at the point (a
+/// scroller's bar). A node merely *under* the point does not claim it:
+/// [`Widget::hit`](crate::widget::Widget::hit) answers the deepest node
+/// there, a plain label included, so "some child answers" would be true
+/// almost everywhere. A disabled node claims nothing, as it takes nothing
+/// (M57/A16).
+///
+/// A split asks this in its grab margin, and yields the point only when
+/// it is `true`: the margin stays the divider's beside a label and is the
+/// pane's over a scrollbar or a slider. A row of a repeater (`h.inner`)
+/// is judged by the repeater's own node, whose rows are not on this
+/// table.
+pub fn claims_press<W: crate::widget::Widget>(
+    w: &W,
+    base: usize,
+    st: &[crate::desc::NodeState],
+    h: &Hit,
+) -> bool {
+    let t = W::SUB_TABLE;
+    let Some(mut k) = (h.node as usize).checked_sub(base) else { return false };
+    if k >= t.len() {
+        return false;
+    }
+    let (px, py) = (st[h.node as usize].pos.x + h.local.x, st[h.node as usize].pos.y + h.local.y);
+    loop {
+        let s = &st[base + k];
+        if s.disabled {
+            return false;
+        }
+        if t[k].is_focusable() || w.node(k).takes_press(Point { x: px - s.pos.x, y: py - s.pos.y }) {
+            return true;
+        }
+        if k == 0 || t[k].parent == crate::desc::NO_PARENT {
+            return false;
+        }
+        k = t[k].parent as usize;
+    }
+}
+
 /// Does `(x, y)` fall inside this node's laid-out box?
 #[inline]
 pub fn contains(st: &crate::desc::NodeState, x: f32, y: f32) -> bool {

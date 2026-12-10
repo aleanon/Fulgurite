@@ -453,6 +453,14 @@ impl<W: Widget> Node for ScrollView<W> {
         }
     }
 
+    /// **The bar takes a press** (M100/T100.4, R-o-widgets-other-2): the
+    /// drag `on_event` starts there, from a node that is not focusable.
+    /// A split's grab margin over this bar yields it (`hit::claims_press`).
+    fn takes_press(&self, local: Point) -> bool {
+        self.local_bar()
+            .is_some_and(|(t, _)| local.x >= t[0] && local.x < t[2] && local.y >= t[1] && local.y < t[3])
+    }
+
     fn hit(&self, st: &[NodeState], i: usize, x: f32, y: f32) -> Option<Hit> {
         // Outside the viewport is outside the scroller, whatever the
         // content's own geometry says — the half of A1 that keeps paint

@@ -1063,6 +1063,14 @@ impl<W: Widget> Widget for PullToRefresh<W> {
 
 impl<W: Widget> Node for PullToRefresh<W> {
     fulgurite::node_count!();
+    /// A press the content declines starts a pull while the content is
+    /// at its top (`on_event`), from a node that is not focusable; so a
+    /// split's grab margin over it yields (M100/T100.4,
+    /// `hit::claims_press`). A control inside keeps its own press: it is
+    /// focusable, and the walk meets it first.
+    fn takes_press(&self, _local: Point) -> bool {
+        self.at_top()
+    }
     fn kind_name(&self) -> &'static str {
         <Self as Widget>::KIND
     }

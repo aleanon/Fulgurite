@@ -794,6 +794,12 @@ impl Widget for SearchField {
 }
 
 impl Node for SearchField {
+    /// The × takes a press (`on_event`), from the pill, which is not
+    /// focusable (its field is); so a split's grab margin over it yields
+    /// (M100/T100.4, `hit::claims_press`).
+    fn takes_press(&self, local: Point) -> bool {
+        self.on_x(local.x)
+    }
     fulgurite::node_count!();
     fn kind_name(&self) -> &'static str {
         <Self as Widget>::KIND

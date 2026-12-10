@@ -135,6 +135,10 @@ impl Node for Hostile {
         fire("cursor_at");
         None
     }
+    fn takes_press(&self, _local: fulgurite::desc::Point) -> bool {
+        fire("takes_press");
+        false
+    }
     fn inner_cursor(&self, _inner: fulgurite::hit::Inner) -> Option<fulgurite::style::Cursor> {
         fire("inner_cursor");
         None

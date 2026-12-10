@@ -1837,6 +1837,21 @@ member with the cap it counts against (Q9).
   `build` plants (`corpus-new-spelling`, `corpus-cannot-see-dropped`).
   Seventeen scans moved; the two test files that are not scans are
   `index.rs` and `corpus.rs`.
+- **T100.4's claim is not `Hit::inner`.** `Inner` is a repeater's row,
+  and a scrollbar answers a hit as its own node with `inner: None`, so the
+  plan's "a part a hit reports through `Hit::inner`" names nothing. The
+  claim is `fulgurite::hit::claims_press`: from the hit to the pane's root,
+  the first node that is focusable (a control takes a press by taking
+  focus) or that answers a new provided `Node::takes_press(local)` (the
+  parts that take a press without focus). Three kinds needed it, found by
+  the catalogue column (`split_yield.rs`, `the_catalogue_claims_what_it_takes`:
+  every handled `PointerDown` is claimed, and no `takes_press` point goes
+  unhandled): `ScrollView`'s bar, `SearchField`'s × and `PullToRefresh`
+  (a pull at the top), 6 unclaimed points at the base of the column. A
+  `DataGrid` is focusable and claims its whole box, so its strip needs no
+  hook; `Repeat` answers `Scroll` and draws no bar (printed). The hostile
+  session widget overrides the new hook (`hostile_hooks`). Not a new
+  finding: at the base the margin yielded to nothing.
 
 ## Appendix — every finding, its task and its status
 

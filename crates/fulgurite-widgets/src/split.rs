@@ -307,20 +307,40 @@ impl<A: Widget, B: Widget, const V: bool> Node for SplitPane<A, B, V> {
         let r = fulgurite::ops::rect_of(&st[i]);
         let along = if V { y - r[1] } else { x - r[0] };
         let bar = self.bar_at(self.length);
-        // **The divider is claimed first and with a margin.** A 6 px
-        // target is under every accessibility floor there is; the grab
-        // area is three times the bar it draws, which is what makes it
-        // usable and is why this is not just `contains` on the bar rect.
+        let pane = || {
+            match self.first.hit(st, i + Self::FIRST, x, y) {
+                Some(h) => Some((h, fulgurite::hit::claims_press(&self.first, i + Self::FIRST, st, &h))),
+                None => self
+                    .second
+                    .hit(st, i + Self::SECOND, x, y)
+                    .map(|h| (h, fulgurite::hit::claims_press(&self.second, i + Self::SECOND, st, &h))),
+            }
+        };
+        // **The divider is claimed with a margin.** A 6 px target is under
+        // every accessibility floor there is; the grab area is three times
+        // the bar it draws, which is what makes it usable and is why this
+        // is not just `contains` on the bar rect. **The margin yields only
+        // to a pane's child that takes a press there** (M100/T100.4,
+        // R-o-widgets-other-2, Q4 (a)): a scrollbar or a slider against
+        // the divider kept 6 of its 8 columns' presses for the divider.
+        // Beside a label the margin stays the divider's: the deepest node
+        // under a point answers a hit whether or not it takes a press, so
+        // `hit::claims_press` asks the latter. The bar itself is always
+        // the divider's.
+        let on_bar = along >= bar && along <= bar + Self::BAR;
         if along >= bar - Self::BAR && along <= bar + Self::BAR * 2.0 {
+            if !on_bar {
+                if let Some((h, true)) = pane() {
+                    return Some(h);
+                }
+            }
             return Some(fulgurite::Hit {
                 node: i as u32,
                 inner: None,
                 local: Point { x: x - r[0], y: y - r[1] },
             });
         }
-        self.first
-            .hit(st, i + Self::FIRST, x, y)
-            .or_else(|| self.second.hit(st, i + Self::SECOND, x, y))
+        pane().map(|(h, _)| h)
     }
 
     fn on_event(&mut self, ev: &Event, cx: &EventCtx) -> bool {
@@ -980,8 +1000,23 @@ impl<A: Widget, B: Widget, C: Widget, D: Widget> PaneGrid<A, B, C, D> {
         moved
     }
 
+    /// Whether a local point is on divider `d`'s drawn bar, not its
+    /// margin: the bar is never yielded to a pane (M100/T100.4).
+    fn on_bar(&self, d: u8, p: Point) -> bool {
+        let (w, h) = (self.size.w, self.size.h);
+        let (along, at) = match d {
+            0 => (p.x, (w - Self::BAR) * self.v),
+            1 => (p.y, (h - Self::BAR) * self.left),
+            _ => (p.y, (h - Self::BAR) * self.right),
+        };
+        along >= at && along <= at + Self::BAR
+    }
+
     /// The divider under a local point, if any — the same grab margin
-    /// `SplitPane` uses, which is three times the bar it draws.
+    /// `SplitPane` uses, which is three times the bar it draws. A pane's
+    /// child that takes a press in the margin has it first (`hit`,
+    /// M100/T100.4); `cursor_at` and `on_event` see only what `hit` left
+    /// this node.
     fn divider_at(&self, x: f32, y: f32) -> Option<u8> {
         let (w, h) = (self.size.w, self.size.h);
         let vx = (w - Self::BAR) * self.v;
@@ -1247,14 +1282,26 @@ where
         }
         let r = fulgurite::ops::rect_of(&st[i]);
         let local = Point { x: x - r[0], y: y - r[1] };
-        if self.divider_at(local.x, local.y).is_some() {
-            return Some(fulgurite::Hit { node: i as u32, inner: None, local });
-        }
-        self.top_left
+        use fulgurite::hit::claims_press as claims;
+        let pane = self
+            .top_left
             .hit(st, i + Self::TL, x, y)
-            .or_else(|| self.top_right.hit(st, i + Self::TR, x, y))
-            .or_else(|| self.bottom_left.hit(st, i + Self::BL, x, y))
-            .or_else(|| self.bottom_right.hit(st, i + Self::BR, x, y))
+            .map(|h| (h, claims(&self.top_left, i + Self::TL, st, &h)))
+            .or_else(|| self.top_right.hit(st, i + Self::TR, x, y).map(|h| (h, claims(&self.top_right, i + Self::TR, st, &h))))
+            .or_else(|| {
+                self.bottom_left.hit(st, i + Self::BL, x, y).map(|h| (h, claims(&self.bottom_left, i + Self::BL, st, &h)))
+            })
+            .or_else(|| {
+                self.bottom_right.hit(st, i + Self::BR, x, y).map(|h| (h, claims(&self.bottom_right, i + Self::BR, st, &h)))
+            });
+        // The margin yields to a pane's child that takes a press there and
+        // to nothing else; the bars are the dividers' (M100/T100.4,
+        // `SplitPane::hit`'s rule).
+        match (self.divider_at(local.x, local.y), pane) {
+            (Some(d), Some((h, true))) if !self.on_bar(d, local) => Some(h),
+            (Some(_), _) => Some(fulgurite::Hit { node: i as u32, inner: None, local }),
+            (None, p) => p.map(|(h, _)| h),
+        }
     }
 
     /// Column-resize over the vertical divider, row-resize over the

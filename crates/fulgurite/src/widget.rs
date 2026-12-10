@@ -425,6 +425,25 @@ pub trait Node {
         None
     }
 
+    /// Whether a press at `local` (from this node's origin) is this
+    /// node's to take, **for a node that is not focusable** — M100/T100.4
+    /// (R-o-widgets-other-2). A focusable node takes a press by being
+    /// focusable; this is for the parts that take one without: a
+    /// scroller's bar. `false`, the default, is a node that never
+    /// consumes a `PointerDown` itself.
+    ///
+    /// Read by [`crate::hit::claims_press`], which a container whose own
+    /// hit target overlaps its children's (a split's grab margin) asks
+    /// before taking a point from them. Asked by table index, of the leaf
+    /// (as `cursor_at` is): never a wrapper's to forward. The catalogue
+    /// holds it to what dispatch does (`split_yield.rs`): every press
+    /// point a `PointerDown` is handled at is claimed, and no point this
+    /// answers `true` at goes unhandled.
+    fn takes_press(&self, local: crate::desc::Point) -> bool {
+        let _ = local;
+        false
+    }
+
     /// One step of an input-method composition (T14.8).
     ///
     /// `false` from a node that does not edit text, which is what lets
