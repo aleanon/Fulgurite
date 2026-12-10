@@ -1827,7 +1827,7 @@ member with the cap it counts against (Q9).
 | R-o-core-style-lss-1 | S3 | T100.32 | open | a later short `box-shadow` keeps an earlier offset and colour (Q5) |
 | R-o-core-style-lss-2 | S3 | T100.33 | open | offer and box decide an unbounded `Fill` axis differently; 67.5 against 168.75 |
 | R-o-core-style-lss-3 | S4 | T100.37 | open | read only; `state()`'s rustdoc against the compiled fallback (Q6) |
-| R-o-widgets-text-1 | S2 | T100.1 | open | wrapped bidi `TextArea` caret 115.4 px from its glyph (Q8) |
+| R-o-widgets-text-1 | S2 | T100.1 | fixed | `286ce94e`: paint takes the paragraph's direction in `TextLook` bits 4–5; `bidi_wrap_carets.rs` 124.3 / 81.2 px and 81 / 39 presses -> 0.0 px, 0 (pinned / system); residual recorded (Q8) |
 | R-o-widgets-text-2 | S2 | T100.2 | fixed | `0788cef8`: the room is the own box; `rich_own_box.rs` 1 line, 7 spans past -> 4 lines, 0; `wrapper_contract` judges 17 text leaves by their runs |
 | R-o-widgets-text-3 | S3 | T100.29 | open | RTL words placed left to right (Q3) |
 | R-o-widgets-text-4 | S3 | T100.6 | open | insert leaves the caret inside a grapheme; preedit end likewise |
