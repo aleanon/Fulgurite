@@ -3,9 +3,14 @@
 //!
 //! `Tree` is focusable and keyboard-driven, and published neither its
 //! selection nor its branches' state, so a screen reader heard nothing
-//! when Down moved the selection. Its siblings (Strip, OptionList,
-//! Collapsible) each publish theirs, from hand-written observe bodies
-//! that nothing held to the widget's paint. So this file enumerates the
+//! when Down moved the selection. Its siblings (Strip, Collapsible) each
+//! publish theirs, from hand-written observe bodies that nothing held to
+//! the widget's paint. (This said `OptionList` did too; it published its
+//! shown options and never which one the keyboard was on, and neither did
+//! `CommandList`, until M100/T100.3 — R-o-widgets-other-1, which this
+//! test could not see: it judged with every popup closed and compared the
+//! focused node's own paint. `an_open_lists_keyboard_row_is_published`
+//! below opens every popup the catalogue can open.) So this file enumerates the
 //! family instead of listing it: **every focusable node of the
 //! catalogue** (`tests/catalogue`, one field per `Node` impl), each
 //! focused on a fresh catalogue and pressed with each navigation key.
@@ -157,4 +162,210 @@ fn every_key_that_changes_a_control_changes_what_it_publishes() {
     assert!(changed >= 10, "setup: only {changed} presses changed a control's paint -- the presses are not landing");
     assert!(tree_changed, "setup: no key changed the catalogue's Tree, the planted member");
     assert!(silent.is_empty(), "a key changed a control and its accessibility tree did not: {silent:#?}");
+}
+
+/// Every key a node could be opened by: one of each `KeyKind`, the two
+/// context-menu requests among them.
+fn opener_keys() -> Vec<(Key, Mods)> {
+    use fulgurite::KeyKind as K;
+    K::ALL
+        .iter()
+        .flat_map(|&k| -> Vec<(Key, Mods)> {
+            match k {
+                K::Enter => vec![(Key::Enter, Mods::NONE)],
+                K::Space => vec![(Key::Space, Mods::NONE)],
+                K::Escape => vec![(Key::Escape, Mods::NONE)],
+                K::Tab => vec![(Key::Tab, Mods::NONE)],
+                K::Backspace => vec![(Key::Backspace, Mods::NONE)],
+                K::Delete => vec![(Key::Delete, Mods::NONE)],
+                K::Left => vec![(Key::Left, Mods::NONE)],
+                K::Right => vec![(Key::Right, Mods::NONE)],
+                K::Up => vec![(Key::Up, Mods::NONE)],
+                K::Down => vec![(Key::Down, Mods::NONE)],
+                K::Home => vec![(Key::Home, Mods::NONE)],
+                K::End => vec![(Key::End, Mods::NONE)],
+                K::PageUp => vec![(Key::PageUp, Mods::NONE)],
+                K::PageDown => vec![(Key::PageDown, Mods::NONE)],
+                K::Insert => vec![(Key::Insert, Mods::NONE)],
+                K::Char => vec![(Key::Char('a'), Mods::NONE)],
+                K::F => vec![(Key::F(10), Mods::SHIFT)],
+                K::Menu => vec![(Key::Menu, Mods::NONE)],
+            }
+        })
+        .collect()
+}
+
+/// An action of each kind.
+fn opener_actions() -> Vec<fulgurite::Action> {
+    use fulgurite::{Action, ActionKind as A};
+    A::ALL
+        .iter()
+        .map(|&k| match k {
+            A::Default => Action::Default,
+            A::Increment => Action::Increment,
+            A::Decrement => Action::Decrement,
+            A::SetValue => Action::SetValue(0.5),
+            A::Expand => Action::Expand,
+            A::Collapse => Action::Collapse,
+            A::Focus => Action::Focus,
+            A::ContextMenu => Action::ContextMenu,
+            A::ScrollPage => Action::ScrollPage { dx: 0, dy: 1 },
+        })
+        .collect()
+}
+
+#[derive(Clone, Copy, Debug)]
+enum Opener {
+    Key(Key, Mods),
+    Act(fulgurite::Action),
+    /// `Event::ContextRequest` at the node's centre: the opener a
+    /// `ContextMenu`'s unfocusable content has.
+    Ctx,
+}
+
+impl T {
+    fn press(&mut self, k: Key, mods: Mods) -> bool {
+        self.h.post(Event::Modifiers(mods));
+        let took = self.key(k);
+        self.h.post(Event::Modifiers(Mods::NONE));
+        self.pump();
+        took
+    }
+
+    fn open(&mut self, i: usize, o: Opener) {
+        match o {
+            Opener::Key(k, m) => {
+                self.press(k, m);
+            }
+            Opener::Act(a) => {
+                self.h.action(i as u32, a);
+                self.pump();
+                self.pump();
+            }
+            Opener::Ctx => {
+                let s = self.h.states[i];
+                self.h.post(Event::ContextRequest { x: s.pos.x + s.size.w / 2.0, y: s.pos.y + s.size.h / 2.0 });
+                self.pump();
+                self.pump();
+            }
+        }
+    }
+
+    /// Every node's active descendant, with that descendant's label and
+    /// whether it says it is selected: what a reader announces after a
+    /// key moves a highlight.
+    fn active(&self) -> String {
+        let mut out: Vec<(NodeId, AkNode)> = Vec::new();
+        emit_root(<catalogue::Ui as Widget>::SUB_TABLE, &self.h.app.ui, &self.h.states, &|i: usize| (i + 1) as u64, &mut out);
+        let mut v = Vec::new();
+        for (id, n) in &out {
+            if let Some(a) = n.active_descendant() {
+                let d = out.iter().find(|(i, _)| *i == a).map(|(_, d)| (d.label().map(str::to_owned), d.is_selected()));
+                v.push(format!("{id:?}->{a:?} {d:?}"));
+            }
+        }
+        v.join(";")
+    }
+
+    /// The whole frame's paint.
+    fn frame(&self) -> String {
+        format!("{:?}", self.h.list.cmds)
+    }
+}
+
+use fulgurite::Mods;
+
+/// **An open list publishes its keyboard row** — M100/T100.3
+/// (`docs/plan-review-fixes-fc924cb5.md`, R-o-widgets-other-1). The test
+/// above judges with every popup closed and compares node i's own paint,
+/// so a key that moved the highlight inside an open `PickList`'s list (a
+/// popup, painted in the overlay pass) was outside it, and the list
+/// published nothing. Here the openers are found, not listed: for each
+/// focusable node, every `KeyKind` and every `ActionKind` is tried on a
+/// fresh catalogue and kept when `open_overlays()` rises, and every other
+/// node with a box is sent a context request (printed per node, floor:
+/// the PickList's and the Combobox's triggers, the MenuBar, and a
+/// ContextMenu's content). With
+/// the popup open, each navigation key is pressed, and a press that was
+/// consumed and changed **the whole frame's** paint must change an
+/// **active descendant** in the whole emitted tree (which row, its label,
+/// whether it says it is selected): a reader announces the row a key moved
+/// to, and any other change of the tree is not that.
+#[test]
+fn an_open_lists_keyboard_row_is_published() {
+    let base = T::new();
+    let focus = focusable(&base);
+    // Every node with a box: the focusable ones are tried with every key
+    // and action, the rest with a context request alone.
+    let table = <catalogue::Ui as Widget>::SUB_TABLE;
+    let nodes: Vec<usize> = (0..table.len())
+        .filter(|&i| base.h.styles[i].visible && base.h.states[i].size.w > 0.0 && base.h.states[i].size.h > 0.0)
+        .collect();
+    let keys = opener_keys();
+    let acts = opener_actions();
+    let openers: Vec<Opener> =
+        keys.iter().map(|&(k, m)| Opener::Key(k, m)).chain(acts.iter().map(|&a| Opener::Act(a))).collect();
+    let (mut opened_kinds, mut judged, mut changed, mut silent) = (Vec::new(), 0usize, 0usize, Vec::new());
+    for &i in &nodes {
+        let probe = T::new();
+        let who = probe.name(i);
+        let kind = probe.h.app.ui.node(i).kind_name();
+        let mut found = Vec::new();
+        let mine: Vec<Opener> = if focus.contains(&i) { openers.iter().copied().chain([Opener::Ctx]).collect() } else { vec![Opener::Ctx] };
+        for o in mine {
+            let mut t = T::new();
+            if focus.contains(&i) {
+                t.focus(i);
+            }
+            let before = t.h.open_overlays();
+            t.open(i, o);
+            if t.h.open_overlays() <= before {
+                continue;
+            }
+            found.push(format!("{o:?}"));
+            for k in NAV_KEYS {
+                // The focused node, which an opener (Tab) may have moved.
+                let f = t.h.input.focus.map_or(i, |f| f as usize);
+                let (p0, a0, own0) = (t.frame(), t.active(), t.paint(f));
+                let took = t.key(k);
+                if t.h.open_overlays() <= before {
+                    break;
+                }
+                judged += 1;
+                if !took || t.frame() == p0 {
+                    continue;
+                }
+                // A field's own caret move is out of this family, as above;
+                // a key a combobox's field hands its open list is in it.
+                if TEXT_EDITORS.contains(&t.h.app.ui.node(f).kind_name()) && t.paint(f) != own0 {
+                    continue;
+                }
+                changed += 1;
+                if t.active() == a0 {
+                    silent.push(format!("{who} opened by {o:?}: {k:?} changed the frame and no active descendant"));
+                }
+            }
+        }
+        if !found.is_empty() {
+            println!("  openers: {who}: {}", found.join(", "));
+            opened_kinds.push(who);
+        }
+    }
+    silent.sort();
+    silent.dedup();
+    for s in &silent {
+        println!("  silent: {s}");
+    }
+    println!(
+        "kinds opened: {opened_kinds:?}; presses with a popup open {judged}, that changed the frame {changed} (bound >= 10); silent {} (bound 0)",
+        silent.len()
+    );
+    // The floor, by author id: the two choosers' triggers (PickList and
+    // Combobox), the MenuBar, and a ContextMenu's content.
+    for (want, n) in [("#chooser-trigger", 2), ("#MenuBar", 1), ("#context-menu-content", 1)] {
+        let got = opened_kinds.iter().filter(|k| k.ends_with(want)).count();
+        assert!(got >= n, "setup: {got} nodes {want} opened a popup (floor {n}): {opened_kinds:?}");
+    }
+    assert!(changed >= 10, "setup: only {changed} presses changed the frame with a popup open");
+    assert!(silent.is_empty(), "a key changed an open popup and the accessibility tree did not: {silent:#?}");
 }

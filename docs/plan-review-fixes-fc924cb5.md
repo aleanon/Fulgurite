@@ -1801,6 +1801,26 @@ member with the cap it counts against (Q9).
   red; the wire injection (bits 4–5 dropped in `encode`) is red in
   `wire.rs`. Q8 (a)'s residual reads 46.6 / 39.2 px (pinned) and 43.2 /
   37.8 px (system), held within 0.5 px.
+- **T100.3's rows advertise no `Click`, and the sweep judges the active
+  descendant.** `Host::activate_row` runs a row's own handler, and an
+  `OptionList`'s or a `CommandList`'s rows have none (`Handlers::handler`
+  answers `None`: choosing is the widget's, not the application's), so a
+  row's `Click` would be advertised and land nowhere, which T99.7's gate
+  refuses. Enter, which chooses the highlighted row, is the reader's way;
+  a row's action is left for the owner. The sweep's openers are every
+  `KeyKind` and `ActionKind` on each focusable node and an
+  `Event::ContextRequest` on every node with a box (a `ContextMenu`'s
+  content is not focusable, and a context request is an event kind, not a
+  key or an action); the `Menu` chooser has no trigger and opens only from
+  the application, so the floor is the two choosers' triggers, the MenuBar
+  and a ContextMenu's content (`list_highlight_a11y.rs` holds a PickList
+  and a ContextMenu as R9 wrote them). Judging "the whole tree changed"
+  stayed green with `OptionList`'s active descendant dropped (the rows'
+  `selected` flags changed it), and the text-editor skip hid every chooser,
+  whose trigger is a `TextInput`; the sweep compares every node's active
+  descendant (its label and `selected`), and skips an editor's press only
+  when the focused field's own paint moved. Base: 28 silent (MenuBar 15,
+  chooser triggers 7, ContextMenu 4, the search field's chooser 2).
 - **T100.11's plant is not the plan's example.** The plan's new spelling,
   `<str>::to_ascii_lowercase`, is in the corpus from the start as
   `call.type_qualified` (`case_fold` misses it, R-o-gates-1), and once

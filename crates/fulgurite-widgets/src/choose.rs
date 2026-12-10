@@ -635,11 +635,11 @@ impl<const N: usize, S: TextStorage> Node for OptionList<N, S> {
     fulgurite::a11y_items! {
     fn observe(
         &self,
-        _st: &[NodeState],
-        _i: usize,
-        _id: u64,
+        st: &[NodeState],
+        i: usize,
+        id: u64,
         node: &mut fulgurite::observe::accesskit::Node,
-        _extra: &mut fulgurite::observe::ObsVec<(fulgurite::observe::accesskit::NodeId, fulgurite::observe::accesskit::Node)>,
+        extra: &mut fulgurite::observe::ObsVec<(fulgurite::observe::accesskit::NodeId, fulgurite::observe::accesskit::Node)>,
     ) {
         node.set_role(fulgurite::observe::accesskit::Role::ListBox);
         if !self.label.get().is_empty() {
@@ -661,6 +661,37 @@ impl<const N: usize, S: TextStorage> Node for OptionList<N, S> {
             }
         }
         node.set_value(v);
+        // **Each shown row is a `ListBoxOption`, and the keyboard's row is
+        // the selected one and the list's active descendant** — M100/T100.3
+        // (`docs/plan-review-fixes-fc924cb5.md`, R-o-widgets-other-1). Down
+        // moved the highlight paint draws and published nothing, so a
+        // reader heard nothing while a sighted user saw the row move.
+        // `Tree`'s shape: a child per row at `instance_id(id, row, 0)`,
+        // bounds where `paint` draws it. None on a list with no area.
+        let s = &st[i];
+        if s.size.w <= 0.0 || s.size.h <= 0.0 {
+            return;
+        }
+        use fulgurite::observe::accesskit::{Node as AkNode, NodeId, Rect as AkRect, Role};
+        let r = fulgurite::ops::rect_of(s);
+        let mut k = 0usize;
+        for idx in 0..self.count {
+            if !self.shown[idx] {
+                continue;
+            }
+            let y = r[1] + s.pad.1 + self.row_h * k as f32 - self.scroll;
+            k += 1;
+            let mut c = AkNode::new(Role::ListBoxOption);
+            c.set_label(self.options[idx].as_ref());
+            c.set_bounds(AkRect { x0: r[0] as f64, y0: y as f64, x1: r[2] as f64, y1: (y + self.row_h) as f64 });
+            c.set_selected(Some(idx) == self.highlight);
+            let cid = NodeId(fulgurite::observe::instance_id(id, idx as u64, 0));
+            if Some(idx) == self.highlight {
+                node.set_active_descendant(cid);
+            }
+            extra.push((cid, c));
+            node.push_child(cid);
+        }
     }
     }
 }
