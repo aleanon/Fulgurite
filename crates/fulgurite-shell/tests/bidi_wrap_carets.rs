@@ -131,7 +131,7 @@ impl TextPaint for Recorder {
         let size = self.stack.place_run_into(&mut self.scratch, text, px, weight, line_height, look, max_w);
         let shaped = needs_shaping(text);
         let clusters = if shaped {
-            self.scratch.shaped_run().clusters.iter().map(|c| (c.byte, c.x, c.line as u32, c.rtl)).collect()
+            self.scratch.shaped_run().clusters.iter().map(|c| (c.byte, c.x, fulgurite::cx::line_u32(c.line), c.rtl)).collect()
         } else {
             Vec::new()
         };
