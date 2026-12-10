@@ -1852,7 +1852,7 @@ member with the cap it counts against (Q9).
 | R-o-widgets-text-3 | S3 | T100.29 | open | RTL words placed left to right (Q3) |
 | R-o-widgets-text-4 | S3 | T100.6 | open | insert leaves the caret inside a grapheme; preedit end likewise |
 | R-o-widgets-text-5 | S3 | T100.30 | open | a no-break space breaks a `RichText` line |
-| R-o-widgets-other-1 | S2 | T100.3 | open | open lists publish no keyboard row; `a11y_follows_keys` judged with popups closed |
+| R-o-widgets-other-1 | S2 | T100.3 | fixed | `0419e695`: rows published, the highlighted one the active descendant; `list_highlight_a11y.rs` red -> green; the open-popup sweep 28 silent -> 0 |
 | R-o-widgets-other-2 | S2 | T100.4 | open | the divider's grab margin takes 6 of 8 scrollbar columns (Q4) |
 | R-o-widgets-other-3 | S3 | T100.5 | fixed | `770f5ced`: collapsed, the step picks the handle; `range_collapsed.rs` Right 0.50..0.50 -> 0.50..0.55; state sweep 24 failures -> 20, all R-o-close-3..7 |
 | R-o-shell-1 | S3 | T100.27 | open | a GIF's peak 1.31x its limit with a large frame first |
