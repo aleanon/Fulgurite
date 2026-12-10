@@ -309,7 +309,6 @@ fn an_open_lists_keyboard_row_is_published() {
     for &i in &nodes {
         let probe = T::new();
         let who = probe.name(i);
-        let kind = probe.h.app.ui.node(i).kind_name();
         let mut found = Vec::new();
         let mine: Vec<Opener> = if focus.contains(&i) { openers.iter().copied().chain([Opener::Ctx]).collect() } else { vec![Opener::Ctx] };
         for o in mine {
