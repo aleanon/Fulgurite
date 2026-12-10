@@ -43,6 +43,7 @@ fulgurite-wgpu/shader: `cfg(feature = "shader")`, off in the crate's default bui
 fulgurite-widgets/a11y_follows_keys: `cfg(feature = "a11y")`, off in the crate's default build
 fulgurite-widgets/a11y_roles: `cfg(feature = "a11y")`, off in the crate's default build
 fulgurite-widgets/divider_a11y: `cfg(feature = "a11y")`, off in the crate's default build
+fulgurite-widgets/list_highlight_a11y: `cfg(feature = "a11y")`, off in the crate's default build
 fulgurite-widgets/pane_grid_keyboard_divider: `cfg(feature = "a11y")`, off in the crate's default build
 fulgurite-widgets/observe_every_leaf: `cfg(feature = "observe")`, off in the crate's default build
 fulgurite-widgets/observe_walk: `cfg(feature = "observe")`, off in the crate's default build
