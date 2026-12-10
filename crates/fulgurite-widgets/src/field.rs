@@ -151,6 +151,13 @@ impl NumberInput {
         self.field.as_str()
     }
 
+    /// The field it edits through, read-only — M100/T100.6: its caret,
+    /// selection and composition, which a test holds to the rules every
+    /// text field keeps (on a grapheme boundary after every edit).
+    pub fn field(&self) -> &crate::input::TextInput<alloc::string::String> {
+        &self.field
+    }
+
     /// Select the whole value, so the next keystroke replaces it.
     ///
     /// Inventory row 10 (`docs/plan-widget-parity.md` §4). **Typing into

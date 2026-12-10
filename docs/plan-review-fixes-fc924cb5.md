@@ -1852,6 +1852,17 @@ member with the cap it counts against (Q9).
   hook; `Repeat` answers `Scroll` and draws no bar (printed). The hostile
   session widget overrides the new hook (`hostile_hooks`). Not a new
   finding: at the base the margin yielded to nothing.
+- **T100.6's `NumberInput` cannot exhibit the defect.** Its text keeps
+  only digits, `.` and `-`, none of which joins a cluster, so the snap
+  removed from `TextInput::insert` alone is red on `TextInput` and
+  `SearchField` (4 bad seeds and both named cases) and never on the number
+  field; the plan's "red on NumberInput" does not hold. The sweep reads its
+  caret through a new read-only `NumberInput::field()`. Its composition
+  range is checked as a range and not against the composed bytes: it maps
+  U+2212 to `-` (2 seeds read "holds `-`, composed `−`" before the
+  exemption), which is its documented filter, not this defect. The base
+  sweep on the pinned face reads 6 bad seeds of 40 (R9's 2 were on the
+  system faces with fewer extender pieces).
 
 ## Appendix — every finding, its task and its status
 

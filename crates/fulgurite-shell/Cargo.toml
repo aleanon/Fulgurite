@@ -432,6 +432,12 @@ required-features = ["shaping", "fonts"]
 name = "bidi_wrap_carets"
 required-features = ["shaping", "fonts"]
 
+# M100/T100.6: an insert, paste or composition leaves every text field's
+# caret on a grapheme boundary; Complex shaping on the pinned face.
+[[test]]
+name = "insert_boundary"
+required-features = ["shaping", "fonts"]
+
 # M82/T82.7: outlines from the measurer, which exist only under
 # `vector-text`; `just test` runs it with the feature named, so the default
 # selection never builds an empty binary.

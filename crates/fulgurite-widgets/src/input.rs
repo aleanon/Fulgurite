@@ -465,15 +465,17 @@ impl<S: TextBuffer, K: InputKind> TextInput<S, K> {
         }
         self.delete_selection();
         let at = self.caret;
-        if !self.insert(text) {
+        let Some(end) = self.inserted(text) else {
             // The storage refused. No range is recorded, so nothing
             // points past the end.
             return had.is_some();
-        }
+        };
         if matches!(c, fulgurite::event::Composition::Preedit(_)) {
-            // Only what the buffer took: `insert` moved the caret by
-            // exactly that much.
-            self.preedit = Some(at..self.caret);
+            // **Exactly the bytes the buffer took** (M100/T100.6): the
+            // next composition removes this range, so a range snapped to
+            // the caret's boundary would delete the 🇴 a composed 🇳
+            // merged with. Only the caret snaps.
+            self.preedit = Some(at..end);
         }
         true
     }
@@ -537,17 +539,24 @@ impl<S: TextBuffer, K: InputKind> TextInput<S, K> {
     ///
     /// Keeps no line break, as [`Self::set_str`] does.
     pub fn insert(&mut self, s: &str) -> bool {
+        self.inserted(s).is_some()
+    }
+
+    /// [`Self::insert`], answering where the inserted text ends (`None`
+    /// when nothing was inserted) — M100/T100.6. The caret may be past it:
+    /// it is on the first grapheme boundary at or after it.
+    fn inserted(&mut self, s: &str) -> Option<usize> {
         // The line breaks the field keeps (M98/R-m-close-4).
         let kept = crate::edit::line_breaks(s, false);
         let s: &str = &kept;
         if s.is_empty() {
-            return false;
+            return None;
         }
         self.commit_preedit();
         // **All or nothing** (M95/T95.5, R-i-close-4): a bounded storage
         // that would refuse `s` keeps the selection it would replace.
         if !self.fits(s) {
-            return false;
+            return None;
         }
         // Typing over a selection replaces it.
         self.delete_selection();
@@ -555,11 +564,19 @@ impl<S: TextBuffer, K: InputKind> TextInput<S, K> {
         // bounded storage can refuse, and advancing anyway would put
         // the caret past the end (M13/T13.5).
         if !self.text.insert_str(self.caret, s) {
-            return false;
+            return None;
         }
-        self.caret += s.len();
+        // **On a grapheme boundary** (M100/T100.6, R-o-widgets-text-4):
+        // text that joins the cluster after it (an `e` before a lone
+        // U+0301, 🇳 before 🇴) ends inside that cluster, and a caret left
+        // there split it on the next keystroke. The caret steps to the
+        // first boundary at or after the inserted text, as the field's
+        // doc says every path does; the inserted range itself is
+        // `inserted`'s answer, which a composition records.
+        let end = self.caret + s.len();
+        self.caret = crate::edit::ceil_boundary(self.as_str(), end);
         self.invalidate();
-        true
+        Some(end)
     }
 
     /// Delete the character before the caret. Returns whether anything

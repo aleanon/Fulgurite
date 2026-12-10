@@ -89,6 +89,22 @@ pub(crate) fn is_boundary(s: &str, at: usize) -> bool {
     true
 }
 
+/// The first boundary at or after `at` in `s` — M100/T100.6
+/// (R-o-widgets-text-4): where an insert leaves the caret. Text inserted
+/// before a combining mark, the second half of a flag or another extender
+/// joins the cluster that follows it, so the inserted text's end is inside
+/// a grapheme; the caret steps past that cluster, as every other move
+/// steps by whole clusters. `at` past the end is the end.
+pub(crate) fn ceil_boundary(s: &str, at: usize) -> usize {
+    if at >= s.len() {
+        return s.len();
+    }
+    if is_boundary(s, at) {
+        return at;
+    }
+    next_boundary(s, at).unwrap_or(s.len())
+}
+
 /// The boundary after `at` in `s`, if any; an `at` inside a character
 /// steps from where its cluster starts, as [`prev_boundary`] snaps.
 pub(crate) fn next_boundary(s: &str, at: usize) -> Option<usize> {
