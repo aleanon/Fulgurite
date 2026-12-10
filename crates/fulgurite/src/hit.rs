@@ -38,7 +38,7 @@ pub struct Hit {
 /// its click or drag follows) or that answers
 /// [`Node::takes_press`](crate::widget::Node::takes_press) at the point (a
 /// scroller's bar). A node merely *under* the point does not claim it:
-/// [`Widget::hit`](crate::widget::Widget::hit) answers the deepest node
+/// [`Node::hit`](crate::widget::Node::hit) answers the deepest node
 /// there, a plain label included, so "some child answers" would be true
 /// almost everywhere. A disabled node claims nothing, as it takes nothing
 /// (M57/A16).
