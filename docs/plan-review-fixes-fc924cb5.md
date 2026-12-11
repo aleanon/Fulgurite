@@ -2102,7 +2102,7 @@ member with the cap it counts against (Q9).
 | R-o-platform-3 | S3 | T100.34 | open | read only; an open or device loss overwrites the swap's shader count |
 | R-o-platform-4 | S4 | T100.35 | open | read only; an AT action always presents and is never timed |
 | R-o-platform-5 | S4 | T100.38 | open | read only; the tray manifest says a passing gate is red |
-| R-o-gpu-1 | S3 | T100.22 | open | GPU blur work unbounded in sigma; 3.52 s at 1e6 |
+| R-o-gpu-1 | S3 | T100.22 | fixed | `42a84423`: the search stops at `2 * side + 5` widths and each pass is clamped to its capture; sigma 1e6 8,140,527 pairs -> 0 (bound 11,535), reach 939,987 -> 319 over a 320 px capture; the 1e9 sweep case restored, 0 apart; K100.22 holds |
 | R-o-gpu-2 | S3 | T100.23 | open | a glyph past the texture limit draws nothing and resets the atlas each frame |
 | R-o-gpu-3 | S3 | T100.24 | open | a short coverage slice panics both backends |
 | R-o-gpu-4 | S3 | T100.25 | open | the image atlas shrinks on partial draws and re-uploads |
