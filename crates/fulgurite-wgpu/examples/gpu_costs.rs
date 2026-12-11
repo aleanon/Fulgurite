@@ -12,7 +12,7 @@
 //! ruling). `docs/results-gpu.md` ("The GPU-time arms on the reference GPU") owns them.
 //!
 //! ```text
-//! cargo run --release -p fulgurite-wgpu --example gpu_costs [reset|adapt|blit|instance|hints|precision|runs|glass]...
+//! cargo run --release -p fulgurite-wgpu --example gpu_costs [reset|adapt|blit|instance|hints|precision|runs|glass|images]...
 //! ```
 //!
 //! - `reset` (R-g-gpu-4): the `tests/atlas_churn.rs` scene, 60 moving
@@ -63,6 +63,16 @@
 //!   the **thread's CPU clock**, which is where `collect`'s window search
 //!   runs. `GPU_COSTS_RUNS=1` prints one run a row, so a script interleaves
 //!   builds (`docs/results-costs-m98c.md`, T98.27).
+//! - `images` (R-o-gpu-4, R-o-gpu-5; M100/T100.25's and T100.26's arm,
+//!   built before either fix): one near-square image of 600², 1100² and
+//!   2100² on a 1920 × 1080 renderer, drawn whole for `FRAMES` frames,
+//!   then in five rounds of 121 partial draws over a corner away from it
+//!   and one partial draw that reaches it (R9's image-quiet probe). Each
+//!   row prints its uploads (an exact count) and upload bytes over the
+//!   row, the image atlas's shrinks and its edge, and the frame's wall
+//!   time with the device waited for (median of the row's frames).
+//!   `GPU_COSTS_RUNS=1` prints one run a row, so a script interleaves
+//!   builds (`docs/results-costs-m100.md`, K100.25 and K100.26).
 
 use fulgurite::display::{
     Color, DisplayList, ImageId, Material, PathEl, PathPaint, Renderer, Scene, AFFINE_IDENTITY,
@@ -758,6 +768,85 @@ fn glass_search() {
     }
 }
 
+// ---- images (R-o-gpu-4, R-o-gpu-5; M100/T100.25, T100.26) -------------------
+
+/// One image of `w` x `h`, whatever id is asked.
+struct Photo(u32, u32, Vec<u8>);
+impl fulgurite::ImageSource for Photo {
+    fn image(&self, _: ImageId, _: u32) -> Option<(u32, u32, &[u8])> {
+        Some((self.0, self.1, &self.2))
+    }
+}
+
+/// K100.25's and K100.26's arm: whole draws, then partial draws that
+/// mostly miss the image.
+fn images() {
+    let one = std::env::var("GPU_COSTS_RUNS").is_ok_and(|v| v == "1");
+    let (w, h) = (1920u32, 1080u32);
+    let shapes: Vec<(u32, u32)> = match std::env::var("GPU_COSTS_IMAGES") {
+        Ok(v) if v == "strips" => vec![(1100, 60), (300, 2100)],
+        _ => vec![(600, 600), (1100, 1100), (2100, 2100)],
+    };
+    for (iw, ih) in shapes {
+        let mut whole_t = Vec::new();
+        let mut part_t = Vec::new();
+        let (mut whole_up, mut part_up) = ((0, 0), (0, 0));
+        let mut last = fulgurite_wgpu::AtlasStats::default();
+        for _ in 0..if one { 1 } else { RUNS } {
+            let Some(mut g) = Gpu::headless(w, h) else { return println!("images: no adapter") };
+            g.set_images(Box::new(Photo(iw, ih, vec![90u8; (iw * ih * 4) as usize])));
+            let mut l = DisplayList::new();
+            l.image([0.0, 0.0, 1000.0, 1000.0 * ih as f32 / iw as f32], ImageId(1), Color(255, 255, 255, 255), 0);
+            l.rect([1800.0, 1000.0, 1810.0, 1020.0], Color(0, 0, 0, 255));
+            let page = Some(Color(255, 255, 255, 255));
+            let all = [0.0, 0.0, w as f32, h as f32];
+            g.draw_regions(&l, &[all], page);
+            g.wait();
+            let s0 = g.atlas_stats();
+            let mut v: Vec<f64> = (0..FRAMES).map(|_| ms(|| {
+                g.draw_regions(&l, &[all], page);
+                g.wait();
+            })).collect();
+            whole_t.push(median(&mut v));
+            let s1 = g.atlas_stats();
+            whole_up = (s1.image_uploads - s0.image_uploads, s1.image_upload_bytes - s0.image_upload_bytes);
+            let caret = [1795.0, 995.0, 1815.0, 1025.0];
+            let mut v = Vec::new();
+            for _ in 0..5 {
+                for _ in 0..121 {
+                    v.push(ms(|| {
+                        g.draw_regions(&l, &[caret], page);
+                        g.wait();
+                    }));
+                }
+                v.push(ms(|| {
+                    g.draw_regions(&l, &[[0.0, 0.0, 20.0, 20.0]], page);
+                    g.wait();
+                }));
+            }
+            part_t.push(median(&mut v));
+            last = g.atlas_stats();
+            part_up = (last.image_uploads - s1.image_uploads, last.image_upload_bytes - s1.image_upload_bytes);
+        }
+        let row = |name: &str, t: &mut Vec<f64>, up: (u64, u64)| {
+            let mut sorted = t.clone();
+            sorted.sort_by(f64::total_cmp);
+            println!(
+                "images {iw}x{ih} {name}: {} uploads, {} bytes; frame with the wait {:.4} ms ({:.4}..{:.4}) over {} run(s)",
+                up.0,
+                up.1,
+                median(t),
+                sorted[0],
+                sorted[sorted.len() - 1],
+                sorted.len()
+            );
+        };
+        row("whole", &mut whole_t, whole_up);
+        row("partial", &mut part_t, part_up);
+        println!("images {iw}x{ih}: image atlas {}², {} shrinks, {} growths", last.image_size, last.image_shrinks, last.growths);
+    }
+}
+
 // ---- hints (R-g-gpu-5's measurement, M92/T92.81) ---------------------------
 
 /// `GpuOptions::memory` changes a default only if it saves memory with
@@ -926,7 +1015,7 @@ fn precision() {
 
 fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
-    let all = ["reset", "adapt", "blit", "instance", "hints", "precision", "runs", "glass"];
+    let all = ["reset", "adapt", "blit", "instance", "hints", "precision", "runs", "glass", "images"];
     let which: Vec<&str> =
         if args.is_empty() { all.to_vec() } else { args.iter().map(String::as_str).collect() };
     for w in which {
@@ -939,7 +1028,8 @@ fn main() {
             "precision" => precision(),
             "runs" => runs(),
             "glass" => glass_search(),
-            other => eprintln!("gpu_costs: unknown arm {other} (reset adapt blit instance hints precision runs glass)"),
+            "images" => images(),
+            other => eprintln!("gpu_costs: unknown arm {other} (reset adapt blit instance hints precision runs glass images)"),
         }
     }
 }
