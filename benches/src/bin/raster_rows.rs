@@ -53,6 +53,13 @@
 //!
 //! The bound (K100.10) is judged on eight invocations a side interleaved
 //! with a placement control, a measurement and never a gate.
+//!
+//! **K100.24's glyph rows** (M100/T100.24, built before the fix, in its own
+//! commit), on the thread's CPU clock too, each with its ink checksum; one
+//! argument `glyphs` runs only them. `glyph blit 16 px` is the `text` row's
+//! paragraph and `glyph blit 64 px` twelve lines at 64 px, both with the
+//! glyph cache warm, so every glyph is the canvas's `blit_glyph` from the
+//! cache: the loop T100.24 bounds by the coverage slice.
 
 use std::hint::black_box;
 use std::time::Instant;
@@ -241,8 +248,35 @@ fn clip_rows(canvas: &mut Canvas) {
     }
 }
 
+fn glyph_rows(canvas: &mut Canvas) {
+    println!("raster rows, K100.24: glyph blits from the warm cache, render only, thread CPU clock (ns per render)");
+    let mut small = DisplayList::new();
+    paragraph(&mut small);
+    let mut large = DisplayList::new();
+    for k in 0..12 {
+        let y = 8.0 + k as f32 * 88.0;
+        large.text([8.0, y, W as f32 - 8.0, y + 86.0], "Sphinx of black quartz, judge my vow.", 64.0, Color(30, 34, 44, 255));
+    }
+    for (name, list) in [("glyph blit 16 px", small), ("glyph blit 64 px", large)] {
+        canvas.clear(GROUND);
+        canvas.render_scene(Scene { damage: Damage::All, ..Scene::whole(&list, W, H) });
+        let sum = canvas.pixels.iter().fold(0u64, |a, &b| a.wrapping_mul(31).wrapping_add(b as u64));
+        benches::bench_cpu(name, 200, || {
+            canvas.render_scene(Scene { damage: Damage::All, ..Scene::whole(black_box(&list), W, H) });
+            canvas.pixels[(W * 40 * 4 + 160) as usize] as u64
+        });
+        println!("{name:<36} ink {sum:016x}");
+    }
+}
+
 fn main() {
     let only: Option<String> = std::env::args().nth(1);
+    if only.as_deref() == Some("glyphs") {
+        let font = FontStack::from_bytes(FACE, None).expect("the pinned face parses");
+        let mut c = Canvas::with_font(W, H, &font);
+        glyph_rows(&mut c);
+        return;
+    }
     if only.as_deref() == Some("clip") {
         let mut bare = Canvas::new(W, H);
         clip_rows(&mut bare);
@@ -276,5 +310,6 @@ fn main() {
     }
     if only.is_none() {
         clip_rows(&mut bare);
+        glyph_rows(&mut bare);
     }
 }
