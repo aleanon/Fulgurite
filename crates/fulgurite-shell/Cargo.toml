@@ -432,6 +432,12 @@ required-features = ["shaping", "fonts"]
 name = "bidi_wrap_carets"
 required-features = ["shaping", "fonts"]
 
+# M100/T100.29: a rich paragraph's words are placed left to right whatever
+# their direction (Q3 (a)'s documented limit), pinned and system stacks.
+[[test]]
+name = "rich_word_order"
+required-features = ["shaping", "fonts"]
+
 # M100/T100.6: an insert, paste or composition leaves every text field's
 # caret on a grapheme boundary; Complex shaping on the pinned face.
 [[test]]
