@@ -969,11 +969,12 @@ thumb:
     # and its parity with the desktop canvas run with every feature on,
     # where the workspace's run has only the always-carried commands.
     # Fifteen since M98/T98.33: non-finite values, odd values against the
-    # desktop, and an edge at 1e9 against one at 4,000.
+    # desktop, and an edge at 1e9 against one at 4,000. Sixteen since
+    # M100/T100.24: a short coverage slice draws what it covers.
     cargo check -p fulgurite-device --target thumbv7em-none-eabihf
     cargo clippy -p fulgurite-device --target thumbv7em-none-eabihf -- -D warnings
     cargo clippy -p fulgurite-device --target thumbv7em-none-eabihf --all-features -- -D warnings
-    out=$(cargo test -q -p fulgurite-device --all-features --test parity 2>&1) || { echo "$out"; exit 1; }; echo "$out" | grep -q '^test result: ok. 15 passed' || { echo "$out"; echo "thumb: FAIL -- the device canvas's parity did not run its fifteen tests"; exit 1; }
+    out=$(cargo test -q -p fulgurite-device --all-features --test parity 2>&1) || { echo "$out"; exit 1; }; echo "$out" | grep -q '^test result: ok. 16 passed' || { echo "$out"; echo "thumb: FAIL -- the device canvas's parity did not run its sixteen tests"; exit 1; }
     # M100/T100.10: a closed deep clip scope on a band, the list path behind
     # `alloc` (re-derived, exact) and the streaming path's boot refusal.
     out=$(cargo test -q -p fulgurite-device --all-features --test deep_clip 2>&1) || { echo "$out"; exit 1; }; echo "$out" | grep -q '^test result: ok. 2 passed' || { echo "$out"; echo "thumb: FAIL -- the device canvas's deep-clip test did not run its two tests"; exit 1; }
