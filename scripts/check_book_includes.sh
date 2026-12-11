@@ -27,6 +27,8 @@ n=0
 l=0
 f_rust=0
 f_norun=0
+s_inc=0
+s_inline=0
 seen=$(mktemp); trap 'rm -f "$seen"' EXIT
 while IFS= read -r md; do
     # One include per line is the convention; grep -o handles several.
@@ -100,6 +102,51 @@ while IFS= read -r md; do
     f_rust=$((f_rust + $(grep -cE "${fence}rust" "$md" || true)))
     f_norun=$((f_norun + $(grep -cE "${fence}[a-z, _]*no_run" "$md" || true)))
 
+    # **What a snippet is** (M100/T100.39, R-o-embedded-docs-goals-2):
+    # AGENT.md's book rule 2 and the first page say every ```rust block is
+    # included from the repository or executed by `just book`. A block is
+    # *included* when its body holds a `{{#include}}` (or
+    # `{{#rustdoc_include}}`), and *inline* otherwise; an inline block is
+    # code that exists only to teach, so it must run -- a `no_run` or
+    # `compile_fail` one would be text the first page calls executed. The
+    # first page said "included from a file" while 18 were inline.
+    # Fences as above (indent up to three, backticks or tildes, three or
+    # more); awk without interval expressions, for mawk.
+    while IFS=$'\t' read -r kind line hdr; do
+        case $kind in
+            included) s_inc=$((s_inc + 1)) ;;
+            inline)
+                s_inline=$((s_inline + 1))
+                case $hdr in
+                    *no_run*|*compile_fail*)
+                        echo "$md:$line: an inline \`\`\`$hdr block does not run -- include it from the repository, or make it run (book rule 2)" >&2
+                        status=1 ;;
+                esac ;;
+        esac
+    done < <(awk '
+        function opener(l,   m) {
+            sub(/^ ? ? ?/, "", l)
+            if (l ~ /^```/ || l ~ /^~~~/) return l
+            return ""
+        }
+        {
+            o = opener($0)
+            if (!inb && o != "") {
+                ch = substr(o, 1, 1); n = 0
+                while (substr(o, n + 1, 1) == ch) n++
+                fence = substr(o, 1, n); hdr = substr(o, n + 1); gsub(/[ \t]+$/, "", hdr)
+                inb = 1; inc = 0; start = NR; next
+            }
+            if (inb && o != "" && index(o, fence) == 1) {
+                rest = substr(o, length(fence) + 1); gsub(/[ \t`~]/, "", rest)
+                if (rest == "") {
+                    if (hdr ~ /^rust/) printf "%s\t%d\t%s\n", (inc ? "included" : "inline"), start, hdr
+                    inb = 0; next
+                }
+            }
+            if (inb && ($0 ~ /\{\{#include/ || $0 ~ /\{\{#rustdoc_include/)) inc = 1
+        }' "$md")
+
     # Intra-book links. A chapter that links to a page nobody has
     # written yet renders as a link that goes nowhere -- silently, like
     # a missing anchor, and for the same reason: nothing in mdbook
@@ -153,4 +200,4 @@ if [ "$status" -ne 0 ]; then
     echo "Fix the reference, or restore what it names." >&2
     exit 1
 fi
-echo "book-refs: $n includes and $l links all resolve; no orphaned anchors; fences: $f_rust rust, $f_norun no_run, 0 ignore"
+echo "book-refs: $n includes and $l links all resolve; no orphaned anchors; fences: $f_rust rust, $f_norun no_run, 0 ignore; snippets: $s_inc included from the repository, $s_inline inline and run by \`just book\`"

@@ -2338,6 +2338,12 @@ member with the cap it counts against (Q9).
     `build/replay-export-class-unmatched` (a fifth `MethodClass`) does not
     compile there.
 
+- **T100.39, as built.** The check does more than print the two counts:
+  an inline block whose fence says `no_run` or `compile_fail` is refused
+  (plant `static/book-inline-no-run`), since the first page now calls
+  every inline snippet executed. All 18 inline blocks run today, and the
+  one `no_run` block (`index.md`'s `examples/minimal`) is included.
+
 ## Appendix — every finding, its task and its status
 
 <!-- ledger:start -->

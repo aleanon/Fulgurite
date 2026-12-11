@@ -18,9 +18,11 @@ own, `fulgurite::partial_tree_stack_bytes`).
 ```
 
 That is `examples/minimal`, whole — not an excerpt written for the book. Every
-snippet in these pages is included from a file in the repository that the
-build compiles and the test suite runs, so a chapter cannot describe an API
-the code no longer has.
+snippet in these pages is one of two kinds. Code the repository already has
+is included from the file the build compiles and the test suite runs, never
+retyped. Code that exists only to make a point lives in its chapter, and
+`just book` compiles and runs it against the real crates, assertions and
+all. Either way a chapter cannot describe an API the code no longer has.
 
 ## Before the first `cargo run`
 
