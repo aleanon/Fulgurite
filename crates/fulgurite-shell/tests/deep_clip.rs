@@ -105,15 +105,21 @@ fn the_contrast_walk_judges_the_run_the_canvas_draws() {
     assert!(bad.is_empty(), "{}", bad.join("\n"));
 }
 
+/// Not with this crate's `shader`: the catalogue's `ShaderView` is behind
+/// `cfg(feature = "shader")`, which here would name the shell's feature
+/// (as in `disabled.rs`). The default `fonts` run builds it.
+#[cfg(not(feature = "shader"))]
 #[path = "../../fulgurite-widgets/tests/catalogue/mod.rs"]
 mod catalogue;
 
+#[cfg(not(feature = "shader"))]
 #[derive(fulgurite::StaticTree, Default)]
 #[widget(column, spacing = 0.0)]
 struct Page {
     cat: catalogue::Ui,
 }
 
+#[cfg(not(feature = "shader"))]
 #[derive(fulgurite::App, Default)]
 struct PageApp {
     #[tree]
@@ -126,6 +132,7 @@ struct PageApp {
 /// (plan T100.10: S2 if a shipped tree reaches ten scopes, the depth at
 /// which a fold first goes stale). Every widget, painted whole into one
 /// list; printed beside the streaming limit.
+#[cfg(not(feature = "shader"))]
 #[test]
 fn the_catalogues_clip_nesting_is_counted() {
     let app = PageApp { ui: Page { cat: catalogue::build() }, ..PageApp::default() };
