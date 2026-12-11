@@ -10,6 +10,12 @@ use fulgurite_shell::software::{blur_plan, Canvas};
 const W: u32 = 200;
 const H: u32 = 120;
 
+/// A surface side no window these sweeps reach is clamped at: the
+/// windows of σ 600 are under 1,200 taps wide, so the bound of
+/// `full_res_windows` (`2 * side + 5`) never moves them, and the sweeps
+/// compare the search itself.
+const SIDE: usize = 4096;
+
 fn render(blur: f32) -> Canvas {
     let mut c = Canvas::new(W, H);
     c.clear(Color(10, 10, 10, 255));
@@ -254,7 +260,7 @@ fn the_full_resolution_windows_match_the_pipeline_and_stay_box_like() {
     let mut sigma = 1.0f32;
     while sigma <= 32.0 {
         let (k, d, _) = blur_plan(sigma);
-        let w = full_res_windows(k, d);
+        let w = full_res_windows(k, d, SIDE);
         if k == 1 {
             assert_eq!(w, box_windows(d), "σ {sigma}: at k 1 the windows are the canvas's own");
         }
@@ -328,7 +334,7 @@ fn the_narrowed_window_search_answers_as_the_quadratic_one() {
             if !plans.insert((k, d)) {
                 continue;
             }
-            let (got, want) = (full_res_windows(k, d), full_res_windows_quadratic(k, d));
+            let (got, want) = (full_res_windows(k, d, SIDE), full_res_windows_quadratic(k, d));
             if got != want {
                 differ.push(format!("σ {sigma} (k {k}, d {d}): {got:?}, the quadratic search {want:?}"));
             }
@@ -338,4 +344,49 @@ fn the_narrowed_window_search_answers_as_the_quadratic_one() {
     println!("window search: {} distinct plans over σ 0..600, k in {ks:?}; differ {} (bound 0)", plans.len(), differ.len());
     assert!(plans.len() >= 100 && ks.len() >= 8, "setup: only {} plans, k in {ks:?}", plans.len());
     assert!(differ.is_empty(), "the narrowed search answers differently: {differ:#?}");
+}
+
+/// **The window search is bounded by the surface, not the blur** —
+/// M100/T100.22 (R-o-gpu-1, `docs/results-costs-m100.md`). At σ 1e6 and
+/// 1e9 on a 1920 px side, the pairs `full_res_search` evaluates are at most
+/// three per width up to `2 * side + 5`, printed beside the bound; at the
+/// base (no `side`) the search ran to the blur's own widest window, R9's
+/// 15 ms and 13.8 s. And **the bound moves no pixel**: on sides 4 to 120 and
+/// every σ from 0 to 600 by halves, the bounded windows and the unbounded
+/// ones, each clamped to every reach a capture on that side can have (the
+/// GPU's clamp, `side - 1` at most), are equal. Injection: the bound
+/// removed from `full_res_search` reads 8,140,527 pairs at σ 1e6,
+/// red by name; the bound at `side` widths instead of `2 * side + 5`
+/// differs on the second leg, red by name.
+#[test]
+fn the_window_search_is_bounded_by_the_surface() {
+    use fulgurite_shell::software::{full_res_search, full_res_windows};
+    let side = 1920usize;
+    let bound = 3 * (2 * side as u64 + 5);
+    for sigma in [1e6f32, 1e9] {
+        let (k, d, _) = blur_plan(sigma);
+        let (w, n) = full_res_search(k, d, side);
+        println!("σ {sigma:e} on a {side} px side: k {k}, d {d}, {n} pairs evaluated (bound {bound}), windows {w:?}");
+        assert!(k > 1, "setup: σ {sigma} plans k {k}, which runs no search");
+        assert!(n <= bound, "σ {sigma}: the search evaluated {n} pairs on a {side} px side (bound {bound})");
+    }
+    let mut compared = 0u64;
+    let mut differ = Vec::new();
+    for side in [4usize, 9, 16, 33, 50, 120] {
+        for half in 0..=1200u32 {
+            let sigma = half as f32 / 2.0;
+            let (k, d, _) = blur_plan(sigma);
+            let (bounded, open) = (full_res_windows(k, d, side), full_res_windows(k, d, usize::MAX / 4));
+            for reach in 0..side {
+                let clamp = |w: [(usize, usize); 3]| w.map(|(l, r)| (l.min(reach), r.min(reach)));
+                compared += 1;
+                if clamp(bounded) != clamp(open) {
+                    differ.push(format!("side {side}, σ {sigma}, reach {reach}: {bounded:?} against {open:?}"));
+                }
+            }
+        }
+    }
+    println!("bounded against open windows: {compared} (side, σ, reach) compared, {} differ (bound 0)", differ.len());
+    assert!(compared > 100_000, "setup: only {compared} compared");
+    assert!(differ.is_empty(), "the surface bound moved a window a capture can see: {:#?}", &differ[..differ.len().min(10)]);
 }

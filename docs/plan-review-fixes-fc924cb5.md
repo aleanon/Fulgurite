@@ -2051,6 +2051,32 @@ member with the cap it counts against (Q9).
     D10's half: red on both cases' "an unchanged re-read asked for a
     frame" and on the original live test.
 
+- **T100.22, as built.**
+  - **The capture gate is per side, not per window.** "`params.z +
+    params.w + 1` at most the capture's extent" would cut a window a
+    pixel at either edge needs: a pixel at the left edge reads `right` taps
+    across, one at the right edge `left` taps back. So each of `left` and
+    `right` is held under the extent (at most extent − 1), which moves no
+    pixel, and a blur that covered the capture at the base is asserted to
+    cover it still.
+  - **The search bound is `2 * side + 5` widths, not `side`**, three pairs
+    a width at most (11,535 on a 1,920 px side): a window must reach
+    `side − 1` taps either way to cover a capture from any pixel in it.
+    The injection bounding it at `side` widths differs on 4,869 of 278,632
+    clamped comparisons.
+  - **A blur wider than the surface answers without searching.** The
+    first draft only stopped the search at the bound, and σ 1e9 then
+    picked a width of 1: `f32` cannot tell `var(cap)` from a target
+    10^12 times larger, every pair read the same error, and the first won
+    under the strict `<`. It was green on the CPU test (σ ≤ 600 never
+    reaches it) and red on the GPU's "still covers" assertion; three equal
+    passes wider than the bound now return covering windows.
+  - **The CPU arm is `benches --bin costs-m98c glass`**: `benches --bin
+    glass-cost` has no window-search half; `costs-m98c glass` is the
+    search alone (M98/T98.27's arm). The figures went in
+    `docs/results-costs-m100.md`, which K100.10 had already begun, not a
+    new `results-costs-m100c.md`.
+
 ## Appendix — every finding, its task and its status
 
 <!-- ledger:start -->

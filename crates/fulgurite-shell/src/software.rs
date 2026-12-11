@@ -2727,17 +2727,48 @@ pub fn box_windows(d: i64) -> [(usize, usize); 3] {
 /// It visited every odd `q` up to the widest and skipped the far ones
 /// after visiting them: 50.7 µs a call at σ 40, on every glass panel of
 /// every frame. `tests/glass_blur.rs` holds it to that search.
-pub fn full_res_windows(k: usize, d: i64) -> [(usize, usize); 3] {
+///
+/// **Bounded by the surface, not the blur** (M100/T100.22, R-o-gpu-1,
+/// `docs/results-costs-m100.md`): `side` is the largest side of the surface
+/// the windows are for. A pass whose window reaches `side - 1` taps either
+/// way already covers every capture on that surface from any pixel in it,
+/// and the GPU clamps each window to its capture, so no width past
+/// `2 * side + 5` can change a pixel; the search stops there. Until T100.22
+/// it ran to the blur's own widest window: 15 ms at σ 1e6 and 13.8 s at
+/// σ 1e9 (R9), for windows every tap of which fell outside the capture.
+/// [`full_res_search`] answers the same windows with the iterations the
+/// search ran, which `tests/glass_blur.rs` holds to that bound.
+pub fn full_res_windows(k: usize, d: i64, side: usize) -> [(usize, usize); 3] {
+    full_res_search(k, d, side).0
+}
+
+/// [`full_res_windows`], with the number of `(p, q)` pairs its search
+/// evaluated — the count `tests/glass_blur.rs` holds to the surface's side
+/// (M100/T100.22, R-o-gpu-1).
+pub fn full_res_search(k: usize, d: i64, side: usize) -> ([(usize, usize); 3], u64) {
     let win = box_windows(d);
     if k <= 1 {
-        return win;
+        return (win, 0);
     }
     let var = |n: usize| ((n * n) as f32 - 1.0) / 12.0;
     let kk = (k * k) as f32;
     let target = kk * win.iter().map(|&(l, r)| var(l + r + 1)).sum::<f32>() + (kk - 1.0) / 12.0 + kk / 6.0;
-    // No single pass can exceed the whole variance.
-    let max = ((12.0 * target + 1.0).sqrt() as usize) + 2;
+    // No single pass can exceed the whole variance, and none needs to
+    // reach past the surface from either edge of it.
+    let cap = 2 * side.max(1) + 5;
+    // **A blur wider than the surface covers it**: when three equal
+    // passes of the whole variance would each be wider than `cap`, every
+    // window the open search could pick reaches past the surface either
+    // way, and so does this one. Searching below `cap` instead would ask
+    // `f32` to tell `var(cap)` from a target 10^12 times larger, and pick
+    // the first width it tried (T100.22's first draft did, at σ 1e9).
+    if (4.0 * target + 1.0).sqrt() >= cap as f32 {
+        let cover = side.max(1) + 2;
+        return ([(cover, cover); 3], 0);
+    }
+    let max = (((12.0 * target + 1.0).sqrt() as usize) + 2).min(cap);
     let mut best = (f32::INFINITY, win);
+    let mut evaluated = 0u64;
     for p in 1..=max {
         // **Near-equal widths, not just the right variance.** One wide
         // box and two narrow ones have the variance and the wrong shape:
@@ -2747,6 +2778,7 @@ pub fn full_res_windows(k: usize, d: i64) -> [(usize, usize); 3] {
         // is odd, within two taps of `p`, and in `1..=max`.
         let lo = p.saturating_sub(2).max(1) | 1;
         for q in (lo..=(p + 2).min(max)).step_by(2) {
+            evaluated += 1;
             let err = (2.0 * var(p) + var(q) - target).abs();
             if err < best.0 {
                 let pair = if p % 2 == 1 {
@@ -2758,7 +2790,7 @@ pub fn full_res_windows(k: usize, d: i64) -> [(usize, usize); 3] {
             }
         }
     }
-    best.1
+    (best.1, evaluated)
 }
 
 /// Downsample factor, box width, and the sigma actually **delivered**.

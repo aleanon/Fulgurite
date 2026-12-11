@@ -63,3 +63,59 @@ which is the defect; the time is the 64 px each sibling now inks.
 (the push recording the kept fold; it paints through a streaming
 `Band`). **Stack:** `just stack` green; the band walk 3,712 -> 3,736 B and
 1,288 -> 1,312 B (the kept fold's 24 B in each `ClipStack`), budget 4,096.
+
+## K100.22 — the GPU blur's work is bounded by its capture (R-o-gpu-1)
+
+**The cost.** A glass blur's six passes each ran the blur's whole window
+per pixel, and the window search that picks them (`software::full_res_windows`,
+run on the CPU inside `collect`) ran to the blur's own widest window: at
+σ 1e6 it evaluated **8,140,527** `(p, q)` pairs (R9 timed it at 15 ms; at
+σ 1e9, 13.8 s) for windows of about 940,000 taps a side over a 320 px
+capture, every tap past the capture skipped by the shader.
+
+**The fix.** The search stops at `2 * side + 5` widths, `side` the
+surface's largest side, and a blur whose three equal passes would each be
+wider than that answers windows covering the surface without searching;
+`collect` clamps each window to its capture's extent less one along its
+direction. **The gates** (counts): `glass_blur.rs` holds the pairs at σ 1e6
+and 1e9 on a 1,920 px side to `3 * (2 * side + 5)` (11,535; both read 0),
+and the bounded windows to the open ones under every clamp a capture on
+that side can apply (278,632 cases, 0 differ); `glass_parity.rs` holds
+every blur pass's reach under its capture's extent (σ 1e6 at the base:
+939,987 taps over 320 px; now 319, which still covers it, asserted), and
+`parity.rs`'s odd-value sweep runs `Glass.material.blur = 1e9` again
+(125 cases, 0 apart; the sweep finishes in 1.2 s).
+
+**Arms.** *GPU:* `crates/fulgurite-wgpu/examples/glass_cost.rs` (M22's
+arm: a `Material::LIQUID` panel at 400×200 in 720p and full screen at 1080p
+and 4K, the GPU's frame with the device waited for, best of 20, ms) and
+`examples/gpu_costs.rs glass` (a 1080p frame of one 800×500 FROSTED panel
+at four blurs, its draw to the submit on the thread's CPU clock, µs), on
+the RTX 4070 (driver 580.196.07). *CPU:* `benches --bin costs-m98c glass`
+(the search alone, ns a call, thread CPU clock); `benches --bin glass-cost`
+has no window-search half (plan §7). *Bound:* each inside the larger of the
+base's and a placement control's spread. Base `42480f3f`; control the base
+with a never-taken panic in `full_res_windows` and one in `collect`'s blur
+branch (both present in the binaries); fix the working tree of the fix
+commit. Eight invocations a side, interleaved base / control / fix;
+min / median / max:
+
+| row | base | control | fix | verdict |
+|---|---|---|---|---|
+| `gpu_costs` FROSTED ×1 (µs) | 6.18 / 6.51 / 9.46 | 6.13 / 6.39 / 6.89 | 6.31 / **6.42** / 8.18 | inside |
+| `gpu_costs` FROSTED ×2 (µs) | 6.13 / 6.40 / 8.30 | 6.10 / 6.31 / 8.27 | 6.19 / **6.87** / 8.40 | inside |
+| `gpu_costs` FROSTED ×3 (µs) | 6.45 / 7.99 / 12.82 | 7.06 / 10.51 / 18.23 | 8.39 / **10.64** / 25.94 | inside |
+| `gpu_costs` σ 40 (µs) | 6.85 / 9.15 / 11.55 | 8.49 / 10.89 / 16.03 | 9.24 / **11.67** / 16.10 | inside |
+| `glass_cost` 400×200 @720p (ms) | 0.05 / 0.05 / 0.05 | 0.05 / 0.05 / 0.05 | 0.04 / **0.05** / 0.05 | inside |
+| `glass_cost` full screen @1080p (ms) | 0.36 / 0.40 / 0.41 | 0.40 / 0.41 / 0.41 | 0.37 / **0.41** / 0.41 | inside |
+| `glass_cost` full screen @4K (ms) | 1.47 / 1.51 / 1.53 | 1.49 / 1.51 / 1.52 | 1.49 / **1.51** / 1.54 | inside |
+| search FROSTED ×1 (ns) | 257.6 / 260.7 / 379.5 | 259.3 / 320.7 / 381.7 | 259.7 / **262.8** / 405.6 | inside |
+| search FROSTED ×2 (ns) | 446.5 / 451.1 / 554.9 | 450.8 / 451.8 / 463.6 | 451.1 / **451.9** / 459.3 | inside |
+| search FROSTED ×3 (ns) | 619.8 / 622.4 / 623.2 | 620.0 / 621.7 / 622.7 | 618.5 / **622.5** / 623.8 | inside |
+| search σ 40 (ns) | 662.6 / 663.0 / 664.0 | 662.2 / 663.1 / 671.3 | 659.7 / **664.0** / 665.0 | inside |
+
+**Verdict: holds.** Every fix median is inside the larger spread; the
+`gpu_costs` rows' medians move by more than the search rows' because the
+draw to the submit is microseconds of wgpu's own work, whose spread the
+base and the control share. `fulgurite-wgpu` and `full_res_windows` are
+linked by no firmware, so K4 does not apply.

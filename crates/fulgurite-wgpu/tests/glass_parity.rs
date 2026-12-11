@@ -452,3 +452,46 @@ fn a_glass_blur_is_searched_once_per_value() {
     eprintln!("four new blurs, each drawn twice: {churn} searches (bound 4)");
     assert_eq!(churn, 4, "four blur values drawn twice were searched {churn} times");
 }
+
+/// **A blur pass's window is bounded by its capture** — M100/T100.22
+/// (R-o-gpu-1, `docs/results-costs-m100.md`). A tap farther from a pixel
+/// than its capture's extent less one is outside the capture, and the
+/// shader skips it, so a window past that reach is work for no pixel. Two
+/// panels, at FROSTED's blur and at σ 1e6 and 1e9: every `KIND_BLUR` pass's
+/// `(left, right)` is at most its capture's extent along its direction less
+/// one, printed beside the bound. At the base the σ 1e6 panel's windows
+/// were the blur's own (about two million taps a side against a 130 px
+/// capture). Injection: the clamp removed from `collect`, red by name on
+/// the σ 1e6 panel.
+#[test]
+fn a_blur_window_is_bounded_by_its_capture() {
+    let Some(mut g) = gpu() else { return };
+    for blur in [Material::FROSTED.blur, 1e6, 1e9] {
+        let mut l = DisplayList::new();
+        l.rect([0.0, 0.0, W as f32, H as f32], Color(30, 60, 140, 255));
+        l.glass([20.0, 20.0, 150.0, 120.0], 12.0, Material { blur, ..Material::FROSTED });
+        g.render_scene(Scene::whole(&l, W, H));
+        let passes = g.last_blur_passes();
+        assert_eq!(passes.len(), 6, "setup: σ {blur} drew {} blur passes, not six", passes.len());
+        let mut worst = (0u32, 0u32);
+        for (cap, dir, (left, right)) in passes {
+            let extent = if dir == 0 { cap[2] - cap[0] } else { cap[3] - cap[1] } as u32;
+            let reach = left.max(right);
+            if reach >= worst.0 {
+                worst = (reach, extent);
+            }
+            assert!(
+                reach < extent,
+                "σ {blur}: a pass reaches {reach} taps (left {left}, right {right}) over a {extent} px capture (bound {})",
+                extent - 1
+            );
+            if blur >= 1e6 {
+                // What the open windows did at the base: every tap of the
+                // capture, from every pixel in it. The bound may not
+                // narrow that.
+                assert_eq!(left.min(right) + 1, extent, "σ {blur}: a bounded window no longer covers its {extent} px capture");
+            }
+        }
+        println!("σ {blur:e}: widest blur reach {} taps over a {} px capture (bound {})", worst.0, worst.1, worst.1 - 1);
+    }
+}

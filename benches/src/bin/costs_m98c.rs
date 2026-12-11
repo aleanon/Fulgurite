@@ -84,10 +84,10 @@ fn glass() {
         ("t98.27 windows, sigma 40", 40.0),
     ] {
         let (k, d, _) = blur_plan(sigma);
-        println!("{label}: sigma {sigma}, k {k}, d {d}, windows {:?}", full_res_windows(k, d));
+        println!("{label}: sigma {sigma}, k {k}, d {d}, windows {:?}", full_res_windows(k, d, 1920));
         bench_cpu(label, 42_000, || {
             let (k, d, _) = blur_plan(std::hint::black_box(sigma));
-            full_res_windows(k, d)[2].0 as u64
+            full_res_windows(k, d, 1920)[2].0 as u64
         });
     }
 }

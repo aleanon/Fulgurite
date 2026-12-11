@@ -486,7 +486,10 @@ pub struct Gpu {
     /// answer from the blur alone, and `collect` asked them for every glass
     /// panel of every damage region of every frame. The last four blurs
     /// drawn, by their bits, each with its windows.
-    glass_plans: [Option<(u32, BlurWindows)>; 4],
+    ///
+    /// Keyed by the surface's largest side too (M100/T100.22, R-o-gpu-1):
+    /// the search stops at it, so a resize asks again.
+    glass_plans: [Option<(u32, usize, BlurWindows)>; 4],
     /// The next of [`Gpu::glass_plans`] to replace, and the searches run
     /// ([`Gpu::glass_searches`]).
     glass_next: usize,
@@ -1903,17 +1906,33 @@ impl Gpu {
         self.glass_searches
     }
 
+    /// The last frame's blur passes, each its capture (`[x0, y0, x1, y1]`,
+    /// whole pixels), its direction (`0` across, `1` down) and its window's
+    /// `(left, right)` reach in taps — for `tests/glass_parity.rs`'s gate
+    /// that each window is bounded by its capture (M100/T100.22,
+    /// R-o-gpu-1). Not for applications.
+    #[doc(hidden)]
+    pub fn last_blur_passes(&self) -> Vec<([f32; 4], usize, (u32, u32))> {
+        self.frame
+            .quads
+            .iter()
+            .filter(|q| q.kind == KIND_BLUR)
+            .map(|q| (q.uv, (q.params[1] != 0.0) as usize, (q.params[2] as u32, q.params[3] as u32)))
+            .collect()
+    }
+
     /// The windows a glass blur of `blur` takes (`software::full_res_windows`
     /// of `software::blur_plan`), from [`Gpu::glass_plans`] when this blur
     /// was drawn lately, else searched and kept.
     fn glass_windows(&mut self, blur: f32) -> BlurWindows {
         let key = blur.to_bits();
-        if let Some((_, w)) = self.glass_plans.iter().flatten().find(|(b, _)| *b == key) {
+        let side = self.size.0.max(self.size.1) as usize;
+        if let Some((_, _, w)) = self.glass_plans.iter().flatten().find(|(b, s, _)| *b == key && *s == side) {
             return *w;
         }
         let (k, d, _) = fulgurite_shell::software::blur_plan(blur);
-        let w = fulgurite_shell::software::full_res_windows(k, d);
-        self.glass_plans[self.glass_next % self.glass_plans.len()] = Some((key, w));
+        let w = fulgurite_shell::software::full_res_windows(k, d, side);
+        self.glass_plans[self.glass_next % self.glass_plans.len()] = Some((key, side, w));
         self.glass_next = self.glass_next.wrapping_add(1);
         self.glass_searches += 1;
         w
@@ -2647,8 +2666,17 @@ impl Gpu {
                         // Kept per blur value (M98/T98.27): the search
                         // answers from the blur alone.
                         let win = self.glass_windows(m.blur);
+                        // **Bounded by the capture** (M100/T100.22,
+                        // R-o-gpu-1): a tap farther than the capture's
+                        // extent less one from a pixel inside it is
+                        // outside it, and the shader skips it, so each
+                        // window is clamped there and no pixel moves.
+                        // Until T100.22 a pass ran the blur's whole window
+                        // per pixel, every tap past the capture skipped.
+                        let reach = [(src[2] - src[0]) as usize - 1, (src[3] - src[1]) as usize - 1];
                         for (i, slot) in blur.iter_mut().enumerate() {
                             let (l, rgt) = win[i / 2];
+                            let (l, rgt) = (l.min(reach[i % 2]), rgt.min(reach[i % 2]));
                             let dir = if i % 2 == 0 { [1.0, 0.0] } else { [0.0, 1.0] };
                             *slot = out.len() as u32;
                             out.push(Quad {

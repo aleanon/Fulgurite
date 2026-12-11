@@ -2347,7 +2347,11 @@ decision.
 - **The odd-value sweep leaves out a text size and a glass blur of 1e9**,
   where both backends do work in proportion (a glyph rasterised whole, a
   blur kernel) and the run did not finish in minutes. It is a cost, not a
-  disagreement, and is recorded here rather than filed.
+  disagreement, and is recorded here rather than filed. *(Corrected by M100/T100.22, R-o-gpu-1: the canvas's blur is a
+  running sum whose work the blur does not move; what did not finish was
+  the GPU's window search, run to the blur's widest window. The search
+  and the windows are bounded by the surface and the capture now, and the
+  blur case is back in the sweep.)*
 
 - **T98.34's siblings are R-m-close-8** (Q9: the third of M98c and
   M98d's five): the live `.lss` error and the two font lines, each shown

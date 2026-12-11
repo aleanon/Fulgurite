@@ -2576,10 +2576,15 @@ fn a_non_finite_value_in_any_command_draws_nothing_on_either_backend() {
 fn finite_odd_values_agree_across_backends() {
     let Some(mut g) = gpu() else { return };
     let bases = nonfinite::bases(CARD_ID, &[]);
-    // Not a text size or a glass blur of 1e9: both backends do work in
-    // proportion to them (a glyph rasterised whole, a blur kernel), which
-    // is a question of cost and not of agreement (plan section 7).
-    const COSTLY: [&str; 2] = ["Text.size = 1e9", "Glass.material.blur = 1e9"];
+    // Not a text size of 1e9: both backends do work in proportion to it
+    // (a glyph rasterised whole), which is a question of cost and not of
+    // agreement (plan section 7). A glass blur of 1e9 was here too until
+    // M100/T100.22 (R-o-gpu-1): M98's reason was half true, since the
+    // canvas's blur is a running sum whose work the blur never moved, and
+    // the GPU's window search ran to the blur's widest window (13.8 s at
+    // 1e9, R9). Its windows are bounded by the capture now, and the case
+    // runs.
+    const COSTLY: [&str; 1] = ["Text.size = 1e9"];
     let odd: Vec<_> = nonfinite::cases(&bases, &nonfinite::ODD).into_iter().filter(|(n, _)| !COSTLY.contains(&n.as_str())).collect();
     let mut apart = Vec::new();
     for (name, l) in &odd {
