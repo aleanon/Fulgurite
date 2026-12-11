@@ -251,6 +251,7 @@ pub const PART_POPUP: &str = "select-popup";
 /// a radius and a height to.
 pub const PART_MENU: &str = "select-menu";
 
+// stack series: the `alloc` tier, which `fwq` (the leaf tier) cannot build; and its parts are fixed types, so no nest of it exists.
 impl<S: 'static, D: 'static> Widget for Select<S, D> {
     const NODE_COUNT: usize = 1 + <Trigger<S> as Widget>::NODE_COUNT + <SelectMenu<S, D> as Widget>::NODE_COUNT;
     const DEPTH: usize = 1 + {

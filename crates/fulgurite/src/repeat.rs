@@ -601,6 +601,7 @@ impl<T: Widget + Default, S: 'static> Repeat<T, S> {
     const DEFERS: bool = crate::widget::table_has_flag(T::SUB_TABLE, NodeDesc::DEFERS);
 }
 
+// stack series: the `alloc` tier, which `fwq` (the leaf tier) cannot build; its rows are an arena laid out one at a time, priced as a wrapper over one.
 impl<T: Widget + Default + 'static, S: 'static> Widget for Repeat<T, S> {
     const NODE_COUNT: usize = 1;
     /// The template's depth counts: a repeater recurses into instances.

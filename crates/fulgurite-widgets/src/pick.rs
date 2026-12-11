@@ -1144,6 +1144,7 @@ impl<const KIND: u8> PickerTable<KIND> {
     pub const SEED_SLICE: &'static [Seed] = fulgurite::widget::Fitted::<Self>::SEEDS;
 }
 
+// stack series: the `alloc` tier, which `fwq` (the leaf tier) cannot build; and what it holds is a fixed `Popup<Pad<..>>`, so no nest of it exists.
 impl<const KIND: u8, const N: usize, S: TextStorage> Widget for Picker<KIND, N, S> {
     /// Every spliced child's, so a row template's names reach
     /// `include_lss!` through this widget (M91/T91.42).

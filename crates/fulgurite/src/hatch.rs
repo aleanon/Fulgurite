@@ -44,7 +44,9 @@ fn hide(st: &mut [NodeState], i: usize, limits: Constraints, count: usize) -> Si
 impl<W: Widget + Default> Widget for Option<W> {
     const NODE_COUNT: usize = W::NODE_COUNT;
     const DEPTH: usize = W::DEPTH;
-    const STACK: usize = W::STACK;
+    /// Its own term over `W`'s (M100/T100.18): an `Option` adds no node
+    /// and no depth, but its layout and paint are a frame of their own.
+    const STACK: usize = crate::desc::OPTION_STACK_BYTES + W::STACK;
     const IS_RIGID: bool = W::IS_RIGID;
     const SUB_TABLE: &'static [NodeDesc] = W::SUB_TABLE;
 
@@ -314,7 +316,8 @@ impl<A: Widget, B: Widget> Either<A, B> {
 impl<A: Widget, B: Widget> Widget for Either<A, B> {
     const NODE_COUNT: usize = 1 + A::NODE_COUNT + B::NODE_COUNT;
     const DEPTH: usize = 1 + if A::DEPTH > B::DEPTH { A::DEPTH } else { B::DEPTH };
-    const STACK: usize = crate::desc::WRAPPER_STACK_BYTES + if A::STACK > B::STACK { A::STACK } else { B::STACK };
+    /// Its own measured term (M100/T100.18), not a wrapper's 304 B.
+    const STACK: usize = crate::desc::EITHER_STACK_BYTES + if A::STACK > B::STACK { A::STACK } else { B::STACK };
     const IS_RIGID: bool = A::IS_RIGID && B::IS_RIGID;
     const SUB_TABLE: &'static [NodeDesc] = EitherTable::<A, B>::SLICE;
 
@@ -604,6 +607,7 @@ impl<W: Widget> List<W> {
 }
 
 #[cfg(feature = "alloc")]
+// stack series: the `alloc` tier, which `fwq` (the leaf tier) cannot build; its items are an arena laid out one at a time, priced as a wrapper over one.
 impl<W: Widget> Widget for List<W> {
     const NODE_COUNT: usize = 1;
     const DEPTH: usize = 1 + W::DEPTH;

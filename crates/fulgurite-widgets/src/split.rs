@@ -189,6 +189,7 @@ impl<A: Widget, B: Widget, const V: bool> SplitTable<A, B, V> {
     pub const SEED_SLICE: &'static [Seed] = fulgurite::widget::Fitted::<Self>::SEEDS;
 }
 
+// stack series: the `alloc` tier, which `fwq` (the leaf tier) cannot build; M98/T98.24's probe measured 240 B a level, under the wrapper's 304.
 impl<A: Widget, B: Widget, const V: bool> Widget for SplitPane<A, B, V> {
     /// Every spliced child's, so a row template's names reach
     /// `include_lss!` through this widget (M91/T91.42).
@@ -582,6 +583,7 @@ fn collapsible_defaults() -> Style {
     }
 }
 
+// stack series: the `alloc` tier, which `fwq` (the leaf tier) cannot build; a closed one lays out nothing below it (M98/T98.24's probe read 0), so it is priced as a wrapper.
 impl<W: Widget, S: TextStorage> Widget for Collapsible<W, S> {
     /// Every spliced child's, so a row template's names reach
     /// `include_lss!` through this widget (M91/T91.42).
@@ -1117,6 +1119,7 @@ impl<A: Widget, B: Widget, C: Widget, D: Widget> PaneTable<A, B, C, D> {
     pub const SEED_SLICE: &'static [Seed] = fulgurite::widget::Fitted::<Self>::SEEDS;
 }
 
+// stack series: the `alloc` tier, which `fwq` (the leaf tier) cannot build; M98/T98.24's probe measured 264 B a level, under the wrapper's 304.
 impl<A: Widget, B: Widget, C: Widget, D: Widget> Widget for PaneGrid<A, B, C, D> {
     /// Every spliced child's, so a row template's names reach
     /// `include_lss!` through this widget (M91/T91.42).

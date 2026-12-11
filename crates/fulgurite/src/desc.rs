@@ -280,10 +280,30 @@ pub const LINE_CHILD_STACK_BYTES: usize = 24;
 pub const CHILD_STACK_BYTES: usize = 2;
 
 /// A hand-written container's own level — `Card`, `ScrollView`, `Popup`,
-/// `Repeat`, `Either` and the rest (M98/T98.24): the largest measured is
+/// `Repeat` and the rest (M98/T98.24): the largest measured is
 /// 296 B (`ScrollView`, `Labelled`), and it is the old single slope's
-/// figure, so every level that model admitted it still admits.
+/// figure, so every level that model admitted it still admits. `Option`
+/// and `Either` are priced by their own terms ([`OPTION_STACK_BYTES`],
+/// [`EITHER_STACK_BYTES`]).
 pub const WRAPPER_STACK_BYTES: usize = 304;
+
+/// What an `Option<W>` adds over `W` — M100/T100.18
+/// (R-o-embedded-docs-goals-1). It adds no node and no depth, and was
+/// priced at 0 B: a column holding its child as `Some` between two labels
+/// grew 400 B a level on `size` against the column's 360 (376 on
+/// `release`), so the sweep ran over the model from depth 9. 48 B is the
+/// largest step over the column's measured on either profile, 40 B, plus
+/// 8 (`docs/results-embedded.md`, "`Option` and `Either`, priced by what
+/// they cost").
+pub const OPTION_STACK_BYTES: usize = 48;
+
+/// An `Either`'s own level — M100/T100.18 (R-o-embedded-docs-goals-1).
+/// It was priced as a wrapper, 304 B, and an `Either` nest grows 54 B a
+/// level on `size` (largest step 56) and 82 B on `release` (largest step
+/// 128): 128 B is that step, and every depth of both profiles sits under
+/// the model (`docs/results-embedded.md`, "`Option` and `Either`, priced
+/// by what they cost").
+pub const EITHER_STACK_BYTES: usize = 128;
 
 /// A leaf's frame, beyond [`STACK_BASE_BYTES`] (M98/T98.24): the largest
 /// any leaf of the leaf tier measured as a tree of its own, in either
@@ -321,8 +341,11 @@ pub const fn max_stack(a: usize, b: usize) -> usize {
 ///
 /// **416 B since M97/T97.16**, kept by M98/T98.24's per-type model: the
 /// levels and leaves are what changed, and every swept tree measures at
-/// or under the base plus its levels (`docs/results-embedded.md`, "The
-/// stack model per derived type").
+/// or under the base plus its levels on `size` (`docs/results-embedded.md`,
+/// "The stack model per derived type"). Until M100/T100.18 the sweep held
+/// no `Option` and no `Either`, and an `Option` nest measured over it from
+/// depth 9; the sweep's series are held to the source's containers since
+/// (`tools/source-index/tests/stack_series.rs`).
 pub const STACK_BASE_BYTES: usize = 416;
 
 /// Stack a cold frame of `W` costs, in bytes, by the model:

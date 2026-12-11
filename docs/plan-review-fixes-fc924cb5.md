@@ -1974,6 +1974,33 @@ member with the cap it counts against (Q9).
   both scans (`file_only_under_test`), which the corpus's
   `region.out_of_line_mod` shows.
 
+- **T100.18, as built.**
+  - **The `Either` series is a bare nest**, `Either<T, Label>` a level,
+    not a column holding an `Either` as R9's probe built it: the 4c fit
+    needs fourteen depths from 3 to 16, and a column around each `Either`
+    adds two depths a level. The bare nest prices the `Either`'s own term
+    alone (54.2 B a level on `size`); R9's column reading (4,656 B at depth
+    21 against 7,448) is recorded beside it in `docs/results-embedded.md`.
+  - **`Option`'s term is measured, not the wrapper's**: the wrapper's
+    304 B over-prices by 264 B a level, past the 224 B of room the other
+    series keep, so the plan's second branch applies:
+    `OPTION_STACK_BYTES` = 48 (the largest step over the column's, 40 B on
+    `size`, plus 8). `Either`'s series sits under the model at every depth
+    on both profiles, so it is priced by a measured term too,
+    `EITHER_STACK_BYTES` = 128 (`release`'s largest step when chosen).
+  - **The scan asked for more than `Option` and `Either`.** At the base it
+    finds 24 containers and 2 swept (`Card`, `ScrollView`); the plan said
+    "red at the base on `Option` and `Either`", and it is red on 22. The seven others the leaf tier can build are
+    swept now (`Glass`, `Labelled`, `Pin`, `Pop`, `PullToRefresh`,
+    `Tooltip`, `AppBar`; every one under its model on `size`), on
+    optimised builds only, since with them the dev `fwq` overflows its
+    4 MB of flash; the other 13 carry a `// stack series:` reason on their
+    impl (`alloc` or `std` only, or closed by `Default` and so laying out
+    nothing). The reasons bind through `scans::reason_above`.
+  - **`Labelled` runs over the model on `release`** from depth 10 (5,552 B
+    against 5,424 at 16). The model is claimed for `size` alone
+    (M96/T96.18), so it is recorded, not filed.
+
 ## Appendix — every finding, its task and its status
 
 <!-- ledger:start -->

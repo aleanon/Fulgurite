@@ -18,7 +18,8 @@ compile time (`fulgurite::assert_stack_budget!`; Cargo's `release` profile
 is measured and runs over it, `docs/results-embedded.md`). A partial
 update, the path a panel without a framebuffer runs, has a model of its
 own (`fulgurite::partial_tree_stack_bytes`), and `just stack` measures
-both, over twelve shapes to depth 16.
+both, over twenty-one series to depth 16 (every hand-written container
+the leaf tier can build among them, since M100/T100.18).
 
 ```rust
 use fulgurite::prelude::*;

@@ -822,7 +822,10 @@ pub trait Widget: Node {
     /// ([`crate::desc::level_stack_bytes`]); a hand-written leaf names
     /// [`crate::desc::LEAF_STACK_BYTES`] or the figure it measured over
     /// that, and a hand-written container adds
-    /// [`crate::desc::WRAPPER_STACK_BYTES`] to its children's.
+    /// [`crate::desc::WRAPPER_STACK_BYTES`] to its children's (`Option`
+    /// and `Either` their own measured terms, M100/T100.18). Every
+    /// hand-written container is swept by `just stack` or says on its
+    /// impl why not (`// stack series:`, `tools/source-index/tests/stack_series.rs`).
     /// [`crate::desc::tree_stack_bytes`] reads it, and so does
     /// [`crate::assert_stack_budget!`]; `just stack` judges it under qemu.
     ///

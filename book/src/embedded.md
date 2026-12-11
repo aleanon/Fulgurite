@@ -177,7 +177,7 @@ device tree, and holds `fulgurite::partial_tree_stack_bytes` to its
 budget too (M95/T95.16; `docs/results-embedded.md`, "The partial path's
 model"). Both price a level by its shape and number of children — a
 column grows with each child it holds, a wrapper does not — measured to
-depth 16 over twelve shapes under qemu (M98/T98.24;
+depth 16 over twenty-one series under qemu (M98/T98.24, M100/T100.18;
 `docs/results-embedded.md`, "The stack model per derived type").
 Both models hold on the `size` profile, the one a firmware
 ships and `just stack` gates; Cargo's `release` profile is measured and

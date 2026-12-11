@@ -253,6 +253,7 @@ impl<W: Widget, const KIND: u8> VeilTable<W, KIND> {
     pub const SEED_SLICE: &'static [Seed] = fulgurite::widget::Fitted::<Self>::SEEDS;
 }
 
+// stack series: the sweep builds every tree by `Default`, which is closed, and a closed veil lays out nothing below it (M98/T98.24's probe read 0); priced as a wrapper.
 impl<W: Widget, const KIND: u8> Widget for Veil<W, KIND> {
     /// Every spliced child's, so a row template's names reach
     /// `include_lss!` through this widget (M91/T91.42).

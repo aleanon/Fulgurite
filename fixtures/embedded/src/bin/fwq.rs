@@ -95,7 +95,10 @@ use qemu::{bottom, calibrate, exit, measure, say, sp};
 // M98/T98.24 (R-m-embedded-docs-goals-1, -2) over every shape the model
 // prices: a column with its nested child alone and between 1, 3, 7 and 15
 // labels, a row and a `stack`, `wrap` and `grid` with siblings, a derived
-// enum, and the hand-written `Card` and `ScrollView`. The sweep had nested
+// enum, and the hand-written `Card` and `ScrollView`; since M100/T100.18
+// (R-o-embedded-docs-goals-1) `Option`, `Either` and every other
+// hand-written container the leaf tier can build, which
+// `tools/source-index/tests/stack_series.rs` holds to the source. The sweep had nested
 // one shape, a single-child column, which costs exactly the slope it was
 // fitted to, so no other shape could turn it red. `scripts/check_stack.sh`
 // judges every line against `tree_stack_bytes` of its own tree, fits each
@@ -129,7 +132,7 @@ macro_rules! chain {
 /// The same, for a hand-written container `$w<_>`.
 macro_rules! wrapped {
     ($m:ident, $w:ident) => {
-        mod $m {
+        pub mod $m {
             use super::*;
             pub type T4 = $w<Ui>;
             pub type T5 = $w<T4>;
@@ -159,6 +162,28 @@ chain!(wrap3, widget(wrap, spacing = 0.0), [a], [b]);
 chain!(grid3, widget(grid, columns = 2, spacing = 0.0), [a], [b]);
 wrapped!(card, Card);
 wrapped!(scroll, ScrollView);
+/// Every other hand-written container the leaf tier can build, since
+/// M100/T100.18: `tools/source-index/tests/stack_series.rs` asks for a
+/// series or a reason for each, and M98 had measured these once, by a
+/// probe outside the tree. Optimised builds only: with them the dev
+/// build's code overflows the 4 MB the harness links into (`fwq.ld`), and
+/// the dev figures are a record `just stack` does not judge.
+#[cfg(not(debug_assertions))]
+mod hand {
+    use super::Ui;
+    use fulgurite_widgets::{Glass, Labelled, Pin, PullToRefresh, Tooltip};
+    /// `Pop` with no application state to tell, as a one-slot wrapper.
+    type PopOf<W> = fulgurite_widgets::Pop<(), W>;
+    /// `AppBar` holding the tree below as its leading slot.
+    type AppBarOf<W> = fulgurite_widgets::AppBar<&'static str, W>;
+    wrapped!(glass, Glass);
+    wrapped!(labelled, Labelled);
+    wrapped!(pin, Pin);
+    wrapped!(pop, PopOf);
+    wrapped!(pull, PullToRefresh);
+    wrapped!(tooltip, Tooltip);
+    wrapped!(appbar, AppBarOf);
+}
 
 /// A derived enum over the chain: one level whose active variant is the
 /// tree below and whose other is a label.
@@ -183,6 +208,53 @@ mod enum2 {
     }
     levels!(T4: Ui, T5: T4, T6: T5, T7: T6, T8: T7, T9: T8, T10: T9, T11: T10, T12: T11, T13: T12, T14: T13,
         T15: T14, T16: T15);
+}
+
+/// `Option` over the chain (M100/T100.18, R-o-embedded-docs-goals-1): a
+/// column holding the tree below as `Some` between two labels, so each
+/// level is a column level and an `Option` around its child. `Option`
+/// adds no node and no depth, so a bare `Option` nest has no slope to fit.
+mod opt {
+    use super::*;
+    macro_rules! levels {
+        ($($n:ident : $inner:ty),*) => {
+            $(
+                #[derive(StaticTree)]
+                #[widget(column, spacing = 0.0)]
+                pub struct $n {
+                    a: Label,
+                    inner: Option<$inner>,
+                    b: Label,
+                }
+                impl Default for $n {
+                    fn default() -> Self {
+                        $n { a: Label::default(), inner: Some(<$inner>::default()), b: Label::default() }
+                    }
+                }
+            )*
+        };
+    }
+    levels!(T4: Ui, T5: T4, T6: T5, T7: T6, T8: T7, T9: T8, T10: T9, T11: T10, T12: T11, T13: T12, T14: T13,
+        T15: T14, T16: T15);
+}
+
+/// `Either` over the chain (M100/T100.18): each level an `Either` whose
+/// shown branch is the tree below and whose other is a label.
+mod either {
+    use super::*;
+    pub type T4 = fulgurite::Either<Ui, Label>;
+    pub type T5 = fulgurite::Either<T4, Label>;
+    pub type T6 = fulgurite::Either<T5, Label>;
+    pub type T7 = fulgurite::Either<T6, Label>;
+    pub type T8 = fulgurite::Either<T7, Label>;
+    pub type T9 = fulgurite::Either<T8, Label>;
+    pub type T10 = fulgurite::Either<T9, Label>;
+    pub type T11 = fulgurite::Either<T10, Label>;
+    pub type T12 = fulgurite::Either<T11, Label>;
+    pub type T13 = fulgurite::Either<T12, Label>;
+    pub type T14 = fulgurite::Either<T13, Label>;
+    pub type T15 = fulgurite::Either<T14, Label>;
+    pub type T16 = fulgurite::Either<T15, Label>;
 }
 
 /// The most nodes a swept tree has: `col16` at depth 16, 11 + 13 × 16.
@@ -464,6 +536,20 @@ fn run() -> ! {
     series!("enum", 2, enum2);
     series!("Card", 1, card);
     series!("ScrollView", 1, scroll);
+    // Optimised builds only (`hand`).
+    #[cfg(not(debug_assertions))]
+    {
+        use hand::*;
+        series!("Glass", 1, glass);
+        series!("Labelled", 1, labelled);
+        series!("Pin", 1, pin);
+        series!("Pop", 1, pop);
+        series!("PullToRefresh", 1, pull);
+        series!("Tooltip", 1, tooltip);
+        series!("AppBar", 1, appbar);
+    }
+    series!("Option", 3, opt);
+    series!("Either", 2, either);
 
     // A timer below std (M92/T92.31): the fixture's own session, on a
     // fake clock, with the period and the span opaque to the optimiser.

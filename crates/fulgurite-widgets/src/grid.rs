@@ -360,6 +360,7 @@ impl<R: Widget + Default + 'static> GridTable<R> {
     pub const SEED_SLICE: &'static [Seed] = &Self::SEED_ARRAY;
 }
 
+// stack series: the `alloc` tier, which `fwq` (the leaf tier) cannot build; its rows are a `Repeat`'s arena, priced as `Repeat`'s.
 impl<R: Widget + Default + 'static, D: 'static, const C: usize, H: TextStorage> Widget for DataGrid<R, D, C, H> {
     /// Every spliced child's, so a row template's names reach
     /// `include_lss!` through this widget (M91/T91.42).

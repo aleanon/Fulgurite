@@ -17,7 +17,7 @@ framebuffer.
 | Framework `.bss` + `.data` | **zero symbols**, exemptions named | The framework's *own* statics. **Tightened from "≤ 2 KB" on 2026-09-07**: a bound nothing had approached told nobody anything, and what the number was standing in for is a *shape* — no allocator arena, no lazily-initialised registry, no static caches, nothing claiming RAM before `main`. `scripts/check_bss.sh` checks that, and `scripts/bss.allow` names what is allowed and why. |
 | RAM for a 100-node tree | **≤ 24 KB** | T13.0's budget said ~19 KB for state + style + widget structs. 24 KB leaves headroom and still fits with the 8 KB stack in well under half of RAM. |
 | RAM, a partial update of the 12-node device tree | **≤ 24 KB** | **Its own row since 2026-12-04** (M96/T96.18, R-j-embedded-6; the owner's Q6): the tree, the session's input and invalidation state, `Streaming<18>` and the line buffer of the fixture's `Partial`, which updates `Device`'s tree. The number is the one M92/T92.43 judged the session against, written before it was measured, when it borrowed the row above; that row's 100-node tree alone fills it, so the one budget was counted twice. Stated for the tree it measures: a 100-node screen updated in part is under neither row (the review estimated about 32 KB, not built). `scripts/check_stack.sh` reads this row, and fails when its node count is not the measured tree's. |
-| Stack, actual depth | **≤ 4 KB** | T13.0 measured 256–272 B per level and a real screen at 4–5 deep (~1.6 KB). 4 KB is generous for that and half the 8 KB budgeted. Since M98/T98.24 a level is priced by its shape and child count, swept to depth 16 over twelve shapes ("The stack model per derived type" below): the fixture's tree nested in single-child columns is admitted under this row to depth 11 (a cold frame; 4,280 B by the model at 12, 3,984 measured) and in three-child rows to depth 10, and the device tree's partial update to depth 8 and 7. The one-slope model's "to depth 12" admitted a three-child tree that used 4,424 B at 12 (R-m-embedded-docs-goals-1). |
+| Stack, actual depth | **≤ 4 KB** | T13.0 measured 256–272 B per level and a real screen at 4–5 deep (~1.6 KB). 4 KB is generous for that and half the 8 KB budgeted. Since M98/T98.24 a level is priced by its shape and child count, swept to depth 16 over twelve shapes ("The stack model per derived type" below; twenty-one series since M100/T100.18, with `Option` and `Either` priced by their own terms): the fixture's tree nested in single-child columns is admitted under this row to depth 11 (a cold frame; 4,280 B by the model at 12, 3,984 measured) and in three-child rows to depth 10, and the device tree's partial update to depth 8 and 7. The one-slope model's "to depth 12" admitted a three-child tree that used 4,424 B at 12 (R-m-embedded-docs-goals-1). |
 | `f64` in the frame path | **zero** | The FPU is single-precision, so any `f64` becomes soft-float calls. A symbol count in `scripts/check_text.sh` since M52/T52.2, not prose (R11-F2). |
 | The fixture builds and runs | **yes** | The binary answer to "zero allocation, no allocator required". |
 
@@ -1604,6 +1604,52 @@ measured once, by a probe outside the tree (the fixture's firmwares
 refuse an allocator), and the gate sweeps the leaf tier; a std-only
 widget (`MenuBar`, `Video`) is priced by the model's terms and never
 measured, since no firmware can hold one.
+
+### `Option` and `Either`, priced by what they cost — M100/T100.18 (2026-12-11)
+
+R-o-embedded-docs-goals-1 (`docs/results-review-fc924cb5.md`). M98's
+sweep held neither, and both are hand-written containers of the leaf
+tier: `Option<W>` declared `W::STACK`, 0 B of its own, and `Either` a
+wrapper's 304 B.
+
+**Red at the base** (`size`, qemu mps2-an386, calibration 2,032 B; `fwq`
+sweeping two new series, a column `{a: Label, inner: Option<T>, b:
+Label}` built `Some`, and an `Either<T, Label>` nest): the `Option` series
+ran over its model from depth 9 (3,648 B against 3,632) to 16 (6,376
+against 6,152), and its fit was 397.9 B a level against the model's 360
+(largest step 400); on `release` 366.9 (step 376). The `Either` nest
+fitted 54.2 B a level (step 56) on `size` and 82.2 (step 128) on
+`release`, against a model slope of 304. R9's probe read the same
+over-pricing in a column holding an `Either`: 4,656 B at depth 21
+against 7,448.
+
+**The terms** (`fulgurite::desc`): `OPTION_STACK_BYTES`, 48 B over `W`'s
+(the largest step over the column's on either profile, 40 B, plus 8; the
+wrapper's 304 would over-price by 264 B a level, past the 224 B the other
+series keep as room), and `EITHER_STACK_BYTES`, 128 B over the larger
+branch's (the largest step either profile showed when it was chosen;
+re-run with the other series added, `release`'s Either nest stepped once
+by 256 B and still sat 144 B under the model at every depth, fit 50.5).
+After them, on `size`: `Option` fits 397.9 against 408 with 224 B of least
+room, `Either` 54.2 against 128; the device's cold frame is unchanged
+(1,328 B, model 1,496).
+
+**The list is held to the source**: `fwq` sweeps twenty-one series now,
+the twelve above, `Option`, `Either` and the seven other hand-written
+containers the leaf tier can build (`Glass` 198.2 B a level, `Labelled`
+294.9, `Pin` 230.2, `Pop` 190.2, `PullToRefresh` 207.5, `Tooltip` 81.1,
+`AppBar` 287.3, every one under its 304 B model on `size`).
+`tools/source-index/tests/stack_series.rs` (`just scans`) finds every
+hand-written `impl Widget` whose `STACK` names another type's, 24 of them,
+and asks each for a `series!` or a `// stack series:` reason on its impl;
+13 carry a reason (the `alloc` and `std` tiers, which no firmware can
+hold, and a closed `Popup` or veil, which lays out nothing below it). The
+seven are swept on optimised builds only: with them the dev build
+overflows the harness's 4 MB. On `release`, which the model does not
+claim (M96/T96.18), `Labelled` runs over it from depth 10 (5,552 B
+against 5,424 at 16; fit 322.8 against 304): recorded, not gated. Plants:
+`build/stack-option-term-reverted` (red on the `Option` fit, model slope
+360) and `build/stack-series-card-dropped` (red on `Card` by name).
 
 ## Wrapper tables — M92/T92.91 (2026-11-19)
 

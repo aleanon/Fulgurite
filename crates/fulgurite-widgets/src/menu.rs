@@ -705,6 +705,7 @@ impl<W: Widget> ContextMenuTable<W> {
     pub const SEED_SLICE: &'static [Seed] = fulgurite::widget::Fitted::<Self>::SEEDS;
 }
 
+// stack series: `std` only, which no firmware can hold; priced as a wrapper, never measured (`docs/results-embedded.md`, "The stack model per derived type").
 impl<W: Widget> Widget for ContextMenu<W> {
     /// Every spliced child's, so a row template's names reach
     /// `include_lss!` through this widget (M91/T91.42).
@@ -1058,6 +1059,7 @@ impl MenuBar {
     }
 }
 
+// stack series: `std` only, which no firmware can hold; and what it holds is a fixed `Popup<CommandList>`, so no nest of it exists.
 impl Widget for MenuBar {
     /// Every spliced child's, so a row template's names reach
     /// `include_lss!` through this widget (M91/T91.42).

@@ -28,6 +28,7 @@ pub mod methods;
 pub mod overlay_readers;
 pub mod pointer_cancel;
 pub mod retired_claims;
+pub mod stack_series;
 
 /// What a corpus template spells, and what a scan reads.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -204,5 +205,6 @@ pub fn all() -> Vec<Scan> {
         overlay_readers::scan(),
         Scan::roleless("pointer_cancel"),
         Scan::roleless("retired_claims"),
+        Scan::roleless("stack_series"),
     ]
 }

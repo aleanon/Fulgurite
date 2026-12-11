@@ -140,6 +140,7 @@ impl<W: Widget> Popup<W> {
     }
 }
 
+// stack series: the sweep builds every tree by `Default`, which is closed, and a closed popup lays out nothing below it (M98/T98.24's probe read 0); priced as a wrapper.
 impl<W: Widget> Widget for Popup<W> {
     const NODE_COUNT: usize = 1 + W::NODE_COUNT;
     const DEPTH: usize = 1 + W::DEPTH;

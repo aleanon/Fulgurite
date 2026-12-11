@@ -44,7 +44,11 @@
 #      depths 3-16, and each series' least-squares slope must not exceed
 #      the model's slope; since M98/T98.24 (R-m-embedded-docs-goals-1, -2)
 #      twelve series, one per shape and child count, each judged against
-#      its own trees' model and printed by name;
+#      its own trees' model and printed by name; since M100/T100.18
+#      (R-o-embedded-docs-goals-1) twenty-one, `Option`, `Either` and every
+#      hand-written container the leaf tier can build among them, and
+#      `tools/source-index/tests/stack_series.rs` holds the list to the
+#      source's containers;
 #   5. the cold frame and its model are the figures
 #      docs/results-embedded.md's headline Stack row states (M95/T95.16,
 #      R-i-embedded-1): the frame within TOLERANCE_PCT, as check_text.sh
@@ -252,7 +256,7 @@ for (shape, children), rows in series.items():
     print(f"{verdict} {name}: fitted {fit:.1f} B a level over depths {xs[0]}-{xs[-1]}, largest step {step} B, model slope {model:.0f} B, least room {room} B")
 ' "$1" "$2"
 }
-sweeps=$(printf '%s\n' "$out" | sed -nE 's/^sweep: ([A-Za-z]+) children ([0-9]+) depth ([0-9]+) cold frame ([0-9]+) B \(model ([0-9]+)\)$/\1 \2 \3 \4 \5/p' | judge_sweeps "cold frame" 12)
+sweeps=$(printf '%s\n' "$out" | sed -nE 's/^sweep: ([A-Za-z]+) children ([0-9]+) depth ([0-9]+) cold frame ([0-9]+) B \(model ([0-9]+)\)$/\1 \2 \3 \4 \5/p' | judge_sweeps "cold frame" 21)
 for what in "first frame" "label change" "caret toggle"; do
     sweeps+=$'\n'$(printf '%s\n' "$dout" | sed -nE "s/^stack: partial sweep ([A-Za-z]+) children ([0-9]+) depth ([0-9]+) $what ([0-9]+) B \/ [0-9]+ \(partial model ([0-9]+)\)\$/\1 \2 \3 \4 \5/p" | judge_sweeps "partial $what" 4)
 done
