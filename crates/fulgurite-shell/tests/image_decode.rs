@@ -559,3 +559,64 @@ fn a_gif_of_many_tiny_frames_is_held_to_its_limit() {
     println!("gif: {} frames: answer {r:?}", fits + 1);
     assert!(matches!(r, Err(ImageError::TooLarge { frames, .. }) if frames == fits + 1), "one frame over the charge: {r:?}");
 }
+
+/// A GIF over a `side` × `side` screen whose frames are `sizes`, each at
+/// the top-left corner, frame `k` filled with palette index `k % 3`.
+fn gif_of(side: u16, sizes: &[(u16, u16)]) -> Vec<u8> {
+    let mut out = Vec::new();
+    {
+        let mut enc = gif::Encoder::new(&mut out, side, side, &PALETTE).unwrap();
+        for (k, &(w, h)) in sizes.iter().enumerate() {
+            let f = gif::Frame {
+                width: w,
+                height: h,
+                buffer: Cow::Owned(vec![(k % 3) as u8; w as usize * h as usize]),
+                ..gif::Frame::default()
+            };
+            enc.write_frame(&f).unwrap();
+        }
+    }
+    out
+}
+
+/// **The smallest limit `decode_gif` accepts `bytes` at**, by bisection —
+/// M100/T100.27 (R-o-shell-1, rule 25). Acceptance is monotone in the
+/// limit: every charge is compared with it, and none depends on it.
+fn smallest_limit(bytes: &[u8]) -> usize {
+    let (mut lo, mut hi) = (0usize, 1usize << 34);
+    assert!(decode_gif(bytes, hi).is_ok(), "setup: the GIF does not decode at {hi} B");
+    while hi - lo > 1 {
+        let mid = lo + (hi - lo) / 2;
+        if decode_gif(bytes, mid).is_ok() {
+            hi = mid;
+        } else {
+            lo = mid;
+        }
+    }
+    hi
+}
+
+/// **K100.27: what a GIF of uniform frames is charged** — M100/T100.27
+/// (R-o-shell-1), pinned at the base (e0ecf5ce's charge) before the fix
+/// for mixed frame sizes: the smallest limit each decodes at, an exact
+/// count. A rise means uniform files are over-charged, which the fix must
+/// not do; each is printed beside its pin.
+#[test]
+fn the_smallest_limit_a_uniform_gif_decodes_at_is_pinned() {
+    type Case = (&'static str, u16, &'static [(u16, u16)], usize);
+    let cases: [Case; 4] = [
+        ("512², 1 frame", 512, &[(512, 512)], 3_407_984),
+        ("512², 3 frames", 512, &[(512, 512); 3], 5_505_136),
+        ("1024², 2 frames", 1024, &[(1024, 1024); 2], 17_825_904),
+        ("1², 5 frames", 1, &[(1, 1); 5], 505),
+    ];
+    let mut moved = Vec::new();
+    for (name, side, sizes, pin) in cases {
+        let got = smallest_limit(&gif_of(side, sizes));
+        println!("uniform {name}: smallest accepted limit {got} B (pinned {pin} B)");
+        if got != pin {
+            moved.push(format!("{name}: {got} B against {pin} B"));
+        }
+    }
+    assert!(moved.is_empty(), "a uniform GIF's charge moved: {}", moved.join("; "));
+}

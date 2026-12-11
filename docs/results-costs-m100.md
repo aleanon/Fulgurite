@@ -234,7 +234,7 @@ image arm takes one branch more.
 
 **Arm.** `gpu_costs images` (`88068d21`), as K100.25, plus its
 `GPU_COSTS_IMAGES=strips` rows (1100 × 60 and 300 × 2100), printed since
-the cut moves them. Base `e0ecf5ce`; control the base with a never-taken
+the cut moves them. Base e0ecf5ce; control the base with a never-taken
 panic at the head of `image_slot`; eight invocations a side, interleaved;
 min / median / max, ms with the wait; RTX 4070, Vulkan. Uploads 0 and
 bytes 0 on every row and side after the first draw.
