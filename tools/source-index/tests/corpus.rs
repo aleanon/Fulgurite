@@ -49,10 +49,6 @@ const NOT_SCANS: &[&str] = &["index.rs", "corpus.rs"];
 /// green; an entry that classifies is refused, so the list empties as they
 /// land (T100.12–T100.16).
 const KNOWN: &[(&str, &str, &str)] = &[
-    ("cache_bounds", "field.attr_same_line", "R-o-gpu-6"),
-    ("cache_bounds", "field.one_line", "R-o-gpu-6"),
-    ("cache_bounds", "field.pub_in_path", "R-o-gpu-6"),
-    ("cache_bounds", "field.tuple", "R-o-gpu-6"),
 ];
 
 const ROLES: [Role; 5] = [Role::Call, Role::Take, Role::Literal, Role::Region, Role::Field];

@@ -240,6 +240,11 @@ pub struct StructDef {
     pub generics: syn::Generics,
     /// `(name, type)`; a tuple field's name is its position.
     pub fields: Vec<(String, syn::Type)>,
+    /// Each field's line, beside [`StructDef::fields`]: its name's, or a
+    /// tuple field's type's, from the `syn` span (M100/T100.16), so a
+    /// field on its struct's line, after an attribute or behind
+    /// `pub(in path)` has one. 0 where the span carries no line.
+    pub field_lines: Vec<usize>,
 }
 
 /// The index over a set of files.
@@ -1015,12 +1020,14 @@ impl<'ast> Visit<'ast> for Structs<'_> {
             .enumerate()
             .map(|(k, f)| (f.ident.as_ref().map_or_else(|| k.to_string(), |i| i.to_string()), f.ty.clone()))
             .collect();
+        let field_lines = s.fields.iter().map(|f| f.ident.as_ref().map_or_else(|| line(syn::spanned::Spanned::span(&f.ty)), |i| line(i.span()))).collect();
         self.out.push(StructDef {
             file: self.file.path.clone(),
             line: line(s.ident.span()),
             name: s.ident.to_string(),
             generics: s.generics.clone(),
             fields,
+            field_lines,
         });
         visit::visit_item_struct(self, s);
     }

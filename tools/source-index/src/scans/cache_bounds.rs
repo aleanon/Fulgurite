@@ -111,20 +111,22 @@ pub fn stores(root: &Path, ix: &Index, dirs: &[&str]) -> Vec<Store> {
         let src = lines
             .entry(s.file.clone())
             .or_insert_with(|| std::fs::read_to_string(root.join(&s.file)).unwrap_or_default().lines().map(str::to_owned).collect());
-        for (id, fty) in &s.fields {
+        for ((id, fty), &ln) in s.fields.iter().zip(&s.field_lines) {
             // A borrowed store is its owner's, judged where it is declared.
             if matches!(fty, syn::Type::Reference(_)) {
                 continue;
             }
             let Some(kind) = ty.store(fty, 0) else { continue };
-            // The field's line: the first after the struct's that declares it.
-            let decl = |l: &str| {
-                let l = l.trim_start();
-                let l = l.strip_prefix("pub(crate) ").or_else(|| l.strip_prefix("pub(super) ")).or_else(|| l.strip_prefix("pub ")).unwrap_or(l);
-                l.strip_prefix(id.as_str()).is_some_and(|r| r.trim_start().starts_with(':'))
-            };
-            let Some(ln) = (s.line..src.len()).find(|&k| decl(&src[k - 1])) else { continue };
-            if !seen.insert((s.file.clone(), ln)) {
+            // The field's line is its `syn` span's (M100/T100.16,
+            // R-o-gpu-6): a text search for `name:` at a line's start
+            // skipped a tuple field, a field on its struct's line, one
+            // after an attribute and one behind `pub(in path)`. A field
+            // with no line is counted and refused, never skipped.
+            if ln == 0 || ln > src.len() {
+                out.push(Store { file: s.file.clone(), line: ln, owner: s.name.clone(), field: id.clone(), ty: fty.to_token_stream().to_string(), kind, said: false });
+                continue;
+            }
+            if !seen.insert((s.file.clone(), s.name.clone(), id.clone(), ln)) {
                 continue;
             }
             // The comment block above the field: `//` and `///` lines and

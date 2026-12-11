@@ -186,6 +186,7 @@ mod tests {
     use fulgurite::style::TextLook;
     use fulgurite::text::{GlyphKey, Placement, TextPaint};
 
+    // bound: the one placement it is built with; a test's painter.
     struct One(Vec<Placement>);
 
     impl TextPaint for One {

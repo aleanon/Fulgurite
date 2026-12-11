@@ -17,7 +17,12 @@
 //! `RwLock`, `RefCell`, `Cell`, `Option`, `Arc`, `Rc`, `Box`), by any path,
 //! is a **collection** (a map, a set, a `Vec` or a `VecDeque` of anything),
 //! a `String`, or a struct declared outside these sources that holds one,
-//! transitively. Each
+//! transitively, **however the field is declared**: its line is its `syn`
+//! span's (`StructDef::field_lines`), so a tuple field, a field on its
+//! struct's own line, one after an attribute on the same line and one
+//! behind `pub(in path)` are stores too (M100/T100.16, R-o-gpu-6: a text
+//! search for `name:` at a line's start skipped all four), and a field with
+//! no line is counted and refused. Each
 //! must carry `bound:` in the comment block above it, naming what bounds
 //! its bytes: a byte budget, an atlas's texels, a key set the application
 //! owns, a per-frame clear, or a size fixed at construction. **A `Vec` is a
