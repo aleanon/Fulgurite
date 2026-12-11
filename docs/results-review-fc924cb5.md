@@ -640,3 +640,20 @@ it). `shader.wgsl`, `KIND_IMAGE`. Filed by T100.26 (M100c, 1 of its 5).
   multiplier computed once, on both backends) would be exact, but it
   changes the canvas's own formula and so can move every scaled-image
   golden; it is not built here.
+
+**R-o-close-13: a `Fixed` axis keeps its length in the offer while the box
+gives it up for the ratio.** S3, confirmed, shown by T100.33's sweep
+(`crates/fulgurite/tests/size_limits.rs`,
+`the_offer_and_the_box_decide_every_axis_the_same_way`). `ops.rs`,
+`limited_offer`. Filed by T100.33 (M100d, 1 of its 5).
+
+- **Claim.** With an aspect ratio, `limited_box` derives the open axis
+  from the decided one, and when a limit cuts the derived axis the decided
+  one follows it, `Fixed` or not: `height: 250px; max-width: 300px;
+  aspect-ratio: 16 / 9` resolves to 300 × 168.75. `limited_offer` had
+  already made a `Fixed` axis tight at its length before the ratio step,
+  so the follow could not move it, and the content was offered 300 × 250:
+  81.25 px taller than the box it was laid out for. 480 of the sweep's
+  9,216 cases after T100.33's first commit (240 at 16 / 9, 240 at 9 / 16),
+  every one this shape. The offer now
+  lets the followed axis move inside the node's limits, as the box does.

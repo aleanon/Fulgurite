@@ -2274,7 +2274,13 @@ member with the cap it counts against (Q9).
     Q9's 5): a `Fixed` axis whose ratio-derived partner a limit cuts. The
     box pulls the `Fixed` axis back to keep the ratio; the offer could not,
     because it had already made that axis tight at the `Fixed` value. It
-    lands in its own commit with the sweep, which is the gate for both.
+    lands in its own commit with the sweep, which is the gate for both;
+    the offer's follow now clamps into the limits alone.
+  - **The sweep's ratios are 16 / 9 and 9 / 16** (9,216 cases), so the
+    `Fixed` follow is asked on both axes. **A named tree case for it was
+    wrong and was dropped**: a column offers a `Fixed`-height child a tight
+    height, so the parent decides 250 and both paths agree on 300 × 250;
+    the defect needs a loose offer, which the ops-level case has.
 
 ## Appendix — every finding, its task and its status
 
@@ -2331,6 +2337,7 @@ member with the cap it counts against (Q9).
 | R-o-close-10 | S3 | T100.9 | fixed | `2d69fbb5`: `input.type` types a break into a focused text area as Enter; `text_methods.rs` 6 of 8 separators dropped -> 0 |
 | R-o-close-11 | S3 | T100.19 | fixed | `a6ae6a50`: `expect_unhandled` with a click fails when the press did not reach the node; `expect_reach.rs` 2 of 2 out-of-reach cases passed -> 0 |
 | R-o-close-12 | S3 | T100.26 | open | filed by T100.26: the GPU's quotient takes a neighbouring texel near a boundary, cut or not (17 of 465,236 px of the seam sweep; 84 of 480,000 at 20000 x 64); flat inputs 0 change, one `fma` step 84 -> 44; the exact fix changes the canvas's formula, for the owner |
+| R-o-close-13 | S3 | T100.33 | open | filed by T100.33's sweep: the offer keeps a `Fixed` axis the box gives up for the ratio, 81.25 px |
 | R-o-critic-1 | S3 | T100.10 | fixed | `1adbc65a`: list paths re-derive the fold (`ClipStack::pop_in`), 64 -> 1,088 px at outer 8..16 on the canvas, `prepare` and the band's list; streaming refused at boot past 9 (`fits_streaming`); K100.10 holds |
 <!-- ledger:end -->
 

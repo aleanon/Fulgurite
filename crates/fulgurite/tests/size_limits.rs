@@ -219,6 +219,79 @@ fn styled(p: Patch) -> Style {
     s
 }
 
+/// **The offer and the box decide every axis the same way** (M100/T100.33,
+/// R-o-core-style-lss-2 and R-o-close-13; plan §1 rule 23). `within_own_size` decides what a
+/// node's content is offered and `resolve_self` its box from that content;
+/// they are two computations of one decision, so this sweeps the inputs that
+/// make them differ: every `Length` kind on each axis, no limit, a minimum, a
+/// maximum or both on each, with and without an aspect ratio, each axis
+/// offered bounded or unbounded, and content laid out anywhere inside the
+/// offer (its minimum corner, a middle size, its maximum corner). The
+/// ratios are 16 / 9 and 9 / 16, so a `Fixed(250)` axis's derived partner
+/// is cut by a 300 px maximum on either axis.
+///
+/// The invariant, per axis: the box lies inside what its content was
+/// offered. Under `Shrink` (and `Flexible`, and `Fill` unbounded) the box is
+/// the content and the offer only a maximum; where the style fixes the axis
+/// (`Fixed`, `Fill` under a bounded offer, the axis a ratio derives from a
+/// fixed one) the offer is tight and the box equals it.
+#[test]
+fn the_offer_and_the_box_decide_every_axis_the_same_way() {
+    let kinds = [Length::Fixed(250.0), Length::Shrink, Length::FILL, Length::Flexible(1)];
+    // (min, max) on one axis; 0 means none.
+    let limits = [(0.0, 0.0), (100.0, 0.0), (0.0, 300.0), (100.0, 300.0)];
+    let offers = [800.0, f32::INFINITY];
+    let probes = [Size { w: 0.0, h: 0.0 }, Size { w: 120.0, h: 67.0 }, Size { w: 1e5, h: 1e5 }];
+    let (mut n, mut worst, mut fixed_axes, mut bad) = (0usize, 0.0f32, 0usize, Vec::new());
+    for wk in kinds {
+        for hk in kinds {
+            for (wl, hl) in limits.iter().flat_map(|a| limits.iter().map(move |b| (*a, *b))) {
+                for ratio in [None, Some(16.0 / 9.0), Some(9.0 / 16.0)] {
+                    for (ow, oh) in offers.iter().flat_map(|a| offers.iter().map(move |b| (*a, *b))) {
+                        let mut p = Patch::new().width(wk).height(hk);
+                        if wl.0 > 0.0 { p = p.min_width(wl.0); }
+                        if wl.1 > 0.0 { p = p.max_width(wl.1); }
+                        if hl.0 > 0.0 { p = p.min_height(hl.0); }
+                        if hl.1 > 0.0 { p = p.max_height(hl.1); }
+                        if let Some(r) = ratio { p = p.aspect_ratio(r); }
+                        let s = styled(p);
+                        let o = offer(ow, oh);
+                        let inner = within_own_size(o, &s);
+                        fixed_axes += (inner.min_w == inner.max_w) as usize + (inner.min_h == inner.max_h) as usize;
+                        for probe in probes {
+                            n += 1;
+                            let content = inner.clamp(probe);
+                            let b = resolve_self(o, &s, content);
+                            let off = |v: f32, lo: f32, hi: f32| if v < lo { lo - v } else if v > hi { v - hi } else { 0.0 };
+                            let d = off(b.w, inner.min_w, inner.max_w).max(off(b.h, inner.min_h, inner.max_h));
+                            worst = worst.max(d);
+                            if d > 0.01 && bad.len() < 8 {
+                                bad.push(format!(
+                                    "{wk:?} x {hk:?}, limits w {wl:?} h {hl:?}, ratio {ratio:?}, offered {ow} x {oh}: content offered {inner:?}, laid out {content:?}, box {b:?}"
+                                ));
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+    // R-o-close-13, named: a `Fixed(250)` height whose 16 / 9 width a
+    // `max-width: 300px` cuts. The box pulls the height back to 168.75 to keep
+    // the ratio; before T100.33 the offer kept it at the `Fixed` 250.
+    let s = styled(Patch::new().height(Length::Fixed(250.0)).max_width(300.0).aspect_ratio(16.0 / 9.0));
+    let inner = within_own_size(offer(800.0, 800.0), &s);
+    let b = resolve_self(offer(800.0, 800.0), &s, inner.clamp(Size { w: 0.0, h: 0.0 }));
+    println!("Fixed(250) height, max-width 300, 16 / 9, offered 800 x 800: content offered {inner:?}, box {b:?}");
+    assert_eq!((inner.max_w, inner.max_h), (300.0, 168.75), "R-o-close-13: the offer kept the Fixed height its box gave up");
+    assert_eq!(b, Size { w: 300.0, h: 168.75 }, "R-o-close-13: the box");
+    println!(
+        "{n} (style, offer, content) cases, {fixed_axes} tight offered axes; largest distance of a box outside its content's offer: {worst} px (bound 0.01)"
+    );
+    assert!(fixed_axes > 0, "setup: no case fixed an axis, so `equals the offer` was never asked");
+    assert!(worst <= 0.01, "the box left its content's offer by {worst} px:\n{}", bad.join("\n"));
+}
+
 /// **A label with a `max-width` wraps at its limit**, not at its offer:
 /// `Label`'s `text_room` read only a `Fixed` width, so the text was
 /// measured 500 px wide, one line, and the box clipped it at 100.

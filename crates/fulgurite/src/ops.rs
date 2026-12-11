@@ -1083,6 +1083,9 @@ fn axis_set(l: Length, lo: f32, hi: f32, offered: f32) -> bool {
 pub fn limited_offer(min_w: f32, max_w: f32, min_h: f32, max_h: f32, style: &Style) -> Constraints {
     let (width, height, l) = (style.width, style.height, style.limits);
     let mut c = narrowed(Constraints { min_w, max_w, min_h, max_h }, &l);
+    // The limits alone, before a `Fixed` length made its axis tight: the
+    // range a followed axis may move in (R-o-close-13, below).
+    let n = c;
     if let Length::Fixed(v) = width {
         let w = c.clamp(Size { w: v, h: 0.0 }).w;
         c.min_w = w;
@@ -1097,12 +1100,17 @@ pub fn limited_offer(min_w: f32, max_w: f32, min_h: f32, max_h: f32, style: &Sty
         let (rw, rh) = (rw as f32, rh as f32);
         let (w_set, h_set) = (axis_set(width, c.min_w, c.max_w, max_w), axis_set(height, c.min_h, c.max_h, max_h));
         // As `limited_box` resolves it: when a limit cuts the derived axis,
-        // the decided one follows it, so the content is offered the box.
+        // the decided one follows it, so the content is offered the box. It
+        // follows inside its limits, not inside the tight range a `Fixed`
+        // length gave it above: the box moves a `Fixed` axis too, and before
+        // M100/T100.33 (R-o-close-13) the offer kept `height: 250px` under a
+        // `max-width` that cut its 16 / 9 width to 300 while the box took
+        // 168.75.
         if w_set && !h_set {
             let want = c.max_w * rh / rw;
             let h = crate::num::clamp(want, c.min_h, c.max_h);
             if h != want {
-                let w = crate::num::clamp(h * rw / rh, c.min_w, c.max_w);
+                let w = crate::num::clamp(h * rw / rh, n.min_w, n.max_w);
                 c.min_w = w;
                 c.max_w = w;
             }
@@ -1112,7 +1120,7 @@ pub fn limited_offer(min_w: f32, max_w: f32, min_h: f32, max_h: f32, style: &Sty
             let want = c.max_h * rw / rh;
             let w = crate::num::clamp(want, c.min_w, c.max_w);
             if w != want {
-                let h = crate::num::clamp(w * rh / rw, c.min_h, c.max_h);
+                let h = crate::num::clamp(w * rh / rw, n.min_h, n.max_h);
                 c.min_h = h;
                 c.max_h = h;
             }
