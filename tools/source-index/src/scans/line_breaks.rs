@@ -384,7 +384,10 @@ fn found<'a>(ix: &'a Index, set: &BTreeSet<char>) -> Vec<(&'a crate::File, Vec<S
 
 /// Every file's sites outside the widgets crate ([`Searches`]), and per
 /// crate the sites and the literals set aside.
-fn searched<'a>(ix: &'a Index, set: &BTreeSet<char>) -> (Vec<(&'a crate::File, Vec<Site>)>, std::collections::BTreeMap<String, (usize, usize)>) {
+/// Per crate: (sites, literals set aside).
+type PerCrate = std::collections::BTreeMap<String, (usize, usize)>;
+
+fn searched<'a>(ix: &'a Index, set: &BTreeSet<char>) -> (Vec<(&'a crate::File, Vec<Site>)>, PerCrate) {
     let mut all = Vec::new();
     let mut per = std::collections::BTreeMap::new();
     for f in &ix.files {

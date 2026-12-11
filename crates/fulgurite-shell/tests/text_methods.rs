@@ -97,7 +97,6 @@ fn case(method: &str, sep: &str, field: &str) -> (String, Option<String>) {
         "input.compose" => call(method, json!({ "text": text, "commit": true })),
         _ => call(method, json!({ "text": text })),
     };
-    drop(live);
     let err = r.get("error").map(|e| e["code"].clone());
     let (value, submitted, enters, focus) = {
         let app = &mut s.host.app;
