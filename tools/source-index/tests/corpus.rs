@@ -56,8 +56,6 @@ const KNOWN: &[(&str, &str, &str)] = &[
     ("diagnostic_lines", "region.cfg_any_test", "R-o-gates-3"),
     ("diagnostic_lines", "region.cfg_not_test", "R-o-gates-3"),
     ("diagnostic_lines", "region.out_of_line_mod", "R-o-gates-3"),
-    ("frame_take", "take.drain_collect_path", "R-o-gates-2"),
-    ("frame_take", "take.reassign", "R-o-gates-2"),
     ("line_breaks", "literal.byte", "R-o-gates-4"),
     ("line_breaks", "literal.byte_string", "R-o-gates-4"),
     ("line_breaks", "region.cfg_any_test", "R-o-gates-3"),

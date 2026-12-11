@@ -217,6 +217,14 @@ impl<'ast> Visit<'ast> for Body<'_> {
 
     fn visit_expr_assign(&mut self, a: &'ast syn::ExprAssign) {
         let at = a.eq_token.span.start();
+        // A reassignment of a buffer place that nothing took first drops
+        // the kept allocation (`self.pending = Vec::new();`): a take that
+        // nothing can put back (M100/T100.13, R-o-gates-2). After a take of
+        // the same place it is the put-back, judged below.
+        let place = norm(&a.left);
+        if self.buffer_place(&a.left) && !self.takes.iter().any(|t| t.place == place) {
+            self.take(a.eq_token.span, &a.left, "reassignment", false);
+        }
         // Any value assigned to the place, recorded for the count; only a
         // binding the take produced is a put-back.
         self.put.insert((norm(&a.left), String::from("<any value>"), at.line, at.column));
@@ -299,14 +307,29 @@ impl<'ast> Visit<'ast> for Body<'_> {
             self.take(m.method.span(), recv, "split_off", false);
         }
         if name == "collect" {
-            // Down the chain to a `drain` on a buffer place.
+            // Down the chain to a `drain` on a buffer place, called as a
+            // method or by path (`Vec::drain(&mut self.x, ..)`, the
+            // receiver its first argument; M100/T100.13, R-o-gates-2).
             let mut r = recv;
-            while let syn::Expr::MethodCall(inner) = strip(r) {
-                if inner.method == "drain" && self.buffer_place(&inner.receiver) {
-                    self.take(inner.method.span(), &inner.receiver, "drain(..).collect()", false);
-                    break;
+            loop {
+                match strip(r) {
+                    syn::Expr::MethodCall(inner) => {
+                        if inner.method == "drain" && self.buffer_place(&inner.receiver) {
+                            self.take(inner.method.span(), &inner.receiver, "drain(..).collect()", false);
+                            break;
+                        }
+                        r = &inner.receiver;
+                    }
+                    syn::Expr::Call(c) => {
+                        if let (syn::Expr::Path(p), Some(first)) = (&*c.func, c.args.first()) {
+                            if crate::last_segment(&p.path).as_deref() == Some("drain") && self.buffer_place(first) {
+                                self.take(c.func.span(), first, "drain(..).collect()", false);
+                            }
+                        }
+                        break;
+                    }
+                    _ => break,
                 }
-                r = &inner.receiver;
             }
         }
         for (i, a) in m.args.iter().enumerate() {

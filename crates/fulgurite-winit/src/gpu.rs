@@ -304,6 +304,7 @@ impl Backend for GpuBackend {
     /// `ui.screenshot` reported "does not render" on every GPU window.
     fn frame_rgba(&mut self) -> Option<(u32, u32, &[u8])> {
         let (w, h) = self.gpu.size();
+        // take: a screenshot is read back when one is asked for, not on a frame
         self.shot = self.gpu.read_rgba();
         // A failed map hands back nothing: "not checkable", never a
         // short buffer a reader would index past.

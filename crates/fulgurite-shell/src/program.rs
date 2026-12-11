@@ -1647,6 +1647,7 @@ impl<A: App, I: Invalidation, R: Retention> Program<A, I, R> {
     /// port because this was called. The window reads the variable, alone
     /// (M48/T48.11); an application does not.
     pub fn agent(mut self, addr: impl Into<String>) -> Self {
+        // take: a builder's setting, before any frame
         self.agent = Some(addr.into());
         self
     }

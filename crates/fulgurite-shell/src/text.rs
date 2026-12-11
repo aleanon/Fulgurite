@@ -2556,12 +2556,14 @@ impl ShapeScratch {
             self.layout = Layout::new(CoordinateSystem::PositiveYDown);
         }
         if self.placed.capacity() > Self::KEEP_GLYPHS {
+            // take: past `KEEP_GLYPHS` the buffer is given back on purpose (a peak is not kept)
             self.placed = Vec::new();
         }
         // The shaper's run under `Shaping::Complex`: the same per-glyph
         // and per-cluster records, kept the same way.
         #[cfg(feature = "shaping")]
         if self.shaped.run.glyphs.capacity().max(self.shaped.run.clusters.capacity()) > Self::KEEP_GLYPHS {
+            // take: past `KEEP_GLYPHS` the run is given back on purpose (a peak is not kept)
             self.shaped.run = fulgurite_text::ShapedRun::new();
         }
     }
@@ -2690,6 +2692,7 @@ impl FontMetrics {
     pub fn set_stack(&mut self, stack: FontStack) {
         self.stack = stack;
         self.generation = next_generation();
+        // take: a new stack makes the shaping scratch stale; a configuration call, not a frame
         self.scratch = ShapeScratch::new();
     }
 

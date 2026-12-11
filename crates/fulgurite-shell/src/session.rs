@@ -1002,12 +1002,14 @@ impl<A: App + 'static, P: RecoverPolicy, I: Invalidation, R: Retention> Local<A,
     /// Record what a restore could not keep, for
     /// [`Session::take_restore_log`].
     pub fn note_restore(&mut self, log: String) {
+        // take: the restore log is replaced once per swap
         self.restore_log = log;
     }
 
     /// Keep the previous build's work in flight for
     /// [`Session::start_carried`] (M91/T91.40).
     pub fn carry(&mut self, in_flight: Vec<fulgurite::deferred::Descriptor>) {
+        // take: the carried work is handed over once per swap
         self.carried = in_flight;
     }
 

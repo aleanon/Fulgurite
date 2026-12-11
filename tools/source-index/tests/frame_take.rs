@@ -24,8 +24,14 @@
 //!   import (`File::resolve`), or `.take()` on an `Option` of a buffer;
 //! - `mem::swap` of it with anything that is not another buffer place (two
 //!   kept buffers exchanged is double-buffering, and frees nothing);
-//! - `.drain(<any range>)` on it whose chain ends in a `collect`, or
-//!   `.split_off(..)` on it (both allocate whatever happens after);
+//! - `.drain(<any range>)` on it whose chain ends in a `collect`, called
+//!   as a method or by path (`Vec::drain(&mut self.f, ..).collect()`,
+//!   M100/T100.13), or `.split_off(..)` on it (both allocate whatever
+//!   happens after);
+//! - a **reassignment** of it (`self.pending = Vec::new();`) with no take
+//!   of the same place before it in the function: the kept allocation is
+//!   dropped, and nothing can put it back (M100/T100.13, R-o-gates-2; a
+//!   reassignment after a take is that take's put-back, judged below);
 //! - and `&mut` it handed to a **workspace** function that takes its
 //!   parameter, judged by scanning that callee's body, transitively: an
 //!   `_into` function that clears and refills is in-place reuse, not a take.
@@ -34,7 +40,7 @@
 //! the local it was swapped with) is put back into the same place in that
 //! function (`place = v`, or swapped or replaced back); **a fresh value put
 //! back (`self.pending = Vec::new()`) is not the binding, and fails**. A
-//! drain-collect and a `split_off` pass only with a reason. Any take may
+//! drain-collect, a `split_off` and a reassignment pass only with a reason. Any take may
 //! carry `// take: <reason>` on its line or the two above, saying why it
 //! keeps no buffer a frame reuses.
 //!
@@ -43,8 +49,9 @@
 //! (`Vec::truncate` frees nothing; `shrink_to_fit` frees, and is not a
 //! take), a callee reached through a trait object or a function pointer,
 //! and what a callee does to capacity beyond these shapes. The behaviour
-//! is `crates/fulgurite-shell/tests/alloc_gate.rs`: one arm per event kind
-//! and per host entry, at zero allocations and frees in steady state.
+//! is `crates/fulgurite-shell/tests/alloc_gate.rs`, and it stays the
+//! backstop (M100's Q2): one arm per event kind and per host entry, at
+//! zero allocations and frees in steady state.
 
 use fulgurite_source_index::{scans, workspace_root};
 

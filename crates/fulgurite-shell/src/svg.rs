@@ -453,6 +453,7 @@ impl Renderer for Svg {
         }
         self.clips = 0;
 
+        // take: the document is the export's output, built whole once per render
         self.out = format!(
             r#"<svg xmlns="http://www.w3.org/2000/svg" width="{width}" height="{height}" viewBox="0 0 {width} {height}"><defs>{}</defs>{body}</svg>"#,
             self.defs

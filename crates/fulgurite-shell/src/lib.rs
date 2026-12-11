@@ -1006,6 +1006,7 @@ impl<A: App, R: Retention, I: Invalidation> Host<A, R, I> {
             Err(payload) => {
                 let report = recover::report(&*payload, self.source_root);
                 self.recover_from_panic();
+                // take: a caught panic's report replaces the last one; a panic, not a frame
                 self.failure = Some(report);
                 None
             }
@@ -1028,6 +1029,7 @@ impl<A: App, R: Retention, I: Invalidation> Host<A, R, I> {
         // kept across the swap, or the frames after a retry would paint
         // every fill as nothing.
         let fills = core::mem::take(&mut self.list.fills);
+        // take: the panic screen replaces the list whole (its fills put back below); once per caught panic
         self.list = list;
         self.list.fills = fills;
         self.repaint_all();
@@ -1063,6 +1065,7 @@ impl<A: App, R: Retention, I: Invalidation> Host<A, R, I> {
     /// only this, did not.
     #[cfg(panic = "unwind")]
     pub fn retry(&mut self) {
+        // take: a retry drops the report; an explicit request, not a frame
         self.failure = None;
         while self.driver.queue.pop().is_some() {}
         if let Some(m) = self.held_mods.take() {

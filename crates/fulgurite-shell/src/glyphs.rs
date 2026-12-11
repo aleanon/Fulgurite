@@ -124,6 +124,7 @@ impl GlyphCache {
     /// emptied, and sized again on its next use (M92/T92.71).
     pub(crate) fn set_capacity(&mut self, entries: usize, bytes: usize) {
         self.cap = (entries.max(1), bytes.max(1));
+        // take: a capacity change is a configuration call, not a frame: the arena is sized again on its next use
         self.arena = Vec::new();
         self.index = std::collections::HashMap::with_hasher(GlyphHash);
     }

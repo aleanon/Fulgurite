@@ -1881,6 +1881,7 @@ impl Canvas {
     /// from no fonts object.
     pub fn set_painter(&mut self, paint: Option<Box<dyn TextPaint + Send + Sync>>) {
         self.paint = paint;
+        // take: a new painter makes every kept run stale; a configuration call, not a frame
         self.text = TextState::default();
     }
 
@@ -1959,6 +1960,7 @@ impl Canvas {
         self.text.kept.resized();
         let cap = self.pixels.capacity();
         if n > cap || n < cap / 2 {
+            // take: past the kept capacity, or under half of it, the buffer is sized again on purpose
             self.pixels = Vec::new();
             self.pixels.reserve_exact(n);
         } else {

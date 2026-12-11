@@ -91,6 +91,7 @@ impl Tray {
             let m = model.clone();
             h.update(move |item| item.model = m);
         }
+        // take: the application's new menu replaces the old one; not per frame
         self.model = model;
         true
     }
