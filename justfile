@@ -430,8 +430,9 @@ fonts:
     # M81/T81.7: the phase probe (K81d), where phases occur, and the pinned
     # bearing-fraction offset T81.8 flips.
     cargo test -q -p fulgurite-shell --features fonts,shaping --test subpixel_phase
-    # M81/T81.5: caret, selection and hit test over bidi runs.
-    cargo test -q -p fulgurite-shell --features fonts,shaping --test bidi_caret --test bidi_wrap_carets
+    # M81/T81.5: caret, selection and hit test over bidi runs; M100/T100.29:
+    # a rich paragraph's words, placed left to right (a documented limit).
+    cargo test -q -p fulgurite-shell --features fonts,shaping --test bidi_caret --test bidi_wrap_carets --test rich_word_order
     # M81/T81.4: `Program::shaping` through `Local` and an `Offscreen`, the
     # audit and the scale drag under `Complex`, and the showcase's `--demo`
     # following its program's mode.

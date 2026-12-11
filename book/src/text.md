@@ -413,6 +413,16 @@ direction in the host and reversing rows is a milestone of its own,
 queued and not started; `docs/plan-goal-fixes-d06e7bec.md` §5 records
 it.
 
+**"Each run" includes one word of a `RichText` or a `Markdown`**
+(M100/T100.29). Those two place a paragraph word by word, and each word
+is a run: it is shaped right to left inside itself, and the words are
+placed left to right in source order. A Hebrew sentence in either widget
+puts its first word leftmost, where its reader looks for the last; a
+`Label` or a `TextArea`, which shape a line whole, do not. The word order
+belongs to the same direction milestone, and
+`crates/fulgurite-shell/tests/rich_word_order.rs` holds today's order so
+that building it changes this paragraph in the same commit.
+
 ## What you inherit and what you do not
 
 `TextInput` and `TextArea` own selection, IME composition and clipboard

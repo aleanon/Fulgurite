@@ -1759,7 +1759,10 @@ The years go to:
   tinted one rect per visually contiguous span
   (`TextInput`, `TextArea`, `Selectable`; `docs/results-text.md`
   M81/T81.5). Visual caret movement stays **deferred** (Left/Right are
-  logical), as does bidi word order in `RichText`.
+  logical), as does bidi word order in `RichText` and `Markdown`
+  (*M100/T100.29*, Q3 (a): **documented** in both widgets' rustdoc and
+  `book/src/text.md`, held by `crates/fulgurite-shell/tests/
+  rich_word_order.rs`, and routed to D13's direction milestone).
   *M81/T81.6:* M81a is assembled live: the showcase's `shaping` build
   and its `TextInput RTL` entry are driven under both strategies
   (`scripts/widget_drive.sh`'s `+shaping` legs, `docs/results-text.md`

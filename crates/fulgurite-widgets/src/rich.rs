@@ -127,6 +127,17 @@ type PlacedUnder = (u32, u32, u32, u32, u32, u32);
 /// `Label`'s is; until then it wrapped at its offer and its box cut the
 /// line. The paragraph's height follows from that width.
 ///
+/// **It places its words left to right, whatever their direction**
+/// (M100/T100.29, R-o-widgets-text-3, Q3 (a)). Each word is shaped right
+/// to left inside itself, but the words of a right-to-left sentence are
+/// placed in source order from the left edge, so a Hebrew or Arabic
+/// sentence's first word is leftmost. A line is not reordered by its
+/// paragraph's level, and carets and hits follow the same order. That is a
+/// documented limit: the word order is the direction and translation
+/// milestone's (M92's D13), and `crates/fulgurite-shell/tests/
+/// rich_word_order.rs` asserts today's order, so building it turns that
+/// test red and this paragraph moves with it.
+///
 /// Its three per-word stores are `Vec`s sized when the text is parsed and
 /// never on a layout — this module's header, "What it costs".
 #[derive(Default)]
@@ -983,7 +994,10 @@ impl Default for MarkdownTheme {
 /// tree is not reachable from it at all.
 ///
 /// Its paragraph is a [`RichText`]'s, so it **wraps at its own box** —
-/// a `Fixed` width or a `max-width`, not the offer (M100/T100.2).
+/// a `Fixed` width or a `max-width`, not the offer (M100/T100.2) — and
+/// **places its words left to right whatever their direction**: a
+/// right-to-left sentence's first word is leftmost, the limit
+/// [`RichText`]'s rustdoc records (M100/T100.29).
 ///
 /// # Images — M87/T87.4
 ///
