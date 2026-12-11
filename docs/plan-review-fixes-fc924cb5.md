@@ -2327,7 +2327,7 @@ member with the cap it counts against (Q9).
 | R-o-shell-3 | S3 | T100.20 | fixed | `27ab20ae`: `StrokedRect` and `Line` are ground where they ink, `ground_at` exhaustive by variant; border and line 21.00 against the page -> 1.00 against black (canvas black); the arms removed with a wildcard: red; catalogue 2,004/35 -> 2,003/36 measured/unmeasured, 0 below |
 | R-o-platform-1 | S3 | T100.7 | fixed | `d9757653`: `Event::Menu` carries its menu, the hook's only call checks that menu's mask; `menu_source.rs` id 1 from a masked tray ran -> refused, the wrong-mask cases green; `tray-drive` (e) `[0]` |
 | R-o-platform-2 | S3 | T100.31 | fixed | `6a7fe947`: `Composition::Preedit` carries the cursor; `composition_of` keeps it; TextInput and TextArea caret 56 -> 8, 24, 56 at cursors 0, 3, 9; `input.compose` takes `cursor`; the stamp follows the type |
-| R-o-platform-3 | S3 | T100.34 | open | read only; an open or device loss overwrites the swap's shader count |
+| R-o-platform-3 | S3 | T100.34 | fixed | `d48c1b9e`: `hot::Refusals` keeps the swap's record apart from the installs' count, private fields; (a) WARNED read RESET after an open, (b) RESET read WARNED -> both stay; plant `reload-bar-install-writes-swap` does not compile |
 | R-o-platform-4 | S4 | T100.35 | open | read only; an AT action always presents and is never timed |
 | R-o-platform-5 | S4 | T100.38 | open | read only; the tray manifest says a passing gate is red |
 | R-o-gpu-1 | S3 | T100.22 | fixed | `42a84423`: the search stops at `2 * side + 5` widths and each pass is clamped to its capture; sigma 1e6 8,140,527 pairs -> 0 (bound 11,535), reach 939,987 -> 319 over a 320 px capture; the 1e9 sweep case restored, 0 apart; K100.22 holds |
