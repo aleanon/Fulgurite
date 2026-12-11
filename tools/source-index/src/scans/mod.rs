@@ -119,6 +119,28 @@ impl Target {
     }
 }
 
+/// **The reason a `marker` comment gives the site at line `at`** (1-based):
+/// the nearest line holding `marker` with a non-empty reason after it, on
+/// the site's own line or in the `window` lines above, **provided no other
+/// site of the same scan in the file lies between them** (`sites`, their
+/// lines). A reason binds to the next site only (M100/T100.14): a window
+/// alone let one site's `// stderr:` excuse a second print below it.
+pub fn reason_above(lines: &[&str], at: usize, marker: &str, window: usize, sites: &[usize]) -> Option<String> {
+    let lo = at.saturating_sub(window).max(1);
+    for r in (lo..=at).rev() {
+        let Some(reason) = lines.get(r - 1).and_then(|l| l.split_once(marker)).map(|(_, r)| r.trim().to_owned()) else { continue };
+        if reason.is_empty() {
+            return None;
+        }
+        // A site on the reason's line, or between it and this one, owns it.
+        if sites.iter().any(|&s| r <= s && s < at) {
+            return None;
+        }
+        return Some(reason);
+    }
+    None
+}
+
 /// A site a scan reports.
 #[derive(Clone, Debug)]
 pub struct Site {

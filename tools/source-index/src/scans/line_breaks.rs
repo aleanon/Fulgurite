@@ -88,8 +88,12 @@ impl Sites<'_> {
     }
 }
 
+/// Test code, by the index's one reading (M100/T100.14, R-o-gates-3): a
+/// substring match for `test` read `cfg(not(test))`, `cfg(any(.., test))`
+/// and `feature = "test-hooks"` as test code, and `#[test]` as not, until
+/// then.
 fn is_test(attrs: &[syn::Attribute]) -> bool {
-    attrs.iter().any(|a| a.path().is_ident("cfg") && quote::ToTokens::to_token_stream(&a.meta).to_string().contains("test"))
+    crate::only_under_test(attrs)
 }
 
 impl<'ast> Visit<'ast> for Sites<'_> {
@@ -372,7 +376,7 @@ pub fn scan() -> Scan {
 /// Every file's sites, for the characters in `set`.
 fn found<'a>(ix: &'a Index, set: &BTreeSet<char>) -> Vec<(&'a crate::File, Vec<Site>)> {
     let mut all = Vec::new();
-    for f in &ix.files {
+    for f in ix.files.iter().filter(|f| !crate::file_only_under_test(f)) {
         let mut v = Sites { set, fns: Vec::new(), out: Vec::new() };
         v.visit_file(&f.ast);
         if !v.out.is_empty() {
@@ -390,7 +394,7 @@ type PerCrate = std::collections::BTreeMap<String, (usize, usize)>;
 fn searched<'a>(ix: &'a Index, set: &BTreeSet<char>) -> (Vec<(&'a crate::File, Vec<Site>)>, PerCrate) {
     let mut all = Vec::new();
     let mut per = std::collections::BTreeMap::new();
-    for f in &ix.files {
+    for f in ix.files.iter().filter(|f| !crate::file_only_under_test(f)) {
         let predicate = f.path == PREDICATE_FILE;
         let mut v = Searches { set, fns: Vec::new(), out: Vec::new(), seen: BTreeSet::new(), all: BTreeSet::new(), predicate };
         v.visit_file(&f.ast);

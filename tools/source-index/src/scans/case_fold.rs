@@ -52,7 +52,8 @@ pub fn every_case_fold_in_the_widgets_is_the_shared_one_or_says_why(root: &std::
         }
         let text = std::fs::read_to_string(root.join(&c.file)).expect("read");
         let lines: Vec<&str> = text.lines().collect();
-        let reason = lines[c.line.saturating_sub(5)..c.line].iter().find_map(|l| l.split_once("// fold:").map(|(_, r)| r.trim().to_owned()));
+        let others: Vec<usize> = sites.iter().filter(|d| d.file == c.file).map(|d| d.line).collect();
+        let reason = super::reason_above(&lines, c.line, "// fold:", 4, &others);
         match reason {
             Some(r) if !r.is_empty() => println!("site: {what}: {r}"),
             _ => bad.push(format!("{what}: a case fold that is not `same_fold`, with no `// fold:` reason in the four lines above it")),

@@ -33,7 +33,10 @@
 //!   ([`FnDef::idents`]);
 //! - the `cfg` that holds for a whole file ([`File::cfg`]): its own inner
 //!   `#![cfg]`, and the `cfg` of an out-of-line `mod x;` that names it
-//!   (`#[cfg(test)] mod tests;` makes `tests.rs` test code), M100/T100.11.
+//!   (`#[cfg(test)] mod tests;` makes `tests.rs` test code), M100/T100.11;
+//! - **one reading of "test code"** for every scan, [`only_under_test`]:
+//!   a `cfg` predicate evaluated, not searched for the word `test`
+//!   (M100/T100.14).
 //!
 //! # The scans
 //!
@@ -498,6 +501,101 @@ impl Index {
         }
         out
     }
+}
+
+/// A `cfg` predicate, as [`only_under_test`] evaluates it.
+#[derive(Debug)]
+enum Pred {
+    /// An atom: `test`, `unix`, `feature = "hot"`, by its text.
+    Atom(String),
+    All(Vec<Pred>),
+    Any(Vec<Pred>),
+    Not(Box<Pred>),
+}
+
+fn pred_of(m: &syn::Meta) -> Option<Pred> {
+    match m {
+        syn::Meta::Path(p) => Some(Pred::Atom(p.to_token_stream().to_string())),
+        syn::Meta::NameValue(nv) => Some(Pred::Atom(nv.to_token_stream().to_string())),
+        syn::Meta::List(l) => {
+            let args = l.parse_args_with(Punctuated::<syn::Meta, syn::Token![,]>::parse_terminated).ok()?;
+            let mut v = Vec::new();
+            for a in &args {
+                v.push(pred_of(a)?);
+            }
+            if l.path.is_ident("all") {
+                Some(Pred::All(v))
+            } else if l.path.is_ident("any") {
+                Some(Pred::Any(v))
+            } else if l.path.is_ident("not") && v.len() == 1 {
+                Some(Pred::Not(Box::new(v.pop()?)))
+            } else {
+                None
+            }
+        }
+    }
+}
+
+impl Pred {
+    fn atoms(&self, out: &mut BTreeSet<String>) {
+        match self {
+            Pred::Atom(a) => {
+                out.insert(a.clone());
+            }
+            Pred::All(v) | Pred::Any(v) => v.iter().for_each(|p| p.atoms(out)),
+            Pred::Not(p) => p.atoms(out),
+        }
+    }
+
+    fn eval(&self, on: &BTreeSet<String>) -> bool {
+        match self {
+            Pred::Atom(a) => on.contains(a),
+            Pred::All(v) => v.iter().all(|p| p.eval(on)),
+            Pred::Any(v) => v.iter().any(|p| p.eval(on)),
+            Pred::Not(p) => !p.eval(on),
+        }
+    }
+}
+
+/// **Whether code under `attrs` is compiled only under test** — the one
+/// reading of "test code" every scan asks (M100/T100.14, R-o-gates-3).
+///
+/// `#[test]` is test code. Otherwise the item's `cfg` attributes are one
+/// conjunction, and it is test code when that predicate is false with
+/// `test` false **for every assignment of its other atoms**: so `test`,
+/// `all(test, ..)` and `not(not(test))` are test code, and `not(test)`,
+/// `any(feature = "hot", test)`, `feature = "test-hooks"` and an item with
+/// no `cfg` are not. A predicate it cannot parse (an unknown operator) is
+/// not test code, so the scan still reads what it holds. Past 16 other
+/// atoms it answers by the same rule over the first 16 alone.
+pub fn only_under_test(attrs: &[syn::Attribute]) -> bool {
+    if attrs.iter().any(|a| a.path().is_ident("test")) {
+        return true;
+    }
+    let mut parts = Vec::new();
+    for a in attrs.iter().filter(|a| a.path().is_ident("cfg")) {
+        let Ok(m) = a.parse_args::<syn::Meta>() else { return false };
+        let Some(p) = pred_of(&m) else { return false };
+        parts.push(p);
+    }
+    if parts.is_empty() {
+        return false;
+    }
+    let pred = Pred::All(parts);
+    let mut atoms = BTreeSet::new();
+    pred.atoms(&mut atoms);
+    atoms.remove("test");
+    let atoms: Vec<String> = atoms.into_iter().take(16).collect();
+    (0u32..1 << atoms.len()).all(|bits| {
+        let on: BTreeSet<String> = atoms.iter().enumerate().filter(|(i, _)| bits & (1 << i) != 0).map(|(_, a)| a.clone()).collect();
+        !pred.eval(&on)
+    })
+}
+
+/// Whether the whole of file `f` is test code ([`File::cfg`], read by
+/// [`only_under_test`]).
+pub fn file_only_under_test(f: &File) -> bool {
+    only_under_test(&f.cfg)
 }
 
 /// A field access's member as [`StructDef::fields`] names it: an

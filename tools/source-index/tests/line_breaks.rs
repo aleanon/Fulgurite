@@ -9,7 +9,10 @@
 //! the measurer lays out: U+2028 reached single-line fields that way.
 //!
 //! So here a **site** is any literal in `crates/fulgurite-widgets/src`,
-//! outside `#[cfg(test)]` modules, that is or holds an `ends_line`
+//! outside test code (the index's one reading, `only_under_test`: a
+//! `#[test]`, a `cfg` false whenever `test` is, or a file only a test `mod
+//! x;` names; a substring match for `test` read `cfg(not(test))` and
+//! `feature = "test-hooks"` as test code until M100/T100.14), that is or holds an `ends_line`
 //! character (the set read from the predicate's own body, not listed): a
 //! char literal or a string literal, in an expression, a pattern or a
 //! macro's tokens, whatever method it is handed to (`split`, `find`,

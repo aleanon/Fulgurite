@@ -394,7 +394,10 @@ fn read(ix: &Index, ty: &Types, f: &FnDef, lines: &[String]) -> Read {
         }
     }
     b.visit_block(&f.block);
-    let reasoned = |ln: usize| (ln.saturating_sub(3)..ln).any(|k| lines.get(k).is_some_and(|l| l.split_once("// take:").is_some_and(|(_, r)| !r.trim().is_empty())));
+    // A reason binds to the next take only (M100/T100.14's sibling).
+    let text: Vec<&str> = lines.iter().map(String::as_str).collect();
+    let at: Vec<usize> = b.takes.iter().map(|t| t.line).collect();
+    let reasoned = |ln: usize| super::reason_above(&text, ln, "// take:", 2, &at).is_some();
     let takes = b
         .takes
         .iter()

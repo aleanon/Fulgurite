@@ -144,3 +144,28 @@ fn the_workspace_parses_and_its_families_are_found() {
     assert!(nodes > 60, "setup: only {nodes} `impl Node` found");
     assert!(fns > 3000 && calls > 20000, "setup: {fns} functions and {calls} calls -- the walk is blind");
 }
+
+/// The one reading of "test code" (M100/T100.14, R-o-gates-3), both ways:
+/// each predicate R9 found read wrong, and its neighbours read right.
+#[test]
+fn only_under_test_evaluates_the_predicate() {
+    let cases: &[(&str, bool)] = &[
+        ("#[cfg(test)]", true),
+        ("#[test]", true),
+        ("#[cfg(all(test, feature = \"hot\"))]", true),
+        ("#[cfg(not(not(test)))]", true),
+        ("#[cfg(unix)] #[cfg(test)]", true),
+        ("#[cfg(not(test))]", false),
+        ("#[cfg(any(feature = \"hot\", test))]", false),
+        ("#[cfg(feature = \"test-hooks\")]", false),
+        ("#[cfg(unix)]", false),
+        ("#[allow(dead_code)]", false),
+        ("", false),
+    ];
+    for (attrs, want) in cases {
+        let f: syn::ItemFn = syn::parse_str(&format!("{attrs} fn f() {{}}")).expect("parse");
+        let got = fulgurite_source_index::only_under_test(&f.attrs);
+        println!("only_under_test({attrs}) = {got}");
+        assert_eq!(got, *want, "{attrs}");
+    }
+}

@@ -7,7 +7,6 @@ use std::path::Path;
 
 use super::{Role, Scan, Site, Target};
 use crate::{line, macro_exprs, CallKind, Index};
-use proc_macro2::{TokenStream, TokenTree};
 use syn::spanned::Spanned;
 use syn::visit::Visit;
 
@@ -16,19 +15,11 @@ const EXCLUDED: [&str; 1] = ["crates/fulgurite-shell/src/profile.rs"];
 const PRINTS: [&str; 5] = ["eprintln", "eprint", "println", "print", "dbg"];
 const HANDLES: [&str; 2] = ["stderr", "stdout"];
 
-/// Whether `attrs` hold a `cfg` naming the `test` predicate: the ident
-/// `test`, not a string such as `"test-hooks"`.
+/// Test code, by the index's one reading (M100/T100.14, R-o-gates-3): an
+/// identifier search for `test` read `cfg(not(test))` and
+/// `cfg(any(feature = "hot", test))` as test code until then.
 fn is_test(attrs: &[syn::Attribute]) -> bool {
-    fn names_test(ts: TokenStream) -> bool {
-        ts.into_iter().any(|t| match t {
-            TokenTree::Ident(i) => i == "test",
-            TokenTree::Group(g) => names_test(g.stream()),
-            _ => false,
-        })
-    }
-    attrs.iter().any(|a| {
-        (a.path().is_ident("cfg") && names_test(quote::ToTokens::to_token_stream(&a.meta))) || a.path().is_ident("test")
-    })
+    crate::only_under_test(attrs)
 }
 
 /// Print macros and the test-only line ranges of one file. Test code is
@@ -107,6 +98,10 @@ fn found(ix: &Index) -> (Vec<(String, usize, String)>, usize) {
     let calls: Vec<_> = ix.calls().into_iter().chain(ix.refs()).collect();
     for f in ix.files.iter().filter(|f| !EXCLUDED.contains(&f.path.as_str())) {
         let mut s = Sites { prints: Vec::new(), tests: Vec::new() };
+        if crate::file_only_under_test(f) {
+            // A file only a test `mod x;` names (`#[cfg(test)] mod tests;`).
+            s.tests.push((0, usize::MAX));
+        }
         s.visit_file(&f.ast);
         let calls = calls.iter().filter(|c| c.file == f.path && matches!(c.kind, CallKind::Path | CallKind::Ref) && HANDLES.contains(&c.callee.as_str()));
         let handles: Vec<(usize, String)> = calls.map(|c| (c.line, format!("{}()", c.path.join("::")))).collect();
@@ -136,11 +131,12 @@ pub fn every_print_in_the_window_and_shell_is_the_hook_or_says_why(root: &std::p
     for (file, at, what) in &sites {
         let text = std::fs::read_to_string(root.join(file)).expect("read");
         let lines: Vec<&str> = text.lines().collect();
-        let reason = lines[at.saturating_sub(5)..*at].iter().find_map(|l| l.split_once("// stderr:").map(|(_, r)| r.trim().to_owned()));
+        let others: Vec<usize> = sites.iter().filter(|(f, _, _)| f == file).map(|(_, l, _)| *l).collect();
+        let reason = super::reason_above(&lines, *at, "// stderr:", 4, &others);
         match reason {
             Some(r) if !r.is_empty() => println!("site: {file}:{at} `{what}`: {r}"),
             _ => bad.push(format!(
-                "{file}:{at} `{what}`: a print outside the program's diagnostic hook, with no `// stderr:` reason in the four lines above it"
+                "{file}:{at} `{what}`: a print outside the program's diagnostic hook, with no `// stderr:` reason in the four lines above it that binds to it (a reason binds to the next site only)"
             )),
         }
     }

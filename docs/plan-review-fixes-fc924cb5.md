@@ -1957,6 +1957,23 @@ member with the cap it counts against (Q9).
   - **The catalogue's deepest clip nesting is 1** (25 scopes in 486
     commands, `deep_clip.rs`), so R9's S3 stands.
 
+- **T100.14's reason binding is a fixture, not a corpus member, and
+  reaches three scans.** The corpus counts sites, and a reason is judged
+  after the count, so "a reason binds to the next site only" cannot be a
+  member of any role; it is `tests/diagnostic_lines.rs`'s
+  `a_reason_binds_to_the_next_print_only` over two fixtures
+  (`tests/fixtures/reasons/`, one reason above two prints refused at `:7`,
+  a reason each accepted). The window was the same in `case_fold` (four
+  lines) and `frame_take` (two), so the rule is one function,
+  `scans::reason_above`, called by all three; `line_breaks`' reason is per
+  function by design and is not one of them. No workspace site moved in
+  any of the three. The one reading of test code is
+  `fulgurite_source_index::only_under_test`, evaluated over every
+  assignment of the predicate's other atoms (`tests/index.rs` holds eleven
+  predicates both ways); a file only a test `mod x;` names is test code in
+  both scans (`file_only_under_test`), which the corpus's
+  `region.out_of_line_mod` shows.
+
 ## Appendix — every finding, its task and its status
 
 <!-- ledger:start -->
