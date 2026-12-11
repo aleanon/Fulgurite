@@ -212,7 +212,12 @@ three steps (`input.key` takes `mods: ["ctrl"]`); without them it is one `Backsp
 ending in `input.fill`'s `text` is typed as Enter, so it writes a
 multi-line value into a text area (M91/T91.87); a line ending is every
 character `fulgurite::text::ends_line` names (U+2028, U+2029, VT, FF and
-NEL too, `\r\n` once), and the read-back expects each as `\n` (M100/T100.8). It
+NEL too, `\r\n` once), and the read-back expects each as `\n` (M100/T100.8).
+`input.fill` refuses a line ending into a field that takes none (a
+single-line `TextInput`) **before anything is sent**; `input.type` types a
+line ending into a focused text area as Enter, and into anything else as
+a character, which a single-line field drops as `input.paste` does
+(M100/T100.9). It
 refuses rather than typing when the target is not
 where a click would land, because a fill that misses sends a run of
 backspaces to whatever *does* hold focus — destructive and silent. When

@@ -24,6 +24,28 @@ fn is_method_name(s: &str) -> bool {
 struct Routed {
     arms: BTreeSet<String>,
     compared: BTreeSet<String>,
+    /// The arms' names whose body reads a `text` parameter (M100/T100.9):
+    /// `.get("text")` or `["text"]`, on whatever it is called.
+    reads_text: BTreeSet<String>,
+}
+
+/// Whether a block reads a parameter named `text`.
+#[derive(Default)]
+struct ReadsText(bool);
+
+impl<'a> Visit<'a> for ReadsText {
+    fn visit_expr_method_call(&mut self, c: &'a syn::ExprMethodCall) {
+        if c.method == "get" && c.args.first().and_then(lit_str).as_deref() == Some("text") {
+            self.0 = true;
+        }
+        visit::visit_expr_method_call(self, c);
+    }
+    fn visit_expr_index(&mut self, e: &'a syn::ExprIndex) {
+        if lit_str(&e.index).as_deref() == Some("text") {
+            self.0 = true;
+        }
+        visit::visit_expr_index(self, e);
+    }
 }
 
 fn lit_str(e: &syn::Expr) -> Option<String> {
@@ -48,7 +70,16 @@ fn pat_strs(p: &syn::Pat, out: &mut BTreeSet<String>) {
 
 impl<'a> Visit<'a> for Routed {
     fn visit_arm(&mut self, arm: &'a syn::Arm) {
-        pat_strs(&arm.pat, &mut self.arms);
+        let mut names = BTreeSet::new();
+        pat_strs(&arm.pat, &mut names);
+        if !names.is_empty() {
+            let mut r = ReadsText::default();
+            r.visit_expr(&arm.body);
+            if r.0 {
+                self.reads_text.extend(names.iter().cloned());
+            }
+        }
+        self.arms.extend(names);
         visit::visit_arm(self, arm);
     }
     fn visit_expr_binary(&mut self, b: &'a syn::ExprBinary) {
@@ -87,6 +118,23 @@ fn table(ix: &Index) -> BTreeMap<String, String> {
     rows
 }
 
+/// `TEXT_METHODS`' names, read from the agent's source.
+fn text_marked(ix: &Index) -> BTreeSet<String> {
+    let file = ix.file(AGENT).expect("the agent's lib.rs is indexed");
+    let c = file
+        .ast
+        .items
+        .iter()
+        .find_map(|i| match i {
+            syn::Item::Const(c) if c.ident == "TEXT_METHODS" => Some(c),
+            _ => None,
+        })
+        .expect("setup: no `const TEXT_METHODS` in the agent's lib.rs");
+    let syn::Expr::Reference(r) = &*c.expr else { panic!("TEXT_METHODS is not `&[..]`") };
+    let syn::Expr::Array(a) = &*r.expr else { panic!("TEXT_METHODS is not `&[..]`") };
+    a.elems.iter().map(|e| lit_str(e).expect("a TEXT_METHODS entry is a string")).collect()
+}
+
 fn routed(ix: &Index, file: &str, names: &[&str]) -> Routed {
     let mut r = Routed::default();
     let mut found = Vec::new();
@@ -111,6 +159,19 @@ fn judge(ix: &Index) -> (Vec<String>, String) {
     all.extend(window.arms.iter().cloned());
     all.extend(window.compared.iter().cloned());
     let mut bad = Vec::new();
+    // M100/T100.9: a method that reads `text` carries the mark, and the
+    // mark names only methods that read it.
+    let marked = text_marked(ix);
+    let mut reads: BTreeSet<String> = agent.reads_text.clone();
+    reads.extend(window.reads_text.iter().cloned());
+    println!("methods: read a `text` parameter {reads:?}; marked TEXT_METHODS {marked:?}");
+    for m in reads.difference(&marked) {
+        bad.push(format!("`{m}` reads a `text` parameter and is not in TEXT_METHODS: a method that sends text must be marked, so the line-break matrix sends it every break"));
+    }
+    for m in marked.difference(&reads) {
+        bad.push(format!("`{m}` is in TEXT_METHODS and no router arm for it reads `text`"));
+    }
+    assert!(reads.len() >= 2, "setup: the scan found {} methods reading `text`: it is blind", reads.len());
     for m in &all {
         if !rows.contains_key(m) {
             bad.push(format!("`{m}` is routed and has no row in METHODS"));

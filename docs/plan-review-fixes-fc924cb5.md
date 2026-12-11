@@ -1908,6 +1908,24 @@ member with the cap it counts against (Q9).
   `#area` as "one\ntwo" with no error (they were dropped, "onetwo", and
   refused with -32602).
 
+- **T100.9's marker and matrix.** The marker is a second table,
+  `fulgurite_agent::TEXT_METHODS`, rather than a fifth `MethodClass`:
+  the class says whether a method changes state, which a recording reads,
+  and a text-carrying method is a `Step` as well. The scan found four
+  methods reading `text` (`input.compose`, `input.fill`, `input.paste`,
+  `input.type`), over the floor of two. The matrix (4 methods by 8
+  characters by 2 fields, 64 cases) found one more defect,
+  **R-o-close-10**: `input.type` dropped a break into a text area (6 of 8
+  separators). Its fix types a break as Enter into a focused multi-line
+  field only; into anything else a break stays a character, which a
+  single-line field drops as `input.paste` does. Refusing it there, as
+  `input.fill` now does, was tried and taken back: with nothing focused
+  it refused `session_replay_fails.rs`' recording of every C0 control,
+  which presses nothing, and a refusal is not what a keyboard does. The
+  plan's "paste's own rule bypassed" injection needed both of
+  `TextInput`'s filters lifted (`paste`'s `printable` and `inserted`'s
+  `line_breaks`): either one alone leaves the field dropping the break.
+
 ## Appendix — every finding, its task and its status
 
 <!-- ledger:start -->
@@ -1960,6 +1978,7 @@ member with the cap it counts against (Q9).
 | R-o-close-7 | S4 | T100.5 | fixed | `ab3134d9`: a step offered only where the divider moves; Workspace at 0.06 and 0.94 advertised -> not; 4 -> 0 failures |
 | R-o-close-8 | S4 | T100.2 | fixed | `9b1af39c`: the rect ends at the content box; `button_label_room.rs` 200 -> 186 |
 | R-o-close-9 | S4 | T100.8 | fixed | `222280c8`: a message breaks at every `ends_line` character (`recover::paragraphs`); `failure_screen.rs` 6 of 8 separators one line -> 0 |
+| R-o-close-10 | S3 | T100.9 | open | `input.type` types a break into a focused text area as Enter; `text_methods.rs` 6 of 8 separators dropped -> 0 |
 | R-o-critic-1 | S3 | T100.10 | open | past nine clips the canvas and `Band` drop a closed scope's sibling; 1,088 px against 64 (Q1) |
 <!-- ledger:end -->
 

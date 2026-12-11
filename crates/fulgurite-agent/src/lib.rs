@@ -502,6 +502,29 @@ fn fill_value(text: &str) -> String {
     out
 }
 
+/// **Whether the node at main-table index `i` takes a line break** —
+/// M100/T100.9 (R-o-agent-reload-macros-2): a multi-line text field, as it
+/// publishes itself (`MultilineTextInput`). A single-line field filters a
+/// break out of a value and takes an Enter as a submit, so a method that
+/// sends text refuses a break into any other node **before it posts
+/// anything**, which is `Host::paste_as_typing`'s rule (M94/T94.7).
+fn takes_breaks(ix: &Index<'_>, i: usize) -> bool {
+    ix.entries.iter().any(|e| e.idx == Some(i) && e.node.role() == accesskit::Role::MultilineTextInput)
+}
+
+/// The refusal [`takes_breaks`] answers no to, one sentence for every
+/// method that sends text.
+fn no_breaks(method: &str, at: Value) -> (i64, String, Value) {
+    (
+        INVALID_PARAMS,
+        format!(
+            "`{method}`'s `text` holds a line break, and the node it would reach takes none (a single-line \
+             field drops it and takes Enter as a submit); nothing was sent"
+        ),
+        json!({ "at": at }),
+    )
+}
+
 /// How many inputs the host lost between two readings of its drop
 /// count, or `None` from a host that cannot say.
 fn lost(before: Option<u32>, after: Option<u32>) -> Option<u32> {
@@ -585,6 +608,17 @@ pub const METHODS: &[(&str, MethodClass)] = &[
     ("app.close", MethodClass::WindowStep),
     ("app.quit", MethodClass::WindowStep),
 ];
+
+/// **The methods that send text** — M100/T100.9
+/// (R-o-agent-reload-macros-2): the [`METHODS`] rows that read a `text`
+/// parameter and deliver it to a field. [`MethodClass`] says whether a
+/// method changes state, not whether it carries text, so this is the
+/// table's text-carrying mark. `tools/source-index/tests/methods.rs`
+/// refuses a router arm that reads `text` and is not listed here, and
+/// `crates/fulgurite-shell/tests/text_methods.rs` sends every one of them
+/// each line break into a single-line and a multi-line field: no Enter
+/// reaches the single-line field, the multi-line one stores `\n`.
+pub const TEXT_METHODS: &[&str] = &["input.compose", "input.fill", "input.paste", "input.type"];
 
 /// `method`'s class in [`METHODS`], or `None` for a name it does not hold.
 pub fn method_class(method: &str) -> Option<MethodClass> {
@@ -1512,6 +1546,14 @@ impl Agent {
                             json!({ "at": [x, y] }),
                         ));
                     }
+                    // **Refused before anything is posted** (M100/T100.9): a
+                    // fill used to press Enter in a single-line field (which
+                    // submitted it) and only then find, reading the value
+                    // back, that the break was not kept.
+                    // line-break: the predicate decides; this only asks whether `text` holds one.
+                    if text.chars().any(fulgurite::text::ends_line) && !takes_breaks(&ix, i) {
+                        return Err(no_breaks("input.fill", json!([x, y])));
+                    }
                     let existing = e.node.value().map(|v| v.chars().count()).unwrap_or(0);
                     (x, y, existing)
                 };
@@ -1679,8 +1721,26 @@ impl Agent {
                 // `chars` is what **arrived**: the characters sent less
                 // any the host's queue dropped, which it counts. It used
                 // to be the length of the request whatever happened.
+                // **A line break is a key, and only for a node that takes
+                // one** (M100/T100.9, R-o-close-10): typed as an
+                // `Event::Text` a `\n` was dropped by a text area, which
+                // takes a break only as Enter, so into a focused
+                // multi-line field a break is Enter ([`fill_events`]).
+                // Into any other node it stays a character, which a
+                // single-line field drops as `input.paste` does, and
+                // which presses nothing: an Enter there would submit.
+                // line-break: the predicate decides; this only asks whether `text` holds one.
+                let breaks = text.chars().any(fulgurite::text::ends_line) && {
+                    let tree = host.tree();
+                    let ix = Index::build(&tree);
+                    tree.states.iter().position(|s| s.focused).is_some_and(|i| takes_breaks(&ix, i))
+                };
                 let before = host.dropped_inputs();
-                let (f, h) = feed(host, text.chars().map(|ch| Event::Text { ch }));
+                let (f, h) = if breaks {
+                    feed(host, fill_events(text))
+                } else {
+                    feed(host, text.chars().map(|ch| Event::Text { ch }))
+                };
                 let dropped = lost(before, host.dropped_inputs());
                 let delivered = n.saturating_sub(dropped.unwrap_or(0) as usize);
                 Ok(json!({ "frame": self.reply_frame(), "host_frame": f, "handled": h, "chars": delivered, "sent": n, "dropped": dropped }))

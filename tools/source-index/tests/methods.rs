@@ -13,6 +13,13 @@
 //! table's rows, both ways. A name the window's `match` answers must be
 //! classed as the window's, and one the agent's answer must not.
 //!
+//! **A method that sends text is marked** (M100/T100.9,
+//! R-o-agent-reload-macros-2): an agent router arm whose body reads a
+//! `text` parameter (`.get("text")`, `["text"]`) names a method that must
+//! be in `fulgurite_agent::TEXT_METHODS`, and every name there must be such
+//! an arm. `crates/fulgurite-shell/tests/text_methods.rs` sends each marked
+//! method every line break into a single-line and a multi-line field.
+//!
 //! **What it cannot see** (the index's limits): a name routed by a
 //! function the routers call with a computed string, or inside a macro's
 //! tokens (`matches!`): the routers use neither for routing, and a name

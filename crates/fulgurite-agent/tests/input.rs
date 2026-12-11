@@ -294,6 +294,9 @@ struct FormHost {
     states: [NodeState; Form::NODE_COUNT],
     queue: InputQueue<64>,
     input: fulgurite::event::InputState,
+    /// Events the agent queued, ever (M100/T100.9): a refusal that comes
+    /// first leaves it unchanged.
+    enqueued: u32,
 }
 
 impl FormHost {
@@ -308,6 +311,7 @@ impl FormHost {
             states: [NodeState::default(); Form::NODE_COUNT],
             queue: InputQueue::new(),
             input: Default::default(),
+            enqueued: 0,
         };
         h.layout();
         h
@@ -374,6 +378,7 @@ impl AgentHost for FormHost {
         true
     }
     fn enqueue(&mut self, ev: Event) {
+        self.enqueued += 1;
         self.queue.push(ev);
     }
     fn dropped_inputs(&self) -> Option<u32> {
@@ -997,4 +1002,30 @@ fn a_fill_breaks_at_every_character_the_line_break_predicate_names() {
         }
     }
     assert!(bad.is_empty(), "a fill did not break the line its text breaks:\n{}", bad.join("\n"));
+}
+
+/// **A fill refuses before it acts** — M100/T100.9
+/// (R-o-agent-reload-macros-2). A fill of "ab\ncd" into the single-line
+/// `#name` used to type "ab", press Enter (the field submitted), type "cd",
+/// and only then refuse on the read-back, with the field holding "abcd".
+/// The refusal now comes before any event is queued.
+#[test]
+fn r9_fill_with_a_newline_into_a_single_line_field() {
+    let mut h = FormHost::new();
+    let agent = Agent::new();
+    let before = h.enqueued;
+    let r = fcall(&mut h, &agent, "input.fill", json!({ "selector": "#name", "text": "ab\ncd" }));
+    let queued = h.enqueued - before;
+    let submitted = h.app.ui.name.take_submitted();
+    let value = h.app.ui.name.as_str().to_string();
+    println!("fill \"ab\\ncd\" into #name: error {:?}, events queued {queued}, submitted {submitted}, value {value:?}", r.get("error").map(|e| &e["code"]));
+    assert_eq!(r["error"]["code"], -32602, "a line break into a single-line field is refused: {r}");
+    assert!(!submitted, "the refused fill pressed Enter in the field");
+    assert_eq!(queued, 0, "the refused fill queued {queued} events before refusing");
+    assert_eq!(value, "", "the refused fill typed into the field");
+    // And the same fill without the break lands, so the refusal is the
+    // break's and not the field's.
+    let r = fcall(&mut h, &agent, "input.fill", json!({ "selector": "#name", "text": "abcd" }));
+    assert!(r.get("error").is_none(), "setup: a plain fill into #name failed: {r}");
+    assert_eq!(h.app.ui.name.as_str(), "abcd", "setup: a plain fill did not land");
 }

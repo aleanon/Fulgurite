@@ -596,3 +596,15 @@ Filed by T100.8 (M100a, 7 of Q9's 10).
   the painter's measurer (held to `fulgurite::text::ends_line`) broke in
   two and drew over the line below. 6 of 8 separators read one line at
   the base.
+
+**R-o-close-10: `input.type` drops a line break into a text area.** S3,
+confirmed, shown by T100.9's line-break matrix
+(`crates/fulgurite-shell/tests/text_methods.rs`). `fulgurite-agent`,
+`input.type`. Filed by T100.9 (M100a, 8 of Q9's 10).
+
+- **Claim.** `input.type` sent every character as an `Event::Text`, and a
+  `TextArea` takes a line break only as Enter, so "a\nb" typed into a
+  focused area stored "ab": 6 of 8 separators (`\n`, VT, FF, `\r`, NEL,
+  `\r\n`) at the base. A line break into a focused multi-line field is
+  now Enter, as `input.fill` types it; into anything else it stays a
+  character, which a single-line field drops.

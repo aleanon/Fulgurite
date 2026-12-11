@@ -481,6 +481,12 @@ required-features = ["agent", "session"]
 name = "reveal_axes"
 required-features = ["agent", "session"]
 
+# M100/T100.9: every agent method that sends text, each line break, into a
+# single-line and a multi-line field, through a live session.
+[[test]]
+name = "text_methods"
+required-features = ["agent", "fonts"]
+
 [[test]]
 name = "tray_seam"
 required-features = ["fonts", "reload"]
