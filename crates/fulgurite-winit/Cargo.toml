@@ -317,10 +317,11 @@ gpu-core = ["dep:fulgurite-wgpu"]
 # grows by **+3,286,360 B without `a11y`** and +1,418,240 B with it --
 # against the owner's re-budgeted 3,300,000 B (2026-10-07; K2's 3 MB fired),
 # docs/results-desktop-integration.md T90.7, where the numbers live.
-# **Those are 2026-10-08's, over a default window that still linked the
-# decoration stack. Over today's default the gate reads more and is red**
-# (the same doc, "K90c fires again"): the tray's code is the same, and
-# the process-spawning code it shared with that stack is its own now.
+# Those are 2026-10-08's. **The gate passes today**: the decoration stack
+# is back in the default (M92, R-g-close-33), so the process-spawning code
+# the tray shares with it is counted on the plain side again, and the
+# delta is under the bound (the same doc, "K90c: the decorations return",
+# owns the figure; M100/T100.38 corrected a sentence here that said red).
 # `scripts/check_tray_cost.sh` (crates, `just static`) and
 # `scripts/check_tray_symbols.sh` (size, `just tray-symbols`) hold them.
 # Smaller, both opt-in: `tray-no-tracing` below, and the three-line size
