@@ -1958,7 +1958,7 @@ member with the cap it counts against (Q9).
 | R-o-gpu-5 | S3 | T100.26 | open | a 20000x64 image holds 4 GiB of atlas |
 | R-o-gpu-6 | S3 | T100.16 | open | `cache_bounds` skips tuple, one-line and attribute-prefixed fields |
 | R-o-agent-reload-macros-1 | S3 | T100.8 | fixed | `06d4cc5e`: fill and its read-back ask `ends_line`; `input.rs` 5 of 8 separators refused -> 0; `line_breaks.rs` reads every crate (34 sites, 22 functions), `paste_as_typing` rewritten |
-| R-o-agent-reload-macros-2 | S3 | T100.9 | open | `input.fill` presses Enter in a single-line field before refusing |
+| R-o-agent-reload-macros-2 | S3 | T100.9 | fixed | `2d69fbb5`: a fill refuses a break into a single-line field before queuing (12 events -> 0); `TEXT_METHODS` marked, scan-held; `text_methods.rs` 64 cases |
 | R-o-agent-reload-macros-3 | S3 | T100.19 | open | `expect_visible` passes a node clipped by its scroller |
 | R-o-agent-reload-macros-4 | S4 | T100.36 | open | read only; export emits a window step replay refuses |
 | R-o-gates-1 | S3 | T100.12 | open | `case_fold` passes UFCS and function-pointer folds |
@@ -1978,7 +1978,7 @@ member with the cap it counts against (Q9).
 | R-o-close-7 | S4 | T100.5 | fixed | `ab3134d9`: a step offered only where the divider moves; Workspace at 0.06 and 0.94 advertised -> not; 4 -> 0 failures |
 | R-o-close-8 | S4 | T100.2 | fixed | `9b1af39c`: the rect ends at the content box; `button_label_room.rs` 200 -> 186 |
 | R-o-close-9 | S4 | T100.8 | fixed | `222280c8`: a message breaks at every `ends_line` character (`recover::paragraphs`); `failure_screen.rs` 6 of 8 separators one line -> 0 |
-| R-o-close-10 | S3 | T100.9 | open | `input.type` types a break into a focused text area as Enter; `text_methods.rs` 6 of 8 separators dropped -> 0 |
+| R-o-close-10 | S3 | T100.9 | fixed | `2d69fbb5`: `input.type` types a break into a focused text area as Enter; `text_methods.rs` 6 of 8 separators dropped -> 0 |
 | R-o-critic-1 | S3 | T100.10 | open | past nine clips the canvas and `Band` drop a closed scope's sibling; 1,088 px against 64 (Q1) |
 <!-- ledger:end -->
 
