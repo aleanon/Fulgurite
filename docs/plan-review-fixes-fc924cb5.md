@@ -2289,7 +2289,7 @@ member with the cap it counts against (Q9).
 |---|---|---|---|---|
 | R-o-core-frame-1 | S2 | T100.0 | fixed | `e02cb7c5`: every focus walk takes a `FocusScope`; `modal_trap.rs` Window and Cleared red -> green; matrix trap Key 32 failures under the whole-table walk -> 0 |
 | R-o-core-style-lss-1 | S3 | T100.32 | fixed | `7f9a224d`: Q5 (a), every `box-shadow` form writes blur, offset and colour (`Patch::box_shadow` for the short forms); a later `24px` over `0px 8px 16px red` reads the drop and the default colour; 25 form pairs, 0 keep the earlier |
-| R-o-core-style-lss-2 | S3 | T100.33 | open | offer and box decide an unbounded `Fill` axis differently; 67.5 against 168.75 |
+| R-o-core-style-lss-2 | S3 | T100.33 | fixed | `f7903b68`: offer and box ask one `ops::axis_set`; an unbounded `Fill` with `max-width` and a ratio: box 67.5 outside the 168.75 offered -> inside; the sweep 168.75 px -> 81.25 (all R-o-close-13) |
 | R-o-core-style-lss-3 | S4 | T100.37 | open | read only; `state()`'s rustdoc against the compiled fallback (Q6) |
 | R-o-widgets-text-1 | S2 | T100.1 | fixed | `286ce94e`: paint takes the paragraph's direction in `TextLook` bits 4–5; `bidi_wrap_carets.rs` 124.3 / 81.2 px and 81 / 39 presses -> 0.0 px, 0 (pinned / system); residual recorded (Q8) |
 | R-o-widgets-text-2 | S2 | T100.2 | fixed | `0788cef8`: the room is the own box; `rich_own_box.rs` 1 line, 7 spans past -> 4 lines, 0; `wrapper_contract` judges 17 text leaves by their runs |
@@ -2337,7 +2337,7 @@ member with the cap it counts against (Q9).
 | R-o-close-10 | S3 | T100.9 | fixed | `2d69fbb5`: `input.type` types a break into a focused text area as Enter; `text_methods.rs` 6 of 8 separators dropped -> 0 |
 | R-o-close-11 | S3 | T100.19 | fixed | `a6ae6a50`: `expect_unhandled` with a click fails when the press did not reach the node; `expect_reach.rs` 2 of 2 out-of-reach cases passed -> 0 |
 | R-o-close-12 | S3 | T100.26 | open | filed by T100.26: the GPU's quotient takes a neighbouring texel near a boundary, cut or not (17 of 465,236 px of the seam sweep; 84 of 480,000 at 20000 x 64); flat inputs 0 change, one `fma` step 84 -> 44; the exact fix changes the canvas's formula, for the owner |
-| R-o-close-13 | S3 | T100.33 | open | filed by T100.33's sweep: the offer keeps a `Fixed` axis the box gives up for the ratio, 81.25 px |
+| R-o-close-13 | S3 | T100.33 | fixed | `32f93ebc`: the offer's follow clamps into the limits alone; 9,216 cases, 480 at 81.25 px -> 0 |
 | R-o-critic-1 | S3 | T100.10 | fixed | `1adbc65a`: list paths re-derive the fold (`ClipStack::pop_in`), 64 -> 1,088 px at outer 8..16 on the canvas, `prepare` and the band's list; streaming refused at boot past 9 (`fits_streaming`); K100.10 holds |
 <!-- ledger:end -->
 
