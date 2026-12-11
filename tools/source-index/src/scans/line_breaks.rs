@@ -57,13 +57,25 @@ struct Sites<'a> {
     out: Vec<Site>,
 }
 
+/// **Whether literal `l` holds a character of `set`**, and how to show it:
+/// a char or string literal by its characters, and a byte or byte-string
+/// literal by its ASCII bytes (`b'\n'`, `b"a\rb"`; a byte at or past 0x80
+/// is not a character, M100/T100.15, R-o-gates-4: byte literals were read
+/// by no arm until then). One function for every walk this scan makes.
+fn lit_holds(set: &BTreeSet<char>, l: &syn::Lit) -> Option<String> {
+    let ascii = |b: u8| b.is_ascii() && set.contains(&(b as char));
+    match l {
+        syn::Lit::Char(c) if set.contains(&c.value()) => Some(format!("{:?}", c.value())),
+        syn::Lit::Str(s) if s.value().chars().any(|c| set.contains(&c)) => Some(format!("{:?}", s.value())),
+        syn::Lit::Byte(b) if ascii(b.value()) => Some(format!("b{:?}", b.value() as char)),
+        syn::Lit::ByteStr(b) if b.value().into_iter().any(ascii) => Some(format!("b{:?}", String::from_utf8_lossy(&b.value()))),
+        _ => None,
+    }
+}
+
 impl Sites<'_> {
     fn holds(&self, l: &syn::Lit) -> Option<String> {
-        match l {
-            syn::Lit::Char(c) if self.set.contains(&c.value()) => Some(format!("{:?}", c.value())),
-            syn::Lit::Str(s) if s.value().chars().any(|c| self.set.contains(&c)) => Some(format!("{:?}", s.value())),
-            _ => None,
-        }
+        lit_holds(self.set, l)
     }
 
     fn push(&mut self, at: proc_macro2::Span, what: String) {
@@ -175,11 +187,7 @@ struct Lits<'a> {
 
 impl<'ast> Visit<'ast> for Lits<'_> {
     fn visit_lit(&mut self, l: &'ast syn::Lit) {
-        let w = match l {
-            syn::Lit::Char(c) if self.set.contains(&c.value()) => Some(format!("{:?}", c.value())),
-            syn::Lit::Str(s) if s.value().chars().any(|c| self.set.contains(&c)) => Some(format!("{:?}", s.value())),
-            _ => None,
-        };
+        let w = lit_holds(self.set, l);
         if let Some(w) = w {
             self.out.push((l.span(), w));
         }
@@ -343,11 +351,7 @@ fn collect_token_lits(set: &BTreeSet<char>, ts: TokenStream, out: &mut Vec<(proc
         match t {
             TokenTree::Literal(l) => {
                 if let Ok(lit) = syn::parse_str::<syn::Lit>(&l.to_string()) {
-                    let w = match &lit {
-                        syn::Lit::Char(c) if set.contains(&c.value()) => Some(format!("{:?}", c.value())),
-                        syn::Lit::Str(s) if s.value().chars().any(|c| set.contains(&c)) => Some(format!("{:?}", s.value())),
-                        _ => None,
-                    };
+                    let w = lit_holds(set, &lit);
                     if let Some(w) = w {
                         out.push((l.span(), w));
                     }

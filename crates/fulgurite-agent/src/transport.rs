@@ -261,6 +261,7 @@ fn connection(stream: TcpStream, mut handler: impl Handler) {
         line.clear();
         // **Bounded** (M39/T39.3): `lines()` grew a line with no newline
         // by every byte sent (R14-F3).
+        // line-break: the wire frames each request by LF (newline-delimited JSON), not a line of text a field lays out
         let n = match (&mut reader).take(MAX_LINE as u64).read_until(b'\n', &mut line) {
             Ok(0) | Err(_) => return,
             Ok(n) => n,

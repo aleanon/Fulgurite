@@ -14,7 +14,9 @@
 //! x;` names; a substring match for `test` read `cfg(not(test))` and
 //! `feature = "test-hooks"` as test code until M100/T100.14), that is or holds an `ends_line`
 //! character (the set read from the predicate's own body, not listed): a
-//! char literal or a string literal, in an expression, a pattern or a
+//! char literal or a string literal, or a byte or byte-string literal
+//! holding one of the set's ASCII members (`b'\n'`, `b"\r\n"`;
+//! M100/T100.15, R-o-gates-4), in an expression, a pattern or a
 //! macro's tokens, whatever method it is handed to (`split`, `find`,
 //! `rfind`, `matches`, `rsplit`, `push`, `==`, ..); and every call of a
 //! method named `lines`, whose breaks are `str::lines`' own. Each site must

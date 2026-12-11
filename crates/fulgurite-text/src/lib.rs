@@ -561,6 +561,7 @@ impl Shaper {
             // K99.9's response (`docs/results-costs-m99b.md`): an ASCII
             // character followed by ASCII (or the end) is a cluster of
             // its own, except CR before LF, so no boundary rule and no
+            // line-break: CR before LF is one grapheme cluster (UAX #29 GB3), so the ASCII fast path leaves that pair to `grapheme_end`; the paragraph split is `ends_line`'s
             // cluster face is asked for it.
             let ascii = bytes[gs] < 0x80 && bytes.get(gs + 1).is_none_or(|&n| n < 0x80 && !(bytes[gs] == b'\r' && n == b'\n'));
             let ge = if ascii { gs + 1 } else { fulgurite::text::grapheme_end(slice, gs) };

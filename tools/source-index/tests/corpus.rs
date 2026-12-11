@@ -53,8 +53,6 @@ const KNOWN: &[(&str, &str, &str)] = &[
     ("cache_bounds", "field.one_line", "R-o-gpu-6"),
     ("cache_bounds", "field.pub_in_path", "R-o-gpu-6"),
     ("cache_bounds", "field.tuple", "R-o-gpu-6"),
-    ("line_breaks", "literal.byte", "R-o-gates-4"),
-    ("line_breaks", "literal.byte_string", "R-o-gates-4"),
 ];
 
 const ROLES: [Role; 5] = [Role::Call, Role::Take, Role::Literal, Role::Region, Role::Field];

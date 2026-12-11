@@ -177,6 +177,7 @@ pub fn compare(dir: &Path, name: &str, canvas: &Canvas) -> std::io::Result<Verdi
 /// this is not a general PPM parser and does not pretend to be.
 fn body(ppm: &[u8]) -> &[u8] {
     let mut seen = 0;
+    // line-break: a PPM header's three fields end in LF by the format, which `Canvas::to_ppm` writes
     for (i, b) in ppm.iter().enumerate() {
         if *b == b'\n' {
             seen += 1;

@@ -105,6 +105,7 @@ impl Lexer<'_> {
     fn bump(&mut self) -> u8 {
         let c = self.peek();
         self.pos += 1;
+        // line-break: a `.lss` position counts LF as a line, as rustc's spans do: a stylesheet's source, not text
         if c == b'\n' {
             self.line += 1;
             self.col = 1;
@@ -120,6 +121,7 @@ impl Lexer<'_> {
         let start = self.pos;
         loop {
             match self.peek() {
+                // line-break: `.lss` whitespace and `//` comments are CSS's and Rust's, which end at LF; a stylesheet's source, not text
                 b' ' | b'\t' | b'\r' | b'\n' => {
                     self.bump();
                 }
