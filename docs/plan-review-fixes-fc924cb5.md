@@ -2247,7 +2247,7 @@ member with the cap it counts against (Q9).
 | R-o-widgets-text-2 | S2 | T100.2 | fixed | `0788cef8`: the room is the own box; `rich_own_box.rs` 1 line, 7 spans past -> 4 lines, 0; `wrapper_contract` judges 17 text leaves by their runs |
 | R-o-widgets-text-3 | S3 | T100.29 | fixed | `1b20d871`: Q3 (a), documented in both widgets' rustdoc, `book/src/text.md` and the handoff; `rich_word_order.rs` holds today's order (logical first word at x 0, last at 73-74) on the pinned and system stacks |
 | R-o-widgets-text-4 | S3 | T100.6 | fixed | `d3219b8c`: the caret steps to the boundary at or after an insert, the preedit keeps its bytes; `insert_boundary.rs` 6 bad seeds of 40 -> 0 |
-| R-o-widgets-text-5 | S3 | T100.30 | open | a no-break space breaks a `RichText` line |
+| R-o-widgets-text-5 | S3 | T100.30 | fixed | `df3416ec`: `breaks` joins U+00A0, U+202F, U+2007 in RichText's and Markdown's word splits; `nbsp_breaks.rs` finds six kinds from the catalogue (floor RichText), judges nine: the rich three red at 72-96 px ([7, 2]) -> 5 glyphs on the last row |
 | R-o-widgets-other-1 | S2 | T100.3 | fixed | `0419e695`: rows published, the highlighted one the active descendant; `list_highlight_a11y.rs` red -> green; the open-popup sweep 28 silent -> 0 |
 | R-o-widgets-other-2 | S2 | T100.4 | fixed | `945a52e2`: the margin yields to a pane's child that takes a press (`hit::claims_press`); `split_yield.rs` 6 of 8 bar columns -> 0, 12 pairs, the catalogue column 6 unclaimed -> 0 |
 | R-o-widgets-other-3 | S3 | T100.5 | fixed | `770f5ced`: collapsed, the step picks the handle; `range_collapsed.rs` Right 0.50..0.50 -> 0.50..0.55; state sweep 24 failures -> 20, all R-o-close-3..7 |
