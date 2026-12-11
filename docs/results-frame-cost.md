@@ -266,7 +266,11 @@ pointer motion. The live key now asks to be **polled** every
 `LSS_POLL_MS` (250 ms): the window wakes on a `WaitUntil` of its own
 (`WindowSlot::poll_at`), asks `Session::poll` (the modification time
 against the one last read, no frame), and asks for a frame only when the
-file changed.
+file changed. *(Since M100/T100.21, R-o-shell-2: the key is the
+modification time and length, and the first poll after each change also
+re-reads the file's bytes once, so a second write in one timestamp tick is
+seen; a still window's polls read only metadata, as before, and an
+unchanged re-read asks for no frame.)*
 
 `just idle-count`'s `lss-still` leg, `fixtures/hot-window` built `agent`
 in the dev profile (live by `debug_assertions`), on Xephyr `:73`, 60 s

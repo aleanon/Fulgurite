@@ -2035,6 +2035,20 @@ member with the cap it counts against (Q9).
     reads the canvas pixel under each run's centre beside the walk's
     ground, so the two answers are held together rather than restated.
 
+- **T100.21, as built.**
+  - **The re-read is the poll's, not the pump's.** A pump can follow the
+    read that recorded a change within the same tick, so a re-read it
+    spent could still miss the second write; only `stale` (the poll, a
+    whole `LSS_POLL_MS` later) re-reads, and it records what it found in a
+    `Cell` so the frame it asks for sees the change in `changed`. A second
+    poll before that pump still answers `true`.
+  - **Content is a 64-bit hash of `fs::read`'s bytes**, kept per key, so
+    the key holds no copy of the sheet; `lss::modified` had no caller left
+    and is gone (`file_key` answers mtime and length).
+  - **A third injection** (every re-read asks for a frame) was added for
+    D10's half: red on both cases' "an unchanged re-read asked for a
+    frame" and on the original live test.
+
 ## Appendix — every finding, its task and its status
 
 <!-- ledger:start -->

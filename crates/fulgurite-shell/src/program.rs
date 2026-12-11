@@ -209,12 +209,58 @@ type BlockOf<A> = Rc<dyn Fn(&A) -> Option<&'static str>>;
 type CompiledOf<A> = Rc<dyn Fn(&A) -> &'static [Rule]>;
 
 /// [`SheetKey`] for a live `.lss`: the program's own key, **and the
-/// file's modification time**, so saving the file is a change of key like
-/// any other and reaches the frame through the one pump every host runs.
+/// file's modification time and length**, so saving the file is a change
+/// of key like any other and reaches the frame through the one pump every
+/// host runs.
+///
+/// **A second write in one timestamp tick** (M100/T100.21, R-o-shell-2).
+/// A filesystem's mtime is as coarse as its tick, so a write that lands
+/// just after the pump read the file can carry the same mtime: a
+/// format-on-save, an editor's truncate-then-write. The length sees it when
+/// the length differs. When it does not, **the first poll after any change
+/// re-reads the file once and compares its content** with what the pump
+/// read ([`MtimeKey::recheck`]); a re-read that finds the same bytes asks
+/// for no frame (D10). No clock is compared: such a write is at most one
+/// tick after the read, and the poll that re-reads is a whole
+/// [`LSS_POLL_MS`] after it. A pump between the read and that poll does
+/// not spend the re-read, because a pump can follow the read inside the
+/// same tick. `fs::metadata` and a plain read only; the reader stays out of
+/// the poll (K3).
 struct MtimeKey<A> {
     inner: Option<Box<dyn SheetKey<A>>>,
     path: &'static str,
-    last: Option<Option<std::time::SystemTime>>,
+    last: Option<FileKey>,
+    /// A hash of the bytes the last change read, which the re-read is
+    /// compared with.
+    content: u64,
+    /// Whether the next poll re-reads the file: set by every change the
+    /// pump records, spent by the poll that re-reads.
+    recheck: std::cell::Cell<bool>,
+    /// The re-read found other bytes: the next pump's change, recorded by
+    /// the poll so a second poll before it still answers `true`.
+    moved: std::cell::Cell<bool>,
+}
+
+/// What a file's metadata says without reading it: its modification time
+/// and length, `None` when it cannot be read.
+type FileKey = Option<(Option<std::time::SystemTime>, u64)>;
+
+fn file_key(path: &str) -> FileKey {
+    std::fs::metadata(path).ok().map(|m| (m.modified().ok(), m.len()))
+}
+
+/// A hash of the file's bytes, `0` when it cannot be read.
+fn content_hash(path: &str) -> u64 {
+    use std::hash::{Hash, Hasher};
+    let mut h = std::collections::hash_map::DefaultHasher::new();
+    std::fs::read(path).ok().hash(&mut h);
+    h.finish()
+}
+
+impl<A> MtimeKey<A> {
+    pub(crate) fn new(inner: Option<Box<dyn SheetKey<A>>>, path: &'static str) -> Self {
+        Self { inner, path, last: None, content: 0, recheck: std::cell::Cell::new(false), moved: std::cell::Cell::new(false) }
+    }
 }
 
 impl<A> SheetKey<A> for MtimeKey<A> {
@@ -222,9 +268,14 @@ impl<A> SheetKey<A> for MtimeKey<A> {
         // Both asked every time: a key that short-circuited would stop
         // recording the other's value.
         let inner = self.inner.as_mut().is_some_and(|k| k.changed(app));
-        let now = crate::lss::modified(self.path);
-        let file = self.last != Some(now);
+        let now = file_key(self.path);
+        let file = self.last != Some(now) || self.moved.take();
         self.last = Some(now);
+        if file {
+            // A change recorded: the bytes it read, and one re-read owed.
+            self.content = content_hash(self.path);
+            self.recheck.set(true);
+        }
         inner || file
     }
 
@@ -234,10 +285,18 @@ impl<A> SheetKey<A> for MtimeKey<A> {
         Some(inner.map_or(LSS_POLL_MS, |i| i.min(LSS_POLL_MS)))
     }
 
-    /// The file's modification time, against the one last recorded —
-    /// `fs::metadata`, never the reader (K3).
+    /// The file's modification time and length, against the ones last
+    /// recorded; and, once after each change, its bytes against the ones
+    /// that change read (the type's doc) — `fs::metadata` and `fs::read`,
+    /// never the reader (K3).
     fn stale(&self) -> bool {
-        self.inner.as_ref().is_some_and(|k| k.stale()) || self.last != Some(crate::lss::modified(self.path))
+        if self.inner.as_ref().is_some_and(|k| k.stale()) || self.last != Some(file_key(self.path)) {
+            return true;
+        }
+        if self.recheck.take() && content_hash(self.path) != self.content {
+            self.moved.set(true);
+        }
+        self.moved.get()
     }
 }
 
@@ -1090,7 +1149,9 @@ impl<A: App, I: Invalidation, R: Retention> Program<A, I, R> {
     /// [`Program::style_lss`] or [`Program::style_lss_by`].
     ///
     /// The sheet becomes the file's, re-read whenever the program's key
-    /// or the file's modification time changes — checked where
+    /// or the file's modification time or length changes, or its bytes do
+    /// within one timestamp tick of a read (M100/T100.21, R-o-shell-2:
+    /// the first poll after each change re-reads once) — checked where
     /// [`Program::style_by`]'s key is, in every pump, so a saved colour
     /// reaches the next frame with no rebuild. A file that cannot be read
     /// or does not lower draws with the compiled sheet and says why on
@@ -1107,7 +1168,8 @@ impl<A: App, I: Invalidation, R: Retention> Program<A, I, R> {
     /// **An idle window sees a save too** (M91/T91.43, R-lss-3): the key
     /// asks to be polled every [`LSS_POLL_MS`] ([`SheetKey::poll_ms`]).
     /// The window wakes for the poll, asks [`SheetKey::stale`] — the
-    /// file's modification time, no frame — and asks for a frame only
+    /// file's modification time and length, and once after a change its
+    /// bytes, no frame — and asks for a frame only
     /// when it changed, so a still window costs one wake a poll and draws
     /// nothing (`docs/results-frame-cost.md`, the live `.lss` section).
     pub fn live_lss(self) -> Self
@@ -1130,7 +1192,7 @@ impl<A: App, I: Invalidation, R: Retention> Program<A, I, R> {
             self.sheet = Some(Rc::new(move |a: &A| read_lss(read, path, block(a), compiled(a), say)));
             let inner = self.sheet_key.take();
             self.sheet_key = Some(Rc::new(move || {
-                Box::new(MtimeKey { inner: inner.as_ref().map(|m| m()), path, last: None }) as Box<dyn SheetKey<A>>
+                Box::new(MtimeKey::new(inner.as_ref().map(|m| m()), path)) as Box<dyn SheetKey<A>>
             }));
         }
         self

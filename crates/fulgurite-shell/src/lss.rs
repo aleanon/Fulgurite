@@ -10,7 +10,8 @@
 //!
 //! It is what lets a colour change reach a running window without a
 //! rebuild: `Program::live_lss` reads the program's file, and again when
-//! its modification time changes. **The window calls that in debug and
+//! its modification time or length changes, or its bytes do in the same
+//! timestamp tick (M100/T100.21; `MtimeKey`'s doc in `program.rs`). **The window calls that in debug and
 //! `reload` builds only**; a release build without `reload` never names
 //! anything here, and the linker drops it (kill rule K3: no
 //! `fulgurite_lss` symbol, `scripts/check_lss_release.sh`). The gate is
@@ -484,8 +485,3 @@ fn intern_complex(sel: &lower::Sel) -> Result<&'static Complex, String> {
     Ok(c)
 }
 
-/// A file's modification time, `None` when it cannot be read — the key
-/// `Program::style_lss` re-reads the sheet on.
-pub(crate) fn modified(path: &str) -> Option<std::time::SystemTime> {
-    std::fs::metadata(path).and_then(|m| m.modified()).ok()
-}

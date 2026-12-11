@@ -5,6 +5,15 @@
 //! builds. These go through `Program::host` and `Host::pump`, the path
 //! every window and headless frame takes, and read the resolved colour of
 //! one node — not whether a function was called.
+//!
+//! **Which cases set equal mtimes, on purpose** (M100/T100.21,
+//! R-o-shell-2). [`write`] puts each write seconds apart, so two writes are
+//! two modification times. The two `one_tick_*` tests instead write their
+//! second sheet with **the first one's mtime**, set explicitly
+//! ([`write_at`]), which is a filesystem whose timestamp tick is coarser
+//! than the gap between two writes: no clock, and no sleep. Case 1's
+//! second sheet differs in length, which only the key's length can see;
+//! case 2's is the same length, which only the re-read after a change can.
 
 use fulgurite::display::Color;
 use fulgurite::event::App;
@@ -59,6 +68,28 @@ fn write(path: &str, css: &str, ahead: i64) {
     std::fs::write(path, css).expect("write the sheet");
     let t = std::time::SystemTime::now() + std::time::Duration::from_secs(ahead as u64);
     std::fs::File::options().write(true).open(path).and_then(|f| f.set_modified(t)).expect("set mtime");
+}
+
+/// Write the sheet with exactly the modification time `t` — two writes
+/// in one timestamp tick, set up rather than raced for.
+fn write_at(path: &str, css: &str, t: std::time::SystemTime) {
+    std::fs::write(path, css).expect("write the sheet");
+    std::fs::File::options().write(true).open(path).and_then(|f| f.set_modified(t)).expect("set mtime");
+}
+
+fn mtime(path: &str) -> std::time::SystemTime {
+    std::fs::metadata(path).and_then(|m| m.modified()).expect("mtime")
+}
+
+/// A live host over sheet `a`, built and pumped, its first re-read
+/// asked and answered: what a window holds a poll after its last save.
+fn settled(name: &str, a: &str) -> (&'static str, Host<Page>, std::time::SystemTime) {
+    let path = scratch(name);
+    write(path, a, 0);
+    let t = mtime(path);
+    let mut h: Host<Page> = application(Page::default).style_lss(COMPILED, path).live_lss().host();
+    h.pump();
+    (path, h, t)
 }
 
 fn scratch(name: &str) -> &'static str {
@@ -172,4 +203,54 @@ fn the_live_reader_refuses_a_bare_hash_and_an_unclosed_comment() {
         println!("{src:?}: {:?}", e.messages);
         assert!(e.messages.iter().any(|m| m.starts_with(want)), "{:?} does not start with {want:?}", e.messages);
     }
+}
+
+/// M100/T100.21 (R-o-shell-2), **case 1: a second write in the same tick,
+/// of a different length.** Sheet A is read and the poll after it has
+/// re-read it (unchanged: no frame), so the re-read is spent; then B,
+/// longer, lands with A's mtime. Only the key's length can see it.
+#[test]
+fn one_tick_a_second_write_of_another_length_is_seen() {
+    let a = "#title { color: #102030ff; }";
+    let (path, mut h, t) = settled("tick_len.lss", a);
+    // The poll after the read re-reads once and finds A: no frame, and
+    // asking again does not read again.
+    let (first, second) = (h.sheet_stale(), h.sheet_stale());
+    println!("after the read, polls: {first}, {second} (want false, false: an unchanged re-read asks for no frame)");
+    assert!(!first && !second, "an unchanged re-read asked for a frame");
+    let b = "#title { color: #405060ff; } /* x */";
+    assert_ne!(a.len(), b.len(), "setup: case 1 changes the length");
+    write_at(path, b, t);
+    assert_eq!(mtime(path), t, "setup: B must carry A's mtime");
+    let stale = h.sheet_stale();
+    h.pump();
+    let got = title(&h);
+    println!("B ({} bytes) at A's mtime ({} bytes): stale {stale}, title {got:?} (want #405060)", b.len(), a.len());
+    assert_eq!(got, Color(0x40, 0x50, 0x60, 0xff), "a second write of another length in one tick kept the old sheet");
+}
+
+/// M100/T100.21 (R-o-shell-2), **case 2: a second write in the same tick,
+/// of the same length** — R9's probe. Sheet A is read; before the next
+/// poll, B of A's length lands with A's mtime, so mtime and length agree
+/// with what was read. Only the re-read after a change can see it.
+#[test]
+fn one_tick_a_second_write_of_the_same_length_is_seen() {
+    let a = "#title { color: #102030ff; }";
+    let (path, mut h, t) = settled("tick_same.lss", a);
+    assert_eq!(title(&h), Color(0x10, 0x20, 0x30, 0xff), "setup: A was read");
+    let b = "#title { color: #405060ff; }";
+    assert_eq!(a.len(), b.len(), "setup: case 2 keeps the length");
+    write_at(path, b, t);
+    assert_eq!(mtime(path), t, "setup: B must carry A's mtime");
+    let stale = h.sheet_stale();
+    h.pump();
+    let got = title(&h);
+    println!("B at A's mtime and length: stale {stale}, title {got:?} (want #405060)");
+    assert!(stale, "the poll after the read did not see B");
+    assert_eq!(got, Color(0x40, 0x50, 0x60, 0xff), "a second write of the same length in one tick kept the old sheet");
+    // Seen once: the re-read after this change finds B and asks for no
+    // further frame.
+    let after = h.sheet_stale();
+    println!("the poll after B's read: {after} (want false)");
+    assert!(!after, "an unchanged re-read asked for a frame");
 }
