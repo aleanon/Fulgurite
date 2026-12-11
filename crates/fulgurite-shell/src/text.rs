@@ -2548,7 +2548,25 @@ impl ShapeScratch {
     /// (`tests/font_heap.rs`). A run this long allocates its own layout
     /// whatever is kept, so dropping it costs a run that size nothing it
     /// did not already pay, and a label's run stays allocation-free.
+    ///
+    /// **A caller that shapes one long text again and again lends its own
+    /// buffers instead** (M100/T100.28, `TextMeasure::shape_lent`): a
+    /// focused `TextArea` does, so its keystroke grows no layout, and the
+    /// buffers go with the area's focus rather than staying here
+    /// (`docs/results-costs-m98c.md` T98.30).
     pub const KEEP_GLYPHS: usize = 16 * 1024;
+
+    /// Exchange this scratch's per-run buffers (the layout, the
+    /// placements, the shaped run) with `lent`'s — M100/T100.28. Called
+    /// either side of a run [`FontMetrics`] shapes for
+    /// [`TextMeasure::shape_lent`], so the run grows the caller's buffers
+    /// and this scratch, swapped back, is as it was.
+    fn swap_run(&mut self, lent: &mut RunBuffers) {
+        core::mem::swap(&mut self.layout, &mut lent.layout);
+        core::mem::swap(&mut self.placed, &mut lent.placed);
+        #[cfg(feature = "shaping")]
+        core::mem::swap(&mut self.shaped.run, &mut lent.run);
+    }
 
     /// Drop what the last run grew past [`ShapeScratch::KEEP_GLYPHS`].
     fn trim(&mut self) {
@@ -2565,6 +2583,33 @@ impl ShapeScratch {
         if self.shaped.run.glyphs.capacity().max(self.shaped.run.clusters.capacity()) > Self::KEEP_GLYPHS {
             // take: past `KEEP_GLYPHS` the run is given back on purpose (a peak is not kept)
             self.shaped.run = fulgurite_text::ShapedRun::new();
+        }
+    }
+}
+
+/// The per-run buffers a [`ShapeScratch`] grows with its run, as a caller
+/// lends them through [`TextMeasure::shape_lent`] — M100/T100.28, T98.30's
+/// option C (`docs/results-costs-m98c.md`). What [`ShapeScratch::trim`]
+/// drops past [`ShapeScratch::KEEP_GLYPHS`], kept instead by the text
+/// that needs them. The faces' parsed state and the cap-shift table stay
+/// the measurer's: they belong to its stack, not to a run.
+struct RunBuffers {
+    // bound: the caller's run, reset at each shaping; it lives as long as the caller lends it
+    layout: Layout,
+    // bound: cleared at each shaping, so its capacity is the caller's longest run's
+    placed: Vec<Placement>,
+    #[cfg(feature = "shaping")]
+    // bound: the shaper's output for the caller's run, overwritten at each shaping
+    run: fulgurite_text::ShapedRun,
+}
+
+impl Default for RunBuffers {
+    fn default() -> Self {
+        RunBuffers {
+            layout: Layout::new(CoordinateSystem::PositiveYDown),
+            placed: Vec::new(),
+            #[cfg(feature = "shaping")]
+            run: fulgurite_text::ShapedRun::new(),
         }
     }
 }
@@ -2758,6 +2803,31 @@ impl TextMeasure for FontMetrics {
         let mut scaled = LogicalClusters { inner: sink, scale: k };
         let s = self.stack.shape_into(text, size * k, weight, max_w * k, &mut scaled, &mut self.scratch);
         self.scratch.trim();
+        Size { w: s.w / k, h: s.h / k }
+    }
+
+    /// `shape`, with the run's layout, placements and shaped run the
+    /// caller's (M100/T100.28): swapped into the scratch for the run and
+    /// back out after it, so a run past `KEEP_GLYPHS` grows them once and
+    /// reuses them, and the measurer's own scratch keeps nothing large.
+    fn shape_lent(
+        &mut self,
+        text: &str,
+        size: f32,
+        weight: f32,
+        max_w: f32,
+        sink: &mut dyn GlyphSink,
+        lent: &mut fulgurite::cx::LentLayout,
+    ) -> Size {
+        if text.is_empty() || !layable(size * self.scale) {
+            return self.shape(text, size, weight, max_w, sink);
+        }
+        let k = self.scale;
+        let mut scaled = LogicalClusters { inner: sink, scale: k };
+        let bufs = lent.slot(RunBuffers::default);
+        self.scratch.swap_run(bufs);
+        let s = self.stack.shape_into(text, size * k, weight, max_w * k, &mut scaled, &mut self.scratch);
+        self.scratch.swap_run(bufs);
         Size { w: s.w / k, h: s.h / k }
     }
 

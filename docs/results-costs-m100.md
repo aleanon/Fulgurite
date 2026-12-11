@@ -279,3 +279,35 @@ so a 1 × 1 frame was charged 8 + 2 B instead of 4 + 1. **The written
 response holds**: the capacity is counted only when a frame is smaller
 than the largest decoded so far, and all four figures are back on their
 pins. Verdict: holds, on the response.
+
+## K100.28 — a focused `TextArea` holds its layout's buffers (T98.30's option C)
+
+**Arms.** `costs-m97d textarea`'s keystroke row, glibc's mmap threshold
+free and pinned at 32 MiB
+(`GLIBC_TUNABLES=glibc.malloc.mmap_threshold=33554432`), and its paint
+row with nothing selected. Base `3e343988` (Q7's arm, the code of
+`f25ea82d`). The control is the base with a never-taken panic beside
+`TextArea::layout`'s shaping call, present in the binary. The fix is the
+fix commit's working tree.
+
+**Bounds** (one-sided, as K82c was read). The threshold-free keystroke at
+or below the pinned base's maximum. The pinned keystroke and the paint
+row inside the larger of the base's and the control's spread.
+`alloc_gate.rs`' text arms unchanged (exact). `font_heap.rs`' 1 MiB
+unchanged. K4.
+
+Medians of eight, ns, [min..max]:
+
+| row | base | control | fix | verdict |
+|---|---|---|---|---|
+| keystroke, threshold free | 4,457,487.5 [4,399,064.1..4,581,203.5] | 4,461,597.2 [4,430,457.0..4,476,592.1] | **3,234,370.0** [3,226,811.3..3,267,754.2] | at most 3,279,813.8, the pinned base's maximum: holds |
+| keystroke, threshold pinned | 3,270,768.7 [3,248,397.3..3,279,813.8] | 3,260,970.7 [3,259,549.1..3,282,170.0] | 3,239,442.1 [3,228,943.0..3,252,325.6] | below the base's minimum, not a firing |
+| paint, nothing selected, free | 551.6 [535.4..580.3] | 553.3 [548.9..595.8] | 568.2 [530.0..588.3] | inside both |
+| paint, nothing selected, pinned | 575.7 [560.2..591.3] | 576.7 [552.2..587.1] | 572.9 [557.3..594.3] | inside both |
+
+`alloc_gate.rs` passes unchanged under `fonts` (30 tests) and
+`fonts,shaping` (33). `font_heap.rs`' measurer reads 204 B after a
+focused or an unfocused area is gone. K4 reads +0 on every firmware, so
+`shape_lent` is `alloc`-only and no firmware links it. **Verdict:
+holds.** The keystroke's whole 1.22 ms was the allocator: threshold free,
+the fix runs at the pinned base's speed.

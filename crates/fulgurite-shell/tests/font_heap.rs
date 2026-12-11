@@ -770,11 +770,16 @@ fn vector_text_keeps_one_copy_of_each_face() {
 /// What a laid-out text area keeps — M92/T92.70 (R-g-text-9,
 /// R-g-widgets-10): live bytes after one layout of `text`, less the text
 /// itself, per byte of text, with the cluster size printed beside it.
-fn area_bytes(metrics: &mut fulgurite_shell::text::FontMetrics, text: &str) -> (usize, f64, usize) {
+///
+/// `focused` lays it out as a focused area, which holds its layout's
+/// buffers (M100/T100.28, Q10 (a)): an unfocused one is what the 1.5 bound
+/// holds, and a focused one's figure is printed, since it is the layout's.
+fn area_bytes(metrics: &mut fulgurite_shell::text::FontMetrics, text: &str, focused: bool) -> (usize, f64, usize) {
     let base = LIVE.load(Relaxed);
     let mut area: fulgurite_widgets::TextArea<String> = fulgurite_widgets::TextArea::new(text);
     let styles = fulgurite::pass::default_styles(&area);
     let mut st = vec![fulgurite::NodeState::default(); 1];
+    st[0].focused = focused;
     let limits = fulgurite::Constraints { min_w: 0.0, max_w: 640.0, min_h: 0.0, max_h: 600.0 };
     for _ in 0..2 {
         // Twice, with the text changed between, so a scratch buffer kept
@@ -798,46 +803,62 @@ fn area_bytes(metrics: &mut fulgurite_shell::text::FontMetrics, text: &str) -> (
     (kept, kept as f64 / text.len() as f64, measurer)
 }
 
-/// The one buffer of clusters a text area needs — M92/T92.70. A text area
-/// kept its clusters and a second buffer of the same shape, swapped in
-/// whenever the measurer says a painted line lays out other than the
-/// document (`TextMeasure::lines_differ`: a mixed document under
-/// `Shaping::Complex`). Bound: under 1.5 cluster sizes per byte of text
-/// on both documents, which one buffer of one cluster per byte meets and
-/// two do not.
+/// The one buffer of clusters an **unfocused** text area needs — M92/T92.70,
+/// narrowed by M100/T100.28 (Q10 (a)). A text area kept its clusters and a
+/// second buffer of the same shape, swapped in whenever the measurer says a
+/// painted line lays out other than the document
+/// (`TextMeasure::lines_differ`: a mixed document under
+/// `Shaping::Complex`). Bound: under 1.5 cluster sizes per byte of text on
+/// both documents, which one buffer of one cluster per byte meets and two
+/// do not.
+///
+/// **A focused area also holds its layout's buffers** (T100.28,
+/// `tests/textarea_lent.rs`), lent to the measurer so a keystroke reuses
+/// them: its bytes per byte are printed, not bounded, and asserted past
+/// the unfocused bound so the focused path is the one measured. **The
+/// measurer's 1 MiB holds either way**: the buffers are the area's, gone
+/// with it, and a fix that kept them in the measurer instead fails it.
 #[test]
 fn a_text_area_keeps_one_buffer_of_clusters() {
     let _one = ONE.lock().unwrap_or_else(|e| e.into_inner());
     let cluster = core::mem::size_of::<fulgurite::Cluster>() as f64;
     let latin: String = "the quick brown fox jumps over the lazy dog 0123456789\n".repeat(1 << 20 >> 6);
     let stack = FontStack::from_static(pinned::bytes(), None).expect("the pinned face parses");
-    let mut basic = fulgurite_shell::text::FontMetrics::new(stack.clone());
-    let (kept, per, measurer) = area_bytes(&mut basic, &latin);
-    // R-g-close-67 (M92/T92.100): what the measurer itself keeps once the
-    // area is gone. fontdue's layout of the whole document stayed: 209 B
-    // per byte of text. Bound: 1 MiB, about a fifth of a byte per byte here.
-    println!("Basic: the measurer keeps {measurer} B after the area is gone (bound 1 MiB)");
-    assert!(measurer < 1 << 20, "the measurer keeps {measurer} B of a {} B document's layout after its text area is gone", latin.len());
-    println!(
-        "Basic, {} KB Latin: {kept} B kept, {per:.2} B per byte of text ({:.2} clusters of {cluster} B; bound 1.5)",
-        latin.len() >> 10,
-        per / cluster
-    );
-    assert!(per / cluster < 1.5, "a Latin text area keeps {:.2} cluster sizes per byte", per / cluster);
+    let mut docs: Vec<(&str, fulgurite_shell::text::FontMetrics, String)> =
+        vec![("Basic", fulgurite_shell::text::FontMetrics::new(stack.clone()), latin.clone())];
     #[cfg(feature = "shaping")]
     {
         let mixed = format!("שלום world\n{}", &latin[..latin.len() / 16]);
-        let mut complex = fulgurite_shell::text::FontMetrics::new(stack.with_shaping(fulgurite_shell::fonts::Shaping::Complex));
+        let mut complex = fulgurite_shell::text::FontMetrics::new(stack.clone().with_shaping(fulgurite_shell::fonts::Shaping::Complex));
         use fulgurite::TextMeasure;
         assert!(complex.lines_differ(&mixed), "setup: the mixed document does not ask for a reline");
-        let (kept, per, measurer) = area_bytes(&mut complex, &mixed);
-        println!("Complex: the measurer keeps {measurer} B after the area is gone (bound 1 MiB)");
-        assert!(measurer < 1 << 20, "the Complex measurer keeps {measurer} B of a {} B document's runs after its text area is gone", mixed.len());
-        println!(
-            "Complex, {} KB mixed: {kept} B kept, {per:.2} B per byte of text ({:.2} clusters of {cluster} B; bound 1.5)",
-            mixed.len() >> 10,
-            per / cluster
-        );
-        assert!(per / cluster < 1.5, "a mixed text area keeps {:.2} cluster sizes per byte: two buffers", per / cluster);
+        docs.push(("Complex", complex, mixed));
+    }
+    for (name, metrics, text) in &mut docs {
+        for focused in [false, true] {
+            let state = if focused { "focused" } else { "unfocused" };
+            let (kept, per, measurer) = area_bytes(metrics, text, focused);
+            // R-g-close-67 (M92/T92.100): what the measurer itself keeps
+            // once the area is gone. fontdue's layout of the whole document
+            // stayed: 209 B per byte of text. Bound: 1 MiB, about a fifth
+            // of a byte per byte here.
+            println!("{name}, {state}: the measurer keeps {measurer} B after the area is gone (bound 1 MiB)");
+            assert!(
+                measurer < 1 << 20,
+                "{name}, {state}: the measurer keeps {measurer} B of a {} B document's layout after its text area is gone",
+                text.len()
+            );
+            println!(
+                "{name}, {state}, {} KB: {kept} B kept, {per:.2} B per byte of text ({:.2} clusters of {cluster} B; \
+                 bound 1.5 unfocused, printed focused)",
+                text.len() >> 10,
+                per / cluster
+            );
+            if focused {
+                assert!(per / cluster > 1.5, "setup: a focused {name} area holds no layout ({:.2} cluster sizes a byte)", per / cluster);
+            } else {
+                assert!(per / cluster < 1.5, "an unfocused {name} area keeps {:.2} cluster sizes per byte: two buffers", per / cluster);
+            }
+        }
     }
 }

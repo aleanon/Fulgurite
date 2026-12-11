@@ -1773,6 +1773,15 @@ The years go to:
   host calls, mirroring does not reverse a row and does not survive a
   re-cascade, and wiring a direction and a locale through `Program` is
   queued as its own milestone (that plan's §5).
+  *M100/T100.28:* who keeps a large text's layout is **DECIDED**
+  (T98.30's option C, Q10 (a) of `docs/plan-review-fixes-fc924cb5.md`):
+  the text that needs it, while it needs it. A measurer keeps nothing
+  past its own bound (`ShapeScratch::KEEP_GLYPHS`), and a caller that
+  shapes one long text again and again lends it buffers
+  (`TextMeasure::shape_lent`, provided, `alloc`; `fulgurite::cx::LentLayout`).
+  A focused `TextArea` does this and gives them back when it loses focus.
+  A keystroke on a focused 62 KB area allocates nothing
+  (`docs/results-costs-m98c.md` T98.30).
   *M81/T81.1:* the crate edge is **DECIDED** and turned round
   (`docs/plan-shaped-paint.md`, D1 a and c): the text crate depends on
   the core alone, the shell reaches it behind its default-off `shaping`

@@ -2181,6 +2181,38 @@ member with the cap it counts against (Q9).
     the case; 2048 reads the same ratio, R9's 1.308×), and the stated
     constant is `GIF_TABLES`, 48 KiB: the measured tables are 37,244 B.
 
+- **T100.28, as built.**
+  - **Q7's arms disagreed, and the rule decided.** The headless `Host`
+    churns: 7.05 `brk` and 2,026 minor faults a keystroke after warm-up,
+    with mmap and munmap at 0, which is Q7 (c)'s false zero reproduced.
+    The live showcase reads none: 0 calls and 0.00 faults on a 62 KB area
+    its keystrokes land in. The stop condition needs both arms quiet, so
+    option C is built, and the live zero is recorded unattributed
+    (`docs/results-costs-m98c.md` T98.30).
+  - **The live count had to be taken from the launch.** Yama's
+    `ptrace_scope` 1 refuses attaching to a running window, and
+    `strace -p` then wrote an empty count that read as zero. The window
+    runs under strace from its start, with the total printed as setup.
+    The fill took 4,000-character chunks: `input.fill` refuses more than
+    4,096 characters a request, so the rest was pasted.
+  - **The base read 25 allocations a keystroke**, not the plan's 27: the
+    red test counts after 20 warm-up keystrokes, where M98's probe
+    counted from the first. The largest block is 4,194,304 B either way.
+    The bound is the measurer's own scratch at `KEEP_GLYPHS` glyphs, read
+    as its largest block (2,097,152 B), since a glyph count is not a size.
+  - **The area released its buffers in two places, and each hid the
+    other**: on `Event::Focus { gained: false }` and at any layout
+    without focus. With either one injected away the blur test stayed
+    green. Only the blur release ships, because it is the one Q10 (a)
+    names, and with it removed the test is red (8,274,488 B held after
+    the blur). `probe` releases nothing, since it changes nothing.
+  - **The lent buffers are the run's only**: the layout, the placements
+    and the shaped run. The cap-shift table and the shaper's parsed faces
+    stay the measurer's, because they belong to its stack, and lending
+    them would carry one stack's state to another.
+  - API: `TextMeasure::shape_lent` (provided, `alloc`; a wrapper must
+    forward it, and `Finite` does) and `fulgurite::cx::LentLayout`.
+
 ## Appendix — every finding, its task and its status
 
 <!-- ledger:start -->

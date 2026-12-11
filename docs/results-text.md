@@ -1879,6 +1879,14 @@ test asserts it: the measurer keeps 172 B after the area is gone under
 `Basic`, and 253,924 B under `Complex` on the 55 KB document, its
 shaper's own state; bound 1 MiB each.)*
 
+*(Narrowed 2026-12-11 by M100/T100.28, T98.30's option C: the 1.5 bound
+is an **unfocused** area's. A focused area also holds its layout's
+buffers, lent to the measurer so a keystroke reuses them, and gives them
+back when it loses focus: 14.00 cluster sizes a byte on the 880 KB
+document and 3.89 on the mixed one, printed by the same test, with the
+measurer's 1 MiB unchanged. The figures are `docs/results-costs-m98c.md`
+T98.30's.)*
+
 ## M92/T92.71 — the glyph cache's capacity (2026-11-21)
 
 `docs/plan-goal-fixes-d06e7bec.md` T92.71, R-g-text-7. One frame of the

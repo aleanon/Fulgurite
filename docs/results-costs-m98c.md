@@ -388,3 +388,46 @@ layout's buffers, reused between keystrokes and freed with the area, so
 retention cap were both declined. It is queued for M100, whose task first
 checks whether glibc's self-adjusting mmap threshold already removes the
 churn in a running application.
+
+**M100/T100.28: Q7's counts, and option C built (2026-12-11).** Counted
+per keystroke after 1,000 warm-up keystrokes, over 200 measured (`x` then
+Backspace, each landing), on an area asserted first to hold 62,000 B and
+61,000 glyphs against `KEEP_GLYPHS`' 16,384. The syscalls are counted
+with strace and the minor faults from `/proc/<pid>/stat`:
+
+| arm | brk | madvise, mprotect, mmap, munmap | minor faults |
+|---|---:|---:|---:|
+| headless `Host` (`costs-m100 churn`), base | **7.05** | 0 | **2,026** |
+| the live showcase's `TextArea` demo on Xephyr, base (`input.fill` and pastes to 62 KB) | 0 | 0 | 0.00 |
+| the live showcase, a 450 B area (no churn expected) | 0 | 0 | 0.03 |
+| headless `Host`, option C | 0 (−0.02) | 0 | 0.01 |
+
+The live window ran under strace from its launch: Yama's `ptrace_scope`
+of 1 refuses attaching to a running window, and a count taken that way
+read an empty zero. The live arm reads no churn. The cause is not
+attributed: glibc has a heap top there that it does not trim, which only
+the window's own allocations could explain. **Q7's stop condition is no
+churn on both arms, and the headless arm churns**, as Q7 (c)'s false zero
+predicted. glibc's raised threshold had moved it from mmap to trim and
+regrow. So option C is built.
+
+**The shape, Q10 (a).** `TextMeasure::shape_lent` takes a
+`fulgurite::cx::LentLayout` the caller keeps, and the shell's
+`FontMetrics` swaps its run buffers (fontdue's layout, the placements,
+the shaped run) into its scratch for the run and back out after it. A
+focused `TextArea` shapes through it, and gives the buffers back on
+`Event::Focus { gained: false }`. The measurer keeps nothing past
+`KEEP_GLYPHS`, as before.
+
+| quantity | base | option C | bound |
+|---|---:|---:|---|
+| allocations a keystroke, focused 62 KB area (`tests/textarea_lent.rs`) | 25 | **0** | — |
+| largest block a keystroke | 4,194,304 B | **0 B** | 2,097,152 B (the measurer's own scratch at `KEEP_GLYPHS` glyphs) |
+| a blurred area's live bytes over its unfocused frame | 61,936 B | 62,768 B | under 1 MiB (8,274,488 B while focused) |
+| the measurer after a focused 880 KB area is gone (`font_heap.rs`) | 204 B | 204 B | 1 MiB |
+| a focused area's bytes a byte of text, Basic 880 KB / Complex 55 KB | — | 223.98 / 62.23 (14.00 / 3.89 clusters) | printed |
+| an unfocused area's, the same | 1.24 / 1.23 clusters | 1.24 / 1.23 | 1.5 |
+
+The kill rule's figures are `docs/results-costs-m100.md` K100.28's: it
+holds, the threshold-free keystroke 4,457,488 → 3,234,370 ns. **Verdict:
+built.**

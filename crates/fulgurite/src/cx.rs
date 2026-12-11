@@ -321,6 +321,38 @@ pub trait TextMeasure {
         self.measure_weighted(text, size, weight, max_w)
     }
 
+    /// [`shape`](Self::shape), into layout buffers the **caller** keeps —
+    /// M100/T100.28, T98.30's option C (`docs/results-costs-m98c.md`).
+    ///
+    /// A measurer keeps no layout past a size of its own choosing (the
+    /// shell's `ShapeScratch::KEEP_GLYPHS`), since one it kept would stay
+    /// for as long as the measurer lives, whatever document it belonged
+    /// to (R-g-close-67). A caller that shapes one large text again and
+    /// again — a focused `TextArea`, once a keystroke — lends its own
+    /// buffers here instead: the measurer fills and reuses them, and they
+    /// go when the caller drops them ([`LentLayout::release`]). So the
+    /// buffers live as long as the text that needs them, and the measurer
+    /// still keeps nothing large.
+    ///
+    /// **The default is `shape`, and `lent` is left empty**: a measurer
+    /// with no large buffers has nothing to lend. **A wrapper must forward
+    /// this**, like [`generation`](Self::generation): the provided body is
+    /// right for a leaf and wrong for a wrapper, which would shape through
+    /// the wrapped measurer's own scratch and bring the churn back.
+    #[cfg(feature = "alloc")]
+    fn shape_lent(
+        &mut self,
+        text: &str,
+        size: f32,
+        weight: f32,
+        max_w: f32,
+        sink: &mut dyn GlyphSink,
+        lent: &mut LentLayout,
+    ) -> Size {
+        let _ = lent;
+        self.shape(text, size, weight, max_w, sink)
+    }
+
     /// Distance between baselines at `size` px. A caret's height and a
     /// wrapped run's line spacing both come from here.
     fn line_height(&mut self, size: f32) -> f32 {
@@ -402,6 +434,55 @@ pub trait TextMeasure {
     fn outline(&mut self, text: &str, size: f32, weight: f32, sink: &mut dyn PathSink) -> bool {
         let _ = (text, size, weight, sink);
         false
+    }
+}
+
+/// Layout buffers a caller lends its measurer — M100/T100.28
+/// ([`TextMeasure::shape_lent`]).
+///
+/// Opaque to the caller: the measurer decides what it holds (the shell's
+/// `FontMetrics` keeps its run's layout, placements and shaped run here),
+/// and a measurer handed buffers of another measurer's type replaces them.
+/// Empty until a measurer fills it; [`release`](Self::release) gives the
+/// buffers back to the allocator.
+#[cfg(feature = "alloc")]
+#[derive(Default)]
+pub struct LentLayout(Option<alloc::boxed::Box<dyn core::any::Any + Send>>);
+
+#[cfg(feature = "alloc")]
+impl LentLayout {
+    /// Empty.
+    pub const fn new() -> Self {
+        LentLayout(None)
+    }
+
+    /// Whether a measurer has filled it.
+    pub fn is_held(&self) -> bool {
+        self.0.is_some()
+    }
+
+    /// Drop what it holds.
+    pub fn release(&mut self) {
+        self.0 = None;
+    }
+
+    /// The buffers, as the measurer's own type `T`: the ones it held, or
+    /// `make()`'s when it held none or another type's.
+    pub fn slot<T: core::any::Any + Send>(&mut self, make: impl FnOnce() -> T) -> &mut T {
+        if !self.0.as_ref().is_some_and(|b| b.is::<T>()) {
+            self.0 = Some(alloc::boxed::Box::new(make()));
+        }
+        match self.0.as_mut().and_then(|b| b.downcast_mut::<T>()) {
+            Some(t) => t,
+            None => unreachable!("filled with a `T` above"),
+        }
+    }
+}
+
+#[cfg(feature = "alloc")]
+impl core::fmt::Debug for LentLayout {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        f.debug_struct("LentLayout").field("held", &self.is_held()).finish()
     }
 }
 
@@ -537,6 +618,20 @@ impl Finite<'_> {
         let s = self.inner.shape(text, size, weight, max_w, sink);
         self.size(s)
     }
+    #[cfg(feature = "alloc")]
+    #[inline(never)]
+    pub fn shape_lent(
+        &mut self,
+        text: &str,
+        size: f32,
+        weight: f32,
+        max_w: f32,
+        sink: &mut dyn GlyphSink,
+        lent: &mut LentLayout,
+    ) -> Size {
+        let s = self.inner.shape_lent(text, size, weight, max_w, sink, lent);
+        self.size(s)
+    }
     #[inline(never)]
     pub fn line_height(&mut self, size: f32) -> f32 {
         let h = self.inner.line_height(size);
@@ -565,6 +660,18 @@ impl TextMeasure for Finite<'_> {
     }
     fn shape(&mut self, text: &str, size: f32, weight: f32, max_w: f32, sink: &mut dyn GlyphSink) -> Size {
         Finite::shape(self, text, size, weight, max_w, sink)
+    }
+    #[cfg(feature = "alloc")]
+    fn shape_lent(
+        &mut self,
+        text: &str,
+        size: f32,
+        weight: f32,
+        max_w: f32,
+        sink: &mut dyn GlyphSink,
+        lent: &mut LentLayout,
+    ) -> Size {
+        Finite::shape_lent(self, text, size, weight, max_w, sink, lent)
     }
     fn line_height(&mut self, size: f32) -> f32 {
         Finite::line_height(self, size)

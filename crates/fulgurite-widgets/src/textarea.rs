@@ -175,6 +175,23 @@ pub struct TextArea<S: TextBuffer = fulgurite::text::DefaultTextStorage> {
     /// direction: no measurer that shapes bidi text exists below `std`.
     #[cfg(feature = "alloc")]
     rtl_paras: alloc::vec::Vec<u32>,
+    /// The measurer's layout buffers for this text, **held only while the
+    /// area is focused** — M100/T100.28, T98.30's option C
+    /// (`docs/results-costs-m98c.md`; `docs/plan-review-fixes-fc924cb5.md`
+    /// Q10 (a)). A measurer keeps no layout past its own bound (the
+    /// shell's `ShapeScratch::KEEP_GLYPHS`), so a large document laid out
+    /// again on every keystroke grew a fresh one each time: 25
+    /// allocations a keystroke for 62 KB, the largest 4 MiB
+    /// (`tests/textarea_lent.rs`). Lent here
+    /// ([`TextMeasure::shape_lent`]), the buffers grow once and are reused;
+    /// they are released when focus leaves (`Event::Focus`, which every
+    /// focus path delivers since M94), so one area at a time holds them,
+    /// and an unfocused area keeps one buffer of clusters
+    /// (`tests/font_heap.rs`).
+    ///
+    /// [`TextMeasure::shape_lent`]: fulgurite::TextMeasure::shape_lent
+    #[cfg(feature = "alloc")]
+    lent: fulgurite::cx::LentLayout,
     /// **Where the last character a full cluster store kept ends**, and
     /// its line — M96/T96.15 (R-j-text-2), on the tier with no
     /// allocator: a full `InlineClusters<N>` refused the end cluster, so
@@ -255,6 +272,8 @@ impl<S: TextBuffer> Default for TextArea<S> {
             line_ends: alloc::vec::Vec::new(),
             #[cfg(feature = "alloc")]
             rtl_paras: alloc::vec::Vec::new(),
+            #[cfg(feature = "alloc")]
+            lent: fulgurite::cx::LentLayout::new(),
             #[cfg(not(feature = "alloc"))]
             cut_end: None,
             shaped_key: None,
@@ -1351,6 +1370,15 @@ impl<S: TextBuffer> Node for TextArea<S> {
         // (`own_inner_w`).
         if self.shaped_key != Some(key) {
             self.clusters.clear();
+            // Into the area's own buffers while it is focused, where a
+            // keystroke lays the whole text out again (T100.28).
+            #[cfg(feature = "alloc")]
+            let run = if st[i].focused {
+                cx.text.shape_lent(self.text.as_ref(), px, me.font_weight, inner_w, &mut self.clusters, &mut self.lent)
+            } else {
+                cx.text.shape(self.text.as_ref(), px, me.font_weight, inner_w, &mut self.clusters)
+            };
+            #[cfg(not(feature = "alloc"))]
             let run =
                 cx.text.shape(self.text.as_ref(), px, me.font_weight, inner_w, &mut self.clusters);
             self.line_h = cx.text.line_height(px);
@@ -1554,6 +1582,10 @@ impl<S: TextBuffer> Node for TextArea<S> {
             // `TextInput`'s rule and its reasons.
             Event::Focus { gained: false } if cx.target == cx.node => {
                 self.commit_preedit();
+                // Focus leaving gives the layout's buffers back (T100.28,
+                // Q10 (a)): only a focused area holds them.
+                #[cfg(feature = "alloc")]
+                self.lent.release();
                 false
             }
             // line-break: Enter and a typed separator write `'\n'`, the
