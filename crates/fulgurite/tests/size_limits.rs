@@ -19,7 +19,8 @@ use fulgurite::display::{Cmd, DisplayList};
 use fulgurite::repeat::Repeat;
 use fulgurite::style::{Length, Patch, Rule, Selector, Style, Stylesheet};
 use fulgurite::widget::{Node, Widget};
-use fulgurite::{Constraints, NodeState, Point, StaticTree};
+use fulgurite::ops::{resolve_self, within_own_size};
+use fulgurite::{Constraints, NodeState, Point, Size, StaticTree};
 use fulgurite_widgets::ops::{Label, Spacer};
 
 #[derive(StaticTree, Default)]
@@ -191,6 +192,31 @@ fn an_aspect_ratio_holds_under_both_axes_constraints() {
     // Direction: without the ratio, the first case's height is the content's.
     let [b, _] = sizes_with(offer(320.0, 400.0), Patch::new().width(Length::FILL), Patch::new().height(Length::Shrink));
     assert_eq!(b, (320.0, 0.0), "setup: the open height is not the content's without a ratio");
+
+    // **Unbounded width** (M100/T100.33, R-o-core-style-lss-2): a `Fill`
+    // width with a `max-width` in a horizontal scroller. `Fill` under an
+    // infinite offer means the content, whatever `max-width` says, so the
+    // offer must not make the height tight from the maximum while the box
+    // derives it from the content: before T100.33 the content was offered a
+    // tight 168.75 and a 120 px child got a 120 x 67.5 box.
+    let s = styled(ratio().width(Length::FILL).max_width(300.0));
+    let unbounded = offer(f32::INFINITY, f32::INFINITY);
+    let inner = within_own_size(unbounded, &s);
+    let content = inner.clamp(Size { w: 120.0, h: 0.0 });
+    let b = resolve_self(unbounded, &s, content);
+    println!("16 / 9, Fill width, max-width 300, offered INF x INF: content offered {inner:?}, laid out {content:?}, box {b:?}");
+    assert!(
+        b.h >= inner.min_h && b.h <= inner.max_h,
+        "the box's height {} is outside the {}..{} its content was offered",
+        b.h, inner.min_h, inner.max_h
+    );
+    assert_eq!(b, Size { w: 120.0, h: 67.5 }, "the unbounded Fill width did not resolve as its content");
+}
+
+fn styled(p: Patch) -> Style {
+    let mut s = Style::default();
+    p.apply_to(&mut s, &fulgurite::style::Palette::LIGHT);
+    s
 }
 
 /// **A label with a `max-width` wraps at its limit**, not at its offer:

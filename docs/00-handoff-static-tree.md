@@ -139,7 +139,12 @@ The four properties that produce the performance, in rough order of importance:
    check, not the check: a node with no limits pays one byte compare per
    site (`Limits::is_none`), the offer reaches a cold helper as scalars,
    a leaf's tail is `ops::settle`, and the derive borrows a node's own
-   `Style` on a host (`ops::BORROW_OWN_STYLE`).
+   `Style` on a host (`ops::BORROW_OWN_STYLE`). **The offer and the box
+   decide an axis by one function** (M100/T100.33, `ops::axis_set`):
+   `Fill` under an unbounded offer is the content's whatever `max-width`
+   says, in both; before it the offer read `Fill` against the narrowed
+   maximum, so a scroller's `max-width` `Fill` child with a ratio offered
+   its content a height its own box did not take.
 
    **DECIDED 2026-11-25 (M63/T63.2): a margin is space the parent leaves,
    and only the derived axes leave it.** A derived `row`, `column`,

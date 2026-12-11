@@ -2265,6 +2265,17 @@ member with the cap it counts against (Q9).
     Every ordered pair of five accepted forms (25) is checked through the
     run-time reader.
 
+- **T100.33, as built.**
+  - **One function, `ops::axis_set`**, which both `limited_offer` and
+    `limited_box` call, with the parent's maximum before the node's own
+    limits; the reading is `limited_box`'s (a `max-width` does not bound
+    a scroll axis).
+  - **The sweep found a second disagreement, R-o-close-13** (M100d, 1 of
+    Q9's 5): a `Fixed` axis whose ratio-derived partner a limit cuts. The
+    box pulls the `Fixed` axis back to keep the ratio; the offer could not,
+    because it had already made that axis tight at the `Fixed` value. It
+    lands in its own commit with the sweep, which is the gate for both.
+
 ## Appendix — every finding, its task and its status
 
 <!-- ledger:start -->

@@ -1046,12 +1046,28 @@ fn narrowed(c: Constraints, l: &Limits) -> Constraints {
     Constraints { min_w, max_w, min_h, max_h }
 }
 
+/// Whether an axis is decided by the style rather than by the content —
+/// the one answer [`limited_offer`] and [`limited_box`] both take
+/// (M100/T100.33, R-o-core-style-lss-2): `Fixed`, `Fill` under a finite
+/// **offer** (`offered`, the parent's maximum before the node's own
+/// limits), or an axis already tight (`lo == hi`). A `max-width` does not
+/// make an unbounded scroll axis bounded, so `Fill` there is the content's.
+/// Before T100.33 the offer read `Fill` against the maximum the limits had
+/// narrowed, so under an unbounded width a `max-width` `Fill` node with a
+/// ratio offered its content a height derived from the maximum while its box
+/// derived it from the content (`crates/fulgurite/tests/size_limits.rs`).
+#[inline(always)]
+fn axis_set(l: Length, lo: f32, hi: f32, offered: f32) -> bool {
+    matches!(l, Length::Fixed(_)) || (l.is_fill() && offered.is_finite()) || lo == hi
+}
+
 /// [`within_own_size`] for a node with [`Limits`], out of line — M63/T63.1.
 ///
 /// The offer narrowed by the limits, then the `Fixed` lengths clamped into
 /// that, then — with a ratio — the open axis made tight at the decided
 /// one through it, as [`limited_box`] will resolve it. An axis is decided
-/// when it is `Fixed`, `Fill` under a finite offer, or already tight.
+/// when it is `Fixed`, `Fill` under a finite offer, or already tight
+/// ([`axis_set`], which `limited_box` asks too).
 ///
 /// **The offer arrives as four `f32`s, not a `Constraints`** (M63/T63.1,
 /// the shape [`round_limits`] took in M85). Passed as a struct, a caller
@@ -1079,10 +1095,7 @@ pub fn limited_offer(min_w: f32, max_w: f32, min_h: f32, max_h: f32, style: &Sty
     }
     if let [rw @ 1..=255, rh @ 1..=255] = l.ratio() {
         let (rw, rh) = (rw as f32, rh as f32);
-        let decided = |l: Length, lo: f32, hi: f32| {
-            matches!(l, Length::Fixed(_)) || (l.is_fill() && hi.is_finite()) || lo == hi
-        };
-        let (w_set, h_set) = (decided(width, c.min_w, c.max_w), decided(height, c.min_h, c.max_h));
+        let (w_set, h_set) = (axis_set(width, c.min_w, c.max_w, max_w), axis_set(height, c.min_h, c.max_h, max_h));
         // As `limited_box` resolves it: when a limit cuts the derived axis,
         // the decided one follows it, so the content is offered the box.
         if w_set && !h_set {
@@ -1142,11 +1155,8 @@ pub fn limited_box(min_w: f32, max_w: f32, min_h: f32, max_h: f32, style: &Style
     let Size { mut w, mut h } = c.clamp(Size { w, h });
     if let [rw @ 1..=255, rh @ 1..=255] = l.ratio() {
         let (rw, rh) = (rw as f32, rh as f32);
-        let open = |l: Length, lo: f32, hi: f32, unbounded: bool| {
-            !(matches!(l, Length::Fixed(_)) || (l.is_fill() && !unbounded) || lo == hi)
-        };
-        let w_open = open(width, c.min_w, c.max_w, !limits.max_w.is_finite());
-        let h_open = open(height, c.min_h, c.max_h, !limits.max_h.is_finite());
+        let w_open = !axis_set(width, c.min_w, c.max_w, limits.max_w);
+        let h_open = !axis_set(height, c.min_h, c.max_h, limits.max_h);
         // The derived axis through the ratio's two whole numbers, so 320
         // wide at 16 / 9 is 180 exactly; the other axis is recomputed only
         // when a limit cut the derived one.
