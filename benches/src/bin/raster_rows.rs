@@ -35,6 +35,24 @@
 //! Every buffer is read after the render (`black_box`), the face's glyph
 //! cache is filled by a warm-up render, and nothing here allocates per
 //! iteration.
+//!
+//! **K100.10's clip rows** (M100/T100.10, `docs/plan-review-fixes-fc924cb5.md`;
+//! built before the fix, in its own commit) are timed on the **thread's
+//! CPU clock** (`benches::bench_cpu`), each printed with the checksum of
+//! what it inked, after the wall-clock rows. One argument `clip` runs only
+//! them. The rows:
+//!
+//! - `clip 9 deep`: nine nested clips (the slots, `MAX_CLIPS`) around 64
+//!   small rects, closed; a scene the fold never reaches;
+//! - `clip 16 deep`: the same sixteen deep, so seven scopes are folded;
+//! - `clip 12 deep, N closed`: twelve nested clips, inside which N sibling
+//!   scopes each open a clip, fill an 8x8 rect and close, then one more
+//!   rect, for N = 1, 10, 100 and 1,000: the shape where a fold
+//!   re-derived by walking the list back from every pop is quadratic. Its
+//!   time per sibling is printed beside the row.
+//!
+//! The bound (K100.10) is judged on eight invocations a side interleaved
+//! with a placement control, a measurement and never a gate.
 
 use std::hint::black_box;
 use std::time::Instant;
@@ -163,8 +181,73 @@ fn scenes() -> Vec<(&'static str, DisplayList)> {
     out
 }
 
+/// `depth` nested clips, each a pixel inside the last, around `inner`.
+fn nest(l: &mut DisplayList, depth: usize, inner: impl FnOnce(&mut DisplayList)) {
+    for k in 0..depth {
+        let m = k as f32;
+        l.push_clip([m, m, W as f32 - m, H as f32 - m]);
+    }
+    inner(l);
+    for _ in 0..depth {
+        l.pop_clip();
+    }
+}
+
+fn small_rects(l: &mut DisplayList, n: usize) {
+    for k in 0..n {
+        let (x, y) = (40.0 + (k % 64) as f32 * 20.0, 40.0 + (k / 64) as f32 * 20.0);
+        l.rect([x, y, x + 8.0, y + 8.0], Color(20, 60, 160, 255));
+    }
+}
+
+fn clip_scenes() -> Vec<(String, usize, DisplayList)> {
+    let mut out = Vec::new();
+    for depth in [9usize, 16] {
+        let mut l = DisplayList::new();
+        nest(&mut l, depth, |l| small_rects(l, 64));
+        out.push((format!("clip {depth} deep"), 0, l));
+    }
+    for n in [1usize, 10, 100, 1000] {
+        let mut l = DisplayList::new();
+        nest(&mut l, 12, |l| {
+            for k in 0..n {
+                let (x, y) = (40.0 + (k % 64) as f32 * 20.0, 40.0 + (k / 64) as f32 * 20.0);
+                l.push_clip([x, y, x + 8.0, y + 8.0]);
+                l.rect([x, y, x + 16.0, y + 16.0], Color(20, 60, 160, 255));
+                l.pop_clip();
+            }
+            l.rect([20.0, 20.0, 36.0, 36.0], Color(160, 60, 20, 255));
+        });
+        out.push((format!("clip 12 deep, {n} closed"), n, l));
+    }
+    out
+}
+
+fn clip_rows(canvas: &mut Canvas) {
+    println!("raster rows, K100.10: clip nests, render only, thread CPU clock (ns per render)");
+    for (name, siblings, list) in clip_scenes() {
+        canvas.clear(GROUND);
+        canvas.render_scene(Scene { damage: Damage::All, ..Scene::whole(&list, W, H) });
+        let sum = canvas.pixels.iter().fold(0u64, |a, &b| a.wrapping_mul(31).wrapping_add(b as u64));
+        let (med, _, _) = benches::bench_cpu(&name, 400, || {
+            canvas.render_scene(Scene { damage: Damage::All, ..Scene::whole(black_box(&list), W, H) });
+            canvas.pixels[(W * 40 * 4 + 160) as usize] as u64
+        });
+        if siblings > 0 {
+            println!("{name:<36} {:>11.2} ns per closed sibling   ink {sum:016x}", med / siblings as f64);
+        } else {
+            println!("{name:<36} ink {sum:016x}");
+        }
+    }
+}
+
 fn main() {
     let only: Option<String> = std::env::args().nth(1);
+    if only.as_deref() == Some("clip") {
+        let mut bare = Canvas::new(W, H);
+        clip_rows(&mut bare);
+        return;
+    }
     let font = FontStack::from_bytes(FACE, None).expect("the pinned face parses");
     let mut stored = Canvas::with_font(W, H, &font);
     stored.images = Some(Box::new(store()));
@@ -190,5 +273,8 @@ fn main() {
         // A checksum, so a row that drew nothing is visible beside its time.
         let sum = canvas.pixels.iter().fold(0u64, |a, &b| a.wrapping_mul(31).wrapping_add(b as u64));
         println!("{name:<16}{lo:>10.1}  {sum:016x}");
+    }
+    if only.is_none() {
+        clip_rows(&mut bare);
     }
 }
