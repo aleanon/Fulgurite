@@ -19,7 +19,7 @@ const DIRS: &[&str] = &["crates/fulgurite/src/", "crates/fulgurite-widgets/src/"
 const DERIVED: &[&str] = &["column", "row", "stack", "wrap", "grid", "enum"];
 
 /// The marker of a reason a container is not swept, on the impl's line or
-/// in the [`WINDOW`] lines above it.
+/// in the three lines above it.
 pub const MARKER: &str = "// stack series:";
 const WINDOW: usize = 3;
 
