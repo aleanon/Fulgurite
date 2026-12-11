@@ -498,14 +498,16 @@ fn a_gifs_peak_is_held_to_its_limit() {
     let (peak, r) = peak_of(|| decode_gif(&bytes, MAX_DECODED_BYTES).map(|d| d.frames.len()));
     println!("gif: 3 frames of {SIDE}x{SIDE} ({} MiB of answer) at {} MiB: peak {peak} B; answer {r:?}", (3 * frame) >> 20, MAX_DECODED_BYTES >> 20);
     assert!(matches!(r, Err(ImageError::TooLarge { .. })), "a GIF whose peak is over the limit decoded: {r:?}");
-    assert!(peak <= MAX_DECODED_BYTES + (1 << 20), "the refused decode peaked at {peak} B");
+    assert!(peak <= MAX_DECODED_BYTES + GIF_TABLES, "the refused decode peaked at {peak} B");
     // The frames' vectors are charged too (M99/T99.25): four entries of
     // each, the capacity three pushes grow them to.
     let room = 5 * frame + frame / 4 + 4 * (core::mem::size_of::<Vec<u8>>() + 4);
     let (peak, r) = peak_of(|| decode_gif(&bytes, room).map(|d| d.frames.len()));
     println!("gif: the same at {} MiB: peak {peak} B ({} MiB); answer {r:?}", room >> 20, peak >> 20);
     assert_eq!(r, Ok(3), "a GIF inside its limit did not decode");
-    assert!(peak <= room + (1 << 20), "the decode's peak {peak} B is over its {room} B limit");
+    // The decoder's tables beside the limit, not the 1 MiB this allowed
+    // until M100/T100.27 (more than a 512² frame).
+    assert!(peak <= room + GIF_TABLES, "the decode's peak {peak} B is over its {room} B limit by {} B", peak.saturating_sub(room));
 }
 
 /// `frames` 1 × 1 frames over a 1 × 1 screen: 23 B a frame on disk.
@@ -619,4 +621,51 @@ fn the_smallest_limit_a_uniform_gif_decodes_at_is_pinned() {
         }
     }
     assert!(moved.is_empty(), "a uniform GIF's charge moved: {}", moved.join("; "));
+}
+
+/// What `decode_gif`'s own tables add beside its limit (the LZW decoder's
+/// code table and the reader's buffers, about 37 KB), stated once for
+/// every GIF peak gate here — M100/T100.27, in place of the 1 MiB slack
+/// those gates allowed (`a_gifs_peak_is_held_to_its_limit`'s), which was
+/// larger than a whole 512² frame.
+const GIF_TABLES: usize = 48 << 10;
+
+/// **A GIF's peak is held to its limit whatever the order of its frames** —
+/// M100/T100.27 (R-o-shell-1). The charge counted only the frame being
+/// read, while `scratch` keeps the capacity of the largest frame read so
+/// far and the decoder keeps its index buffer the same way: a full-screen
+/// frame and then a 1 × 1 one decoded at the full frame's own smallest
+/// limit and held about 1.31× it. Each shape is decoded at its own
+/// smallest accepted limit ([`smallest_limit`]) and its peak held to that
+/// limit plus [`GIF_TABLES`], printed beside the bound; the uniform shapes
+/// are the control. Injection: the current-frame charge restored (red,
+/// 1.31×).
+#[test]
+fn a_gifs_peak_is_held_to_its_limit_in_any_frame_order() {
+    const S: u16 = 1024;
+    let (f, t) = ((S, S), (1, 1));
+    let cases: [(&str, Vec<(u16, u16)>); 7] = [
+        ("full", vec![f]),
+        ("full, full", vec![f, f]),
+        ("full, then 1 tiny", vec![f, t]),
+        ("full, then 2 tiny", vec![f, t, t]),
+        ("full, then 4 tiny", vec![f, t, t, t, t]),
+        ("tiny, then full", vec![t, f]),
+        ("alternating", vec![f, t, f, t]),
+    ];
+    let mut over = Vec::new();
+    for (name, sizes) in &cases {
+        let bytes = gif_of(S, sizes);
+        let limit = smallest_limit(&bytes);
+        let (peak, r) = peak_of(|| decode_gif(&bytes, limit).map(|d| d.frames.len()));
+        println!(
+            "gif {S}², {name}: smallest accepted limit {limit} B, peak {peak} B ({:.3}x; bound the limit + {GIF_TABLES} B)",
+            peak as f64 / limit as f64
+        );
+        assert_eq!(r, Ok(sizes.len()), "setup: {name} did not decode at its own smallest limit");
+        if peak > limit + GIF_TABLES {
+            over.push(format!("{name}: {peak} B over {limit} + {GIF_TABLES} B ({:.3}x)", peak as f64 / limit as f64));
+        }
+    }
+    assert!(over.is_empty(), "a GIF's peak is over its limit: {}", over.join("; "));
 }

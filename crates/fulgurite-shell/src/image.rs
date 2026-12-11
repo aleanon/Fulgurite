@@ -506,7 +506,11 @@ mod decode {
     /// R-n-shell-2): each frame is charged at least [`ALLOC_MIN`] bytes,
     /// and the answer's two vectors are charged their capacities, both
     /// buffers of a doubling while it moves; a GIF of many tiny frames
-    /// went 1.99× over a 16 MiB limit counting pixels alone. The limit
+    /// went 1.99× over a 16 MiB limit counting pixels alone. **And the
+    /// buffers a larger frame left** (M100/T100.27, R-o-shell-1): the read
+    /// buffer and `gif`'s index buffer keep the largest frame's capacity,
+    /// so each later frame is charged at that size; a full-screen frame
+    /// then a 1 × 1 one held 1.31× its limit. The limit
     /// bounds requested bytes; what the allocator rounds them to past
     /// `ALLOC_MIN`, and the decoder's own tables (about 37 KB, measured in
     /// `tests/image_decode.rs`), are not in it.
@@ -554,6 +558,10 @@ mod decode {
         // (M92/T92.71): the decoder's own frame read allocated the frame's buffer
         // before anything here could ask whether it fit.
         let mut scratch: Vec<u8> = Vec::new();
+        // The largest frame read so far, in RGBA bytes: `scratch` keeps its
+        // capacity and the decoder keeps its index buffer at that frame's
+        // size (M100/T100.27), so a later, smaller frame is charged for it.
+        let mut widest = 0usize;
         loop {
             let (fx, fy, fw, fh, dispose, delay) = match dec.next_frame_info() {
                 Ok(Some(f)) => (f.left as u32, f.top as u32, f.width as u32, f.height as u32, f.dispose, f.delay),
@@ -572,11 +580,20 @@ mod decode {
             // Held once this frame is read: the frames answered, the
             // canvas, the frame's own buffer and the decoder's buffer of
             // its palette indices (a byte a pixel), the frame about to be
-            // answered and, for `Previous`, the canvas's copy.
+            // answered and, for `Previous`, the canvas's copy. **The two
+            // buffers are charged at the largest frame read so far**, not
+            // this one (M100/T100.27, R-o-shell-1): both keep their
+            // capacity, so a full-screen frame and then a 1 x 1 one held
+            // about 1.31 times the limit the charge accepted.
             let Some(frame_rgba) = super::byte_len(fw, fh) else {
                 return Err(ImageError::TooLarge { w: fw, h: fh, frames: 1, limit });
             };
-            let frame_bytes = frame_rgba.saturating_add(frame_rgba / 4);
+            // `scratch.capacity()` only past a larger frame (K100.27's
+            // written response, `docs/results-costs-m100.md`): a `Vec`'s
+            // least allocation is 8 bytes, so counting it always charged a
+            // uniform 1 x 1 GIF 5 B more than it holds of frames.
+            let kept = if frame_rgba < widest { widest.max(scratch.capacity()) } else { frame_rgba };
+            let frame_bytes = kept.saturating_add(kept / 4);
             if frame_bytes.saturating_add(n) > limit {
                 return Err(ImageError::TooLarge { w: fw, h: fh, frames: 1, limit });
             }
@@ -594,6 +611,7 @@ mod decode {
             if held > limit {
                 return Err(ImageError::TooLarge { w, h, frames: frames.len() + 1, limit });
             }
+            widest = widest.max(kept);
             scratch.resize(dec.buffer_size(), 0);
             dec.read_into_buffer(&mut scratch).map_err(mal)?;
             let saved = previous.then(|| canvas.clone());

@@ -257,3 +257,25 @@ and every fix median is inside the larger spread. The strips draw in
 1024² where they held 2048² (16 MiB) and 4096² (64 MiB). The ship-if is
 `image_texture_bytes` for 20000 × 64 at most 16× its bytes: 16,777,216 B,
 3.28× (`docs/results-gpu.md` §2f).
+
+## K100.27 — a GIF's charge counts the buffers a larger frame left (R-o-shell-1)
+
+**Quantity.** The smallest limit `decode_gif` accepts each uniform-frame
+GIF at, found by bisection (`smallest_limit`), an exact count, pinned at
+the base before the fix (`329d798f`,
+`the_smallest_limit_a_uniform_gif_decodes_at_is_pinned`). **Bound:**
+unchanged.
+
+| uniform GIF | base | first build | written response |
+|---|---:|---:|---:|
+| 512², 1 frame | 3,407,984 B | 3,407,984 B | 3,407,984 B |
+| 512², 3 frames | 5,505,136 B | 5,505,136 B | 5,505,136 B |
+| 1024², 2 frames | 17,825,904 B | 17,825,904 B | 17,825,904 B |
+| 1², 5 frames | 505 B | **510 B** | 505 B |
+
+**It fired on the first build**: the charge took the read buffer's
+capacity on every frame, and a `Vec<u8>`'s least allocation is 8 bytes,
+so a 1 × 1 frame was charged 8 + 2 B instead of 4 + 1. **The written
+response holds**: the capacity is counted only when a frame is smaller
+than the largest decoded so far, and all four figures are back on their
+pins. Verdict: holds, on the response.

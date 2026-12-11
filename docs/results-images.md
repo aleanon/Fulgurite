@@ -646,6 +646,35 @@ screen holds (37,380 B, the decoder's tables):
 Charging the pixels at `ALLOC_MIN` without the vectors reads 119,188 B,
 refused at frame 2,048: over the bound, so both terms are needed.
 
+### The buffers a larger frame left are charged (R-o-shell-1)
+
+M100/T100.27 (`docs/plan-review-fixes-fc924cb5.md`). The charge counted
+the frame being read at its own size, while the read buffer keeps the
+capacity of the largest frame read so far and `gif` keeps its index
+buffer the same way. A full-screen frame and then a 1 × 1 one decoded at
+the full frame's own smallest limit and held about one more canvas.
+`decode_gif` now charges both buffers at the largest frame read so far,
+and the read buffer's capacity past it. Each shape is decoded at its own
+smallest accepted limit (found by bisection), peak in requested bytes on
+the decoding thread, the bound the limit plus 48 KiB of the decoder's
+tables (`GIF_TABLES` in `crates/fulgurite-shell/tests/image_decode.rs`,
+`a_gifs_peak_is_held_to_its_limit_in_any_frame_order`; it replaces the
+1 MiB slack the 4096² gate allowed):
+
+| 1024² screen, frames | before: limit, peak (×) | after: limit, peak (×) |
+|---|---|---|
+| full | 13,631,600, 13,668,844 (1.003) | unchanged |
+| full, full | 17,825,904, 17,863,148 (1.002) | unchanged |
+| full, then 1 tiny | 13,631,600, 17,863,148 (**1.310**) | 17,825,904, 17,863,148 (1.002) |
+| full, then 2 tiny | 16,777,333, 22,057,452 (**1.315**) | 22,020,208, 22,057,452 (1.002) |
+| full, then 4 tiny | 25,166,165, 30,446,252 (**1.210**) | 30,409,040, 30,446,252 (1.001) |
+| tiny, then full | 17,825,904, 17,863,148 (1.002) | unchanged |
+| alternating full and tiny | 22,020,208, 26,251,756 (**1.192**) | 26,214,512, 26,251,756 (1.001) |
+
+A uniform GIF is charged what it was: four shapes' smallest limits are
+pinned exactly (`the_smallest_limit_a_uniform_gif_decodes_at_is_pinned`;
+K100.27, `docs/results-costs-m100.md`).
+
 ### Pixel offsets in `usize` (R-g-close-69)
 
 With the limit the caller's, nothing kept a GIF frame under 2³⁰ pixels,

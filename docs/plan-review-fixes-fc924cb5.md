@@ -2169,6 +2169,18 @@ member with the cap it counts against (Q9).
     nothing and one `fma` residual step halved it; the exact fix changes
     the canvas's formula and is left open.
 
+- **T100.27, as built.**
+  - **K100.27 fired on the first build and its written response holds**:
+    counting the read buffer's capacity on every frame charged a uniform
+    1 × 1 GIF 510 B against its pinned 505 (a `Vec`'s 8-byte least
+    allocation). Counted only past a larger frame, every pin holds
+    (`docs/results-costs-m100.md`, K100.27).
+  - **The pins came first** (`329d798f`): four uniform shapes' smallest
+    limits, exact, at the base.
+  - The sweep's seven orders are at side 1024 only (a full-screen frame is
+    the case; 2048 reads the same ratio, R9's 1.308×), and the stated
+    constant is `GIF_TABLES`, 48 KiB: the measured tables are 37,244 B.
+
 ## Appendix — every finding, its task and its status
 
 <!-- ledger:start -->
