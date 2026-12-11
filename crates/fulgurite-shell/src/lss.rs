@@ -417,9 +417,12 @@ fn simple(p: &Part) -> Result<Simple, String> {
 /// **A state the lowering accepts and this has no arm for is a load error,
 /// not a panic** (M98/T98.18, R-m-core-style-lss-3): `lower::STATES` and the
 /// core may gain a state that `include_lss!` lowers at once, and a live
-/// window reading a sheet that names it reports the error and keeps its
-/// last good sheet. `tests/lss_parity.rs` iterates `STATES` and compares
-/// every arm here with `include_lss!`'s.
+/// window reading a sheet that names it reports the error and draws with
+/// the sheet the build compiled in (`program.rs`'s `read_lss`; Q6 (a) of
+/// `docs/plan-review-fixes-fc924cb5.md`, M100/T100.37: not the last good
+/// sheet, so a broken save reverts earlier live edits until it is fixed,
+/// which `tests/lss_live.rs`' broken-save leg pins). `tests/lss_parity.rs`
+/// iterates `STATES` and compares every arm here with `include_lss!`'s.
 fn state(name: &str) -> Result<fulgurite::style::StateSet, String> {
     use fulgurite::style::StateSet;
     Ok(match fulgurite_lss::lower::state_const(name) {
