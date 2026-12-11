@@ -266,7 +266,8 @@ pub trait Backend {
     /// window says them through its diagnostics hook when it installs a
     /// backend, and after a hot swap puts them in the reload's warning,
     /// which raises the bar and is what `app.reloads.shaders_refused`
-    /// counts. A WGSL error builds -- it is a string to rustc -- so this
+    /// counts; an install's count is `app.reloads.installs_refused`, apart
+    /// from the swap's, and never heads the bar (M100/T100.34). A WGSL error builds -- it is a string to rustc -- so this
     /// answer is the only place it shows; the window discarded it until
     /// T99.18, and a swap to a broken shader drew the fallback in silence.
     /// `tools/source-index/tests/dispatch_answers.rs` refuses a call that

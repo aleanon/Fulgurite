@@ -953,7 +953,7 @@ fn start(
                     build,
                     metrics: win.slots[0].font.as_ref().map(|f| f.measurer(1.0)),
                     _watcher: follow,
-                    shaders_refused: 0,
+                    refusals: hot::Refusals::default(),
                 });
             }
             Err(e) => say!(diag, "fulgurite: no hot reload: {e}"),
@@ -1406,12 +1406,7 @@ impl Win {
         #[cfg(feature = "hot")]
         let bar = self.hot.as_ref().and_then(|hot| {
             let r = &hot.reloader;
-            match (&r.error, &r.warning) {
-                (Some(e), _) => Some((hot::FAILED, e.clone())),
-                (None, Some(w)) if hot.shaders_refused > 0 => Some((hot::WARNED, w.clone())),
-                (None, Some(w)) => Some((hot::RESET, w.clone())),
-                _ => None,
-            }
+            hot::bar(r.error.as_ref(), r.warning.as_ref(), &hot.refusals)
         });
         // **The bar is the window's pixels, not the session's**: on the
         // frame it goes away the session must repaint everything, in every
@@ -2054,19 +2049,13 @@ impl Win {
             // build runs, its bracket draws its fallback, and the warning
             // names each refused shader, once however many windows run the
             // program; `app.reloads.shaders_refused` counts them. The next
-            // swap replaces the warning, so a valid edit clears it.
-            hot.shaders_refused = refused.len();
+            // swap replaces the warning, so a valid edit clears it. The
+            // swap's record is its own (`hot::Refusals`, M100/T100.34): an
+            // install later never rewrites it.
             for line in &refused {
                 say!(self.config.diagnostic, "{line}");
             }
-            if !refused.is_empty() {
-                let w = &mut hot.reloader.warning;
-                let lines = refused.join("\n");
-                *w = Some(match w.take() {
-                    Some(kept) => format!("{kept}\n{lines}"),
-                    None => lines,
-                });
-            }
+            hot.refusals.swapped(&mut hot.reloader.warning, &refused);
         }
         self.refresh_tray();
     }
@@ -2789,8 +2778,10 @@ impl Win {
                     // M49/T49.10: the old build's work in flight, handed on.
                     "reissued": r.map_or(0, |r| r.reissued.spawned),
                     "reissue_dropped": r.map_or(0, |r| r.reissued.unknown),
-                    // M99/T99.18: the shaders the last install refused.
-                    "shaders_refused": self.hot.as_ref().map_or(0, |h| h.shaders_refused),
+                    // M99/T99.18: the shaders the last swap refused; and,
+                    // since M100/T100.34, every install's, apart.
+                    "shaders_refused": self.hot.as_ref().map_or(0, |h| h.refusals.swap()),
+                    "installs_refused": self.hot.as_ref().map_or(0, |h| h.refusals.installs()),
                 })));
                 return;
             }
@@ -3309,7 +3300,7 @@ impl Win {
                     let (b, refused) = resume_backend(&mut slot.images, slot.session.shaders(), self.config.diagnostic, || b);
                     #[cfg(feature = "hot")]
                     if let Some(hot) = self.hot.as_mut() {
-                        hot.shaders_refused = refused;
+                        hot.refusals.installed(refused);
                     }
                     #[cfg(not(feature = "hot"))]
                     let _ = refused;
@@ -3473,10 +3464,11 @@ impl Win {
             return;
         };
         let (backend, refused) = resume_backend(&mut slot.images, slot.session.shaders(), self.config.diagnostic, || backend);
-        // Counted for `app.reloads` where a reloader exists; never the bar.
+        // Counted for `app.reloads` where a reloader exists; never the bar
+        // (`hot::Refusals::installed`, M100/T100.34).
         #[cfg(feature = "hot")]
         if let Some(hot) = self.hot.as_mut() {
-            hot.shaders_refused = refused;
+            hot.refusals.installed(refused);
         }
         #[cfg(not(feature = "hot"))]
         let _ = refused;
@@ -4431,10 +4423,68 @@ pub mod hot {
         /// The watch ([`Follow`]): the watcher lives in it, and the
         /// builder keeps a clone to follow each build's dep-info.
         pub _watcher: Follow,
-        /// Shaders the last install refused — a swap's, or a backend's
-        /// made at open or resume (M99/T99.18, R-n-reload-5).
-        /// `app.reloads` reports it; only a swap's raise the bar.
-        pub shaders_refused: usize,
+        /// The shaders a swap and an install refused ([`Refusals`]).
+        pub refusals: Refusals,
+    }
+
+    /// **What the shaders refused say, and who wrote it** — M100/T100.34
+    /// (R-o-platform-3). The swap's record decides the bar's header
+    /// ([`bar`]); a backend made at open, resume or a device-loss move adds
+    /// to the installs' count, which `app.reloads` reports beside it and
+    /// which never reaches the bar, since the warning the bar shows is the
+    /// swap's. The fields are private to this module, so the swap
+    /// ([`Refusals::swapped`]) and an install ([`Refusals::installed`]) are
+    /// the only writes the compiler lets the loop make.
+    #[derive(Debug, Default)]
+    pub struct Refusals {
+        swap: usize,
+        installs: usize,
+    }
+
+    impl Refusals {
+        /// A swap took: `refused` is every line its windows' backends
+        /// answered (one per shader, once however many windows run the
+        /// program). The count is the swap's, and the lines join the
+        /// swap's warning, so the next swap replaces both.
+        pub fn swapped(&mut self, warning: &mut Option<String>, refused: &[String]) {
+            self.swap = refused.len();
+            if !refused.is_empty() {
+                let lines = refused.join("\n");
+                *warning = Some(match warning.take() {
+                    Some(kept) => format!("{kept}\n{lines}"),
+                    None => lines,
+                });
+            }
+        }
+
+        /// A backend made at open, resume or a device-loss move refused
+        /// `refused` shaders of the running build's (their lines went
+        /// through the diagnostics hook).
+        pub fn installed(&mut self, refused: usize) {
+            self.installs += refused;
+        }
+
+        /// The last swap's refused shaders.
+        pub fn swap(&self) -> usize {
+            self.swap
+        }
+
+        /// Every install's refused shaders, added up.
+        pub fn installs(&self) -> usize {
+            self.installs
+        }
+    }
+
+    /// **The bar's header and body**, or `None` when it is down: a failed
+    /// build or swap, else the swap's warning, headed [`WARNED`] when that
+    /// swap refused a shader and [`RESET`] when it reset kept state.
+    pub fn bar(error: Option<&String>, warning: Option<&String>, refusals: &Refusals) -> Option<(&'static str, String)> {
+        match (error, warning) {
+            (Some(e), _) => Some((FAILED, e.clone())),
+            (None, Some(w)) if refusals.swap > 0 => Some((WARNED, w.clone())),
+            (None, Some(w)) => Some((RESET, w.clone())),
+            _ => None,
+        }
     }
 
     /// The session's frame with the error bar drawn over its foot — the
@@ -5618,6 +5668,60 @@ mod hot_tests {
         assert_eq!(told, opened, "the swap's adopt told the new session other calls than the open");
         assert_eq!(swapped_page, dark, "after the swap the page is {swapped_page:?}, not the dark desktop's");
         assert_eq!(key_mods - 1, Mods::CTRL.0, "a Ctrl held through the swap did not reach the new session");
+    }
+
+    /// **The bar's header comes from the swap that wrote its warning** —
+    /// M100/T100.34 (R-o-platform-3). The sequences R9 names, through the
+    /// calls the loop makes: `swap_step` hands a swap's refused lines to
+    /// [`hot::Refusals::swapped`] with the reloader's warning, and
+    /// `open_window` and `move_off_lost_device` hand an install's count to
+    /// [`hot::Refusals::installed`]; [`hot::bar`] is what the frame draws.
+    /// (a) A swap refuses `swatch`, then an open's backend compiles every
+    /// shader: the header stays WARNED. (b) A swap resets kept state, then
+    /// an open's backend refuses a shader: the header stays RESET and the
+    /// body silent of it. Before T100.34 an install overwrote the swap's
+    /// count, so (a) read RESET and (b) WARNED.
+    #[test]
+    fn the_bars_header_comes_from_the_swap_that_wrote_it() {
+        let swatch = String::from("fulgurite: shader \"swatch\" refused; its brackets draw their fallback");
+        let header = |w: &Option<String>, r: &hot::Refusals| hot::bar(None, w.as_ref(), r);
+        // (a)
+        let (mut warning, mut r) = (None, hot::Refusals::default());
+        r.swapped(&mut warning, std::slice::from_ref(&swatch));
+        let swapped = header(&warning, &r);
+        r.installed(0);
+        let opened = header(&warning, &r);
+        println!(
+            "(a) after the swap {:?}; after an open refusing 0: {:?}; app.reloads swap {} installs {}",
+            swapped.as_ref().map(|b| b.0), opened.as_ref().map(|b| b.0), r.swap(), r.installs()
+        );
+        assert_eq!(swapped.as_ref().map(|b| b.0), Some(hot::WARNED), "setup: the refusing swap did not head the bar WARNED");
+        assert!(swapped.as_ref().is_some_and(|b| b.1.contains("swatch")), "setup: the swap's warning does not name `swatch`");
+        assert_eq!(
+            opened.as_ref().map(|b| b.0), Some(hot::WARNED),
+            "(a) an open whose backend refused nothing re-headed the swap's refusal: the body names `swatch`"
+        );
+        assert_eq!(r.swap(), 1, "(a) an install rewrote the swap's count");
+        // (b)
+        let reset = String::from("kept state that no longer fits: `count` has its boot value");
+        let (mut warning, mut r) = (Some(reset.clone()), hot::Refusals::default());
+        r.swapped(&mut warning, &[]);
+        let swapped = header(&warning, &r);
+        r.installed(1);
+        let opened = header(&warning, &r);
+        println!(
+            "(b) after the swap {:?}; after an open refusing 1: {:?}; app.reloads swap {} installs {}",
+            swapped.as_ref().map(|b| b.0), opened.as_ref().map(|b| b.0), r.swap(), r.installs()
+        );
+        assert_eq!(swapped, Some((hot::RESET, reset.clone())), "setup: the resetting swap did not head the bar RESET");
+        assert_eq!(
+            opened, Some((hot::RESET, reset)),
+            "(b) an open's refusal headed a kept-state warning WARNED, with no shader in its body"
+        );
+        assert_eq!((r.swap(), r.installs()), (0, 1), "(b) the install's refusal is not counted apart from the swap's");
+        // The accept direction: a later refusing swap still heads it WARNED.
+        r.swapped(&mut warning, std::slice::from_ref(&swatch));
+        assert_eq!(header(&warning, &r).map(|b| b.0), Some(hot::WARNED), "a refusing swap after an install is not WARNED");
     }
 
     /// **The slot keeps the last theme it saw**, which X11 does not answer

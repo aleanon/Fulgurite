@@ -622,7 +622,9 @@ not compile) and hands it to every backend `resumed` makes and again after
 every successful swap (`Backend::set_shaders`, required). *(Since
 M99/T99.18, R-n-reload-5, it answers the refused shaders' lines: a swap
 puts them in the reload's warning (the bar) and `app.reloads`, an install
-says them through the diagnostics hook.)* The table
+says them through the diagnostics hook. Since M100/T100.34 the bar's header
+is the swap's record alone (`hot::Refusals`), and an install's refusals are
+counted apart, as `app.reloads.installs_refused`.)* The table
 borrows the session for that call only; a backend copies what it keeps, so
 no pointer into a swapped-out library survives (`docs/plan-gpu-extension.md`,
 "Shaders are data"; the gates are `docs/results-shader.md` T83.4).

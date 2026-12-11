@@ -2282,6 +2282,29 @@ member with the cap it counts against (Q9).
     height, so the parent decides 250 and both paths agree on 300 × 250;
     the defect needs a loose offer, which the ops-level case has.
 
+- **T100.34, as built.**
+  - **The siblings are the compiler's, not the index's** (rule 22): the
+    swap's record and the installs' count are private fields of
+    `hot::Refusals`, written only by `Refusals::swapped` (the swap) and
+    `Refusals::installed` (open, resume, a device-loss move), and the bar
+    reads them only through `hot::bar`. A scan printing every write to a
+    `Hot` field would hold a spelling; the type holds the family. Plant
+    `build/reload-bar-install-writes-swap`: an install writing the swap's
+    count does not compile.
+  - **Shown on an extraction first**: the header choice and the three
+    writes moved into `hot::Refusals` and `hot::bar` with the base
+    behaviour (an install overwrote the swap's count), and the unit test
+    went red on both of R9's sequences; then `installed` stopped writing
+    the swap's count.
+  - **The live leg is not added.** The plan's GPU leg would open a second
+    window with `Request::OpenWindow` after the invalid-WGSL step, and
+    `fixtures/hot-window` has no way to ask for one; adding it would
+    change the program the other legs drive. The unit test goes through
+    the functions every install site calls, which the compiler makes the
+    only route.
+  - `app.reloads` gains `installs_refused`; `shaders_refused` is the last
+    swap's alone.
+
 ## Appendix — every finding, its task and its status
 
 <!-- ledger:start -->
