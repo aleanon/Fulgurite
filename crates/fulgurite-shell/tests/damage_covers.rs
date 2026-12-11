@@ -42,7 +42,17 @@
 //!   that has a box, a Tab through the focus chain with focus visible, and a
 //!   control's overlay opened and closed while it holds focus. Every node
 //!   starts from a fresh session; the tests are chunked by kind, so every
-//!   node of one kind is judged in one test.
+//!   node of one kind is judged in one test. **Each step must land**
+//!   (M100/T100.17, R-o-gates-5): a step that never landed changes no
+//!   pixel and misses none, so the verdict alone passed a no-op
+//!   `Action::Focus` and a key family never sent. Per chunk it prints and
+//!   bounds the nodes with a box (against the chunk's node count), the
+//!   nodes `Action::Focus` focused (the key steps run first, on the fresh
+//!   session, so nothing else can have focused it), and per [`EventKind`]
+//!   decided into a group the steps that sent one and the steps that
+//!   changed pixels: each at least 1, or the kind in [`NO_PIXELS`] with
+//!   why (refused once it does change pixels). A step that sends two kinds
+//!   (a Shift+Tab's `Modifiers`) credits both.
 //! - **(c) palette.** The palette changed under a focused, visible ring.
 //!
 //! Families run at scale 1 and at scale 2 (R8's seam 4: the ring's outset
@@ -174,6 +184,11 @@ struct Gate<A: App + 'static> {
     /// Rules every step's sheet starts with: the fixture's own layout,
     /// which a step's rule, coming after, overrides.
     prelude: &'static str,
+    /// The kinds of the events [`Gate::post`] sent in the step under way.
+    posted: BTreeSet<EventKind>,
+    /// Per event kind: steps that sent one, and of those, steps that
+    /// changed pixels (M100/T100.17: family (b)'s landing floors).
+    by_kind: BTreeMap<EventKind, (usize, usize)>,
 }
 
 /// The shell's pinned test face, parsed once for every session.
@@ -207,7 +222,7 @@ impl<A: App + 'static> Gate<A> {
         // The shell's pinned face, so text has glyphs a weight, a pitch and
         // an alignment can move, on every machine alike.
         s.set_fonts(Some(face()));
-        let mut g = Gate { s, scale, w, h, last: Vec::new(), misses: BTreeMap::new(), steps: 0, canvas: Canvas::with_font(w, h, &*face()), prelude: "" };
+        let mut g = Gate { s, scale, w, h, last: Vec::new(), misses: BTreeMap::new(), steps: 0, canvas: Canvas::with_font(w, h, &*face()), prelude: "", posted: BTreeSet::new(), by_kind: BTreeMap::new() };
         g.settle();
         g.last = g.render();
         let bottom = g.s.host.states.iter().skip(1).map(|s| s.pos.y + s.size.h).fold(0.0f32, f32::max);
@@ -256,6 +271,7 @@ impl<A: App + 'static> Gate<A> {
     /// damage reported since.
     fn step(&mut self, key: &str, kind: &str, apply: impl FnOnce(&mut Self)) -> Judged {
         let since = self.cursor();
+        self.posted.clear();
         apply(self);
         self.settle();
         let after = self.render();
@@ -288,6 +304,11 @@ impl<A: App + 'static> Gate<A> {
         }
         self.last = after;
         self.steps += 1;
+        for k in std::mem::take(&mut self.posted) {
+            let e = self.by_kind.entry(k).or_insert((0, 0));
+            e.0 += 1;
+            e.1 += usize::from(j.changed > 0);
+        }
         let e = self.misses.entry((key.to_owned(), kind.to_owned())).or_insert((0, 0, None));
         e.0 += j.changed;
         e.1 += j.missed;
@@ -325,6 +346,7 @@ impl<A: App + 'static> Gate<A> {
     }
 
     fn post(&mut self, ev: Event) {
+        self.posted.insert(ev.kind());
         Session::post(&mut self.s, ev);
     }
 }
@@ -607,6 +629,20 @@ fn event_steps(k: EventKind) -> Result<&'static str, &'static str> {
     }
 }
 
+/// **The event kinds family (b) sends that may change no pixel here**, each
+/// with why (M100/T100.17, family (a)'s rule for events). Every other
+/// decided kind must change pixels on at least one step of every chunk;
+/// a kind listed here that does change pixels in a chunk is refused, so the
+/// list cannot outlive its reason.
+const NO_PIXELS: &[(EventKind, &str)] = &[
+    (EventKind::Scroll, "the catalogue's scrollers hold all their content at its layout, so a wheel moves nothing; `chain_at`'s `Scroll:overflowing` wheels an overflowing one and asserts it moved"),
+    (EventKind::ScrollEnd, "it ends a scroll gesture, and nothing in the catalogue scrolls (as `Scroll`) or flings"),
+    (EventKind::Leave, "the window's leave comes after `PointerLeft` has cleared the hover, which leaves it nothing to change"),
+    (EventKind::Visibility, "a window hidden and shown again draws the frame it drew"),
+    (EventKind::Menu, "the catalogue's application has no menu, so no entry answers id 1"),
+    (EventKind::Theme, "the catalogue's application keeps its own palette; a system theme reaches only an application that asks for it"),
+];
+
 /// Every key, by kind, for the key steps. Exhaustive over [`KeyKind`].
 fn key_of(k: KeyKind) -> Key {
     match k {
@@ -675,6 +711,8 @@ fn events_at(scale: f32, chunk: usize, of: usize) {
     let n = <catalogue::Ui as Widget>::NODE_COUNT;
     let mut all = Misses::new();
     let mut steps = 0;
+    let (mut boxed, mut focused) = (0, 0);
+    let mut by_kind: BTreeMap<EventKind, (usize, usize)> = BTreeMap::new();
     // Chunked by kind, so every node of one kind is judged in one test and
     // a `KNOWN` entry that stops missing is seen to.
     let kinds: Vec<&str> = Gate::new(catalogue_app(), scale, HEIGHT).kinds().into_iter().map(|(k, _)| k).collect();
@@ -687,45 +725,18 @@ fn events_at(scale: f32, chunk: usize, of: usize) {
         let mut g = Gate::new(catalogue_app(), scale, HEIGHT);
         let Some((x, y)) = g.centre(i) else { continue };
         let kind = kind_at(&g, i);
-        if applies.contains("pointer") {
-            g.step("PointerMove", kind, |g| g.post(Event::PointerMove { x, y }));
-            g.step("PointerDown", kind, |g| g.post(Event::down(x, y)));
-            g.step("PointerUp", kind, |g| g.post(Event::up(x, y)));
-            g.step("PointerDown", kind, |g| g.post(Event::PointerDown { x, y, button: PointerButton::Left, clicks: 1 }));
-            g.step("PointerCancel", kind, |g| g.post(Event::PointerCancel { x, y }));
-            g.step("PointerDown:secondary", kind, |g| g.post(Event::PointerDown { x, y, button: PointerButton::Right, clicks: 1 }));
-            g.step("PointerUp:secondary", kind, |g| g.post(Event::PointerUp { x, y, button: PointerButton::Right }));
-            g.step("ContextRequest", kind, |g| g.post(Event::ContextRequest { x, y }));
-            g.step("Key:Escape", kind, |g| {
-                g.post(Event::Key { key: Key::Escape, down: true });
-                g.post(Event::Key { key: Key::Escape, down: false });
-            });
-            g.step("PointerLeft", kind, |g| g.post(Event::PointerLeft));
-        }
-        if applies.contains("wheel") {
-            g.step("PointerMove", kind, |g| g.post(Event::PointerMove { x, y }));
-            g.step("Scroll", kind, |g| g.post(Event::Scroll { x, y, dx: Pan::ZERO, dy: -40.0 }));
-            g.step("Scroll:x", kind, |g| g.post(Event::Scroll { x, y, dx: Pan::from_px(-40.0), dy: 0.0 }));
-            g.step("ScrollEnd", kind, |g| g.post(Event::ScrollEnd));
-            g.step("Scroll:back", kind, |g| g.post(Event::Scroll { x, y, dx: Pan::from_px(40.0), dy: 40.0 }));
-        }
-        if applies.contains("touch") {
-            g.step("Touch:begin", kind, |g| g.post(Event::Touch { id: 1, x, y, phase: TouchPhase::Begin }));
-            g.step("Touch:end", kind, |g| g.post(Event::Touch { id: 1, x, y, phase: TouchPhase::End }));
-        }
-        if applies.contains("actions") {
-            for &ak in ActionKind::ALL {
-                let a = action_of(ak);
-                g.step(&format!("Action:{ak:?}"), kind, |g| g.post(Event::Action { node: i as u32, action: a }));
-            }
-        }
+        boxed += 1;
         if applies.contains("keys") {
             // Focus it by the platform's action, then make focus visible as
-            // a keyboard would, so the ring is drawn.
+            // a keyboard would, so the ring is drawn. First, on a fresh
+            // session, so nothing but the action can have focused it
+            // (M100/T100.17: a press earlier focused it too, and a no-op
+            // `Action::Focus` left every key step running).
             g.step("Action:Focus", kind, |g| {
                 g.post(Event::Action { node: i as u32, action: Action::Focus });
             });
             if g.s.host.input.focus == Some(i as u32) {
+                focused += 1;
                 g.step("Key:Tab", kind, |g| {
                     g.post(Event::Modifiers(Mods::SHIFT));
                     g.post(Event::Key { key: Key::Tab, down: true });
@@ -749,6 +760,45 @@ fn events_at(scale: f32, chunk: usize, of: usize) {
                 g.step("Text", kind, |g| g.post(Event::Text { ch: 'x' }));
             }
         }
+        if applies.contains("pointer") {
+            g.step("PointerMove", kind, |g| g.post(Event::PointerMove { x, y }));
+            g.step("PointerDown", kind, |g| g.post(Event::down(x, y)));
+            g.step("PointerUp", kind, |g| g.post(Event::up(x, y)));
+            g.step("PointerDown", kind, |g| g.post(Event::PointerDown { x, y, button: PointerButton::Left, clicks: 1 }));
+            g.step("PointerCancel", kind, |g| g.post(Event::PointerCancel { x, y }));
+            // The request before the secondary press, which opens what it
+            // opens too: after it, the request would land inside the open
+            // menu and its own effect would never be shown (M100/T100.17).
+            g.step("ContextRequest", kind, |g| g.post(Event::ContextRequest { x, y }));
+            g.step("Key:Escape", kind, |g| {
+                g.post(Event::Key { key: Key::Escape, down: true });
+                g.post(Event::Key { key: Key::Escape, down: false });
+            });
+            g.step("PointerDown:secondary", kind, |g| g.post(Event::PointerDown { x, y, button: PointerButton::Right, clicks: 1 }));
+            g.step("PointerUp:secondary", kind, |g| g.post(Event::PointerUp { x, y, button: PointerButton::Right }));
+            g.step("Key:Escape", kind, |g| {
+                g.post(Event::Key { key: Key::Escape, down: true });
+                g.post(Event::Key { key: Key::Escape, down: false });
+            });
+            g.step("PointerLeft", kind, |g| g.post(Event::PointerLeft));
+        }
+        if applies.contains("wheel") {
+            g.step("PointerMove", kind, |g| g.post(Event::PointerMove { x, y }));
+            g.step("Scroll", kind, |g| g.post(Event::Scroll { x, y, dx: Pan::ZERO, dy: -40.0 }));
+            g.step("Scroll:x", kind, |g| g.post(Event::Scroll { x, y, dx: Pan::from_px(-40.0), dy: 0.0 }));
+            g.step("ScrollEnd", kind, |g| g.post(Event::ScrollEnd));
+            g.step("Scroll:back", kind, |g| g.post(Event::Scroll { x, y, dx: Pan::from_px(40.0), dy: 40.0 }));
+        }
+        if applies.contains("touch") {
+            g.step("Touch:begin", kind, |g| g.post(Event::Touch { id: 1, x, y, phase: TouchPhase::Begin }));
+            g.step("Touch:end", kind, |g| g.post(Event::Touch { id: 1, x, y, phase: TouchPhase::End }));
+        }
+        if applies.contains("actions") {
+            for &ak in ActionKind::ALL {
+                let a = action_of(ak);
+                g.step(&format!("Action:{ak:?}"), kind, |g| g.post(Event::Action { node: i as u32, action: a }));
+            }
+        }
         if applies.contains("window") {
             g.step("Focus", kind, |g| g.post(Event::Focus { gained: false }));
             g.step("Focus", kind, |g| g.post(Event::Focus { gained: true }));
@@ -760,6 +810,11 @@ fn events_at(scale: f32, chunk: usize, of: usize) {
         }
         steps += g.steps;
         merge(&mut all, std::mem::take(&mut g.misses));
+        for (k, (n, c)) in std::mem::take(&mut g.by_kind) {
+            let e = by_kind.entry(k).or_insert((0, 0));
+            e.0 += n;
+            e.1 += c;
+        }
     }
     println!(
         "damage-covers (b) events at scale {scale}, nodes {} of {n}, kinds {} of {} (chunk {chunk} of {of}, by kind), {steps} steps",
@@ -770,7 +825,32 @@ fn events_at(scale: f32, chunk: usize, of: usize) {
     for (k, w) in &skipped {
         println!("  {k:?}: not sent: {w}");
     }
-    let bad = verdict("(b)", scale, &all);
+    // **Landing floors** (M100/T100.17, R-o-gates-5): a step that never
+    // landed changes no pixel and misses none, so the coverage verdict
+    // alone passed a no-op `Action::Focus` and a key family never sent.
+    println!("  nodes with a box {boxed} of {} (floor 1), nodes focused by `Action::Focus` {focused} (floor 1)", nodes.len());
+    let mut bad = Vec::new();
+    if boxed == 0 {
+        bad.push(format!("(b) chunk {chunk} at scale {scale}: no node has a box -- nothing was sent"));
+    }
+    if focused == 0 {
+        bad.push(format!("(b) chunk {chunk} at scale {scale}: nodes focused 0 -- `Action::Focus` focused nothing, so no key, Tab or text step ran"));
+    }
+    for &k in EventKind::ALL {
+        let Ok(group) = event_steps(k) else { continue };
+        let (n, c) = by_kind.get(&k).copied().unwrap_or((0, 0));
+        let exempt = NO_PIXELS.iter().find(|(e, _)| *e == k).map(|(_, w)| *w);
+        println!("  {k:?} ({group}): steps {n} (floor 1), steps that changed pixels {c} (floor 1{})", if exempt.is_some() { ", exempt" } else { "" });
+        if n == 0 {
+            bad.push(format!("(b) chunk {chunk} at scale {scale}: {k:?} is decided into `{group}` and no step sent one -- send it, or decide it `Err` with why"));
+        }
+        match exempt {
+            None if c == 0 && n > 0 => bad.push(format!("(b) chunk {chunk} at scale {scale}: steps that changed pixels 0 for {k:?} over {n} steps -- its steps never landed, or list it in `NO_PIXELS` with why")),
+            Some(_) if c > 0 => bad.push(format!("(b) chunk {chunk} at scale {scale}: {k:?} is in `NO_PIXELS` and changed pixels on {c} steps -- drop the entry")),
+            _ => {}
+        }
+    }
+    bad.extend(verdict("(b)", scale, &all));
     assert!(bad.is_empty(), "{}", bad.join("\n"));
 }
 
