@@ -20,10 +20,14 @@ fn targets(_: &Path) -> Vec<Target> {
     FOLDS.iter().map(|f| Target::method(f, "str", "str", "Fold")).collect()
 }
 
-/// The fold calls under `dirs` naming a target.
+/// The fold calls under `dirs` naming a target, through the library's call
+/// role: a method call, a path call (`str::to_ascii_lowercase(x)`, a
+/// qualified `<str>::f` or `<str as Tr>::f`) and a fold named by value
+/// (`flat_map(char::to_lowercase)`, [`Index::refs`]) (M100/T100.12,
+/// R-o-gates-1: method calls alone were read until then).
 fn calls(root: &Path, dirs: &[&str], targets: &[&str]) -> Vec<Call> {
     let ix = Index::of_dirs(root, dirs);
-    let mut sites: Vec<_> = ix.calls().into_iter().filter(|c| c.kind == CallKind::Method && targets.contains(&c.callee.as_str())).collect();
+    let mut sites: Vec<_> = ix.calls().into_iter().chain(ix.refs()).filter(|c| matches!(c.kind, CallKind::Method | CallKind::Path | CallKind::Ref) && targets.contains(&c.callee.as_str())).collect();
     sites.sort_by(|a, b| (&a.file, a.line).cmp(&(&b.file, b.line)));
     sites
 }
@@ -37,7 +41,7 @@ pub fn sites(root: &Path, dirs: &[&str], targets: &[Target]) -> Vec<Site> {
 pub fn every_case_fold_in_the_widgets_is_the_shared_one_or_says_why(root: &std::path::Path) {
     let root = root.to_path_buf();
     let sites = calls(&root, &[DIR], &FOLDS);
-    println!("case-fold: {} files indexed under {DIR}; methods {FOLDS:?}", Index::of_dirs(&root, &[DIR]).files.len());
+    println!("case-fold: {} files indexed under {DIR}; folds {FOLDS:?}, called as a method, a path or by value", Index::of_dirs(&root, &[DIR]).files.len());
     let (mut shared, mut bad) = (0, Vec::new());
     for c in &sites {
         let what = format!("{}:{} `{}` in {}", c.file, c.line, c.callee, c.in_fn.as_deref().unwrap_or("(no fn)"));
