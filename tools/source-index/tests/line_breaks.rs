@@ -1,5 +1,5 @@
-//! **Every line-break literal in the widgets crate asks the predicate or
-//! says why it need not** — M98/T98.6's index half
+//! **Every line-break literal in the widgets crate, and every one that
+//! reads text elsewhere, asks the predicate or says why it need not** — M98/T98.6's index half
 //! (`docs/plan-review-fixes-f0cbf519.md`, R-m-widgets-text-1, rule 13).
 //!
 //! `fulgurite::text::ends_line` names the characters every measurer breaks
@@ -19,6 +19,23 @@
 //! that function: why the text it reads can hold only that break (a
 //! filter's guarantee), or why it writes one (a filter's output). A site
 //! that should ask the predicate is rewritten to.
+//!
+//! **Outside the widgets crate** (M100/T100.8, R-o-agent-reload-macros-1):
+//! every other `crates/*/src` is read too, and there a **site** is a
+//! literal that *reads* text a user can type or a program can set: one
+//! compared (`==`, `!=`, either side however wrapped), matched (a pattern;
+//! a macro's tokens other than an output macro's, so `matches!`), or handed
+//! to a method or path that tests, splits or searches (`split`, `find`,
+//! `contains`, `starts_with`, `replace`, ..), and every `.lines()` or
+//! `str::lines(..)`. A literal anywhere else, an output macro's
+//! (`format!`, `write!`, `println!`, `assert!`, ..) or one pushed or
+//! joined, *writes* a break and is set aside: the scan prints each, and
+//! the sites and set-aside literals per crate, so the narrowing is visible
+//! beside its count. The predicate's own body (`ends_line` in core's
+//! `text.rs`) is the set and is not read. The same `// line-break:` reason
+//! covers a whole function. The corpus (`tests/corpus.rs`) instantiates
+//! this scan in the widgets crate, so it holds the widgets' reading; the
+//! outside reading is held by its printed counts.
 //!
 //! **What it cannot see**: a line break computed at run time
 //! (`char::from_u32(10)`), and whether the reason is true; the behaviour

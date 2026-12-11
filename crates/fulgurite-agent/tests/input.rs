@@ -966,3 +966,35 @@ fn function_keys_and_menu_reach_the_host() {
         assert_eq!(known, 28, "the refusal's key list");
     }
 }
+
+/// **A fill breaks a line at every character the predicate names** —
+/// M100/T100.8 (`docs/plan-review-fixes-fc924cb5.md`,
+/// R-o-agent-reload-macros-1). `fill_events` pressed Enter for `\r` and
+/// `\n` only, and `fill_value` normalised only those, so a U+2028 or
+/// U+2029 fill typed the separator as text, the area kept it as `\n`
+/// (its filter asks `fulgurite::text::ends_line`), and the read-back
+/// refused a correct fill with -32602. Every character `ends_line` names
+/// is sent here, `\r\n` once: each must leave "one\ntwo" and no error.
+#[test]
+fn a_fill_breaks_at_every_character_the_line_break_predicate_names() {
+    let seps: Vec<String> = (0..=0x10ffffu32)
+        .filter_map(char::from_u32)
+        .filter(|&c| fulgurite::text::ends_line(c))
+        .map(String::from)
+        .chain(["\r\n".to_string()])
+        .collect();
+    assert!(seps.len() >= 8, "setup: the predicate named {} characters, want at least 7 and CRLF", seps.len());
+    let mut bad = Vec::new();
+    for sep in &seps {
+        let mut h = FormHost::new();
+        let agent = Agent::new();
+        let text = format!("one{sep}two");
+        let r = fcall(&mut h, &agent, "input.fill", json!({ "selector": "#area", "text": text }));
+        let err = r.get("error").map(|e| e.to_string());
+        println!("fill #area with {sep:?}: area {:?} (want \"one\\ntwo\"), error {err:?} (want None)", h.app.ui.area.as_str());
+        if h.app.ui.area.as_str() != "one\ntwo" || err.is_some() {
+            bad.push(format!("{sep:?}: area {:?}, error {err:?}", h.app.ui.area.as_str()));
+        }
+    }
+    assert!(bad.is_empty(), "a fill did not break the line its text breaks:\n{}", bad.join("\n"));
+}

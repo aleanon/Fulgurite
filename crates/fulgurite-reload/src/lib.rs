@@ -268,6 +268,7 @@ pub mod abi {
     /// Compare the loader's stamp with a library's, field by field in the
     /// loader's order, then any field only the library has.
     pub fn check(loader: &str, library: &str) -> Result<(), Mismatch> {
+        // line-break: a stamp is `key=value` lines the framework writes itself (`stamp`), never a user's text.
         let parse = |s: &str| -> Vec<(String, String)> {
             s.lines()
                 .filter_map(|l| l.split_once('='))
@@ -773,6 +774,7 @@ pub mod hot {
     pub fn manifest_names(text: &str) -> Result<(Option<String>, Option<String>), String> {
         let (mut package, mut lib) = (None, None);
         let mut table = String::new();
+        // line-break: TOML's newline is LF or CRLF alone, which is `str::lines`' set; a U+2028 in a manifest is not a line there.
         for (i, raw) in text.lines().enumerate() {
             let l = raw.trim();
             if l.starts_with('[') {

@@ -173,6 +173,7 @@ impl Svg {
     /// on either side of it is written as it was typed.
     fn escape(s: &str) -> String {
         let mut out = String::with_capacity(s.len());
+        // line-break: an escape writes text out; XML keeps `\t`, `\n` and `\r` as themselves, and splits nothing.
         for c in s.chars() {
             match c {
                 '<' => out.push_str("&lt;"),

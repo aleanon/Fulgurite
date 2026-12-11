@@ -210,7 +210,9 @@ Text fields have a selection and take Ctrl+A as select-all, and
 replays (M91, R-agent-3). Clearing by hand with `input.key` is the same
 three steps (`input.key` takes `mods: ["ctrl"]`); without them it is one `Backspace` per character. A line
 ending in `input.fill`'s `text` is typed as Enter, so it writes a
-multi-line value into a text area (M91/T91.87). It
+multi-line value into a text area (M91/T91.87); a line ending is every
+character `fulgurite::text::ends_line` names (U+2028, U+2029, VT, FF and
+NEL too, `\r\n` once), and the read-back expects each as `\n` (M100/T100.8). It
 refuses rather than typing when the target is not
 where a click would land, because a fill that misses sends a run of
 backspaces to whatever *does* hold focus — destructive and silent. When

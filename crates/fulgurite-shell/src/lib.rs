@@ -2870,7 +2870,10 @@ impl<A: App, R: Retention, I: Invalidation> Host<A, R, I> {
     /// no character was consumed — the node did not take the paste.
     ///
     /// **A newline is a line break only for a node that takes text**
-    /// (M94/T94.7, R-h-shell-1): an Enter press *and its release*, as
+    /// (M94/T94.7, R-h-shell-1) — a newline being every character
+    /// [`fulgurite::text::ends_line`] names, `\r\n` once (M100/T100.8:
+    /// it was `\r` and `\n`, so a pasted U+2028 was typed as a character
+    /// and a VT dropped as a control): an Enter press *and its release*, as
     /// typing it would be, for a node with a caret (`Node::caret_rect`
     /// answers, the question `hooks::focus_owns` and the IME area ask) or
     /// one that has taken a character of this paste already; dropped as
@@ -2886,16 +2889,16 @@ impl<A: App, R: Retention, I: Invalidation> Host<A, R, I> {
             fulgurite::widget::Node::node(self.app.tree(), f).caret_rect(&self.states, f).is_some()
         });
         let mut chars = text.chars().peekable();
+        // line-break: the predicate decides the break (M100/T100.8); `'\r'` only pairs a CRLF into one Enter.
         while let Some(c) = chars.next() {
             let ev = match c {
-                '\r' | '\n' if !breaks => continue,
-                '\r' => {
-                    if chars.peek() == Some(&'\n') {
+                c if fulgurite::text::ends_line(c) && !breaks => continue,
+                c if fulgurite::text::ends_line(c) => {
+                    if c == '\r' && chars.peek() == Some(&'\n') {
                         chars.next();
                     }
                     Event::Key { key: fulgurite::Key::Enter, down: true }
                 }
-                '\n' => Event::Key { key: fulgurite::Key::Enter, down: true },
                 c if c.is_control() => continue,
                 ch => Event::Text { ch },
             };

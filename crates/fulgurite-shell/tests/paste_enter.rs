@@ -206,3 +206,36 @@ fn a_paste_into_a_typing_node_leaves_no_key_held() {
     assert_eq!(held, 0, "the paste left a key held");
     assert_eq!(h.app.store.clicks, 2, "a real Enter after the paste was swallowed as a repeat");
 }
+
+/// **A pasted line break is every character the predicate names** —
+/// M100/T100.8 (`docs/plan-review-fixes-fc924cb5.md`, the line-break scan
+/// widened to the shell): `paste_as_typing` pressed Enter for `\r` and
+/// `\n` only, so a pasted U+2028 reached a typing node as a character and
+/// a VT, FF or NEL was dropped as a control. Into `Keys`, which takes a
+/// line break only as Enter: each must arrive as one Enter, `\r\n` once.
+#[test]
+fn a_pasted_break_is_every_character_the_predicate_names() {
+    let seps: Vec<String> = (0..=0x10ffffu32)
+        .filter_map(char::from_u32)
+        .filter(|&c| fulgurite::text::ends_line(c))
+        .map(String::from)
+        .chain(["\r\n".to_string()])
+        .collect();
+    let mut bad = Vec::new();
+    for sep in &seps {
+        let mut h = host();
+        let keys = at("keys");
+        let st = h.states[keys];
+        h.click(st.pos.x + 5.0, st.pos.y + 5.0);
+        h.pump();
+        assert_eq!(h.input.focus, Some(keys as u32), "setup: the click did not focus the typing node");
+        h.app.ui.keys.got.borrow_mut().clear();
+        let _ = h.paste(&format!("a{sep}b"));
+        let got = h.app.ui.keys.got.borrow().clone();
+        println!("paste \"a{sep:?}b\" into Keys: {got:?} (want \"a\\nb\": 'a', one Enter, 'b')");
+        if got != "a\nb" {
+            bad.push(format!("{sep:?}: {got:?}"));
+        }
+    }
+    assert!(bad.is_empty(), "a pasted line break did not arrive as one Enter:\n{}", bad.join("\n"));
+}

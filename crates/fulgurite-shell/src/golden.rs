@@ -227,6 +227,7 @@ fn diff_stats(want: &[u8], got: &[u8]) -> (usize, [u32; 4]) {
 /// does not parse.
 fn dims_of(ppm: &[u8]) -> (u32, u32) {
     let text = String::from_utf8_lossy(&ppm[..ppm.len().min(64)]);
+    // line-break: a P6 header is ASCII the encoder wrote, broken at `\n`.
     let mut it = text.lines().nth(1).unwrap_or("").split_whitespace().map(|v| v.parse().unwrap_or(1));
     (it.next().unwrap_or(1), it.next().unwrap_or(1))
 }

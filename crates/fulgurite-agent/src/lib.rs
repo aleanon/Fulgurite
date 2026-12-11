@@ -457,31 +457,49 @@ fn feed(host: &mut dyn AgentHost, events: impl IntoIterator<Item = Event>) -> (u
 }
 
 /// A fill's text as the keys a keyboard would send — M91/T91.87
-/// (R-close-9). A line ending (`\r\n`, `\r` or `\n`) is one Enter,
-/// pressed and released, as `Host::paste_with` types a paste; everything
-/// else is an `Event::Text`. A text area takes a line break only as
-/// Enter, so typing `'\n'` as text dropped every break a fill carried.
+/// (R-close-9). A line ending — every character
+/// [`fulgurite::text::ends_line`] names, `\r\n` as one (M100/T100.8,
+/// R-o-agent-reload-macros-1) — is one Enter, pressed and released, as
+/// `Host::paste_with` types a paste; everything else is an `Event::Text`.
+/// A text area takes a line break only as Enter, so typing `'\n'` as text
+/// dropped every break a fill carried, and typing U+2028 as text left the
+/// read-back ([`fill_value`]) comparing against a character the field
+/// had stored as `\n`.
 fn fill_events(text: &str) -> impl Iterator<Item = Event> + '_ {
     let mut chars = text.chars().peekable();
     core::iter::from_fn(move || {
         let ch = chars.next()?;
-        Some(match ch {
-            '\r' | '\n' => {
-                if ch == '\r' && chars.peek() == Some(&'\n') {
-                    chars.next();
-                }
-                (Event::Key { key: Key::Enter, down: true }, Some(Event::Key { key: Key::Enter, down: false }))
+        // line-break: the predicate decides the break; `'\r'` only pairs a CRLF into one Enter, as every measurer reads it.
+        Some(if fulgurite::text::ends_line(ch) {
+            if ch == '\r' && chars.peek() == Some(&'\n') {
+                chars.next();
             }
-            ch => (Event::Text { ch }, None),
+            (Event::Key { key: Key::Enter, down: true }, Some(Event::Key { key: Key::Enter, down: false }))
+        } else {
+            (Event::Text { ch }, None)
         })
     })
     .flat_map(|(a, b)| core::iter::once(a).chain(b))
 }
 
 /// The value a fill of `text` leaves in a multi-line field: every line
-/// ending is one `\n`, because each was typed as one Enter.
+/// ending [`fulgurite::text::ends_line`] names is one `\n`, `\r\n` too,
+/// because each was typed as one Enter.
 fn fill_value(text: &str) -> String {
-    text.replace("\r\n", "\n").replace('\r', "\n")
+    let mut out = String::with_capacity(text.len());
+    let mut chars = text.chars().peekable();
+    // line-break: the predicate decides the break; `'\r'` only pairs a CRLF into one `\n`, as `fill_events` types it.
+    while let Some(ch) = chars.next() {
+        if fulgurite::text::ends_line(ch) {
+            if ch == '\r' && chars.peek() == Some(&'\n') {
+                chars.next();
+            }
+            out.push('\n');
+        } else {
+            out.push(ch);
+        }
+    }
+    out
 }
 
 /// How many inputs the host lost between two readings of its drop
@@ -1445,7 +1463,9 @@ impl Agent {
             // which is the property the whole input surface exists for
             // (`docs/plan-agent-parity.md`). This does the same job with
             // real events — focus, Ctrl+A, one Backspace, then the text,
-            // a line ending as Enter (`fill_events`, M91/T91.87) — so the
+            // a line ending as Enter (`fill_events`, M91/T91.87; every
+            // character `fulgurite::text::ends_line` names, M100/T100.8)
+            // — so the
             // recording is still a
             // test. Measured before it existed: 23 RPCs to replace a
             // 20-character value, and the agent had to read the old

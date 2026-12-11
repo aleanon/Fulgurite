@@ -95,6 +95,7 @@ mod gcb {
 /// table.
 #[inline]
 fn gcb_of(c: char) -> u8 {
+    // line-break: UAX #29's CR and LF classes, which are these two characters and no others.
     match c {
         '\r' => gcb::CR,
         '\n' => gcb::LF,

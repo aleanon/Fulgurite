@@ -259,6 +259,7 @@ pub fn measure_spaced(
     if line_height == 0 {
         return text.measure_weighted(s, px, weight, max_w);
     }
+    // line-break: `LineCount::lines` counts the lines `shape` placed, which break at the predicate.
     let mut count = LineCount::new();
     let run = text.shape(s, px, weight, max_w, &mut count);
     if count.lines() == 0 {
@@ -421,6 +422,7 @@ impl TextMeasure for BlockMetrics {
         let advance = size * 0.5;
         let (mut w, mut lines, mut run) = (0.0f32, 0.0f32, 0usize);
         let mut chars = text.chars().peekable();
+        // line-break: the predicate decides the break; `'\r'` only pairs a CRLF into one.
         loop {
             let c = chars.next();
             let ends = c.is_some_and(|c| crate::text::ends_line(c) && !(c == '\r' && chars.peek() == Some(&'\n')));

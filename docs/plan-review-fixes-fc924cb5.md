@@ -1882,6 +1882,32 @@ member with the cap it counts against (Q9).
   its fixed 0.4 s sleep became an ordered wait (Lock clicked behind Open,
   waited on through `#status`).
 
+- **T100.8's widened count, read before any reason was written** (PR-S-9,
+  PR-F-14). Outside the widgets crate the scan reads ten `crates/*/src`
+  and finds, at the base, 48 sites (core 14, agent 2, reload 2, shell 25,
+  text 2, wgpu 1, winit 2; device, lss and macros 0) and sets aside 129
+  literals as output (lss 78, agent 30; the lexers' line counting is in
+  byte literals, R-o-gates-4's role). Of the 48, 7 are the predicate's own
+  body (not read: it is the set), 7 `ends_in_break`'s copy of the set and
+  4 `paste_as_typing`'s `\r`/`\n` arms (both rewritten to `ends_line`),
+  and 2 `recover`'s message wrap (rewritten, R-o-close-9); 2 were a bare
+  `lines(r)`, a crate's own function and not `str::lines` (which cannot be
+  imported as one), so only a path of two segments is a site now. That
+  left **26 sites needing a reason**, under the 40 that would have stopped
+  the task. The final reading also reads a comparison's literal however
+  it is wrapped (`== Some(&'\n')`, a CRLF pairing), which adds the
+  pairings beside each `ends_line` call: 34 sites in 22 functions, every
+  one with a reason, 15 of them `.lines()` (fontdue's `Layout::lines` and
+  core's `LineCount::lines` among them, which a name-only reading cannot
+  tell from `str::lines`). **`paste_as_typing` is the
+  sibling the scan found** (it pressed Enter for `\r` and `\n` only, so a
+  pasted U+2028 was typed as a character and VT, FF and NEL dropped as
+  controls; `paste_enter.rs` 5 of 8 separators red at the base), fixed
+  here rather than in T100.9, whose matrix then covers paste too. R9's
+  U+0085, VT and FF readings re-read under the predicate: each now fills
+  `#area` as "one\ntwo" with no error (they were dropped, "onetwo", and
+  refused with -32602).
+
 ## Appendix — every finding, its task and its status
 
 <!-- ledger:start -->

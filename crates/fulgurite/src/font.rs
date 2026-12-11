@@ -402,6 +402,7 @@ impl TextMeasure for BakedFace {
         let mut prev_space = true;
 
         let mut chars = text.char_indices();
+        // line-break: the predicate decides the break; `'\r'` and `'\n'` only pair a CRLF into one.
         while let Some((byte, ch)) = chars.next() {
             // `"\r\n"` breaks once, at the `'\n'`: its `'\r'` is a
             // character with no advance on the line it ends.

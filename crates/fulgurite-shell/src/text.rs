@@ -1340,6 +1340,7 @@ impl FontStack {
                 h = h.max(g.y + g.height as f32);
             }
         };
+        // line-break: fontdue's own line records for the layout the measurer made, whose breaks `line_ends.rs` holds to the predicate.
         match layout.lines() {
             Some(lines) => {
                 for l in lines {
@@ -1512,6 +1513,7 @@ impl FontStack {
         let decorate = decoration != TextDecoration::None;
         let mut pitched = Pitched::new(layout, px, line_height);
         let mut aligner = LineAligner::new(align, max_w);
+        // line-break: fontdue's own line records for the layout the measurer made, whose breaks `line_ends.rs` holds to the predicate.
         let lines = layout.lines().map_or(&[][..], |l| l.as_slice());
         let mut li = 0usize;
         let mut marked = usize::MAX;
@@ -1750,6 +1752,7 @@ impl FontStack {
         // 20 KB (`docs/results-text.md` T45.10). An empty line's range is
         // backwards (its end before its start) and is stepped over; a
         // glyph in no line reports line 0, as the search did.
+        // line-break: fontdue's own line records for the layout the measurer made, whose breaks `line_ends.rs` holds to the predicate.
         let lines = layout.lines().map_or(&[][..], |l| l.as_slice());
         let mut li = 0usize;
         let mut line_of = |gi: usize| -> fulgurite::cx::LineIx {
@@ -2039,6 +2042,7 @@ impl FontStack {
         // caller memoises the result anyway (`VectorText`).
         let mut parsed: Vec<(u8, ttf_parser::Face<'_>)> = Vec::new();
         let mut any = false;
+        // line-break: fontdue's own line records for the layout the measurer made, whose breaks `line_ends.rs` holds to the predicate.
         let lines = layout.lines().map_or(&[][..], |l| l.as_slice());
         let mut emit = |range: core::ops::Range<usize>, baseline: f32| {
             let mut pen = 0.0f32;
@@ -2411,6 +2415,7 @@ struct Pitched<'l> {
 
 impl<'l> Pitched<'l> {
     fn new(layout: &'l Layout, px: f32, line_height: u8) -> Self {
+        // line-break: fontdue's own line records for the layout the measurer made, whose breaks `line_ends.rs` holds to the predicate.
         let lines = layout.lines().map_or(&[][..], |l| l.as_slice());
         if line_height == 0 {
             return Pitched { lines: &[], pitch: 0.0, deficit: 0.0, li: 0, open: false };
@@ -2452,14 +2457,15 @@ fn advance(font: &Font, glyph: u16, px: f32) -> f32 {
 }
 
 /// **Whether a laid-out run ends in a line break** — R-shell-text-1
-/// (`docs/results-review-26ff183.md`). The characters are Unicode's
-/// mandatory breaks (BK, CR, LF, NL), which are the ones fontdue breaks a
-/// line on, and the text crate's `line_separator` set.
+/// (`docs/results-review-26ff183.md`): its last glyph is one of the
+/// characters [`fulgurite::text::ends_line`] names, which are the ones
+/// fontdue breaks a line on (`line_ends.rs`). It spelled the set out until
+/// M100/T100.8, where a second copy could drift from the predicate.
 fn ends_in_break(layout: &Layout) -> bool {
     layout
         .glyphs()
         .last()
-        .is_some_and(|g| matches!(g.parent, '\n' | '\r' | '\u{b}' | '\u{c}' | '\u{85}' | '\u{2028}' | '\u{2029}'))
+        .is_some_and(|g| fulgurite::text::ends_line(g.parent))
 }
 
 /// Reusable shaping state for [`FontStack::place_run_into`] — M50/T50.2.

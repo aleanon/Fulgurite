@@ -449,6 +449,7 @@ impl Shaper {
             // inside a paragraph, as UAX #9 has them.
             let mut start = 0usize;
             let mut chars = text.char_indices().peekable();
+            // line-break: `paragraph_separator` decides; `'\r'` and `'\n'` only pair a CRLF into one separator.
             while let Some((i, c)) = chars.next() {
                 if !paragraph_separator(c) || (c == '\r' && chars.peek().is_some_and(|&(_, n)| n == '\n')) {
                     continue;

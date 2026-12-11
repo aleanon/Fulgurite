@@ -181,6 +181,7 @@ impl Gpu {
                     // One line: wgpu's message spans several, with a code
                     // frame under a parse error; its text lines are kept,
                     // the frame's drawing is not.
+                    // line-break: wgpu's own diagnostic text, one line per `\n`, never a user's text.
                     let msg = msg
                         .lines()
                         .map(str::trim)

@@ -4283,6 +4283,7 @@ pub mod hot {
     /// Comment lines (`# env-dep:`) are skipped.
     fn dep_info_paths(text: &str) -> Vec<PathBuf> {
         let mut out = Vec::new();
+        // line-break: a dep-info file is make rules cargo writes, one per `\n`.
         for line in text.lines() {
             if line.starts_with('#') {
                 continue;
@@ -4486,6 +4487,7 @@ pub mod hot {
             let avail = (wf - 2.0 * pad).max(1.0);
             let mut lines = Vec::new();
             lines.push(head.to_string());
+            // line-break: cargo's output, one diagnostic line per `\n`; each is wrapped by `recover::wrap`, which breaks at the predicate.
             for l in error.lines().filter(|l| !l.trim().is_empty()).take(8) {
                 let wrapped = match metrics.as_mut() {
                     Some(m) => fulgurite_shell::recover::wrap(l, avail, px, &mut **m),
