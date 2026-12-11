@@ -2054,7 +2054,7 @@ member with the cap it counts against (Q9).
 | R-o-widgets-other-3 | S3 | T100.5 | fixed | `770f5ced`: collapsed, the step picks the handle; `range_collapsed.rs` Right 0.50..0.50 -> 0.50..0.55; state sweep 24 failures -> 20, all R-o-close-3..7 |
 | R-o-shell-1 | S3 | T100.27 | open | a GIF's peak 1.31x its limit with a large frame first |
 | R-o-shell-2 | S3 | T100.21 | open | a second write in one mtime tick is missed by the live `.lss` |
-| R-o-shell-3 | S3 | T100.20 | open | contrast walk reads through `StrokedRect` and `Line` ink |
+| R-o-shell-3 | S3 | T100.20 | fixed | `27ab20ae`: `StrokedRect` and `Line` are ground where they ink, `ground_at` exhaustive by variant; border and line 21.00 against the page -> 1.00 against black (canvas black); the arms removed with a wildcard: red; catalogue 2,004/35 -> 2,003/36 measured/unmeasured, 0 below |
 | R-o-platform-1 | S3 | T100.7 | fixed | `d9757653`: `Event::Menu` carries its menu, the hook's only call checks that menu's mask; `menu_source.rs` id 1 from a masked tray ran -> refused, the wrong-mask cases green; `tray-drive` (e) `[0]` |
 | R-o-platform-2 | S3 | T100.31 | open | read only; the preedit cursor is dropped |
 | R-o-platform-3 | S3 | T100.34 | open | read only; an open or device loss overwrites the swap's shader count |
