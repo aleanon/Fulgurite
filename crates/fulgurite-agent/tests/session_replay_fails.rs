@@ -274,12 +274,28 @@ fn recorded_controls() -> (Recording, Value) {
     (rec, tree)
 }
 
+/// A session a drive ended with `app.quit` (M100/T100.36,
+/// R-o-agent-reload-macros-4): a click, then the window's step, noted with
+/// the window's ok reply as a live drive notes it (no host but the window
+/// answers it).
+fn recorded_quit() -> (Recording, Value) {
+    let agent = Agent::new();
+    let mut h = Host::new();
+    let mut rec = Recording::new(header());
+    drive(&mut h, &agent, &mut rec, "input.click", json!({ "selector": "#inc" }));
+    rec.note("app.quit", &json!({}), &json!({ "jsonrpc": "2.0", "id": 2, "result": { "quitting": true } }));
+    assert_eq!(rec.len(), 2, "setup: the window's step was not kept");
+    let tree = final_tree(&mut h, &agent);
+    (rec, tree)
+}
+
 mod exported {
     use super::Host;
     include!("exported/untouched.rs");
     include!("exported/missing_selector.rs");
     include!("exported/controls.rs");
     include!("exported/refused.rs");
+    include!("exported/window_step.rs");
 }
 
 /// **The committed exports are the exporter's output**, regenerated and
@@ -293,10 +309,12 @@ fn the_included_exports_are_what_the_exporter_writes() {
         ("missing_selector.rs", "missing_selector", 1),
         ("controls.rs", "controls", 2),
         ("refused.rs", "refused", 3),
+        ("window_step.rs", "window_step", 4),
     ] {
         let (rec, tree) = match which {
             2 => recorded_controls(),
             3 => recorded_refusal(),
+            4 => recorded_quit(),
             _ => recorded(which == 1),
         };
         let src = rec.export_fn(name, "Host::new()", PROPS, &tree);
@@ -346,4 +364,35 @@ fn an_export_with_a_missing_selector_fails_naming_its_step() {
     println!("exported missing_selector -> {}", if r.is_ok() { "passed".into() } else { msg.clone() });
     assert!(r.is_err(), "an export with a missing selector passed");
     assert!(msg.contains("step 3"), "the panic does not name the step: {msg}");
+}
+
+/// **An exported window step is refused by name, as replay refuses it** —
+/// M100/T100.36 (R-o-agent-reload-macros-4). `replay` refuses a
+/// `MethodClass::WindowStep` as `ReplayError::WindowOnly`; `export_fn` wrote
+/// it as an ordinary step, so the exported test asserted that a host
+/// answered `app.quit` without error, and failed as "step 2 (`app.quit`)
+/// failed" against the agent's METHOD_NOT_FOUND. Both now ask one
+/// `session::on_host`, and the export stops at the step with the refusal
+/// by name.
+#[test]
+fn an_exported_window_step_is_refused_by_name_as_replay_refuses_it() {
+    let agent = Agent::new();
+    let (rec, _) = recorded_quit();
+    let r = rec.replay(&agent, &mut Host::new(), W, H, "default", "block", "light");
+    let run = std::panic::catch_unwind(exported::window_step);
+    let msg = match &run {
+        Err(p) => p.downcast_ref::<String>().cloned().or_else(|| p.downcast_ref::<&str>().map(|s| s.to_string())).unwrap_or_default(),
+        Ok(()) => String::new(),
+    };
+    println!("replay -> {r:?}; the export -> {}", if run.is_ok() { "passed".into() } else { msg.clone() });
+    assert_eq!(
+        r,
+        Err(ReplayError::WindowOnly { step: 2, method: "app.quit".into() }),
+        "setup: replay does not refuse the window step by name"
+    );
+    assert!(run.is_err(), "the export of a window step passed where replay refuses it");
+    assert!(
+        msg.contains("step 2") && msg.contains("`app.quit`") && msg.contains("WindowOnly"),
+        "the export does not refuse the window step by name, as replay does: {msg}"
+    );
 }

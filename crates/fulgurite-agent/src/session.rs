@@ -244,6 +244,31 @@ impl Header {
     }
 }
 
+/// **What a recorded step is on a host** — M100/T100.36
+/// (R-o-agent-reload-macros-4): the one answer [`Recording::replay`] and
+/// [`Recording::export_fn`] both take, so the two cannot treat a class
+/// differently. Matched without a `_` arm, so a new [`MethodClass`]
+/// (`crate::MethodClass`) is a compile error here until it is decided.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum OnHost {
+    /// Dispatched, and its outcome compared with the recorded one.
+    Run,
+    /// The window's: refused by name ([`ReplayError::WindowOnly`]), and
+    /// nothing after it runs.
+    WindowOnly,
+}
+
+/// The [`OnHost`] of a recorded `method`. A name the table does not hold
+/// runs, so its refusal (METHOD_NOT_FOUND, recorded) is compared as any
+/// refusal is; [`Recording::note`] keeps none.
+pub fn on_host(method: &str) -> OnHost {
+    use crate::MethodClass;
+    match crate::method_class(method) {
+        None | Some(MethodClass::Query) | Some(MethodClass::Step) => OnHost::Run,
+        Some(MethodClass::WindowQuery) | Some(MethodClass::WindowStep) => OnHost::WindowOnly,
+    }
+}
+
 impl Recording {
     pub fn new(header: Header) -> Self {
         Recording { header, calls: Vec::new(), outcomes: Vec::new() }
@@ -299,8 +324,9 @@ impl Recording {
         for (i, (method, params)) in self.calls.iter().enumerate() {
             // A window's step (closing it, ending the process) has no
             // meaning on a host: refused by name, not run (M99/T99.6).
-            if crate::method_class(method) == Some(crate::MethodClass::WindowStep) {
-                return Err(ReplayError::WindowOnly { step: i + 1, method: method.clone() });
+            match on_host(method) {
+                OnHost::Run => {}
+                OnHost::WindowOnly => return Err(ReplayError::WindowOnly { step: i + 1, method: method.clone() }),
             }
             let req = json!({
                 "jsonrpc": "2.0", "id": i + 1, "method": method, "params": params,
@@ -334,6 +360,10 @@ impl Recording {
     /// The body of [`Recording::export_test`] as a plain `fn` — so a test
     /// can include an export and run it where it must panic.
     ///
+    /// A window's step ([`OnHost::WindowOnly`]) ends it with a `panic!`
+    /// naming the step and [`ReplayError::WindowOnly`], as [`Recording::replay`]
+    /// refuses it (M100/T100.36).
+    ///
     /// Every recorded value is written as a Rust literal, not as JSON
     /// text, so any recorded string or number compiles (R-h-close-37;
     /// `tests/session_replay_fails.rs` includes an export of every C0
@@ -360,6 +390,22 @@ impl Recording {
         out.push_str("    let agent = fulgurite_agent::Agent::new();\n");
         for (k, (method, params)) in self.calls.iter().enumerate() {
             let step = k + 1;
+            // **A window's step ends the export with replay's refusal**
+            // (M100/T100.36): it wrote the step as an ordinary one, so the
+            // test failed as "failed" against METHOD_NOT_FOUND where
+            // `replay` refuses it by name. Nothing after it is written, as
+            // nothing after it replays.
+            match on_host(method) {
+                OnHost::Run => {}
+                OnHost::WindowOnly => {
+                    out.push_str("    let _ = (&mut host, &agent);\n");
+                    out.push_str(&format!(
+                        "    panic!(\"step {step} (`{{}}`) is the window's: a host cannot run it (ReplayError::WindowOnly); \
+                         re-record without it\", {method:?});\n}}\n"
+                    ));
+                    return out;
+                }
+            }
             let o = self.outcomes.get(k).copied().unwrap_or_default();
             let mut p = String::new();
             rust_json(params, &mut p);

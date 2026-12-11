@@ -2325,6 +2325,19 @@ member with the cap it counts against (Q9).
     named cannot-see as every call scan does). Six existing platform
     redraws gained a `// redraw:` reason.
 
+- **T100.36, as built.**
+  - **The export refuses in the generated code**, not at generation: a
+    window step ends the exported `fn` with a `panic!` naming the step and
+    `ReplayError::WindowOnly`, and nothing after it is written, as nothing
+    after it replays. A comment in its place would have exported a test
+    that passes where `replay` refuses, and a refusal from `export_fn`
+    would change its return type for a case no caller produces.
+  - **One map, `session::on_host`**, from a recorded method to `OnHost::Run`
+    or `OnHost::WindowOnly`, matched over `Option<MethodClass>` without
+    `_`; replay and export both call it. Plant
+    `build/replay-export-class-unmatched` (a fifth `MethodClass`) does not
+    compile there.
+
 ## Appendix — every finding, its task and its status
 
 <!-- ledger:start -->
