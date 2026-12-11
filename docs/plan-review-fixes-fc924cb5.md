@@ -2053,7 +2053,7 @@ member with the cap it counts against (Q9).
 | R-o-gpu-6 | S3 | T100.16 | fixed | `8a28c33f`: a field's line from its `syn` span (the index's `field_lines`), never skipped; R9's plants 1 store -> 4; corpus `field.tuple`, `.one_line`, `.attr_same_line`, `.pub_in_path` 0 -> 1, KNOWN empty; workspace 95 -> 96 stores; the text search restored is red on all four |
 | R-o-agent-reload-macros-1 | S3 | T100.8 | fixed | `06d4cc5e`: fill and its read-back ask `ends_line`; `input.rs` 5 of 8 separators refused -> 0; `line_breaks.rs` reads every crate (34 sites, 22 functions), `paste_as_typing` rewritten |
 | R-o-agent-reload-macros-2 | S3 | T100.9 | fixed | `2d69fbb5`: a fill refuses a break into a single-line field before queuing (12 events -> 0); `TEXT_METHODS` marked, scan-held; `text_methods.rs` 64 cases |
-| R-o-agent-reload-macros-3 | S3 | T100.19 | open | `expect_visible` passes a node clipped by its scroller |
+| R-o-agent-reload-macros-3 | S3 | T100.19 | fixed | `a6ae6a50`: a click at the centre must reach the node (`ui.explain`); `expect_reach.rs` a node below its scroller and one outside its parent Ok -> refused, in-reach nodes Ok; every public `TestApp` method classed (`harness_claims`), 4 claims run on both; the reach check disabled is red on both |
 | R-o-agent-reload-macros-4 | S4 | T100.36 | open | read only; export emits a window step replay refuses |
 | R-o-gates-1 | S3 | T100.12 | fixed | `46f3f9a6`: the scan reads the call role (every call kind and `Index::refs`); R9's fixture 1 site -> 4, 3 without a reason; corpus `call.path`, `.type_qualified`, `.trait_qualified`, `.fn_ref` 0 -> 1 per fold; method-only filter restored is red on all four |
 | R-o-gates-2 | S3 | T100.13 | fixed | `b0cba3d8`: a reassignment with no take before it is a take, and the collect walk follows a path-call `drain`; R9's fixture 1 site -> 3; corpus `take.reassign`, `take.drain_collect_path` 0 -> 1; workspace 17 -> 33 takes, the 16 reassignments each with a reason; each half's injection red alone |
@@ -2073,7 +2073,7 @@ member with the cap it counts against (Q9).
 | R-o-close-8 | S4 | T100.2 | fixed | `9b1af39c`: the rect ends at the content box; `button_label_room.rs` 200 -> 186 |
 | R-o-close-9 | S4 | T100.8 | fixed | `222280c8`: a message breaks at every `ends_line` character (`recover::paragraphs`); `failure_screen.rs` 6 of 8 separators one line -> 0 |
 | R-o-close-10 | S3 | T100.9 | fixed | `2d69fbb5`: `input.type` types a break into a focused text area as Enter; `text_methods.rs` 6 of 8 separators dropped -> 0 |
-| R-o-close-11 | S3 | T100.19 | open | `expect_unhandled` passes a click that landed on another node |
+| R-o-close-11 | S3 | T100.19 | fixed | `a6ae6a50`: `expect_unhandled` with a click fails when the press did not reach the node; `expect_reach.rs` 2 of 2 out-of-reach cases passed -> 0 |
 | R-o-critic-1 | S3 | T100.10 | fixed | `1adbc65a`: list paths re-derive the fold (`ClipStack::pop_in`), 64 -> 1,088 px at outer 8..16 on the canvas, `prepare` and the band's list; streaming refused at boot past 9 (`fits_streaming`); K100.10 holds |
 <!-- ledger:end -->
 
