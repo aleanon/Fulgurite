@@ -119,3 +119,31 @@ min / median / max:
 draw to the submit is microseconds of wgpu's own work, whose spread the
 base and the control share. `fulgurite-wgpu` and `full_res_windows` are
 linked by no firmware, so K4 does not apply.
+
+## K100.23 — a glyph past the atlas's limit is drawn in tiles (R-o-gpu-2)
+
+**The cost.** Every glyph now asks `Atlas::never_fits` of its placed size
+before its atlas lookup, and every atlas insert answers `Insert` (placed,
+full, never fits) where it answered `Option<Slot>`. The tiled draw runs
+only for a glyph no atlas the device can make holds.
+
+**Arm.** `examples/gpu_costs.rs instance` (a full 1080p page of 12,601
+instances: its draw to the submit, and with the device waited for, each the
+median of eight runs of 21 frames) and `runs` (that page unchanged, its
+draw to the submit on the thread's CPU clock), on the RTX 4070. *Bound:*
+inside the larger of the base's and a placement control's spread. Base
+`7fe9563e` (the T100.22 build), control the base with a never-taken panic
+before the glyph lookup in `Gpu::glyphs` (present in the binary), fix the
+working tree of the fix commit; eight invocations a side, interleaved; min
+/ median / max:
+
+| row | base | control | fix | verdict |
+|---|---|---|---|---|
+| `instance` draw to the submit (ms) | 0.465 / 0.468 / 0.475 | 0.462 / 0.465 / 0.478 | 0.421 / **0.422** / 0.431 | below |
+| `instance` with the wait (ms) | 0.559 / 0.560 / 0.570 | 0.554 / 0.558 / 0.574 | 0.513 / **0.516** / 0.532 | below |
+| `runs` steady page, CPU clock (ms) | 0.419 / 0.420 / 0.425 | 0.418 / 0.421 / 0.424 | 0.383 / **0.388** / 0.617 | below |
+
+**Verdict: holds.** Every fix median is below both spreads; a faster
+median is not a firing, and none of the change is on a path that should
+make the page faster, so the 9% is read as placement the control did not
+reproduce, not as a saving. No firmware links `fulgurite-wgpu`.

@@ -416,6 +416,29 @@ The whole run, unholed, inks 278 px. An image source answering `0×0`,
 with no reset; with the GPU's zero-size guard deleted it reset once and
 gave up ten times.
 
+### 2e. A glyph past the device's texture limit — M100/T100.23, 2026-12-11
+
+An "8" at 6,000 px in a 320×240 window on a device opened with
+`max_texture_dimension_2d` 4,096 (`tests/parity.rs`,
+`a_glyph_past_the_atlas_limit_is_drawn_as_the_canvas_draws_it`), the
+pinned DejaVu, the RTX 4070:
+
+| | canvas ink | GPU ink | first frame growths | five more frames: resets / give-ups / rasters | glyph atlas |
+|---|---:|---:|---:|---:|---:|
+| before (R-o-gpu-2) | 21,267 px | 0 px | 2 | +5 / +5 / — | 4096² |
+| after | 21,267 px | 21,267 px | 0 | +0 / +0 / +0 | 1024² |
+
+A bitmap that fits no atlas the device can make is drawn as
+[`PATH_TILE`]-square tiles in the glyph atlas, only those meeting the clip,
+as a path is (`MaskKey::GlyphTile`); a frame whose tiles are resident asks
+the painter for nothing. **Below the limit the atlas still grows for one
+large glyph and keeps the edge** (R9's observation, measured, not changed):
+in the same window on the RTX's 32,768 px limit, an "8" at 1,000 px keeps
+the 1024² atlas, at 3,000 px it grows twice to 4096² (16 MiB of R8) and at
+6,000 px three times to 8192² (64 MiB), for a glyph mostly off screen; the
+atlas shrinks back only after `MASK_QUIET` quiet whole-surface draws
+(M98/T98.26).
+
 ## 3. Damage on the GPU path
 
 T15.12's second gate: *"`damage_oracle`'s partial-redraw property holds

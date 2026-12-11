@@ -98,7 +98,7 @@ use fulgurite::text::{GlyphKey, TextPaint};
 use fulgurite_shell::fonts::Fonts;
 use fulgurite_shell::program::{GpuApis, GpuMemory, GpuOptions, GpuPower, GpuPresent};
 
-use atlas::Atlas;
+use atlas::{Atlas, Insert};
 
 /// `[x0, y0, x1, y1]`, absolute — the core's [`fulgurite::display::Rect`].
 type Rect = [f32; 4];
@@ -162,6 +162,11 @@ pub const PATH_TILE: u32 = 256;
 pub enum MaskKey {
     /// One glyph bitmap, as since T15.12.
     Glyph(GlyphKey),
+    /// One [`PATH_TILE`] tile of a glyph whose bitmap fits no atlas the
+    /// device can make (M100/T100.23, R-o-gpu-2): its column and row.
+    /// Only the tiles that meet the clip are asked for, so what such a
+    /// glyph holds of the atlas is what of it is on screen.
+    GlyphTile { key: GlyphKey, tile: [u16; 2] },
     /// One tile of one paint of one path: which tile, and its size in
     /// texels. **The size is part of the key** (M91/T91.68, R-wgpu-13):
     /// it is `ceil` of the command's ink rect less its floor, and the ink
@@ -1812,11 +1817,11 @@ impl Gpu {
             src_layout: ctx.src_layout.clone(),
             linear: ctx.linear.clone(),
             glyph_tex,
-            glyph_atlas: Atlas::new(glyph_start),
+            glyph_atlas: Atlas::new(glyph_start, max_atlas),
             path_tex,
-            path_atlas: Atlas::new(1),
+            path_atlas: Atlas::new(1, max_atlas),
             image_tex,
-            image_atlas: Atlas::new(1),
+            image_atlas: Atlas::new(1, max_atlas),
             image_frames: HashMap::new(),
             image_drawn: HashMap::new(),
             image_used: HashSet::new(),
@@ -2471,7 +2476,7 @@ impl Gpu {
     /// the bind group rebuilt before the next draw.
     fn make_glyph_atlas(&mut self, edge: u32) {
         self.glyph_tex = make_atlas_texture(&self.device, edge, wgpu::TextureFormat::R8Unorm);
-        self.glyph_atlas = Atlas::new(edge);
+        self.glyph_atlas = Atlas::new(edge, self.max_atlas);
         self.atlas_stats.glyph_size = edge;
         self.bind_dirty = true;
     }
@@ -2493,7 +2498,7 @@ impl Gpu {
     /// replaced and the bind group rebuilt before the next draw.
     fn make_path_atlas(&mut self, edge: u32) {
         self.path_tex = make_atlas_texture(&self.device, edge, wgpu::TextureFormat::R8Unorm);
-        self.path_atlas = Atlas::new(edge);
+        self.path_atlas = Atlas::new(edge, self.max_atlas);
         self.atlas_stats.path_size = edge;
         self.bind_dirty = true;
     }
@@ -2504,7 +2509,7 @@ impl Gpu {
     fn make_image_atlas(&mut self, edge: u32) {
         self.image_tex = make_atlas_texture(&self.device, edge, wgpu::TextureFormat::Rgba8Unorm);
         self.reset_images();
-        self.image_atlas = Atlas::new(edge);
+        self.image_atlas = Atlas::new(edge, self.max_atlas);
         self.atlas_stats.image_size = edge;
         self.bind_dirty = true;
     }
@@ -2993,6 +2998,26 @@ impl Gpu {
                 out.push(Quad { rect: dst, clip: r, color: col, params: [0.0; 4], uv: [0.0; 4], kind: KIND_ROUNDED, _pad: [0; 3] });
                 continue;
             }
+            // **A glyph no atlas holds is drawn in tiles** (M100/T100.23,
+            // R-o-gpu-2): only those meeting the clip, each its own entry,
+            // as a path is. Until T100.23 its insert read as "full", so the
+            // atlas grew to the device's limit, reset and gave up on every
+            // frame, and the glyph drew nothing where the canvas inks it.
+            if self.glyph_atlas.never_fits(pen.w, g.h) {
+                let tiles = (pen.key, (pen.w, g.h), dst, r, col);
+                if glyph_tiles(&mut self.glyph_atlas, &self.queue, &self.glyph_tex, tiles, None, out)? {
+                    continue;
+                }
+                let mut res = Ok(false);
+                let (atlas, queue, tex) = (&mut self.glyph_atlas, &self.queue, &self.glyph_tex);
+                paint.coverage(pen.key, &mut |w, h, cov| {
+                    res = glyph_tiles(atlas, queue, tex, (pen.key, (w, h), dst, r, col), Some(cov), out);
+                });
+                if res? {
+                    self.atlas_stats.glyph_rasters += 1;
+                }
+                continue;
+            }
             let uv = match self.glyph_atlas.use_slot(&MaskKey::Glyph(pen.key)) {
                 Some(slot) => slot.uv(self.glyph_atlas.size()),
                 None => {
@@ -3008,15 +3033,23 @@ impl Gpu {
                     // it is asked again on a later frame, as a key with
                     // no glyph is.
                     let mut got = None;
+                    let mut tiled = None;
                     let mut empty = false;
                     paint.coverage(pen.key, &mut |w, h, cov| {
                         if w == 0 || h == 0 {
                             empty = true;
                             return;
                         }
-                        got = Some(self.glyph_atlas.insert(MaskKey::Glyph(pen.key), w, h).inspect(|slot| {
-                            write_texture(&self.queue, &self.glyph_tex, *slot, cov, 1);
-                        }));
+                        let at = self.glyph_atlas.insert(MaskKey::Glyph(pen.key), w, h);
+                        if let Insert::Placed(slot) = at {
+                            write_texture(&self.queue, &self.glyph_tex, slot, cov, 1);
+                        } else if at == Insert::NeverFits {
+                            // A bitmap larger than the box it was placed
+                            // in: tiled like one the box said was too big.
+                            let tiles = (pen.key, (w, h), dst, r, col);
+                            tiled = Some(glyph_tiles(&mut self.glyph_atlas, &self.queue, &self.glyph_tex, tiles, Some(cov), out));
+                        }
+                        got = Some(at);
                     });
                     if empty {
                         continue;
@@ -3024,8 +3057,13 @@ impl Gpu {
                     match got {
                         // A key the painter has no glyph for draws nothing.
                         None => continue,
-                        Some(None) => return Err(Overflow::Glyph),
-                        Some(Some(slot)) => {
+                        Some(Insert::Full) => return Err(Overflow::Glyph),
+                        Some(Insert::NeverFits) => {
+                            tiled.unwrap_or(Ok(false))?;
+                            self.atlas_stats.glyph_rasters += 1;
+                            continue;
+                        }
+                        Some(Insert::Placed(slot)) => {
                             self.atlas_stats.glyph_rasters += 1;
                             slot.uv(self.glyph_atlas.size())
                         }
@@ -3104,8 +3142,17 @@ impl Gpu {
                         if self.path_atlas.size() == 1 {
                             self.make_path_atlas(GLYPH_ATLAS.min(self.max_atlas));
                         }
-                        let Some(slot) = self.path_atlas.insert(key, tw, th) else {
-                            return Err(Overflow::Path);
+                        let slot = match self.path_atlas.insert(key, tw, th) {
+                            Insert::Placed(slot) => slot,
+                            Insert::Full => return Err(Overflow::Path),
+                            // A tile is at most `PATH_TILE` square, and no
+                            // device's limit is below it (wgpu's floor is
+                            // 2,048): a tile that never fits is one no
+                            // device holds, drawn as nothing and counted.
+                            Insert::NeverFits => {
+                                self.atlas_stats.give_ups += 1;
+                                continue;
+                            }
                         };
                         let origin = [ix as i32 + x0 as i32, iy as i32 + y0 as i32];
                         let mask = rasterize_path(els, cover, origin, tw as usize, th as usize, scratch);
@@ -3187,8 +3234,11 @@ impl Gpu {
             // A new frame of the same size: in place (K84d).
             Some(s) if s.w == iw && s.h == ih => s,
             _ => match self.image_atlas.insert(key, iw, ih) {
-                Some(s) => s,
-                None => return Err(Overflow::Image),
+                Insert::Placed(s) => s,
+                Insert::Full => return Err(Overflow::Image),
+                // Past the device's limit, which `side > max_atlas` above
+                // already refused: a missing image draws nothing.
+                Insert::NeverFits => return Ok(None),
             },
         };
         write_texture(&self.queue, &self.image_tex, slot, px, 4);
@@ -3974,6 +4024,82 @@ fn make_atlas_texture(
         usage: wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST,
         view_formats: &[],
     })
+}
+
+/// One glyph's tiles in the glyph atlas — M100/T100.23 (R-o-gpu-2), for a
+/// glyph whose bitmap (`w` x `h`, drawn at `dst`) fits no atlas the device
+/// can make. Only the [`PATH_TILE`] tiles meeting `clip` are drawn. With
+/// `cov` `None` it draws them only if every one is resident and answers
+/// whether it did, so a frame that already holds them asks the painter for
+/// nothing; with the coverage it inserts what is missing, writing each
+/// tile's rows from the glyph's, and draws them all. A full atlas is
+/// [`Overflow::Glyph`], answered as any glyph's is.
+fn glyph_tiles(
+    atlas: &mut Atlas<MaskKey>,
+    queue: &wgpu::Queue,
+    tex: &wgpu::Texture,
+    (key, (w, h), dst, clip, col): (GlyphKey, (u32, u32), Rect, Rect, [f32; 4]),
+    cov: Option<&[u8]>,
+    out: &mut Vec<Quad>,
+) -> Result<bool, Overflow> {
+    let t = PATH_TILE as f32;
+    let span = |lo: f32, hi: f32, o: f32, n: u32| {
+        let a = ((lo - o) / t).floor().max(0.0) as u32;
+        let b = (((hi - o) / t).ceil().max(0.0) as u32).min(n.div_ceil(PATH_TILE));
+        a..b
+    };
+    let (cols, rows) = (span(clip[0], clip[2], dst[0], w), span(clip[1], clip[3], dst[1], h));
+    let tile = |tx: u32, ty: u32| MaskKey::GlyphTile { key, tile: [tx as u16, ty as u16] };
+    if cov.is_none() && !rows.clone().all(|ty| cols.clone().all(|tx| atlas.get(&tile(tx, ty)).is_some())) {
+        return Ok(false);
+    }
+    for ty in rows {
+        for tx in cols.clone() {
+            let (x0, y0) = (tx * PATH_TILE, ty * PATH_TILE);
+            let (tw, th) = (PATH_TILE.min(w - x0), PATH_TILE.min(h - y0));
+            let slot = match (atlas.use_slot(&tile(tx, ty)), cov) {
+                (Some(slot), _) => slot,
+                (None, None) => unreachable!("every tile was resident"),
+                (None, Some(cov)) => match atlas.insert(tile(tx, ty), tw, th) {
+                    Insert::Placed(slot) => {
+                        write_sub_texture(queue, tex, slot, cov, w, y0 * w + x0);
+                        slot
+                    }
+                    Insert::Full => return Err(Overflow::Glyph),
+                    // A tile is at most `PATH_TILE` square, and no device's
+                    // limit is below it.
+                    Insert::NeverFits => continue,
+                },
+            };
+            let rect = [dst[0] + x0 as f32, dst[1] + y0 as f32, dst[0] + (x0 + tw) as f32, dst[1] + (y0 + th) as f32];
+            let r = [rect[0].max(clip[0]), rect[1].max(clip[1]), rect[2].min(clip[2]), rect[3].min(clip[3])];
+            if r[2] <= r[0] || r[3] <= r[1] {
+                continue;
+            }
+            let uv = slot.uv(atlas.size());
+            out.push(Quad { rect, clip: r, color: col, params: [0.0; 4], uv, kind: KIND_GLYPH, _pad: [0; 3] });
+        }
+    }
+    Ok(true)
+}
+
+/// [`write_texture`] of a `slot.w` x `slot.h` window of a bitmap `stride`
+/// texels wide, starting `offset` texels in: the rows are read in place,
+/// not copied out (M100/T100.23). One byte a texel.
+fn write_sub_texture(queue: &wgpu::Queue, tex: &wgpu::Texture, slot: atlas::Slot, data: &[u8], stride: u32, offset: u32) {
+    let need = offset as usize + (slot.h as usize - 1) * stride as usize + slot.w as usize;
+    let Some(data) = data.get(..need) else { return };
+    queue.write_texture(
+        wgpu::TexelCopyTextureInfo {
+            texture: tex,
+            mip_level: 0,
+            origin: wgpu::Origin3d { x: slot.x, y: slot.y, z: 0 },
+            aspect: wgpu::TextureAspect::All,
+        },
+        data,
+        wgpu::TexelCopyBufferLayout { offset: offset as u64, bytes_per_row: Some(stride), rows_per_image: Some(slot.h) },
+        wgpu::Extent3d { width: slot.w, height: slot.h, depth_or_array_layers: 1 },
+    );
 }
 
 fn write_texture(

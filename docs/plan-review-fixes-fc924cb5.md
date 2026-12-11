@@ -2077,6 +2077,28 @@ member with the cap it counts against (Q9).
     `docs/results-costs-m100.md`, which K100.10 had already begun, not a
     new `results-costs-m100c.md`.
 
+- **T100.23, as built.**
+  - **Tiles in the glyph atlas, not a one-off texture.** A one-off
+    texture is bounded by the same `max_texture_dimension_2d` the atlas
+    is, so a glyph past the limit cannot be one texture either. It is
+    drawn as `PATH_TILE`-square tiles in the glyph atlas
+    (`MaskKey::GlyphTile`), only those meeting the clip, each written from
+    the glyph's rows in place (`write_sub_texture`), as a path is. A frame
+    whose tiles are resident asks the painter for nothing, so the glyph
+    is cached by what of it is on screen rather than "drawn uncached, as
+    the canvas does"; the gate asserts no raster on the five frames after
+    the first.
+  - **The three-way answer is `atlas::Insert`**, matched without `_` at
+    the glyph, path and image inserts. The path atlas's "never fits" (a
+    tile no device can hold: none, wgpu's floor is 2,048) draws nothing
+    and counts a give-up; the image atlas's is the refusal `image_slot`
+    already makes past the device's limit. `Atlas::new` takes the limit.
+  - **R9's below-the-limit observation is recorded, not changed**
+    (`docs/results-gpu.md` §2e): a 3,000 px glyph grows the atlas to 4096²
+    on a 32,768 px device and keeps it until the quiet-draw shrink.
+  - **A second injection** (the resident check skipped, so every frame
+    asks for the glyph) is red on the rasters assertion, 5.
+
 ## Appendix — every finding, its task and its status
 
 <!-- ledger:start -->

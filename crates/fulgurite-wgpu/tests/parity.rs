@@ -2676,3 +2676,71 @@ fn a_closed_deep_clip_scope_restores_its_parents_clip_on_both_backends() {
     println!("deep clip (GPU/canvas inked/pixels differing): {}", row.join(" "));
     assert!(bad.is_empty(), "{}", bad.join("\n"));
 }
+
+/// **A glyph past the atlas's limit is drawn, as the canvas draws it** —
+/// M100/T100.23 (R-o-gpu-2). An "8" at 6,000 px on a device whose
+/// `max_texture_dimension_2d` is 4,096: its bitmap fits no atlas the
+/// device can make. At the base the GPU drew none of it (canvas ink 21,812
+/// px, GPU 0), gave up, and on each of five more frames reset the glyph
+/// atlas and gave up again (resets 6, give-ups 6), because "never fits"
+/// read as "full". The GPU's ink is held to the canvas's, printed beside
+/// the bound; the first frame grows nothing, and five more add no reset,
+/// no give-up, no growth and no raster (the tiles on screen are resident).
+/// Injection: "never fits" answered as "full" again, red by name on the
+/// ink and the resets.
+#[test]
+fn a_glyph_past_the_atlas_limit_is_drawn_as_the_canvas_draws_it() {
+    use fulgurite_shell::fonts::Fonts;
+    use fulgurite_shell::text::FontStack;
+    let pinned: &'static [u8] = include_bytes!("../../fulgurite-shell/tests/fonts/DejaVuSans.ttf");
+    let font = FontStack::from_static(pinned, None).expect("the pinned face parses");
+    let size = 6000.0f32;
+    let mut l = DisplayList::new();
+    l.text([-(size * 0.2), -(size * 0.3), W as f32 + size, H as f32 + size], "8", size, Color(0, 0, 0, 255));
+    let ink = |px: &[u8]| px.chunks_exact(4).filter(|p| p[0] < 128).count();
+    let mut c = Canvas::new(W, H);
+    c.set_font(Some(&font as &dyn Fonts));
+    c.clear(PAGE);
+    c.render_within(&l, [0.0, 0.0, W as f32, H as f32]);
+    let want = ink(&c.pixels);
+    assert!(want > 1000, "setup: the canvas inked only {want} px of the glyph");
+    let limits = wgpu::Limits { max_texture_dimension_2d: 4096, ..Default::default() };
+    let Some(mut g) = Gpu::headless_limited(W, H, limits, true) else {
+        assert!(!gpu_required(), "FULGURITE_REQUIRE_GPU=1 but no adapter for a 4,096 px limit");
+        return;
+    };
+    assert_eq!(g.max_texture_side(), 4096, "setup: the limited device's atlas limit");
+    g.set_font(Some(&font as &dyn Fonts));
+    let page = Some((PAGE, [0.0, 0.0, W as f32, H as f32]));
+    g.draw(&l, None, page);
+    let got = ink(&g.read_rgba());
+    let first = g.atlas_stats();
+    for _ in 0..5 {
+        g.draw(&l, None, page);
+        g.wait();
+    }
+    let s = g.atlas_stats();
+    let bound = want / 50 + 8;
+    println!(
+        "a 6,000 px glyph on a 4,096 px device: canvas ink {want} px, gpu {got} px ({} apart, bound {bound}); \
+         five more frames: resets {} -> {}, give-ups {} -> {}, growths {} -> {}, glyph atlas {}",
+        want.abs_diff(got),
+        first.resets,
+        s.resets,
+        first.give_ups,
+        s.give_ups,
+        first.growths,
+        s.growths,
+        s.glyph_size
+    );
+    assert!(want.abs_diff(got) <= bound, "the GPU inked {got} px of a glyph the canvas inks {want} px of (bound {bound})");
+    assert_eq!(s.give_ups, 0, "a glyph past the atlas's limit gave up {} times", s.give_ups);
+    assert_eq!(s.resets, first.resets, "five more frames reset the glyph atlas {} times", s.resets - first.resets);
+    assert_eq!(s.growths, first.growths, "five more frames grew an atlas {} times", s.growths - first.growths);
+    assert_eq!(first.growths, 0, "the first frame grew an atlas {} times for a glyph none can hold", first.growths);
+    assert_eq!(
+        s.glyph_rasters, first.glyph_rasters,
+        "five more frames asked for the glyph {} times; its tiles are resident",
+        s.glyph_rasters - first.glyph_rasters
+    );
+}
