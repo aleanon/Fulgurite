@@ -2004,7 +2004,7 @@ member with the cap it counts against (Q9).
 | R-o-gpu-3 | S3 | T100.24 | open | a short coverage slice panics both backends |
 | R-o-gpu-4 | S3 | T100.25 | open | the image atlas shrinks on partial draws and re-uploads |
 | R-o-gpu-5 | S3 | T100.26 | open | a 20000x64 image holds 4 GiB of atlas |
-| R-o-gpu-6 | S3 | T100.16 | open | `cache_bounds` skips tuple, one-line and attribute-prefixed fields |
+| R-o-gpu-6 | S3 | T100.16 | fixed | `8a28c33f`: a field's line from its `syn` span (`StructDef::field_lines`), never skipped; R9's plants 1 store -> 4; corpus `field.tuple`, `.one_line`, `.attr_same_line`, `.pub_in_path` 0 -> 1, KNOWN empty; workspace 95 -> 96 stores; the text search restored is red on all four |
 | R-o-agent-reload-macros-1 | S3 | T100.8 | fixed | `06d4cc5e`: fill and its read-back ask `ends_line`; `input.rs` 5 of 8 separators refused -> 0; `line_breaks.rs` reads every crate (34 sites, 22 functions), `paste_as_typing` rewritten |
 | R-o-agent-reload-macros-2 | S3 | T100.9 | fixed | `2d69fbb5`: a fill refuses a break into a single-line field before queuing (12 events -> 0); `TEXT_METHODS` marked, scan-held; `text_methods.rs` 64 cases |
 | R-o-agent-reload-macros-3 | S3 | T100.19 | open | `expect_visible` passes a node clipped by its scroller |
