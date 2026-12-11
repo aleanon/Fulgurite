@@ -4461,6 +4461,7 @@ pub mod hot {
             self.swap = refused.len();
             if !refused.is_empty() {
                 let lines = refused.join("\n");
+                // take: the swap's warning is rebuilt once per swap, not per frame
                 *warning = Some(match warning.take() {
                     Some(kept) => format!("{kept}\n{lines}"),
                     None => lines,
