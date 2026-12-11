@@ -1993,7 +1993,7 @@ member with the cap it counts against (Q9).
 | R-o-agent-reload-macros-3 | S3 | T100.19 | open | `expect_visible` passes a node clipped by its scroller |
 | R-o-agent-reload-macros-4 | S4 | T100.36 | open | read only; export emits a window step replay refuses |
 | R-o-gates-1 | S3 | T100.12 | fixed | `46f3f9a6`: the scan reads the call role (every call kind and `Index::refs`); R9's fixture 1 site -> 4, 3 without a reason; corpus `call.path`, `.type_qualified`, `.trait_qualified`, `.fn_ref` 0 -> 1 per fold; method-only filter restored is red on all four |
-| R-o-gates-2 | S3 | T100.13 | open | `frame_take` passes a reassignment and a UFCS drain |
+| R-o-gates-2 | S3 | T100.13 | fixed | `b0cba3d8`: a reassignment with no take before it is a take, and the collect walk follows a path-call `drain`; R9's fixture 1 site -> 3; corpus `take.reassign`, `take.drain_collect_path` 0 -> 1; workspace 17 -> 33 takes, the 16 reassignments each with a reason; each half's injection red alone |
 | R-o-gates-3 | S3 | T100.14 | open | `cfg(not(test))` and `cfg(any(.., test))` read as test code |
 | R-o-gates-4 | S3 | T100.15 | open | `line_breaks` does not see byte literals |
 | R-o-gates-5 | S3 | T100.17 | open | read only, plausible; `damage_covers` (b) has no landing floor |
