@@ -229,3 +229,35 @@ fn a_short_window_keeps_the_lines_in_priority_order() {
         assert_eq!(got, want, "400x{h}: the lines shown are not the priority order's");
     }
 }
+
+/// **A message breaks where the painter breaks it** — M100/T100.8
+/// (R-o-close-9, found by the line-break scan widened to the shell).
+/// `wrap` split a message by `str::lines`, which breaks at `\n` alone, so
+/// a U+2028, U+2029, VT, FF or NEL stayed inside one wrapped line, which
+/// the painter's measurer then broke in two and drew over the line below.
+/// Every character `fulgurite::text::ends_line` names, `\r\n` once: the
+/// wrap is two lines, and no drawn line of the screen holds a break.
+#[test]
+fn a_message_breaks_at_every_character_the_line_break_predicate_names() {
+    let seps: Vec<String> = (0..=0x10ffffu32)
+        .filter_map(char::from_u32)
+        .filter(|&c| fulgurite::text::ends_line(c))
+        .map(String::from)
+        .chain(["\r\n".to_string()])
+        .collect();
+    let mut bad = Vec::new();
+    for sep in &seps {
+        let text = format!("one{sep}two");
+        let lines = fulgurite_shell::recover::wrap(&text, 1000.0, 14.0, &mut BlockMetrics);
+        let mut r = report();
+        r.message = text.clone();
+        let list = failure_frame(&r, 800, 600, 1.0, &mut BlockMetrics);
+        let held: Vec<String> =
+            texts(&list).into_iter().map(|t| t.2).filter(|t| t.chars().any(fulgurite::text::ends_line)).collect();
+        println!("message one{sep:?}two: wrapped {lines:?} (want [\"one\", \"two\"]); drawn lines holding a break {held:?} (want [])");
+        if lines != ["one", "two"] || !held.is_empty() {
+            bad.push(format!("{sep:?}: wrapped {lines:?}, drawn with a break {held:?}"));
+        }
+    }
+    assert!(bad.is_empty(), "a panic message did not break where the painter does:\n{}", bad.join("\n"));
+}

@@ -156,6 +156,7 @@ fn app_frame(backtrace: &str, root: &str) -> Option<(String, u32)> {
     } else {
         (format!("{}/src/", root.trim_end_matches('/')), 0)
     };
+    // line-break: `std`'s backtrace text, one frame line per `\n`, never a user's text.
     for line in backtrace.lines() {
         let Some(raw) = line.trim().strip_prefix("at ") else { continue };
         let resolved;
@@ -338,7 +339,7 @@ pub fn failure_frame(
                     // is in, counted, not wrapped. Wrapped again one line
                     // shorter, so the cut is where the shown lines end.
                     let (mut shown, rest) = wrap_at_most(&text, avail, BODY_PX * k, measure, room - 1);
-                    let more = text.lines().count() - rest.unwrap_or(0);
+                    let more = paragraphs(&text).count() - rest.unwrap_or(0);
                     shown.push(format!("… {more} more line{}", if more == 1 { "" } else { "s" }));
                     wrapped[at].0 = shown;
                 }
@@ -427,21 +428,53 @@ pub fn failure_tree(r: &PanicReport, title: &str) -> fulgurite::observe::accessk
     TreeUpdate { nodes, tree: Some(TreeInfo::new(WINDOW_NODE)), tree_id: TreeId::ROOT, focus: WINDOW_NODE }
 }
 
+/// **`text`'s lines, broken where every measurer breaks one** — M100/T100.8
+/// (R-o-close-9): at each character [`fulgurite::text::ends_line`] names,
+/// `\r\n` once, and like `str::lines` no empty line after a final break.
+/// [`wrap`] read `str::lines`, which breaks at `\n` alone, so a message
+/// holding a U+2028 was one wrapped line that the painter then broke in
+/// two, drawn over the line below it.
+pub fn paragraphs(text: &str) -> impl Iterator<Item = &str> {
+    let mut rest = Some(text);
+    core::iter::from_fn(move || {
+        let s = rest?;
+        if s.is_empty() {
+            rest = None;
+            return None;
+        }
+        let mut chars = s.char_indices().peekable();
+        // line-break: the predicate decides the break; `'\r'` and `'\n'` only pair a CRLF into one.
+        while let Some((i, c)) = chars.next() {
+            if fulgurite::text::ends_line(c) {
+                let mut end = i + c.len_utf8();
+                if c == '\r' && chars.peek().is_some_and(|&(_, n)| n == '\n') {
+                    end += 1;
+                }
+                rest = Some(&s[end..]);
+                return Some(&s[..i]);
+            }
+        }
+        rest = None;
+        Some(s)
+    })
+}
+
 /// Greedy word wrap to `avail` px; a word wider than a line is broken by
-/// characters, so nothing runs past the edge.
+/// characters, so nothing runs past the edge. A line of the text is one of
+/// [`paragraphs`].
 pub fn wrap(text: &str, avail: f32, px: f32, m: &mut dyn TextMeasure) -> Vec<String> {
     wrap_at_most(text, avail, px, m, usize::MAX).0
 }
 
 /// [`wrap`], **stopping after `max` lines** — M97/T97.28 (R-k-shell-5):
 /// the lines, and when the text did not end within them, the index (in
-/// `text.lines()`) of the line of the text the next wrapped line would
+/// [`paragraphs`]) of the line of the text the next wrapped line would
 /// start in. Nothing past that point is measured, so a message far longer
 /// than a window costs what the window shows.
 pub fn wrap_at_most(text: &str, avail: f32, px: f32, m: &mut dyn TextMeasure, max: usize) -> (Vec<String>, Option<usize>) {
     let fits = |m: &mut dyn TextMeasure, s: &str| m.measure(s, px, f32::INFINITY).w <= avail;
     let mut lines = Vec::new();
-    for (p, para) in text.lines().enumerate() {
+    for (p, para) in paragraphs(text).enumerate() {
         if lines.len() >= max {
             return (lines, Some(p));
         }

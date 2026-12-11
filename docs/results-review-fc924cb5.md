@@ -582,3 +582,17 @@ its run ends at 200 against a content box ending at 186) and by
   `paint` gave the run `(x + w).max(r[2])`, the box's own right edge, and
   a renderer lays a run out in its rect, so a long label could re-wrap
   wider than measured and ink the right padding.
+
+**R-o-close-9: the panic screen wraps a message at `\n` alone.** S4,
+confirmed, shown by T100.8's line-break scan widened to every crate
+(`tools/source-index/tests/line_breaks.rs`: `.lines()` in
+`recover::wrap_at_most` and `failure_frame`, no reason) and by
+`crates/fulgurite-shell/tests/failure_screen.rs`. `recover.rs`, `wrap`.
+Filed by T100.8 (M100a, 7 of Q9's 10).
+
+- **Claim.** `wrap_at_most` split a message into paragraphs with
+  `str::lines`, which breaks at `\n` and `\r\n` only; a message holding a
+  U+2028, U+2029, VT, FF, NEL or a lone CR stayed one wrapped line, which
+  the painter's measurer (held to `fulgurite::text::ends_line`) broke in
+  two and drew over the line below. 6 of 8 separators read one line at
+  the base.
