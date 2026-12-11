@@ -1939,7 +1939,7 @@ member with the cap it counts against (Q9).
 | R-o-gpu-4 | S3 | T100.25 | open | the image atlas shrinks on partial draws and re-uploads |
 | R-o-gpu-5 | S3 | T100.26 | open | a 20000x64 image holds 4 GiB of atlas |
 | R-o-gpu-6 | S3 | T100.16 | open | `cache_bounds` skips tuple, one-line and attribute-prefixed fields |
-| R-o-agent-reload-macros-1 | S3 | T100.8 | open | `input.fill` refuses a correct U+2028/U+2029 fill |
+| R-o-agent-reload-macros-1 | S3 | T100.8 | fixed | `06d4cc5e`: fill and its read-back ask `ends_line`; `input.rs` 5 of 8 separators refused -> 0; `line_breaks.rs` reads every crate (34 sites, 22 functions), `paste_as_typing` rewritten |
 | R-o-agent-reload-macros-2 | S3 | T100.9 | open | `input.fill` presses Enter in a single-line field before refusing |
 | R-o-agent-reload-macros-3 | S3 | T100.19 | open | `expect_visible` passes a node clipped by its scroller |
 | R-o-agent-reload-macros-4 | S4 | T100.36 | open | read only; export emits a window step replay refuses |
