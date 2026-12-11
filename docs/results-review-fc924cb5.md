@@ -657,3 +657,18 @@ gives it up for the ratio.** S3, confirmed, shown by T100.33's sweep
   9,216 cases after T100.33's first commit (240 at 16 / 9, 240 at 9 / 16),
   every one this shape. The offer now
   lets the followed axis move inside the node's limits, as the box does.
+
+**R-o-close-14: two lists M100's own commits made stale, found by its
+close.** S4, confirmed, shown by `just ci 5edce8e2` (2 of 39 steps red).
+`scripts/zero-tests-alone.allow`, `scripts/selftest/plants/slow/`. Filed
+at M100d's close (M100d, 2 of its 5).
+
+- **Claim.** T100.28's `tests/textarea_lent.rs` is gated on `fonts`, so
+  `test-crates` builds it alone with zero tests, unallowed (R-j-close-10's
+  and R-k-close-20's shape). And T100.22 and T100.25 respelled the glass
+  plan lookup and the atlas settle step, so three slow-tier plants no
+  longer applied: their gates went unchecked until the close (4 of 7
+  plants red, 3 "edit did not apply"). Neither list is read by a
+  per-commit gate. The allowance names the test, and each plant breaks
+  the same mechanism at its new spelling (7 of 7 red by their own
+  EXPECT).
