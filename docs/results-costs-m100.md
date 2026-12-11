@@ -225,3 +225,35 @@ Bytes: the base's partial rows uploaded 24,200,000 B (1100²) and
 (exact) and lower on the partial rows (5 to 0); every fix median is
 inside the larger spread. The shrink-and-regrow a round does not show in
 the median frame time, since it is one frame in 122.
+
+## K100.26 — a long, thin image is cut into tiles (R-o-gpu-5)
+
+**The cost.** `image_slot` decides each image's layout (`image_tiling`, a
+few integer operations) and a cut image draws one quad a tile; the shader's
+image arm takes one branch more.
+
+**Arm.** `gpu_costs images` (`88068d21`), as K100.25, plus its
+`GPU_COSTS_IMAGES=strips` rows (1100 × 60 and 300 × 2100), printed since
+the cut moves them. Base `e0ecf5ce`; control the base with a never-taken
+panic at the head of `image_slot`; eight invocations a side, interleaved;
+min / median / max, ms with the wait; RTX 4070, Vulkan. Uploads 0 and
+bytes 0 on every row and side after the first draw.
+
+| row | base | control | fix | atlas base → fix | verdict |
+|---|---|---|---|---|---|
+| 600² whole | 0.0733 / 0.0742 / 0.0797 | 0.0734 / 0.0736 / 0.0743 | 0.0740 / **0.0742** / 0.0793 | 1024² → 1024² | inside |
+| 600² partial | 0.0323 / 0.0326 / 0.0387 | 0.0320 / 0.0321 / 0.0327 | 0.0322 / **0.0326** / 0.0363 | 1024² → 1024² | inside |
+| 1100² whole | 0.0736 / 0.0737 / 0.0925 | 0.0733 / 0.0736 / 0.0741 | 0.0736 / **0.0740** / 0.0748 | 2048² → 2048² | inside |
+| 1100² partial | 0.0322 / 0.0324 / 0.0367 | 0.0321 / 0.0324 / 0.0355 | 0.0324 / **0.0325** / 0.0431 | 2048² → 2048² | inside |
+| 2100² whole | 0.0747 / 0.0754 / 0.1061 | 0.0747 / 0.0751 / 0.0949 | 0.0752 / **0.0754** / 0.0797 | 4096² → 4096² | inside |
+| 2100² partial | 0.0321 / 0.0324 / 0.0358 | 0.0320 / 0.0324 / 0.0503 | 0.0324 / **0.0325** / 0.0507 | 4096² → 4096² | inside |
+| 1100 × 60 whole (printed) | 0.0607 / 0.0612 / 0.0632 | 0.0605 / 0.0611 / 0.0646 | 0.0613 / **0.0615** / 0.0627 | 2048² → 1024² | inside |
+| 1100 × 60 partial (printed) | 0.0321 / 0.0324 / 0.0512 | 0.0321 / 0.0323 / 0.0327 | 0.0322 / **0.0328** / 0.0402 | 2048² → 1024² | inside |
+| 300 × 2100 whole (printed) | 0.0743 / 0.0748 / 0.0794 | 0.0742 / 0.0746 / 0.0749 | 0.0748 / **0.0750** / 0.0755 | 4096² → 1024² | inside |
+| 300 × 2100 partial (printed) | 0.0322 / 0.0326 / 0.0363 | 0.0321 / 0.0325 / 0.0334 | 0.0322 / **0.0324** / 0.0330 | 4096² → 1024² | inside |
+
+**Verdict: holds.** The near-square rows' uploads are unchanged (exact)
+and every fix median is inside the larger spread. The strips draw in
+1024² where they held 2048² (16 MiB) and 4096² (64 MiB). The ship-if is
+`image_texture_bytes` for 20000 × 64 at most 16× its bytes: 16,777,216 B,
+3.28× (`docs/results-gpu.md` §2f).

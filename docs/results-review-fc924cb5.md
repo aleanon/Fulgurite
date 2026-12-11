@@ -621,3 +621,22 @@ sweep (M100b, 3 of Q9's 10).
   and the step passed as though the named node had refused the press: 2 of
   2 out-of-reach cases passed at the base. It now fails when `reached` is
   false, as `TestApp::click` does.
+
+**R-o-close-12: the GPU picks a scaled image's texel otherwise than the
+canvas near a texel boundary.** S3, confirmed, shown by T100.26's seam
+sweep (`crates/fulgurite-wgpu/tests/image_frames.rs`,
+`a_cut_image_draws_what_the_same_image_laid_whole_draws`, which prints
+it). `shader.wgsl`, `KIND_IMAGE`. Filed by T100.26 (M100c, 1 of its 5).
+
+- **Claim.** `KIND_IMAGE` takes the canvas's texel `floor((centre - x0) /
+  w * iw)` (M95/T95.21), but WGSL's `/` is accurate to 2.5 ulp where the
+  canvas's is correctly rounded. Where a pixel centre lies within that
+  error of a texel boundary the two take neighbouring texels: on the RTX
+  4070, 17 of 465,236 px of a 4000 × 16 sweep and 84 of 480,000 of a
+  20000 × 64 one, cut or laid whole alike. The GPU's inputs are not the
+  cause (making `rect` and `params` flat changed nothing). One `fma`
+  residual step after the division takes the 84 to 44, not 0, since a
+  SPIR-V `fma` need not be fused. A division-free index (a per-axis
+  multiplier computed once, on both backends) would be exact, but it
+  changes the canvas's own formula and so can move every scaled-image
+  golden; it is not built here.

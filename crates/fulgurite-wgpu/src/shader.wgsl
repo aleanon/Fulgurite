@@ -398,7 +398,19 @@ fn fs(in: VsOut) -> @location(0) vec4<f32> {
             let dims = vec2<f32>(textureDimensions(image_tex));
             let o = round(in.uv.xy * dims);
             let n = round((in.uv.zw - in.uv.xy) * dims);
-            let t = floor((p - in.rect.xy) / (in.rect.zw - in.rect.xy) * n);
+            var t = floor((p - in.rect.xy) / (in.rect.zw - in.rect.xy) * n);
+            // **A tile of a cut image** (M100/T100.26, R-o-gpu-5): its
+            // quad is its share of the image's rect, and `params` carries
+            // the whole image's mapping on the cut axis, `[lo, hi, texels,
+            // a]` (texels negative for a cut along y), so the texel is
+            // `floor((centre - lo) / (hi - lo) * texels)`, the canvas's
+            // index into the whole image, less the tile's first texel `a`.
+            // Each pixel is drawn by exactly the tile that holds its texel.
+            if (in.params.z > 0.0) {
+                t.x = floor((p.x - in.params.x) / (in.params.y - in.params.x) * in.params.z) - in.params.w;
+            } else if (in.params.z < 0.0) {
+                t.y = floor((p.y - in.params.x) / (in.params.y - in.params.x) * -in.params.z) - in.params.w;
+            }
             if (t.x < 0.0 || t.y < 0.0 || t.x >= n.x || t.y >= n.y) {
                 discard;
             }

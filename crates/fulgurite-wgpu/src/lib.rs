@@ -212,7 +212,47 @@ pub const GLYPH_ATLAS: u32 = 1024;
 /// of images that does not fit together still resets and then gives up
 /// (`AtlasStats`), and an image past the device's limit is still refused:
 /// the software canvas, which has no limit, draws it.
+///
+/// **A long, thin image is cut into tiles, not given the square its long
+/// side needs** (M100/T100.26, R-o-gpu-5; [`image_tiling`]): until T100.26
+/// a 20000 × 64 image (5.12 MB) made the atlas 32,768² (4 GiB, 838×).
 const IMAGE_ATLAS: u32 = 1024;
+
+/// How an image of `iw` × `ih` is laid into the image atlas — M100/T100.26
+/// (R-o-gpu-5). `None`: whole, in one slot, as every image was until
+/// T100.26. `Some((along_x, len, count))`: cut across its long side into
+/// `count` tiles of `len` texels along it (the last one shorter), each a
+/// slot of its own.
+///
+/// **The rule is the growth one image forces**: an image is cut when the
+/// square atlas its long side needs ([`image_edge`], unbounded) holds more
+/// than 16 times its texels. A near-square image is never cut, and a
+/// small one is not either (a 64 × 64 image against the 1,024² floor is
+/// the floor, not growth). A cut image's tiles are `ceil(sqrt(iw * ih))`
+/// long, so they stack into a square of about the image's area:
+/// [`image_need`] is the edge that holds them. The atlas stays one
+/// texture, and the shader reads a tile's texel from the **whole image's**
+/// mapping (`shader.wgsl`, `KIND_IMAGE`), so a cut image draws texel for
+/// texel what the canvas draws, seams included (`tests/image_frames.rs`).
+fn image_tiling(iw: u32, ih: u32) -> Option<(bool, u32, u32)> {
+    let (long, area) = (iw.max(ih) as u64, iw as u64 * ih as u64);
+    let edge = (IMAGE_ATLAS as u64).max(long.next_power_of_two());
+    if area == 0 || edge * edge <= 16 * area {
+        return None;
+    }
+    let len = area.isqrt() + u64::from(area.isqrt() * area.isqrt() < area);
+    Some((iw >= ih, len as u32, long.div_ceil(len) as u32))
+}
+
+/// The atlas edge, before rounding, that an image of `iw` × `ih` needs
+/// laid as [`image_tiling`] lays it: its long side whole, or the longer of
+/// a tile's length and the cut image's stacked short sides.
+fn image_need(iw: u32, ih: u32) -> u32 {
+    match image_tiling(iw, ih) {
+        None => iw.max(ih),
+        Some((_, len, count)) => len.max(count.saturating_mul(iw.min(ih))),
+    }
+}
 
 /// **Draws an image atlas larger than it needs is kept for** — M95/T95.27
 /// (R-i-close-18, `docs/results-costs-m95d.md`). The atlas grows to hold
@@ -442,7 +482,12 @@ pub struct Gpu {
     image_tex: wgpu::Texture,
     /// Images by [`ImageSlot`]: an id's own slot, and side slots for a
     /// second frame of one id within one draw.
-    image_atlas: Atlas<ImageSlot>,
+    /// Keyed by the slot and a tile's index: 0 for an image laid whole,
+    /// `0..count` for one [`image_tiling`] cuts (M100/T100.26).
+    image_atlas: Atlas<(ImageSlot, u32)>,
+    /// Whether a long image is cut ([`image_tiling`]); false only from
+    /// [`Gpu::set_cut_images`], a test's switch.
+    cut_images: bool,
     /// **The frame each id's own slot holds** — M84/T84.2. A command at
     /// another frame of the same size is written into that slot in place
     /// rather than inserted again, so an animating image costs one upload
@@ -463,7 +508,7 @@ pub struct Gpu {
     /// or inserted (M91/T91.61, R-wgpu-9). Cleared with `image_drawn`;
     /// its capacity is kept, so a warm frame allocates nothing for it.
     // bound: fixed-size entries, cleared every frame with `image_drawn`.
-    image_used: HashSet<ImageSlot>,
+    image_used: HashSet<(ImageSlot, u32)>,
     /// The last frame gave up on the image atlas, and nothing has orphaned
     /// space in it since (M91/T91.61, R-wgpu-9). With every resident entry
     /// sampled by this build ([`Gpu::image_used`]), a reset would pack the
@@ -622,6 +667,12 @@ pub struct AtlasStats {
     pub image_size: u32,
     /// Times the image atlas was remade smaller (M95/T95.27).
     pub image_shrinks: u64,
+    /// **Every byte of texture this renderer holds for images, now** —
+    /// M100/T100.26 (R-o-gpu-5): counted where an image texture is made,
+    /// so a texture outside the atlas could not escape it the way it would
+    /// escape `image_size`. Today the atlas is the only one: a long image
+    /// is cut into its tiles (`IMAGE_ATLAS`), never given its own.
+    pub image_texture_bytes: u64,
     /// Path-mask tiles rasterised since this renderer was made — one per
     /// miss, so an idle frame adds 0 and a changed path adds one per tile
     /// per paint (M82/T82.6).
@@ -1822,6 +1873,7 @@ impl Gpu {
             path_atlas: Atlas::new(1, max_atlas),
             image_tex,
             image_atlas: Atlas::new(1, max_atlas),
+            cut_images: true,
             image_frames: HashMap::new(),
             image_drawn: HashMap::new(),
             image_used: HashSet::new(),
@@ -2013,6 +2065,17 @@ impl Gpu {
     /// asks a store only when a command's frame moves
     /// (`fulgurite::ImageSource::image`'s contract).
     pub fn invalidate_images(&mut self) {
+        self.reset_images();
+    }
+
+    /// **Lay every image whole, as before M100/T100.26** (`false`), or cut
+    /// a long one into tiles ([`image_tiling`], the default). A test's
+    /// switch: `tests/image_frames.rs` draws one image both ways and holds
+    /// the cut to drawing what the whole image draws, texel for texel. The
+    /// image atlas is emptied, since a slot's key names its tile.
+    #[doc(hidden)]
+    pub fn set_cut_images(&mut self, on: bool) {
+        self.cut_images = on;
         self.reset_images();
     }
 
@@ -2510,6 +2573,7 @@ impl Gpu {
         self.reset_images();
         self.image_atlas = Atlas::new(edge, self.max_atlas);
         self.atlas_stats.image_size = edge;
+        self.atlas_stats.image_texture_bytes = edge as u64 * edge as u64 * 4;
         self.bind_dirty = true;
     }
 
@@ -2865,24 +2929,13 @@ impl Gpu {
                     // (M84/T84.6); the slot is keyed on which answered.
                     let chain = ImageChain { app, window: images.as_deref() };
                     let Some((origin, px)) = chain.resolve(*id, *frame) else { continue };
-                    match self.image_slot(ImageKey { origin, id: *id }, *frame, px) {
-                        Ok(Some(uv)) => out.push(Quad {
-                            rect: *rect,
-                            clip: r,
-                            color: linear(*tint),
-                            params: [0.0; 4],
-                            uv,
-                            kind: KIND_IMAGE,
-                            _pad: [0; 3],
-                        }),
-                        // A missing asset draws nothing rather than
-                        // taking the frame down.
-                        Ok(None) => {}
-                        // Ranked, not last-wins (M94/T94.10, R-h-gpu-1):
-                        // a set that does not fit must not erase an
-                        // earlier image wider than the atlas, or an
-                        // earlier path overflow.
-                        Err(o) => Overflow::keep(&mut result, o),
+                    // A missing asset draws nothing rather than taking the
+                    // frame down; an overflow is ranked, not last-wins
+                    // (M94/T94.10, R-h-gpu-1): a set that does not fit
+                    // must not erase an earlier image wider than the
+                    // atlas, or an earlier path overflow.
+                    if let Err(o) = self.image_slot(ImageKey { origin, id: *id }, *frame, px, (*rect, r, *tint), out) {
+                        Overflow::keep(&mut result, o);
                     }
                 }
                 // **Masks in the path atlas** (M82/T82.6; the glyph
@@ -3186,69 +3239,127 @@ impl Gpu {
         id: ImageKey,
         frame: u32,
         (iw, ih, px): (u32, u32, &[u8]),
-    ) -> Result<Option<[f32; 4]>, Overflow> {
-        // What this draw needs of the atlas's edge (M95/T95.27).
-        self.image_side_seen = self.image_side_seen.max(iw.max(ih));
+        (rect, clip, tint): (Rect, Rect, Color),
+        out: &mut Vec<Quad>,
+    ) -> Result<(), Overflow> {
+        if iw == 0 || ih == 0 || px.len() < iw as usize * ih as usize * 4 {
+            return Ok(());
+        }
+        let (tiling, need) = if self.cut_images { (image_tiling(iw, ih), image_need(iw, ih)) } else { (None, iw.max(ih)) };
+        // What this draw needs of the atlas's edge (M95/T95.27): the edge
+        // that holds the image as it is laid (M100/T100.26).
+        self.image_side_seen = self.image_side_seen.max(need);
         let key = match self.image_drawn.get(&id) {
             Some(&f) if f != frame => ImageSlot::Alt(id, frame),
             _ => ImageSlot::Current(id),
         };
-        let held = self.image_atlas.get(&key);
         // A side slot is keyed on its frame, so holding it is holding that
         // frame; an own slot holds whichever frame was last written to it.
         let current = matches!(key, ImageSlot::Alt(..)) || self.image_frames.get(&id) == Some(&frame);
-        if let (Some(slot), true) = (held, current) {
-            if key == ImageSlot::Current(id) {
-                self.image_drawn.insert(id, frame);
-            }
-            self.image_used.insert(key);
-            return Ok(Some(slot.uv(self.image_atlas.size())));
-        }
-        if iw == 0 || ih == 0 || px.len() < iw as usize * ih as usize * 4 {
-            return Ok(None);
-        }
-        let side = iw.max(ih);
-        if side > self.max_atlas {
+        if need > self.max_atlas {
             // Past the device's limit: refused, not scaled -- silently
             // resampling someone's asset is a worse surprise than a
             // missing one, and `ImageSource` already says a missing image
             // draws nothing (`IMAGE_ATLAS`).
-            return Ok(None);
+            return Ok(());
         }
-        if self.image_atlas.size() == 1 {
-            // First image: allocate the atlas now rather than at
-            // startup, so an application with none pays nothing.
-            self.make_image_atlas(image_edge(side, self.max_atlas));
-        } else if side > self.image_atlas.size() {
-            // One image larger than the atlas: grow it (M91/T91.66) and
-            // build the frame again.
-            return Err(Overflow::ImageSide(side));
-        }
-        // A size change orphans the old slot's space, which a reset would
-        // reclaim (M91/T91.61, R-wgpu-9).
-        if held.is_some_and(|s| s.w != iw || s.h != ih) {
-            self.image_gave_up = false;
-        }
-        let slot = match held {
-            // A new frame of the same size: in place (K84d).
-            Some(s) if s.w == iw && s.h == ih => s,
-            _ => match self.image_atlas.insert(key, iw, ih) {
-                Insert::Placed(s) => s,
-                Insert::Full => return Err(Overflow::Image),
-                // Past the device's limit, which `side > max_atlas` above
-                // already refused: a missing image draws nothing.
-                Insert::NeverFits => return Ok(None),
-            },
+        let (count, along_x, len) = match tiling {
+            None => (1, true, iw),
+            Some((along_x, len, count)) => (count, along_x, len),
         };
-        write_texture(&self.queue, &self.image_tex, slot, px, 4);
-        self.atlas_stats.image_uploads += 1;
-        self.atlas_stats.image_upload_bytes += iw as u64 * ih as u64 * 4;
+        // Each tile's texels on the cut axis, `a..a + n`, and its size.
+        let tile = |i: u32| {
+            let long = if along_x { iw } else { ih };
+            let a = i * len;
+            let n = len.min(long - a);
+            let (tw, th) = if tiling.is_none() { (iw, ih) } else if along_x { (n, ih) } else { (iw, n) };
+            (a, tw, th)
+        };
+        let first = out.len();
+        let mut wrote = false;
+        for i in 0..count {
+            let (a, tw, th) = tile(i);
+            let held = self.image_atlas.get(&(key, i));
+            let slot = match held {
+                Some(s) if current && s.w == tw && s.h == th => s,
+                _ => {
+                    if self.image_atlas.size() == 1 {
+                        // First image: allocate the atlas now rather than
+                        // at startup, so an application with none pays
+                        // nothing.
+                        self.make_image_atlas(image_edge(need, self.max_atlas));
+                    } else if need > self.image_atlas.size() {
+                        // One image larger than the atlas: grow it
+                        // (M91/T91.66) and build the frame again.
+                        out.truncate(first);
+                        return Err(Overflow::ImageSide(need));
+                    }
+                    // A rewrite in progress: the slot no longer holds the
+                    // frame `image_frames` names until every tile is
+                    // written (a give-up between tiles keeps the atlas).
+                    if key == ImageSlot::Current(id) {
+                        self.image_frames.remove(&id);
+                    }
+                    let held = self.image_atlas.get(&(key, i));
+                    // A size change orphans the old slot's space, which a
+                    // reset would reclaim (M91/T91.61, R-wgpu-9).
+                    if held.is_some_and(|s| s.w != tw || s.h != th) {
+                        self.image_gave_up = false;
+                    }
+                    let slot = match held {
+                        // A new frame of the same size: in place (K84d).
+                        Some(s) if s.w == tw && s.h == th => s,
+                        _ => match self.image_atlas.insert((key, i), tw, th) {
+                            Insert::Placed(s) => s,
+                            Insert::Full => {
+                                out.truncate(first);
+                                return Err(Overflow::Image);
+                            }
+                            // Past the device's limit, which `need >
+                            // max_atlas` above already refused: a missing
+                            // image draws nothing.
+                            Insert::NeverFits => {
+                                out.truncate(first);
+                                return Ok(());
+                            }
+                        },
+                    };
+                    let (ox, oy) = if along_x { (a, 0) } else { (0, a) };
+                    write_covered(&self.queue, &self.image_tex, slot, px, iw, oy * iw + ox, 4);
+                    self.atlas_stats.image_uploads += 1;
+                    self.atlas_stats.image_upload_bytes += tw as u64 * th as u64 * 4;
+                    wrote = true;
+                    slot
+                }
+            };
+            self.image_used.insert((key, i));
+            let uv = slot.uv(self.image_atlas.size());
+            // A tile's quad covers its share of the rect; its `params`
+            // carry the whole image's mapping on the cut axis
+            // (`[lo, hi, ±texels, a]`, `shader.wgsl`'s `KIND_IMAGE`), so
+            // its texel is the one the canvas takes.
+            let (q, params) = match tiling {
+                None => (rect, [0.0; 4]),
+                Some(_) if along_x => {
+                    let k = (rect[2] - rect[0]) / iw as f32;
+                    let (x0, x1) = (rect[0] + a as f32 * k, rect[0] + (a + tw) as f32 * k);
+                    ([x0, rect[1], x1, rect[3]], [rect[0], rect[2], iw as f32, a as f32])
+                }
+                Some(_) => {
+                    let k = (rect[3] - rect[1]) / ih as f32;
+                    let (y0, y1) = (rect[1] + a as f32 * k, rect[1] + (a + th) as f32 * k);
+                    ([rect[0], y0, rect[2], y1], [rect[1], rect[3], -(ih as f32), a as f32])
+                }
+            };
+            out.push(Quad { rect: q, clip, color: linear(tint), params, uv, kind: KIND_IMAGE, _pad: [0; 3] });
+        }
         if key == ImageSlot::Current(id) {
-            self.image_frames.insert(id, frame);
+            if wrote || current {
+                self.image_frames.insert(id, frame);
+            }
             self.image_drawn.insert(id, frame);
         }
-        self.image_used.insert(key);
-        Ok(Some(slot.uv(self.image_atlas.size())))
+        Ok(())
     }
 
     /// Upload the instances and run the passes.

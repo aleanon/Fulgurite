@@ -2136,6 +2136,39 @@ member with the cap it counts against (Q9).
     (`docs/results-costs-m100.md`, K100.25). It holds: partial-row uploads
     5 to 0, every median inside the spreads.
 
+- **T100.26, as built.**
+  - **Tiles in the one image atlas, not a texture of the image's own.**
+    The shader reads an image's texel by index (`textureLoad`, M95/T95.21),
+    so a cut image's tiles can be slots like any other and each draws as a
+    quad over its share of the rect, with `params` carrying the whole
+    image's mapping on the cut axis. An own texture would have needed a
+    bind group per image and a pass split at each one. `image_texture_bytes`
+    is added as planned and counts the atlas, the only image texture.
+  - **The criterion is per image**: cut when the square atlas its long
+    side needs holds more than 16× its texels (`image_tiling`), not
+    "past the edge its other contents need", which would make one image's
+    layout depend on what else a frame drew. A near-square image is never
+    cut; a small one is laid whole at the 1,024² floor.
+  - **It moved five growth tests**, as the kill rule's arm predicted for
+    the strips: each drew a long strip to make the atlas grow, and a strip
+    grows nothing now. They draw 1100 × 300, 1100 × 2100 and 1500 × 180
+    (the review's 1000² pair became 900² so all three pack in 2048 rows),
+    and each says why. **One behaviour is reversed on purpose**: a strip
+    one texel past the device's limit was refused and is drawn now, as the
+    canvas draws it; the refusal is held on an image laid whole, on a
+    device limited to 2,048.
+  - **The injection the plan named for the seams left the first test
+    green** (a tile mapping its own quad): at ordinary rects the two
+    mappings round alike. A 400-row sweep of seams at a moving offset and
+    scale separates them (0 px with the fix, 37 with the injection), and it
+    compares a cut image with the same image laid whole on one GPU
+    (`Gpu::set_cut_images`, a hidden test switch), because against the
+    canvas the sweep found **R-o-close-12**: the GPU's quotient rounds
+    otherwise than the canvas's near a texel boundary, cut or not (17 of
+    465,236 px; 84 of 480,000 on a 20000 × 64 sweep). Flat inputs changed
+    nothing and one `fma` residual step halved it; the exact fix changes
+    the canvas's formula and is left open.
+
 ## Appendix — every finding, its task and its status
 
 <!-- ledger:start -->
@@ -2190,6 +2223,7 @@ member with the cap it counts against (Q9).
 | R-o-close-9 | S4 | T100.8 | fixed | `222280c8`: a message breaks at every `ends_line` character (`recover::paragraphs`); `failure_screen.rs` 6 of 8 separators one line -> 0 |
 | R-o-close-10 | S3 | T100.9 | fixed | `2d69fbb5`: `input.type` types a break into a focused text area as Enter; `text_methods.rs` 6 of 8 separators dropped -> 0 |
 | R-o-close-11 | S3 | T100.19 | fixed | `a6ae6a50`: `expect_unhandled` with a click fails when the press did not reach the node; `expect_reach.rs` 2 of 2 out-of-reach cases passed -> 0 |
+| R-o-close-12 | S3 | T100.26 | open | filed by T100.26: the GPU's quotient takes a neighbouring texel near a boundary, cut or not (17 of 465,236 px of the seam sweep; 84 of 480,000 at 20000 x 64); flat inputs 0 change, one `fma` step 84 -> 44; the exact fix changes the canvas's formula, for the owner |
 | R-o-critic-1 | S3 | T100.10 | fixed | `1adbc65a`: list paths re-derive the fold (`ClipStack::pop_in`), 64 -> 1,088 px at outer 8..16 on the canvas, `prepare` and the band's list; streaming refused at boot past 9 (`fits_streaming`); K100.10 holds |
 <!-- ledger:end -->
 

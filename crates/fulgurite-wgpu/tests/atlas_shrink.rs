@@ -274,6 +274,7 @@ fn partial_draws_shrink_no_atlas_the_screen_shows() {
         path_shrinks,
         image_size,
         image_shrinks,
+        image_texture_bytes,
         path_masks,
         path_texels: _,
         image_uploads,
@@ -309,6 +310,10 @@ fn partial_draws_shrink_no_atlas_the_screen_shows() {
         "the image was uploaded again after partial draws"
     );
     assert_eq!((growths, resets, path_resets, give_ups), (a.growths, a.resets, a.path_resets, a.give_ups), "an atlas grew, reset or gave up");
-    assert_eq!((glyph_size, path_size, image_size), (a.glyph_size, a.path_size, a.image_size), "an atlas's edge moved");
+    assert_eq!(
+        (glyph_size, path_size, image_size, image_texture_bytes),
+        (a.glyph_size, a.path_size, a.image_size, a.image_texture_bytes),
+        "an atlas's edge, or the image textures' bytes, moved"
+    );
     assert_eq!((glyph_rasters, path_masks), (a.glyph_rasters, a.path_masks), "the whole page rasterised again");
 }

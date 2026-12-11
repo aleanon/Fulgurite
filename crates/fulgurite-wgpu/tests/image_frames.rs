@@ -406,24 +406,27 @@ impl ImageSource for Flat {
 /// (M91/T91.66, R-wgpu-7). The image atlas starts at 1024² and, until
 /// T91.66, never grew, so `image_slot` refused any image with a side over
 /// 1,024 px: the GPU drew the page where the software canvas drew the
-/// photo. No test held an image larger than 600 px. Here a 1100 × 60
-/// strip, then a 300 × 2100 one beside a small image the atlas already
-/// holds, each drawn 1:1 and compared with the canvas, with the atlas's
-/// edge printed.
+/// photo. No test held an image larger than 600 px. Here a 1100 × 300
+/// image, then a 1100 × 2100 one beside a small image the atlas already
+/// holds, each drawn and compared with the canvas, with the atlas's edge
+/// printed. Both were thin strips (1100 × 60, 300 × 2100) until
+/// M100/T100.26 cut such a strip into tiles, which grow nothing: these are
+/// as long and wide enough to be laid whole (`image_tiling` in
+/// `src/lib.rs`), since the test is about growth.
 #[test]
 fn an_image_larger_than_the_atlas_is_drawn_on_both_backends() {
     const W: u32 = 1200;
     const H: u32 = 400;
     let Some(mut g) = gpu(W, H) else { return };
     let navy = [0, 0, 200, 255];
-    let src = || Flat::new(&[(1, 1100, 60, navy), (2, 300, 2100, GREEN), (3, 40, 40, RED)]);
+    let src = || Flat::new(&[(1, 1100, 300, navy), (2, 1100, 2100, GREEN), (3, 40, 40, RED)]);
     g.set_images(Box::new(src()));
     let full = [0.0, 0.0, W as f32, H as f32];
     let mut bad = Vec::new();
     for (name, list, probes) in [
-        ("1100 x 60", vec![(1u32, [10.0, 10.0, 1110.0, 70.0])], vec![(500u32, 40u32), (1100, 40)]),
+        ("1100 x 300", vec![(1u32, [10.0, 10.0, 1110.0, 70.0])], vec![(500u32, 40u32), (1100, 40)]),
         (
-            "300 x 2100 beside a 40 x 40",
+            "1100 x 2100 beside a 40 x 40",
             vec![(3, [10.0, 100.0, 50.0, 140.0]), (2, [100.0, 100.0, 400.0, 2200.0])],
             vec![(30, 120), (250, 300), (399, 399)],
         ),
@@ -455,10 +458,10 @@ fn an_image_larger_than_the_atlas_is_drawn_on_both_backends() {
     println!("growths {} (want 1: 2048 -> 4096), image atlas {}² (want 4096²)", s.growths, s.image_size);
     assert_eq!((s.growths, s.image_size), (1, 4096), "the image atlas did not grow as drawn: {s:?}");
 
-    // **Past the device's limit the GPU refuses, and says nothing worse**:
-    // a strip one texel longer than the largest texture this device makes
-    // is drawn by the canvas (asserted) and is the page on the GPU, with
-    // no panic, no growth and no give-up.
+    // **A strip one texel longer than the device's limit is cut, and
+    // drawn as the canvas draws it** (M100/T100.26): until T100.26 it was
+    // refused, since its long side needed an atlas past the limit. Laid as
+    // tiles it needs an atlas of a few hundred texels.
     let side = g.max_texture_side() + 1;
     g.set_images(Box::new(Flat::new(&[(4, side, 1, navy)])));
     let mut l = DisplayList::new();
@@ -470,24 +473,64 @@ fn an_image_larger_than_the_atlas_is_drawn_on_both_backends() {
     assert_eq!(px(&c.pixels, W, 500, 200), navy, "setup: the canvas did not draw the long strip");
     g.draw(&l, None, Some((PAGE, full)));
     let after = g.atlas_stats();
-    let gp = px(&g.read_rgba(), W, 500, 200);
+    let img = g.read_rgba();
+    let row_differs = (0..W).filter(|&x| px(&c.pixels, W, x, 200) != px(&img, W, x, 200)).count();
     println!(
-        "a {side} x 1 image (device limit {}): gpu {gp:?} (the page); growths {} -> {}, give_ups {} -> {}",
+        "a {side} x 1 image (device limit {}): {row_differs} px of its row differ from the canvas (bound 0); \
+         growths {} -> {}, give_ups {} -> {}",
         side - 1,
         s.growths,
         after.growths,
         s.give_ups,
         after.give_ups
     );
-    assert_eq!(gp[..3], [PAGE.0, PAGE.1, PAGE.2], "an image past the device's limit was drawn on the GPU");
-    assert_eq!((after.growths, after.give_ups), (s.growths, s.give_ups), "an image past the device's limit grew or gave up");
+    assert_eq!(row_differs, 0, "a strip past the device's limit is not drawn as the canvas draws it");
+    assert_eq!((after.growths, after.give_ups), (s.growths, s.give_ups), "a strip past the device's limit grew or gave up");
 }
 
-/// The review's three images: a 1000² red, a 1500 × 10 blue strip wider
-/// than the 1024² image atlas, and a 1000² green that fits an atlas only
-/// once it has grown.
+/// **Past the device's limit an image laid whole is refused, and says
+/// nothing worse** (M91/T91.66; moved here by M100/T100.26, since a strip
+/// is cut now): a near-square image one texel wider than a device limited
+/// to 2,048 is drawn by the canvas and is the page on the GPU, with no
+/// panic, no growth and no give-up.
+#[test]
+fn a_whole_image_past_the_device_limit_is_refused() {
+    const W: u32 = 400;
+    const H: u32 = 300;
+    let limits = wgpu::Limits { max_texture_dimension_2d: 2048, ..Default::default() };
+    let Some(mut g) = Gpu::headless_limited(W, H, limits, true) else {
+        assert!(!gpu_required(), "FULGURITE_REQUIRE_GPU=1 but no adapter");
+        return;
+    };
+    assert_eq!(g.max_texture_side(), 2048, "setup: the device's limit is not the one asked for");
+    let navy = [0, 0, 200, 255];
+    let src = || Flat::new(&[(4, 2049, 2000, navy)]);
+    g.set_images(Box::new(src()));
+    let mut l = DisplayList::new();
+    l.image([10.0, 10.0, 390.0, 290.0], ImageId(4), WHITE, 0);
+    let mut c = Canvas::new(W, H);
+    c.images = Some(Box::new(src()));
+    c.clear(PAGE);
+    Renderer::render_scene(&mut c, Scene::whole(&l, W, H));
+    assert_eq!(px(&c.pixels, W, 200, 150), navy, "setup: the canvas did not draw the image");
+    let before = g.atlas_stats();
+    g.draw(&l, None, Some((PAGE, [0.0, 0.0, W as f32, H as f32])));
+    let after = g.atlas_stats();
+    let gp = px(&g.read_rgba(), W, 200, 150);
+    println!("a 2049 x 2000 image (device limit 2048): gpu {gp:?} (the page); growths +{}, give_ups +{}", after.growths - before.growths, after.give_ups - before.give_ups);
+    assert_eq!(gp[..3], [PAGE.0, PAGE.1, PAGE.2], "an image past the device's limit was drawn on the GPU");
+    assert_eq!((after.growths, after.give_ups), (before.growths, before.give_ups), "an image past the device's limit grew or gave up");
+}
+
+/// The review's three images, resized by M100/T100.26: a 900² red, a
+/// 1500 × 180 blue image wider than the 1024² image atlas, and a 900²
+/// green that fits beside the red only once the atlas has grown. The
+/// review's were 1000², a 1500 × 10 strip and 1000²; T100.26 cuts such a
+/// strip into tiles that grow nothing, and 180 rows is the least height a
+/// 1500-wide image is laid whole at (`image_tiling`, `src/lib.rs`), which
+/// the two 1000² images no longer leave room for in 2048 rows.
 fn wide_strip() -> Flat {
-    Flat::new(&[(1, 1000, 1000, RED), (2, 1500, 10, BLUE), (3, 1000, 1000, GREEN)])
+    Flat::new(&[(1, 900, 900, RED), (2, 1500, 180, BLUE), (3, 900, 900, GREEN)])
 }
 
 /// **The image atlas grows for an image wider than it, whatever the
@@ -590,7 +633,9 @@ fn a_path_overflow_followed_by_an_image_one_still_grows_the_path_atlas() {
 /// — M95/T95.27 (`docs/results-costs-m95d.md`). The atlas grows to hold
 /// one image (M91/T91.66) and, until T95.27, never shrank within a
 /// renderer's life: one 300 × 2100 image drawn once left a 4096² RGBA
-/// texture, 64 MiB, behind every frame after it. Here it is drawn once at
+/// texture, 64 MiB, behind every frame after it. The image here is
+/// 1100 × 2100: since M100/T100.26 a 300 × 2100 strip is cut into tiles
+/// and grows nothing. Here it is drawn once at
 /// full damage, then 200 frames draw only a 40 × 40 image; the atlas's
 /// edge is read after them.
 #[test]
@@ -598,7 +643,7 @@ fn a_transient_large_image_does_not_keep_the_atlas_at_its_peak() {
     const W: u32 = 400;
     const H: u32 = 300;
     let Some(mut g) = gpu(W, H) else { return };
-    g.set_images(Box::new(Flat::new(&[(2, 300, 2100, GREEN), (3, 40, 40, RED)])));
+    g.set_images(Box::new(Flat::new(&[(2, 1100, 2100, GREEN), (3, 40, 40, RED)])));
     let full = [0.0, 0.0, W as f32, H as f32];
     let mut big = DisplayList::new();
     big.image([0.0, 0.0, 300.0, 2100.0], ImageId(2), WHITE, 0);
@@ -634,7 +679,7 @@ fn a_large_image_drawn_every_frame_keeps_its_atlas() {
     const W: u32 = 400;
     const H: u32 = 300;
     let Some(mut g) = gpu(W, H) else { return };
-    g.set_images(Box::new(Flat::new(&[(2, 300, 2100, GREEN)])));
+    g.set_images(Box::new(Flat::new(&[(2, 1100, 2100, GREEN)])));
     let full = [0.0, 0.0, W as f32, H as f32];
     let mut big = DisplayList::new();
     big.image([0.0, 0.0, 300.0, 2100.0], ImageId(2), WHITE, 0);
@@ -659,7 +704,7 @@ fn a_shrunk_image_atlas_grows_again_and_draws_right() {
     const W: u32 = 400;
     const H: u32 = 300;
     let Some(mut g) = gpu(W, H) else { return };
-    let src = || Flat::new(&[(2, 300, 2100, GREEN), (3, 40, 40, RED)]);
+    let src = || Flat::new(&[(2, 1100, 2100, GREEN), (3, 40, 40, RED)]);
     g.set_images(Box::new(src()));
     let full = [0.0, 0.0, W as f32, H as f32];
     let mut big = DisplayList::new();
@@ -693,4 +738,156 @@ fn a_shrunk_image_atlas_grows_again_and_draws_right() {
     );
     assert!(bad.is_empty(), "the re-grown atlas drew otherwise than the canvas: {bad:?}");
     assert_eq!((s.image_size, s.growths - shrunk.growths, s.give_ups), (4096, 1, 0), "{s:?}");
+}
+
+/// One image whose every texel says where it is: red the column mod 251,
+/// green the row mod 241, blue the column's 251-block, so a texel taken
+/// from the wrong column or row, or from a neighbouring tile, shows.
+struct Ramp(u32, u32, Vec<u8>);
+
+impl Ramp {
+    fn new(w: u32, h: u32) -> Self {
+        let mut v = Vec::with_capacity((w * h * 4) as usize);
+        for y in 0..h {
+            for x in 0..w {
+                v.extend_from_slice(&[(x % 251) as u8, (y % 241) as u8, ((x / 251) % 256) as u8, 255]);
+            }
+        }
+        Ramp(w, h, v)
+    }
+}
+
+impl ImageSource for Ramp {
+    fn image(&self, _: ImageId, _: u32) -> Option<(u32, u32, &[u8])> {
+        Some((self.0, self.1, &self.2))
+    }
+}
+
+/// 400 one-pixel rows of a 4000 × 16 image (cut into tiles of 253
+/// texels, `ceil(sqrt(4000 * 16))`), row `j` putting seam `1 + j % 15`
+/// near x = 600, at a fractional offset and a scale that move with `j`.
+fn sweep() -> Vec<[f32; 4]> {
+    (0..400u32)
+        .map(|j| {
+            let k = 1.0 + (j % 7) as f32 * 0.173;
+            let frac = (j as f32 * 0.618_034) % 1.0;
+            let lo = 600.0 + frac - (253 * (1 + j % 15)) as f32 * k;
+            [lo, j as f32, lo + 4000.0 * k, j as f32 + 1.0]
+        })
+        .collect()
+}
+
+/// **A cut image draws what the same image laid whole draws, seams
+/// included** — M100/T100.26 (R-o-gpu-5). [`sweep`]'s 400 rows of a
+/// 4000 × 16 image, drawn by one GPU twice: cut into 16 tiles, and laid
+/// whole (`Gpu::set_cut_images(false)`, a 4096² atlas). Both evaluate the
+/// canvas's index expression on the same floats, so every pixel must
+/// agree; a tile that mapped its texel from its own quad instead of the
+/// whole image's rounds otherwise near some seams, which only rows like
+/// these reach. The canvas is printed beside it and not asserted: on the
+/// RTX 4070 the GPU's quotient rounds otherwise than the canvas's on a few
+/// pixels whether the image is cut or not (R-o-close-12).
+/// Injection: the shader's whole-image mapping removed, red by name.
+#[test]
+fn a_cut_image_draws_what_the_same_image_laid_whole_draws() {
+    const W: u32 = 1200;
+    const H: u32 = 400;
+    let full = [0.0, 0.0, W as f32, H as f32];
+    let Some(mut g) = gpu(W, H) else { return };
+    g.set_images(Box::new(Ramp::new(4000, 16)));
+    let mut l = DisplayList::new();
+    for r in sweep() {
+        l.image(r, ImageId(1), WHITE, 0);
+    }
+    g.draw(&l, None, Some((PAGE, full)));
+    let cut = (g.read_rgba(), g.atlas_stats());
+    g.set_cut_images(false);
+    g.draw(&l, None, Some((PAGE, full)));
+    let whole = (g.read_rgba(), g.atlas_stats());
+    let mut c = Canvas::new(W, H);
+    c.images = Some(Box::new(Ramp::new(4000, 16)));
+    c.clear(PAGE);
+    Renderer::render_scene(&mut c, Scene::whole(&l, W, H));
+    let count = |a: &[u8], b: &[u8]| (0..H).flat_map(|y| (0..W).map(move |x| (x, y))).filter(|&(x, y)| px(a, W, x, y) != px(b, W, x, y)).count();
+    let inked = (0..H).flat_map(|y| (0..W).map(move |x| (x, y))).filter(|&(x, y)| px(&cut.0, W, x, y)[..3] != [PAGE.0, PAGE.1, PAGE.2]).count();
+    let (apart, canvas_cut, canvas_whole) = (count(&cut.0, &whole.0), count(&c.pixels, &cut.0), count(&c.pixels, &whole.0));
+    println!(
+        "seam sweep, 4000 x 16: cut (image atlas {}², {} uploads) and whole (image atlas {}², {} uploads) differ on \
+         {apart} px (bound 0) of {inked} inked; the canvas differs from the cut on {canvas_cut} px and from the whole \
+         on {canvas_whole} (R-o-close-12, printed)",
+        cut.1.image_size, cut.1.image_uploads, whole.1.image_size, whole.1.image_uploads - cut.1.image_uploads
+    );
+    assert!(inked > 400_000, "setup: the sweep inked {inked} px");
+    assert!(cut.1.image_size < whole.1.image_size, "setup: the image was not cut ({}² cut, {}² whole)", cut.1.image_size, whole.1.image_size);
+    assert_eq!(apart, 0, "a cut image draws otherwise than the same image laid whole");
+}
+
+/// **A long, thin image costs what it holds** — M100/T100.26 (R-o-gpu-5).
+/// A 20000 × 64 image (5.12 MB): at the base its long side made the image
+/// atlas 32,768² on the RTX 4070 (4 GiB of texture, 838× its bytes; VRAM
+/// rose 1,136 to 5,230 MiB). It is cut into tiles now, so every byte of
+/// image texture (`AtlasStats::image_texture_bytes`) is held within 16×
+/// its own, printed beside the bound. And it is drawn as the canvas draws
+/// it, **seams included**, compared pixel for pixel over its whole rect:
+/// at 1:1 across a window's width of tiles at a fractional offset, scaled
+/// down to the window's width, and a 64 × 20000 one cut along y. The
+/// seams are swept by [`a_cut_image_draws_what_the_same_image_laid_whole_draws`].
+/// Injection: the cut disabled (the base), red by name at 838×.
+#[test]
+fn a_long_thin_image_costs_what_it_holds_and_draws_as_the_canvas_draws_it() {
+    const W: u32 = 1200;
+    const H: u32 = 400;
+    let full = [0.0, 0.0, W as f32, H as f32];
+    let mut bad = Vec::new();
+    for (name, iw, ih, floor, rects) in [
+        (
+            "20000 x 64",
+            20000u32,
+            64u32,
+            150_000usize,
+            vec![[-3000.25, 10.5, 16999.75, 74.5], [10.3, 100.2, 1190.7, 140.9], [-18000.0, 200.0, 2000.0, 264.0]],
+        ),
+        ("64 x 20000", 64, 20000, 30_000, vec![[10.5, -3000.25, 74.5, 16999.75], [100.2, 10.3, 140.9, 390.7]]),
+    ] {
+        let Some(mut g) = gpu(W, H) else { return };
+        g.set_images(Box::new(Ramp::new(iw, ih)));
+        let mut l = DisplayList::new();
+        for r in &rects {
+            l.image(*r, ImageId(1), WHITE, 0);
+        }
+        let mut c = Canvas::new(W, H);
+        c.images = Some(Box::new(Ramp::new(iw, ih)));
+        c.clear(PAGE);
+        Renderer::render_scene(&mut c, Scene::whole(&l, W, H));
+        g.draw(&l, None, Some((PAGE, full)));
+        let img = g.read_rgba();
+        let s = g.atlas_stats();
+        let bytes = iw as u64 * ih as u64 * 4;
+        let (mut inked, mut differ) = (0usize, 0usize);
+        for y in 0..H {
+            for x in 0..W {
+                let (a, b) = (px(&c.pixels, W, x, y), px(&img, W, x, y));
+                inked += (a[..3] != [PAGE.0, PAGE.1, PAGE.2]) as usize;
+                differ += (a != b) as usize;
+            }
+        }
+        println!(
+            "{name}: image textures {} B (bound 16 x {bytes} = {} B, {:.2}x), image atlas {}²; \
+             canvas inked {inked} px, {differ} px differ from it (bound 0); give_ups {}",
+            s.image_texture_bytes,
+            16 * bytes,
+            s.image_texture_bytes as f64 / bytes as f64,
+            s.image_size,
+            s.give_ups
+        );
+        assert!(inked > floor, "setup: the canvas drew {inked} px of {name} (floor {floor})");
+        assert_eq!(s.give_ups, 0, "{name}: the GPU gave up");
+        if s.image_texture_bytes > 16 * bytes {
+            bad.push(format!("{name}: {} B of image texture for {bytes} B of image", s.image_texture_bytes));
+        }
+        if differ > 0 {
+            bad.push(format!("{name}: {differ} px differ from the canvas"));
+        }
+    }
+    assert!(bad.is_empty(), "a long, thin image: {}", bad.join("; "));
 }

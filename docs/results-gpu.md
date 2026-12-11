@@ -439,6 +439,30 @@ the 1024² atlas, at 3,000 px it grows twice to 4096² (16 MiB of R8) and at
 atlas shrinks back only after `MASK_QUIET` quiet whole-surface draws
 (M98/T98.26).
 
+### 2f. A long, thin image — M100/T100.26, 2026-12-11
+
+`tests/image_frames.rs`, `a_long_thin_image_costs_what_it_holds_and_draws_as_the_canvas_draws_it`,
+the RTX 4070 (limit 32,768). Every byte of image texture is
+`AtlasStats::image_texture_bytes`, counted where the texture is made:
+
+| image (bytes) | before: image atlas, texture bytes | after: image atlas, texture bytes | canvas parity after |
+|---|---:|---:|---:|
+| 20000 × 64 (5,120,000 B) | 32,768², 4,294,967,296 B (838.86×) | 2048², 16,777,216 B (3.28×) | 0 px of 202,021 differ |
+| 64 × 20000 (5,120,000 B) | 32,768², 4,294,967,296 B (838.86×) | 2048², 16,777,216 B (3.28×) | 0 px of 41,221 differ |
+
+R9 read VRAM rise 1,136 → 5,230 MiB on the base (`nvidia-smi`, a
+measurement, not the gate). **An image is cut when the square atlas its
+long side needs holds more than 16× its texels**, into tiles of
+`ceil(sqrt(w × h))` texels along that side (`image_tiling` in
+`src/lib.rs`), each a slot in the one image atlas: no texture of its
+own, so no bind group or pass per image. The shader reads a tile's texel
+from the whole image's mapping, so a cut image draws what the same image
+laid whole draws, on every pixel of a 400-row seam sweep
+(`a_cut_image_draws_what_the_same_image_laid_whole_draws`: 0 of 465,236
+px; 37 with each tile mapping its own quad). T91.66's strips were 1100 ×
+60 and 300 × 2100, not near-square; both are cut now and grow nothing, so
+the growth tests draw 1100 × 300, 1100 × 2100 and 1500 × 180 instead.
+
 ## 3. Damage on the GPU path
 
 T15.12's second gate: *"`damage_oracle`'s partial-redraw property holds
@@ -1573,13 +1597,16 @@ open a second device.
   nothing. Until M91/T91.66 (R-wgpu-7) the limit was the image atlas's
   fixed 1024², so an 1100 × 60 strip drew the page on the GPU and the
   strip on the canvas. The image atlas now grows to the next power of
-  two that holds its largest image (1100 → 2048², 2100 → 4096²; 16 MB
-  and 64 MB), up to `max_texture_dimension_2d` (32,768 on the RTX 4070,
-  16,384 on llvmpipe), and `image_frames.rs`'s
+  two that holds its largest image laid whole (1100 → 2048², 2100 →
+  4096²; 16 MB and 64 MB), up to `max_texture_dimension_2d` (32,768 on
+  the RTX 4070, 16,384 on llvmpipe), and `image_frames.rs`'s
   `an_image_larger_than_the_atlas_is_drawn_on_both_backends` holds both
-  backends equal at five probes and the GPU to the page one
-  texel past the limit. The software canvas has no limit, so past it the
-  two still disagree, on purpose. A *set* that does not fit together
+  backends equal at five probes. **A long, thin image is cut into tiles
+  instead** (M100/T100.26, §2f), so a strip one texel past the limit is
+  drawn as the canvas draws it; an image laid whole past the limit is the
+  page on the GPU (`a_whole_image_past_the_device_limit_is_refused`, on a
+  device limited to 2,048). The software canvas has no limit, so past it
+  the two still disagree, on purpose. A *set* that does not fit together
   still resets once and gives up (§4).
 - **A target past the device's texture limit is refused or clamped, not
   a panic** (M91/T91.67, R-wgpu-8). `Gpu::headless(40000, 4)` and a
