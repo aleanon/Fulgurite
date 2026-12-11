@@ -11,8 +11,10 @@
 > applied, 2 applied in part, none rejected outright; §6), which rewrote
 > the clip fix by path, the option C check and two of the user-facing fixes
 > whose first form would have lost text or a target. **Q1–Q10 DECIDED
-> 2026-12-09, all as recommended** (§4). **Nothing is built**, and nothing
-> is built without the owner's go.
+> 2026-12-09, all as recommended** (§4); the owner's go came the same
+> day. **M100a and M100b DONE 2026-12-11: `just ci-verify 219aaa0c`
+> green** (39 steps, 0 failed, 0 skipped), one record for both; M100c and
+> M100d are left.
 > **Base: `fc924cb5`**, the review's commit, which is M99's close
 > (`d2dba34f`) plus docs, so no crate differs between them.
 

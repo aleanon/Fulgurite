@@ -1633,7 +1633,25 @@ found" section rather than silently replacing itself.
     Q10 (a): option C keeps only the focused area's layout and gives it
     back on blur, since a kept layout for every area fails `font_heap.rs`'
     per-area bound. `python3 scripts/check_review_ledger.py m100` holds
-    its ledger (39 rows, all open). Nothing is built until the owner's go.
+    its ledger. The owner's go came 2026-12-09.
+  - **M100a and M100b DONE 2026-12-11: `just ci-verify 219aaa0c` green**
+    (39 steps, 0 failed, 0 skipped) on its first run, one record for both.
+    M100a: Tab and every focus walk take the modal's scope
+    (`FocusScope`), a wrapped bidi line paints at its paragraph's level,
+    an open list publishes its keyboard row, a pane's scrollbar is the
+    pane's (`Node::takes_press`), an insert leaves the caret on a grapheme
+    boundary, a disabled menu entry reaches `on_menu` from no path, every
+    text path breaks where `ends_line` does, and the list rasters restore a
+    closed deep clip scope exactly (K100.10: the walk alone fired at 6.6x;
+    the kept fold, its written response, holds), the streaming `Band`
+    refusing nesting past nine at boot. M100b: the scans are held to one
+    spelling corpus (`corpus.rs`, its `KNOWN` list empty), `damage_covers`
+    asserts its event steps landed, `Option` and `Either` carry their own
+    stack terms, `expect_visible` asserts reach, the contrast walk reads
+    strokes and lines, and a live `.lss` sees a second write in one tick.
+    Filed R-o-close-1..11. Ledger: 32 fixed, 18 open (M100c, M100d). API
+    breaks: `pass::next_focusable_in` takes a `FocusScope`, `Event::Menu`
+    carries `from`, `Option`/`Either`'s `STACK` change value.
 
 Unsequenced: ~~`docs/plan-harness.md`.~~ — **M12 DONE 2026-09-20.**
 T12.3 and T12.4 landed 2026-09-04; T12.1 (a locator and expectation API,
