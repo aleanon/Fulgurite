@@ -2001,6 +2001,25 @@ member with the cap it counts against (Q9).
     against 5,424 at 16). The model is claimed for `size` alone
     (M96/T96.18), so it is recorded, not filed.
 
+- **T100.19, as built.**
+  - **The fix is the reach alone.** The plan asked for the box intersected
+    with the clip chain *and* the centre reachable. A centre `ui.explain`
+    reaches is inside every ancestor's box, clipping or not, so the
+    intersection is implied: with the reach check disabled both fixtures
+    passed again, and with the intersection (`pass::in_view`) as well, no
+    case could make it fire alone. It was taken out rather than kept as a
+    second computation that cannot disagree (rule 23).
+  - **The outside-parent fixture is placed by hand.** M56 made the derive
+    keep a child inside its parent (a fixed 40 px column laid a wider
+    child at 40 px, not past it), so `expect_reach.rs`'s host moves three
+    of `#box`'s children 50 px right after each layout, as a hand-written
+    container that misplaces one would.
+  - **The sibling sweep found R-o-close-11**: `expect_unhandled` with a
+    click passed on both out-of-reach nodes, since nothing took a press
+    that landed elsewhere. `click` and `fill` already refused both.
+  - **A repeater row's instance is refused**, with `ui.explain`'s answer:
+    it has no table entry to explain. Before, it passed on its box.
+
 ## Appendix — every finding, its task and its status
 
 <!-- ledger:start -->
@@ -2054,6 +2073,7 @@ member with the cap it counts against (Q9).
 | R-o-close-8 | S4 | T100.2 | fixed | `9b1af39c`: the rect ends at the content box; `button_label_room.rs` 200 -> 186 |
 | R-o-close-9 | S4 | T100.8 | fixed | `222280c8`: a message breaks at every `ends_line` character (`recover::paragraphs`); `failure_screen.rs` 6 of 8 separators one line -> 0 |
 | R-o-close-10 | S3 | T100.9 | fixed | `2d69fbb5`: `input.type` types a break into a focused text area as Enter; `text_methods.rs` 6 of 8 separators dropped -> 0 |
+| R-o-close-11 | S3 | T100.19 | open | `expect_unhandled` passes a click that landed on another node |
 | R-o-critic-1 | S3 | T100.10 | fixed | `1adbc65a`: list paths re-derive the fold (`ClipStack::pop_in`), 64 -> 1,088 px at outer 8..16 on the canvas, `prepare` and the band's list; streaming refused at boot past 9 (`fits_streaming`); K100.10 holds |
 <!-- ledger:end -->
 

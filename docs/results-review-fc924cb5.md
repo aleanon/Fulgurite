@@ -608,3 +608,16 @@ confirmed, shown by T100.9's line-break matrix
   `\r\n`) at the base. A line break into a focused multi-line field is
   now Enter, as `input.fill` types it; into anything else it stays a
   character, which a single-line field drops.
+
+**R-o-close-11: `expect_unhandled` passes a click that landed elsewhere.**
+S3, confirmed, shown by T100.19's claim sweep
+(`crates/fulgurite-agent/tests/expect_reach.rs`). `fulgurite-agent`,
+`TestApp::expect_unhandled`. Filed by R-o-agent-reload-macros-3's sibling
+sweep (M100b, 3 of Q9's 10).
+
+- **Claim.** `expect_unhandled(Input::Click(sel))` read only `handled`. A
+  click on a node its scroller had clipped, or one outside its parent,
+  landed on something else (the reply's `reached` false), nothing took it,
+  and the step passed as though the named node had refused the press: 2 of
+  2 out-of-reach cases passed at the base. It now fails when `reached` is
+  false, as `TestApp::click` does.

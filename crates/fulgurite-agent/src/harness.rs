@@ -287,7 +287,8 @@ impl<'h, H: AgentHost> TestApp<'h, H> {
     /// nothing happens (a disabled control, a key with no binding, a
     /// press on a leaf) is tested here rather than through the raw agent
     /// call. It fails if the reply's `handled` is true, or carries no
-    /// `handled` at all.
+    /// `handled` at all; and for a click, if the press landed on another
+    /// node than the one named (M100/T100.19), as [`TestApp::click`] does.
     ///
     /// [`TestApp::fill`] has no twin: its read-back already refuses a
     /// control that did not take the text, and a fill that should change
@@ -298,6 +299,20 @@ impl<'h, H: AgentHost> TestApp<'h, H> {
             Input::Click(sel) => ("input.click", json!({ "selector": sel }), format!("click {sel}")),
         };
         let r = self.call(method, params)?;
+        // **The press must land on what it names** (M100/T100.19,
+        // R-o-close-11): a click whose centre a scroller had clipped, or
+        // that sat outside its parent, landed on something else, nothing
+        // took it, and the step passed on a node it never touched -- the
+        // setup that silently did not happen.
+        if let Input::Click(sel) = input {
+            if r.get("reached") == Some(&Value::Bool(false)) {
+                return Err(self.fail(
+                    format!("expect_unhandled {what}"),
+                    format!("the press landed on {}, which is not {sel} nor inside it, so nothing taking it says nothing about {sel}", r["hit"]),
+                    Some(sel),
+                ));
+            }
+        }
         if r.get("handled") != Some(&Value::Bool(false)) {
             let sel = match input {
                 Input::Click(sel) => Some(sel),
@@ -364,7 +379,7 @@ impl<'h, H: AgentHost> TestApp<'h, H> {
         Ok(out)
     }
 
-    /// Assert a node is on screen and has area.
+    /// Assert a node is on screen, has area, and **can be reached**.
     ///
     /// The bounds half of "state, semantics and bounds before pixels" —
     /// and the cheapest real check there is, because a control that
@@ -372,6 +387,19 @@ impl<'h, H: AgentHost> TestApp<'h, H> {
     /// failure `AGENT.md` records from M16/T16.7: a `Fixed(220)` card in
     /// a 300 px window put a button at x=256, every click hit the root,
     /// and the oracle compared two identical no-ops.
+    ///
+    /// **Inside the window was not on screen** (M100/T100.19,
+    /// R-o-agent-reload-macros-3): a node its `ScrollView` had clipped,
+    /// below the scroller's box and inside the window, passed. Now a click
+    /// at its centre must reach it or a node inside it (`ui.explain`, the
+    /// hit test a click asks), which refuses both a node its scroller
+    /// clipped and one laid out outside a parent that does not clip, since
+    /// hit testing enters no node whose box the point is outside:
+    /// M16/T16.7's shape. That reach implies the node's box meets the
+    /// viewport and every clipping ancestor's (its centre is inside all of
+    /// them), so no second, intersecting test is kept beside it. A node
+    /// `ui.explain` cannot judge (a repeater row's instance, which has no
+    /// table entry) is refused with its answer, not passed.
     pub fn expect_visible(&mut self, selector: &str, viewport: (f32, f32)) -> Expect {
         let b = self.bounds(selector)?;
         let (w, h) = (b[2] - b[0], b[3] - b[1]);
@@ -389,6 +417,22 @@ impl<'h, H: AgentHost> TestApp<'h, H> {
                     "{b:?} is outside the {} x {} viewport",
                     viewport.0, viewport.1
                 ),
+                Some(selector),
+            ));
+        }
+        let e = self.call("ui.explain", json!({ "selector": selector }))?;
+        let missed: Vec<&str> = e
+            .get("reasons")
+            .and_then(Value::as_array)
+            .into_iter()
+            .flatten()
+            .filter_map(|r| r.get("code").and_then(Value::as_str))
+            .filter(|c| matches!(*c, "occluded" | "nothing-there" | "hidden" | "no-area"))
+            .collect();
+        if !missed.is_empty() {
+            return Err(self.fail(
+                format!("expect_visible {selector}"),
+                format!("{b:?} is in the viewport but cannot be reached ({}): {}", missed.join(", "), e["summary"]),
                 Some(selector),
             ));
         }

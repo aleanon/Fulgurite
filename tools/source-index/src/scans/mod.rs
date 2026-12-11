@@ -20,6 +20,7 @@ pub mod containers;
 pub mod diagnostic_lines;
 pub mod dispatch_answers;
 pub mod frame_take;
+pub mod harness_claims;
 pub mod hostile_hooks;
 pub mod ident_from_string;
 pub mod line_breaks;
@@ -197,6 +198,7 @@ pub fn all() -> Vec<Scan> {
         diagnostic_lines::scan(),
         dispatch_answers::scan(),
         frame_take::scan(),
+        Scan::roleless("harness_claims"),
         Scan::roleless("hostile_hooks"),
         ident_from_string::scan(),
         line_breaks::scan(),
