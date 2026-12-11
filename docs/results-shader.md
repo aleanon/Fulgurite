@@ -67,6 +67,8 @@ them.
 | — accept direction | `raw-window-handle` 0.6 (`std`, optional, enabled by `truetype`; T83.1's line) with its lock update: default **8**, `truetype` **17**, exit 0; `raw-window-handle v0.6.2` in the `truetype` run only | passes | — |
 | `contrast_names_every_command` (`fulgurite-shell/tests/contrast_commands.rs`): each `Cmd` under a text run's centre, the expected ground from an exhaustive match | 12 kinds built of `KINDS` = 12; probes reported **12** (measured 8, unmeasured 4); `Rect`, `RoundedRect` and `Gradient` measured against their colour; `Text`, `StrokedRect`, `Line`, `PushClip`, `PopClip` against the page; `Shadow`, `Image`, `Glass`, `Path` unmeasured with their reasons | every row as stated; 12 reported | `ground_at`'s `Glass` arm deleted: `Glass: want Unknown("glass"), got Miss`, red by name; the `Image` sample dropped: "kinds 11 built of 12", red by name |
 
+*(Corrected by M100/T100.20, R-o-shell-3, 2026-12-11: a `Line` and a `StrokedRect`'s ring are opaque ground where they ink, and a `Text` under the probe is unmeasured as `"text"`; `ground_at` has an arm per command and no wildcard. The row now reads measured 7, unmeasured 5 of 12; `Line` measured against its colour, `StrokedRect` against the page through its hollow.)*
+
 ## T83.1 — `Backend`/`Frame` into the shell; `BackendTarget`, at `376301b` + T83.1 (2026-10-06)
 
 `Backend`, `Frame`, `BackendTarget` and `WindowHandles` live in
@@ -191,6 +193,8 @@ machine's; no shader symbol is in the default build (K83b reads Δ 0).
 | — pair 2: core and shell on, under a loader with the core on and the shell off | refused: `fulgurite-shell features` `reload,truetype,fulgurite_shader` vs `…,fulgurite_shader,shader` | refused | the shell entry dropped: "accepted a library that should have been refused", red |
 | — accept | `host-shader-core`/`shader-core.so` and `host-shader`/`shader.so` accepted (20 fields), and the plain shell pair | accepted | — |
 | firmware (K83b) | Δ **0** on all four | 0 | `ShaderId` and both provided methods ungated: `.text` **+52** (`firmware`), **+24** (the other three), `.rodata` **+8** each, FAIL by name on all four |
+
+*(Since M100/T100.20: probes 14, measured 7, unmeasured 7 under `cfg(fulgurite_shader)`; 7 and 5 of 12 with the feature off.)*
 
 ## T83.4 — the shader table, host to backend, at `e339bc1` + T83.4 (2026-10-06)
 

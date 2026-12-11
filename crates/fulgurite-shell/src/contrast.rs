@@ -34,6 +34,12 @@
 //! run the shader draws, and they are not ground for any run, inside the
 //! bracket or after it; the bracket also clips like a `PushClip`.
 //!
+//! **Every command that inks is ground** (M100/T100.20, R-o-shell-3): a
+//! `StrokedRect`'s ring and a `Line`'s stroke are opaque ground where they
+//! ink, as a fill is, and a run over another run is unmeasured, as
+//! `"text"`. The match has an arm per command and no wildcard, so a new
+//! command does not compile until it is classed here.
+//!
 //! **What it cannot measure it counts, never skips.** A run whose ground
 //! is translucent, an image or glass is `unmeasured`, with the reason; a
 //! run with no part inside the clip in force is `clipped` (nobody sees
@@ -179,6 +185,48 @@ fn gradient_ground(c: &Cmd, x: f32, y: f32, x0: f32, x1: f32) -> Ground {
     Ground::Sampled(samples)
 }
 
+/// Whether `(x, y)` is in a stroked rect's ink: inside the outer rounded
+/// rect and outside the inner one, the canvas's rule
+/// (`software.rs`'s `stroke_rounded_within`: the width clamped to half the
+/// box, the inner radius the outer less the width, a zero-area inner rect
+/// covering nothing).
+fn holds_stroke(r: &Rect, radius: f32, width: f32, x: f32, y: f32) -> bool {
+    if width.is_nan() || width <= 0.0 || !radius.is_finite() {
+        return false;
+    }
+    let (half_w, half_h) = ((r[2] - r[0]) / 2.0, (r[3] - r[1]) / 2.0);
+    let bw = width.min(half_w).min(half_h);
+    let rad_o = radius.min(half_w).min(half_h).max(0.0);
+    let rad_i = (rad_o - bw).max(0.0);
+    let inner = [r[0] + bw, r[1] + bw, r[2] - bw, r[3] - bw];
+    let hollow = inner[2] > inner[0] && inner[3] > inner[1];
+    holds_rounded(r, rad_o, x, y) && !(hollow && holds_rounded(&inner, rad_i, x, y))
+}
+
+/// Whether `(x, y)` is in a line's ink: within its half-width of the
+/// segment (round caps), [`fulgurite::raster::segment_cov`]'s geometry. A
+/// width that is not positive draws nothing.
+fn holds_line(a: fulgurite::desc::Point, b: fulgurite::desc::Point, width: f32, x: f32, y: f32) -> bool {
+    if width.is_nan() || width <= 0.0 {
+        return false;
+    }
+    let hw = fulgurite::raster::line_half_width(width);
+    let (dx, dy) = (b.x - a.x, b.y - a.y);
+    let len2 = dx * dx + dy * dy;
+    let t = if len2 > 0.0 { (((x - a.x) * dx + (y - a.y) * dy) / len2).clamp(0.0, 1.0) } else { 0.0 };
+    let (qx, qy) = (a.x + dx * t, a.y + dy * t);
+    ((x - qx) * (x - qx) + (y - qy) * (y - qy)).sqrt() <= hw
+}
+
+/// What command `c` inks at `(x, y)`.
+///
+/// **Every command has its own arm, and no arm is guarded**
+/// (M100/T100.20, R-o-shell-3; rule 22): each arm's `holds` test is inside
+/// it, and there is no `_`, so a command added to [`Cmd`] does not compile
+/// until this walk says what it is. A `_ => Miss` arm and a guard on every
+/// arm let `StrokedRect` and `Line` fall through as "nothing here", so a
+/// run over a 30 px black border read 21:1 against the page while the
+/// canvas drew it black on black.
 fn ground_at(c: &Cmd, x: f32, y: f32) -> Ground {
     let solid = |color: Color| {
         if color.3 == 255 {
@@ -189,25 +237,36 @@ fn ground_at(c: &Cmd, x: f32, y: f32) -> Ground {
             Ground::Unknown("translucent fill")
         }
     };
+    let when = |inside: bool, g: Ground| if inside { g } else { Ground::Miss };
     match c {
-        Cmd::Rect { rect, color } if holds(rect, x, y) => solid(*color),
-        Cmd::RoundedRect { rect, color, radius } if holds_rounded(rect, *radius, x, y) => solid(*color),
+        Cmd::Rect { rect, color } => when(holds(rect, x, y), solid(*color)),
+        Cmd::RoundedRect { rect, color, radius } => when(holds_rounded(rect, *radius, x, y), solid(*color)),
+        // The ring between the outer and inner rects is the border's ink;
+        // inside it is whatever lies below.
+        Cmd::StrokedRect { rect, color, radius, width } => when(holds_stroke(rect, *radius, *width, x, y), solid(*color)),
+        Cmd::Line { a, b, width, color } => when(holds_line(*a, *b, *width, x, y), solid(*color)),
         // The caller samples it (`gradient_ground`); here it only claims
         // the point, inside its rounded corners.
-        Cmd::Gradient { rect, corner, .. } if holds_rounded(rect, *corner, x, y) => Ground::Sampled([Color(0, 0, 0, 0); 3]),
-        Cmd::Image { rect, .. } if holds(rect, x, y) => Ground::Unknown("image"),
-        Cmd::Glass { rect, .. } if holds(rect, x, y) => Ground::Unknown("glass"),
-        Cmd::Shadow { rect, .. } if holds(rect, x, y) => Ground::Unknown("shadow"),
+        Cmd::Gradient { rect, corner, .. } => when(holds_rounded(rect, *corner, x, y), Ground::Sampled([Color(0, 0, 0, 0); 3])),
+        Cmd::Image { rect, .. } => when(holds(rect, x, y), Ground::Unknown("image")),
+        Cmd::Glass { rect, .. } => when(holds(rect, x, y), Ground::Unknown("glass")),
+        Cmd::Shadow { rect, .. } => when(holds(rect, x, y), Ground::Unknown("shadow")),
         // Not one colour across its box (M82/T82.5); the path is measured
         // itself, as a shape.
-        Cmd::Path { rect, .. } if holds(rect, x, y) => Ground::Unknown("path"),
+        Cmd::Path { rect, .. } => when(holds(rect, x, y), Ground::Unknown("path")),
+        // Glyphs ink part of their box, in their colour: a run over
+        // another is not over one colour.
+        Cmd::Text { rect, .. } => when(holds(rect, x, y), Ground::Unknown("text")),
+        // A clip inks nothing; the walk applies it (`text_contrast`).
+        Cmd::PushClip { .. } | Cmd::PopClip => Ground::Miss,
         // M83/T83.3: a shader's output is whatever its WGSL computes, so a
         // run over it is unmeasured. Its fallback is not the ground: the
         // walk skips every command inside a bracket (`text_contrast`), so
         // this arm is what a run over the bracket meets.
         #[cfg(fulgurite_shader)]
-        Cmd::Shader { rect, .. } if holds(rect, x, y) => Ground::Unknown("shader"),
-        _ => Ground::Miss,
+        Cmd::Shader { rect, .. } => when(holds(rect, x, y), Ground::Unknown("shader")),
+        #[cfg(fulgurite_shader)]
+        Cmd::ShaderEnd => Ground::Miss,
     }
 }
 
@@ -394,6 +453,71 @@ mod tests {
         println!("ratio {m:.2} (bound 4.5; black on black is 1.00)");
         assert!(m < 4.5, "black on black passed: {m}");
         assert_eq!(r.clipped, 1, "the run wholly outside the clip is the only one never seen");
+    }
+
+    /// M100/T100.20 (R-o-shell-3): **a border's and a line's ink is
+    /// ground.** Black text over a 30 px black `StrokedRect` ring, and over
+    /// a 30 px black `Line`, on a white page: the walk had no arm for
+    /// either, read the page, and passed both at 21:1, while the canvas
+    /// draws the run's centre black. Each case reads the canvas's pixel
+    /// under the run's centre beside the walk's ground, so the two are held
+    /// to the same answer; and a run inside the ring's hollow, or off the
+    /// line, still reads the page (the accepting direction).
+    #[test]
+    fn a_borders_and_a_lines_ink_is_ground() {
+        use crate::software::Canvas;
+        use fulgurite::desc::Point;
+        let (white, black) = (Color(255, 255, 255, 255), Color(0, 0, 0, 255));
+        let canvas_at = |l: &DisplayList, x: usize, y: usize| {
+            let mut c = Canvas::new(100, 100);
+            c.clear(white);
+            c.render_within(l, [0.0, 0.0, 100.0, 100.0]);
+            let i = (y * 100 + x) * 4;
+            Color(c.pixels[i], c.pixels[i + 1], c.pixels[i + 2], c.pixels[i + 3])
+        };
+        let mut bad = Vec::new();
+        // (case, list, run rect, ink expected under the run's centre)
+        let mut cases: Vec<(&str, DisplayList, [f32; 4], bool)> = Vec::new();
+        for (name, run, inked) in [("border", [5.0, 5.0, 25.0, 25.0], true), ("border's hollow", [40.0, 40.0, 60.0, 60.0], false)] {
+            let mut l = DisplayList::new();
+            l.stroked_rect([0.0, 0.0, 100.0, 100.0], black, 0.0, 30.0);
+            cases.push((name, l, run, inked));
+        }
+        for (name, run, inked) in [("line", [5.0, 5.0, 25.0, 25.0], true), ("off the line", [5.0, 60.0, 25.0, 80.0], false)] {
+            let mut l = DisplayList::new();
+            l.line(Point { x: 0.0, y: 15.0 }, Point { x: 100.0, y: 15.0 }, 30.0, black);
+            cases.push((name, l, run, inked));
+        }
+        for (name, mut l, run, inked) in cases {
+            l.text(run, "hi", 12.0, black);
+            let r = text_contrast(&l, white);
+            let (cx, cy) = (((run[0] + run[2]) / 2.0) as usize, ((run[1] + run[3]) / 2.0) as usize);
+            let px = canvas_at(&l, cx, cy);
+            let ratio = r.min().map(|m| m.ratio);
+            let ground = r.min().map(|m| m.ground);
+            println!("{name}: measured {} unmeasured {} ratio {ratio:?} ground {ground:?}; canvas under the centre {px:?}", r.measured.len(), r.unmeasured.len());
+            assert_eq!(px == black, inked, "setup: {name}: the canvas pixel under the run's centre is {px:?}");
+            if inked && !(ratio.is_some_and(|m| m < 4.5) || r.unmeasured.len() == 1) {
+                bad.push(format!("{name}: black on the canvas's black read {ratio:?} against {ground:?}"));
+            }
+            if !inked && ground != Some(white) {
+                bad.push(format!("{name}: the run is over the page and read {ground:?}"));
+            }
+        }
+        assert!(bad.is_empty(), "{}", bad.join("\n"));
+    }
+
+    /// A run over another run is unmeasured, as `"text"`: glyphs ink part
+    /// of their box, in their own colour.
+    #[test]
+    fn a_run_over_another_run_is_unmeasured() {
+        let mut l = DisplayList::new();
+        l.text([0.0, 0.0, 50.0, 50.0], "under", 12.0, Color(0, 0, 0, 255));
+        l.text([10.0, 10.0, 40.0, 40.0], "over", 12.0, Color(0, 0, 0, 255));
+        let r = text_contrast(&l, Color(255, 255, 255, 255));
+        println!("measured {} unmeasured {:?}", r.measured.len(), r.unmeasured);
+        assert_eq!(r.unmeasured.iter().map(|u| (u.0, u.2)).collect::<Vec<_>>(), vec![(1, "text")]);
+        assert_eq!(r.measured.len(), 1, "the run under it, over the page, is measured");
     }
 
     /// The ground is read where the run shows, not under its hidden

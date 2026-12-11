@@ -2020,6 +2020,21 @@ member with the cap it counts against (Q9).
   - **A repeater row's instance is refused**, with `ui.explain`'s answer:
     it has no table entry to explain. Before, it passed on its box.
 
+- **T100.20, as built.**
+  - **`Text` had to be classed too.** With the wildcard gone, a run under
+    the probe needed an arm: it was a miss, and is now unmeasured as
+    `"text"` (glyphs ink part of their box, in their own colour). The
+    showcase catalogue's one run over another, the Accordion's "Your name
+    and email", moves from measured to unmeasured: 2,004 measured and 35
+    unmeasured of 2,117 at the base, 2,003 and 36 after, 0 below the bound
+    in every palette both times.
+  - **The ink tests copy the canvas's geometry** (`holds_stroke`: the
+    width clamped to half the box, the inner radius the outer less the
+    width, a zero-area hollow covering nothing; `holds_line`:
+    `segment_cov`'s distance within `line_half_width`), and the red test
+    reads the canvas pixel under each run's centre beside the walk's
+    ground, so the two answers are held together rather than restated.
+
 ## Appendix — every finding, its task and its status
 
 <!-- ledger:start -->

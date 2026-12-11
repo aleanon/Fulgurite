@@ -18,8 +18,14 @@
 //! - **sampled**: a gradient, measured against its colour at the run;
 //! - **unknown**: something is there and it is not one colour, so the run
 //!   is unmeasured, with the reason;
-//! - **miss**: the command fills nothing (`Text`, `Line`, `StrokedRect`,
-//!   the clips), and the run is measured against the page beneath it.
+//! - **miss**: the command inks nothing at the run's centre (the clips,
+//!   and a `StrokedRect`'s hollow), and the run is measured against the
+//!   page beneath it.
+//!
+//! Since M100/T100.20 (R-o-shell-3) a `Line` and a `StrokedRect`'s ring are
+//! opaque ground where they ink (the line crosses the probe's centre; the
+//! ring's hollow holds it), and a `Text` under the probe is unknown, as
+//! `"text"`: they were all misses, so a run over a border read the page.
 
 use fulgurite::desc::Point;
 use fulgurite::display::{Cmd, Color, DisplayList, GradShape, ImageId, Material, PathEl, PathPaint, Stops, AFFINE_IDENTITY};
@@ -59,11 +65,13 @@ enum Want {
 fn row(c: &Cmd) -> (&'static str, Want) {
     match c {
         Cmd::Rect { color, .. } => ("Rect", Want::Ground(*color)),
-        Cmd::Text { .. } => ("Text", Want::Miss),
+        Cmd::Text { .. } => ("Text", Want::Unknown("text")),
         Cmd::RoundedRect { color, .. } => ("RoundedRect", Want::Ground(*color)),
+        // The probe's centre is in the ring's hollow.
         Cmd::StrokedRect { .. } => ("StrokedRect", Want::Miss),
         Cmd::Shadow { .. } => ("Shadow", Want::Unknown("shadow")),
-        Cmd::Line { .. } => ("Line", Want::Miss),
+        // The line runs through the probe's centre.
+        Cmd::Line { color, .. } => ("Line", Want::Ground(*color)),
         // Both stops one colour, so every sample is that colour.
         Cmd::Gradient { stops, .. } => ("Gradient", Want::Ground(stops.sample(0.5))),
         Cmd::Image { .. } => ("Image", Want::Unknown("image")),
