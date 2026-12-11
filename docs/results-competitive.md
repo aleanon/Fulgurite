@@ -64,8 +64,10 @@ the sibling Lumen checkout at `/mnt/Utvikling-linux/Lumen` — its
 compared with the ones that already exist, which is the opposite of the
 point. Its caveats are inherited too, and marked where they apply.
 
-**Machine.** i9-13900KF, 62 GB, X11, governor `powersave` — the same
-machine every other `docs/results-*.md` number here was taken on.
+**Machine.** 62 GB, X11, governor `powersave`: an i9-13900KF for every
+figure before 2026-11-18, and an i9-14900K from 2026-11-18 on, when the CPU
+was replaced (the owner confirmed it on 2026-11-22; §8, "The machine line
+changed"). A `docs/results-*.md` figure is the machine of its date.
 
 **Frame workload.** N = 3000 rows in a flat column at 400 px wide, one
 row's text replaced each iteration, **min of 200 iterations after 20
@@ -982,9 +984,12 @@ re-run cannot leave this prose behind.
   while the Lumen arms ran. The 2026-11-21 run in the block was LOADED
   throughout (the bullet on it above).
 - **The machine line** (R-g-close-14): it reads i9-14900K again on
-  2026-11-21; when it changed from the i9-13900KF the older documents
-  name is not known, and the owner has not confirmed it
-  (`docs/results-review-d06e7bec.md` §2).
+  2026-11-21. The change from the i9-13900KF the older documents name is
+  the one the bullet above dates: the owner confirmed on 2026-11-22 that
+  the CPU was replaced a few days before 2026-11-18, so every figure from
+  that date on is the i9-14900K's (M100/T100.40 made this bullet and the
+  method section agree with that confirmation;
+  `docs/results-review-d06e7bec.md` §2 asked it).
 
 ### Idle RSS on the reference GPU — 2026-11-27
 

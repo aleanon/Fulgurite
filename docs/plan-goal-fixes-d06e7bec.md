@@ -3958,7 +3958,9 @@ are worth doing either way.
   host, not on the firmware; features met for the back ends and the
   presenter. The section says which figures are LOADED, and names the
   machine (R-g-close-14): an i9-14900K for every M92 figure, the change
-  from the i9-13900KF unconfirmed by the owner.
+  from the i9-13900KF unconfirmed by the owner. *(Confirmed on 2026-11-22,
+  after this was written: the CPU was replaced a few days before
+  2026-11-18; M100/T100.40.)*
 
 **Close group 12: Phase I. This closes M92.**
 
@@ -4457,7 +4459,7 @@ Statuses are M91's: `open`, `fixed`, `fixed-unshown`, `not-reproduced`,
 | R-g-close-11 | S4 | T92.50 | measured | `3b470a9a`; T92.3 probe, clean: KVM usable, SDK complete, not on PATH |
 | R-g-close-12 | S4 | T92.24 | measured | `3b470a9a`; T92.3 probe, clean: mdbook and lavapipe present |
 | R-g-close-13 | S3 | T92.100 | open | T92.100 confirmed it at `2d64e727`: layout 13.00 to 19.00 us and paint 29.40 to 38.25 since cb00b43e, spreads apart; the bisect (about 10 steps) needs a machine without synthetic load |
-| R-g-close-14 | S4 | T92.101 | fixed | `e31243a2`; every M92 verdict names the machine its figures were taken on (an i9-14900K); the owner has not confirmed when it changed |
+| R-g-close-14 | S4 | T92.101 | fixed | `e31243a2`; every M92 verdict names the machine its figures were taken on (an i9-14900K); the owner has not confirmed when it changed. *(Note, M100/T100.40: the owner confirmed on 2026-11-22 that the CPU was replaced a few days before 2026-11-18; figures from 2026-11-18 on are the i9-14900K's, `docs/results-competitive.md` §8.)* |
 | R-g-close-15 | S3 | T92.30 | fixed | `b4802955`; a wrapper that did not forward read 1842 px differing; the hook is required, the wrapper no longer compiles |
 | R-g-close-16 | S3 | T92.43 | fixed | `74c17130`; both walks paint under the scale wrapper and the stream goes through recording |
 | R-g-close-17 | S3 | T92.16 | fixed | `ad9e66e7`; a backend told nothing kept its face (320 px against 298); the setter takes an option |
