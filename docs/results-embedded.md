@@ -166,10 +166,21 @@ non-finite command draws nothing on a band: `Cmd::refused` in
 +168; the other +202 moved before `486fda35` and is not attributed per
 commit. The other five firmwares read +0 for both commits.
 
+**`firmware_interactive`'s `size` re-recorded 2026-12-11 (M100/T100.31,
+R-o-platform-2): 36,544 to 36,940 B (+1.08%, past the 1%).** `just
+check`'s firmware step read the row stale. `just firmware-delta
+626d5fcb`: `6a7fe947` (an input method's cursor carried through
+`Composition::Preedit` and `Composition::preedit_caret` into
+`TextInput::compose`) +112; T98.6's +178 is recorded above; the other
++106 moved between `7d1e3c36` and `626d5fcb` and is not attributed per
+commit. The other six firmwares read +0 for `6a7fe947`, and T100.32
+(`7f9a224d`) +0 on all seven. The `release` column, 62,614 B measured,
+is inside the 1% and is left.
+
 | binary | `size` (gated) | of 46 KB | left under 47,104 B | `release` (recorded) |
 |---|---:|---:|---:|---:|
 | `firmware` | **17,404** | 36.9% | 29,700 | 34,802 |
-| `firmware_interactive` | **36,544** | 77.6% | 10,560 | 62,266 |
+| `firmware_interactive` | **36,940** | 78.4% | 10,164 | 62,266 |
 | `firmware_bind` | **21,882** | 46.5% | 25,222 | 40,230 |
 | `firmware_cascade` | **19,330** | 41.0% | 27,774 | 38,274 |
 | `firmware_timer` | **21,190** | 45.0% | 25,914 | 40,790 |
