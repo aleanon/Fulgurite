@@ -1147,14 +1147,35 @@ impl Agent {
             // pump, as the window's redraw does. Without it IME was
             // covered by headless gates only, and the shadow oracle could
             // never see a live compose frame (R1-F2's, M41/T41.1).
+            //
+            // **A preedit takes the input method's cursor** (M100/T100.31,
+            // R-o-platform-2): `cursor: [start, end]`, a byte range inside
+            // `text`, as winit's `Ime::Preedit` carries it; absent, the
+            // caret stays at the preedit's end. Any other shape is refused,
+            // and so is a cursor on a commit or a cancel, which have none.
             "input.compose" => {
                 let cancel = params.get("cancel").and_then(Value::as_bool).unwrap_or(false);
                 let commit = params.get("commit").and_then(Value::as_bool).unwrap_or(false);
                 let text = params.get("text").and_then(Value::as_str);
+                let cursor = match params.get("cursor") {
+                    None | Some(Value::Null) => None,
+                    Some(v) => match v.as_array().map(Vec::as_slice) {
+                        Some([a, b]) if !cancel && !commit && a.as_u64().is_some() && b.as_u64().is_some() => {
+                            Some((a.as_u64().unwrap_or(0) as usize, b.as_u64().unwrap_or(0) as usize))
+                        }
+                        _ => {
+                            return Err((
+                                INVALID_PARAMS,
+                                "`cursor` is `[start, end]`, two byte offsets, and only on a preedit".into(),
+                                Value::Null,
+                            ))
+                        }
+                    },
+                };
                 let step = match (cancel, text) {
                     (true, _) => fulgurite::event::Composition::Cancel,
                     (false, Some(t)) if commit => fulgurite::event::Composition::Commit(t),
-                    (false, Some(t)) => fulgurite::event::Composition::Preedit(t),
+                    (false, Some(t)) => fulgurite::event::Composition::Preedit(t, cursor),
                     (false, None) => {
                         return Err((INVALID_PARAMS, "missing `text` (or `cancel: true`)".into(), Value::Null))
                     }

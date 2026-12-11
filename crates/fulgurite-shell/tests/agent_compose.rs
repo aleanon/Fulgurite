@@ -115,3 +115,43 @@ fn a_paste_reply_names_the_journal_frame() {
         assert!(hit, "paste {k}: `since = reply.frame - 1` did not find the field: {lc}");
     }
 }
+
+/// **A preedit's `cursor` reaches the caret** — M100/T100.31
+/// (R-o-platform-2): `input.compose` takes `cursor: [start, end]` as the
+/// window takes winit's, and the session's caret goes to its end. Every
+/// other shape is refused, and so is a cursor on a commit.
+#[test]
+fn a_preedit_cursor_places_the_caret() {
+    let caret = |cursor: Option<&str>| -> (f64, Value) {
+        let host: Host<Form, _, _> = Host::new(Form::default(), 320, 120);
+        let mut s = Local::from_host(host, "agent-compose-cursor", Color(255, 255, 255, 255), Crashing);
+        fulgurite_shell::fonts::lend(&mut s);
+        s.frame(0.0, 320, 120);
+        s.agent_frame_done(Default::default());
+        let r = ask(&mut s, "input.click", r##"{"selector":"#field"}"##);
+        assert_eq!(r["result"]["handled"], true, "setup: the click did not focus the field: {r}");
+        s.frame(16.0, 320, 120);
+        let params = match cursor {
+            Some(c) => format!(r#"{{"text":"abc","cursor":{c}}}"#),
+            None => r#"{"text":"abc"}"#.to_owned(),
+        };
+        let r = ask(&mut s, "input.compose", &params);
+        s.frame(16.0, 320, 120);
+        (s.caret_rect().map_or(-1.0, |c| c[0] as f64), r)
+    };
+    let (end, _) = caret(None);
+    let (one, r1) = caret(Some("[1,1]"));
+    let (zero, r0) = caret(Some("[0,0]"));
+    println!("caret x: no cursor {end}, [1,1] {one}, [0,0] {zero}");
+    assert!(r1.get("error").is_none() && r0.get("error").is_none(), "a cursor was refused: {r1} {r0}");
+    assert!(zero < one && one < end, "the caret did not follow the cursor: {zero} {one} {end}");
+    for bad in ["[1]", "[1,2,3]", "\"1\"", "[-1,1]", "[1.5,2]"] {
+        let (_, r) = caret(Some(bad));
+        println!("cursor {bad}: {}", r["error"]["message"]);
+        assert_eq!(r["error"]["code"], -32602, "cursor {bad} was not refused: {r}");
+    }
+    let host: Host<Form, _, _> = Host::new(Form::default(), 320, 120);
+    let mut s = Local::from_host(host, "agent-compose-cursor", Color(255, 255, 255, 255), Crashing);
+    let r = ask(&mut s, "input.compose", r#"{"text":"abc","commit":true,"cursor":[1,1]}"#);
+    assert_eq!(r["error"]["code"], -32602, "a commit with a cursor was not refused: {r}");
+}

@@ -2234,6 +2234,21 @@ member with the cap it counts against (Q9).
     and the word was empty and never advanced. The injection restores both
     halves of the split.
 
+- **T100.31, as built.**
+  - **`None` does not hide the caret.** winit's `None` asks for no
+    cursor; a field has no state for a hidden caret, so `None` leaves it
+    at the preedit's end, as before. A range puts it at the range's end
+    (`Composition::preedit_caret`), clamped and moved back to a grapheme
+    boundary.
+  - **The test call sites took `None`** (62 of them, by a script that
+    matched each `Preedit(..)`'s parentheses), which is the old behaviour
+    exactly; the new field is exercised by `ime_cursor.rs`, `agent_compose.rs`
+    and the stamp test. `NumberInput` carries the cursor through its digit
+    filter, as what the filter keeps of the text before it.
+  - **The stamp check reads the real `event.rs`**, hashed in a
+    workspace-shaped tree as it is and with `Composition` put back to one
+    field (`tests/stamp_source.rs`); it does not build two images.
+
 ## Appendix — every finding, its task and its status
 
 <!-- ledger:start -->

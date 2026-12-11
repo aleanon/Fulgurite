@@ -158,11 +158,37 @@ impl Mods {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Composition<'a> {
     /// Replace the provisional text with this. Empty clears it.
-    Preedit(&'a str),
+    ///
+    /// **The second field is the input method's cursor** — M100/T100.31
+    /// (R-o-platform-2): a byte range inside the text, as winit's
+    /// `Ime::Preedit` carries it. The field puts its caret at the range's
+    /// end, clamped to the text and moved back to a character boundary
+    /// ([`Composition::preedit_caret`]), and the window hands that caret to
+    /// the platform as the cursor area, so the candidate window follows the
+    /// clause being converted. `None` (the platform asks for no cursor)
+    /// leaves the caret at the preedit's end, as it was before the field
+    /// existed: hiding a caret is state no text field holds.
+    Preedit(&'a str, Option<(usize, usize)>),
     /// The composition finished: drop the provisional text, insert this.
     Commit(&'a str),
     /// Abandon it, leaving the buffer as it was before composing.
     Cancel,
+}
+
+impl Composition<'_> {
+    /// **Where a preedit of `len` bytes puts the caret**, as a byte offset
+    /// inside it — M100/T100.31: the cursor range's end, clamped to `len`
+    /// and moved back to a boundary `is_boundary` accepts (the preedit's
+    /// own `str::is_char_boundary`, or the bytes a field's filter kept),
+    /// or `len` for no cursor. One function, so `TextInput` and `TextArea`
+    /// cannot read a cursor two ways.
+    pub fn preedit_caret(cursor: Option<(usize, usize)>, len: usize, is_boundary: impl Fn(usize) -> bool) -> usize {
+        let mut at = cursor.map_or(len, |(_, end)| end.min(len));
+        while at > 0 && !is_boundary(at) {
+            at -= 1;
+        }
+        at
+    }
 }
 
 /// Where a touch is in its life — T15.5.

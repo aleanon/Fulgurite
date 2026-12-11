@@ -3595,15 +3595,8 @@ impl Win {
             // and `Event` is `Copy` and 16 bytes — it reaches the
             // focused node through `Session::compose` instead.
             WindowEvent::Ime(ref ime) => {
-                use fulgurite::event::Composition;
-                use winit::event::Ime;
                 let slot = &mut self.slots[i];
-                let changed = match ime {
-                    Ime::Preedit(text, _) => slot.session.compose(Composition::Preedit(text)),
-                    Ime::Commit(text) => slot.session.compose(Composition::Commit(text)),
-                    Ime::Disabled => slot.session.compose(Composition::Cancel),
-                    Ime::Enabled => false,
-                };
+                let changed = crate::ime::composition_of(ime).is_some_and(|c| slot.session.compose(c));
                 if changed {
                     slot.input_at.get_or_insert_with(Instant::now);
                     slot.ask_redraw();

@@ -117,13 +117,13 @@ fn typing_after_a_text_area_is_reset_under_a_selection_does_not_panic() {
 fn compose_across_a_reset(wid: &str, reset: fn(&mut App), read: fn(&App) -> String) {
     let mut h = host();
     focus(&mut h, wid);
-    let took = h.compose(Composition::Preedit("abc"));
+    let took = h.compose(Composition::Preedit("abc", None));
     println!("{wid}: Preedit(\"abc\"): took {took}, text {:?}", read(&h.app));
     assert!(took && read(&h.app).contains("abc"), "setup: the preedit did not reach #{wid}");
 
     reset(&mut h.app);
     let panic = panics(|| {
-        h.compose(Composition::Preedit("x"));
+        h.compose(Composition::Preedit("x", None));
         h.compose(Composition::Commit("x"));
         h.pump();
     });
@@ -162,7 +162,7 @@ fn backspace_under_a_composition(wid: &str, read: fn(&App) -> String, pre: fn(&A
     focus(&mut h, wid);
     h.post(Event::Key { key: Key::End, down: true });
     h.pump();
-    assert!(h.compose(Composition::Preedit("abc")), "setup: the preedit did not reach #{wid}");
+    assert!(h.compose(Composition::Preedit("abc", None)), "setup: the preedit did not reach #{wid}");
     println!("{wid}: Preedit(\"abc\"): text {:?}, preedit {:?}", read(&h.app), pre(&h.app));
     assert_eq!(read(&h.app), "hello worldabc", "setup: the preedit is not at the end of #{wid}");
     for _ in 0..3 {
@@ -174,7 +174,7 @@ fn backspace_under_a_composition(wid: &str, read: fn(&App) -> String, pre: fn(&A
     println!("{wid}: Backspace x3: text {text:?}, preedit {range:?} (a range must lie inside {} bytes)", text.len());
     assert_eq!(text, "hello world", "setup: the Backspaces did not land in #{wid}");
     let panic = panics(|| {
-        h.compose(Composition::Preedit("x"));
+        h.compose(Composition::Preedit("x", None));
         h.pump();
     });
     println!("{wid}: then Preedit(\"x\"): panic {panic:?}, text {:?}", read(&h.app));
@@ -224,7 +224,7 @@ fn blur_mid_composition(wid: &str, other: &str, pre: &str) {
     h.post(Event::Key { key: Key::End, down: true });
     h.pump();
     let (before, _) = read(&h.app, wid);
-    assert!(h.compose(Composition::Preedit(pre)), "setup: the preedit did not reach #{wid}");
+    assert!(h.compose(Composition::Preedit(pre, None)), "setup: the preedit did not reach #{wid}");
     h.pump();
     let (composing, range) = read(&h.app, wid);
     assert_eq!(composing, format!("{before}{pre}"), "setup: the preedit is not at the end of #{wid}");
@@ -257,7 +257,7 @@ fn blur_mid_composition(wid: &str, other: &str, pre: &str) {
     h.pump();
     let (back, _) = read(&h.app, wid);
     let panic = panics(|| {
-        h.compose(Composition::Preedit("7"));
+        h.compose(Composition::Preedit("7", None));
         h.pump();
     });
     let (last, _) = read(&h.app, wid);
@@ -291,7 +291,7 @@ fn a_queued_tab_then_a_commit_with_a_composition_live() {
     focus(&mut h, "input");
     h.post(Event::Key { key: Key::End, down: true });
     h.pump();
-    assert!(h.compose(Composition::Preedit("ab")), "setup: the preedit did not land");
+    assert!(h.compose(Composition::Preedit("ab", None)), "setup: the preedit did not land");
     h.post(Event::Key { key: Key::Tab, down: true });
     h.post(Event::Key { key: Key::Tab, down: false });
     h.compose(Composition::Commit("c"));

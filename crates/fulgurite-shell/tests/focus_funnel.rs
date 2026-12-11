@@ -86,7 +86,7 @@ fn compose(h: &mut H) {
     h.input.focus = Some(idx("field"));
     h.post(Event::Modifiers(fulgurite::Mods::NONE));
     h.pump();
-    assert!(h.compose(Composition::Preedit("ka")), "setup: preedit not taken");
+    assert!(h.compose(Composition::Preedit("ka", None)), "setup: preedit not taken");
     h.pump();
     assert!(h.app.ui.field.preedit().is_some(), "setup: no preedit");
 }
@@ -180,7 +180,7 @@ fn text_seen_before_a_popup_survives_the_next_composition() {
         h.pump();
     }
     assert_eq!(h.input.focus, Some(idx("field")), "setup: focus did not return to the field");
-    assert!(h.compose(Composition::Preedit("x")));
+    assert!(h.compose(Composition::Preedit("x", None)));
     assert!(h.compose(Composition::Commit("x")));
     h.pump();
     println!("after the next composition: value {:?}", h.app.ui.field.as_str());

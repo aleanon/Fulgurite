@@ -30,7 +30,7 @@ fn judge(width: f32) -> (usize, Vec<String>, Vec<String>) {
     let table = <catalogue::Ui as Widget>::SUB_TABLE;
     let mut composed = Vec::new();
     for (i, d) in table.iter().enumerate() {
-        if d.is_focusable() && ui.node_mut(i).compose(Composition::Preedit("7")) {
+        if d.is_focusable() && ui.node_mut(i).compose(Composition::Preedit("7", None)) {
             composed.push(i);
         }
     }

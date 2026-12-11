@@ -125,7 +125,7 @@ fn full_width_digits_are_digits() {
 
     let mut h = focused(0.0);
     h.app.ui.num.select_all();
-    let pre = h.compose(Composition::Preedit("４２"));
+    let pre = h.compose(Composition::Preedit("４２", None));
     let took = h.compose(Composition::Commit("４２"));
     h.pump();
     let composed = h.app.ui.num.as_str().to_owned();

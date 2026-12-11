@@ -151,7 +151,7 @@ fn an_area_tints_its_selection_and_underlines_its_composition() {
     // A composition at the text's end: the second line, columns 4 to 8.
     h.app.ui.area.clear_selection();
     assert_eq!(h.app.ui.area.caret(), 13, "setup: the caret is not at the end");
-    assert!(h.app.ui.area.compose(fulgurite::event::Composition::Preedit("wxyz")), "setup: the preedit was refused");
+    assert!(h.app.ui.area.compose(fulgurite::event::Composition::Preedit("wxyz", None)), "setup: the preedit was refused");
     h.pump();
     let fg = h.states[AREA].fg;
     let mut dl = DisplayList::new();

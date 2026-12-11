@@ -1991,7 +1991,7 @@ fn var_arms<I: fulgurite::invalidate::Invalidation>() -> Vec<VarArm<I>> {
             kind: None,
             why: Why::Direct,
             measured: |h, k| {
-                h.compose(Composition::Preedit(if k.is_multiple_of(2) { "p" } else { "" }));
+                h.compose(Composition::Preedit(if k.is_multiple_of(2) { "p" } else { "" }, None));
                 h.pump()
             },
             around: |h, _| focus_field(h),
@@ -2747,7 +2747,7 @@ mod session_after_frame {
             E::has_focus => drop(bb(s.has_focus())),
             E::focus => drop(bb(s.focus())),
             E::paste => drop(bb(s.paste("v"))),
-            E::compose => drop(bb(s.compose(fulgurite::event::Composition::Preedit(if odd { "p" } else { "" })))),
+            E::compose => drop(bb(s.compose(fulgurite::event::Composition::Preedit(if odd { "p" } else { "" }, None)))),
             E::caret_rect => drop(bb(s.caret_rect())),
             E::set_scale => s.set_scale(if odd { 2.0 } else { 1.0 }),
             E::scale => drop(bb(s.scale())),

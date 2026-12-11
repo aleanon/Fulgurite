@@ -29,7 +29,8 @@ consequence *shows* rather than that a value moved (M57/D1).
 `input.type`, `input.fill`, `input.paste`, `input.scroll`, `input.scrollIntoView`,
 `input.pointerDown`, `input.pointerUp`, `input.invokeAction`,
 `input.compose` (an input-method step: `{text, commit}` or `{cancel:
-true}`, through the same route the window's IME takes).
+true}`, through the same route the window's IME takes; a preedit may carry
+`cursor: [start, end]`, the input method's cursor inside `text`).
 `input.scroll` takes `dy` and, for a sideways pan, `dx` (M92/T92.93);
 its reply carries the `dx` the event holds, and a `dx` beyond one
 event's span is refused.

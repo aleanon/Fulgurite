@@ -181,7 +181,7 @@ fn a_soft_wrapped_composition_is_underlined_to_its_last_letter() {
     let before = rects_of(&h.app.ui.a, &h.states, 1, fg).len();
     assert!(h.app.ui.a.select_all(), "setup: nothing to select");
     // A preedit replacing the selection with the same letters.
-    assert!(h.app.ui.a.compose(fulgurite::event::Composition::Preedit(LONG)), "setup: the preedit was refused");
+    assert!(h.app.ui.a.compose(fulgurite::event::Composition::Preedit(LONG, None)), "setup: the preedit was refused");
     assert_eq!(h.app.ui.a.preedit(), Some(0..LONG.len()), "setup: the preedit does not cover the text");
     h.pump_with(&mut Wrap);
     let under: Vec<[f32; 4]> = rects_of(&h.app.ui.a, &h.states, 1, fg).into_iter().filter(|r| r[3] - r[1] <= 1.0).collect();

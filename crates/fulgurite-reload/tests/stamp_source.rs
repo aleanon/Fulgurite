@@ -86,3 +86,34 @@ fn a_workspace_layout_hashes_each_crate_and_follows_an_edit() {
     assert_eq!(field(&after, "FULGURITE_SRC_SHELL"), shell, "an edit to fulgurite moved the shell's hash");
     let _ = std::fs::remove_dir_all(&root);
 }
+
+/// **The stamp moves with `Composition`** — M100/T100.31 (R-o-platform-2,
+/// PR-F-12): `Session::compose` crosses the hot-reload boundary, and
+/// T100.31 gave `Composition::Preedit` a field, so a library built before
+/// it and a window built after must refuse each other. The core's real
+/// `event.rs` is hashed in a workspace-shaped tree, with `Composition` as
+/// it is and as it was before (one field), and the core's hash must
+/// differ; the shell's, untouched, must not.
+#[test]
+fn the_core_hash_follows_compositions_shape() {
+    const EVENT: &str = include_str!("../../fulgurite/src/event.rs");
+    const NOW: &str = "Preedit(&'a str, Option<(usize, usize)>),";
+    const BEFORE: &str = "Preedit(&'a str),";
+    assert_eq!(EVENT.matches(NOW).count(), 1, "setup: `Composition::Preedit` is not declared as T100.31 left it");
+    let root = fresh("composition");
+    let crates = root.join("crates");
+    krate(&crates.join("fulgurite"), "fulgurite", "pub mod event;\n");
+    write(&crates.join("fulgurite/src/event.rs"), EVENT);
+    krate(&crates.join("fulgurite-shell"), "fulgurite-shell", "pub struct Host;\n");
+    krate(&crates.join("fulgurite-reload"), "fulgurite-reload", "pub struct Stamp;\n");
+    write(&root.join("Cargo.lock"), "version = 4\n");
+    let now = stamp_source::source(&crates.join("fulgurite-reload"));
+    write(&crates.join("fulgurite/src/event.rs"), &EVENT.replace(NOW, BEFORE));
+    let before = stamp_source::source(&crates.join("fulgurite-reload"));
+    let (a, b) = (field(&now, "FULGURITE_SRC_CORE"), field(&before, "FULGURITE_SRC_CORE"));
+    println!("core hash with the cursor field {a}, without it {b}");
+    assert_ne!(a, stamp_source::UNHASHED, "setup: the core is unhashed in this tree");
+    assert_ne!(a, b, "the core's hash did not follow `Composition::Preedit`'s shape");
+    assert_eq!(field(&now, "FULGURITE_SRC_SHELL"), field(&before, "FULGURITE_SRC_SHELL"), "the shell's hash moved");
+    let _ = std::fs::remove_dir_all(&root);
+}

@@ -582,6 +582,15 @@ the remaining half rather than left implied.
 
 ## T14.8 — IME — **DONE 2026-09-05** (was OPEN)
 
+> **M100/T100.31 (2026-12-11): the engine's cursor reaches the caret.**
+> The window dropped `Ime::Preedit`'s cursor, so a field drew its caret at
+> the preedit's end and the candidate window followed it there, wherever
+> the engine was converting (R-o-platform-2). `Composition::Preedit` now
+> carries the cursor (a byte range; the caret goes to its end, `None`
+> leaves it at the preedit's end), the window maps winit's event through
+> `fulgurite_winit::ime::composition_of`, and `input.compose` takes it as
+> `cursor`. `crates/fulgurite-winit/tests/ime_cursor.rs`.
+
 > **M45/T45.8 (2026-09-26): key text that is not one character is a
 > commit.** winit's `KeyEvent::text` can hold several characters without
 > any IME — a dead key that did not combine (`"^a"`), a decomposed

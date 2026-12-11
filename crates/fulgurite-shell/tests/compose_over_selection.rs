@@ -147,10 +147,10 @@ fn leg_select_all<A: fulgurite::App>(
 ) {
     assert!(select_all(&mut h), "{name}: setup: select_all selected nothing");
     let p = panics(|| {
-        h.compose(Composition::Preedit("k"));
+        h.compose(Composition::Preedit("k", None));
         h.pump();
         println!("{name}: after Preedit k: text {:?}, preedit {:?} (want Some(0..1))", text(&h), preedit(&h));
-        h.compose(Composition::Preedit("ka"));
+        h.compose(Composition::Preedit("ka", None));
         h.pump();
     });
     println!("{name}: select-all, Preedit k, ka: panic {p:?}, text {:?} (want \"ka\"), preedit {:?} (want Some(0..2))", text(&h), preedit(&h));
@@ -226,7 +226,7 @@ fn area_sel(h: &Host<AreaApp>) -> Option<String> {
 // ---- The finding's two legs, in both editors -------------------------
 
 /// The finding's second leg: a preedit, then a different commit.
-const STEPS: [Composition<'static>; 2] = [Composition::Preedit("xyz"), Composition::Commit("Q")];
+const STEPS: [Composition<'static>; 2] = [Composition::Preedit("xyz", None), Composition::Commit("Q")];
 
 #[test]
 fn a_preedit_over_select_all_replaces_it_in_a_text_input() {
@@ -258,9 +258,9 @@ fn a_preedit_over_select_all_replaces_it_in_a_number_input() {
     assert_eq!(h.app.ui.num.as_str(), "12.50", "setup");
     assert!(h.app.ui.num.select_all(), "setup: select_all");
     let p = panics(|| {
-        h.compose(Composition::Preedit("4"));
+        h.compose(Composition::Preedit("4", None));
         h.pump();
-        h.compose(Composition::Preedit("42"));
+        h.compose(Composition::Preedit("42", None));
         h.pump();
     });
     println!("NumberInput: select-all, Preedit 4, 42: panic {p:?}, text {:?} (want \"42\")", h.app.ui.num.as_str());

@@ -522,15 +522,26 @@ impl Node for NumberInput {
     /// nothing composing still changes nothing and says so.
     fn compose(&mut self, c: fulgurite::event::Composition<'_>) -> bool {
         use fulgurite::event::Composition;
-        let t = match c {
+        let (t, cursor) = match c {
             Composition::Cancel => return self.field.compose(c),
-            Composition::Preedit(t) | Composition::Commit(t) => t,
+            Composition::Preedit(t, cursor) => (t, cursor),
+            Composition::Commit(t) => (t, None),
         };
         let digits = number_text(t);
         match c {
             // Provisional: a cancel takes it back, so it is not an edit
-            // until it is committed (M97/T97.25).
-            Composition::Preedit(_) => self.field.compose(Composition::Preedit(&digits)),
+            // until it is committed (M97/T97.25). The input method's
+            // cursor (M100/T100.31) is carried through the filter: where
+            // it falls in the filtered text is what the filter keeps of
+            // the text before it.
+            Composition::Preedit(..) => {
+                let cursor = cursor.map(|(_, e)| {
+                    let k = Composition::preedit_caret(Some((e, e)), t.len(), |b| t.is_char_boundary(b));
+                    let k = number_text(&t[..k]).len();
+                    (k, k)
+                });
+                self.field.compose(Composition::Preedit(&digits, cursor))
+            }
             _ => {
                 let took = self.field.compose(Composition::Commit(&digits));
                 self.edited |= took;

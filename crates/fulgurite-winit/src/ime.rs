@@ -40,6 +40,23 @@ impl ImeWindow for winit::window::Window {
     }
 }
 
+/// **What a winit input-method event asks of the session** — M100/T100.31
+/// (R-o-platform-2): the composition step it is, or `None` for
+/// `Ime::Enabled`, which composes nothing. The window's `WindowEvent::Ime`
+/// arm is this and a [`Session::compose`] call, so a test can feed it an
+/// event no input method on the test machine would send
+/// (`tests/ime_cursor.rs`).
+pub fn composition_of(ime: &winit::event::Ime) -> Option<fulgurite::event::Composition<'_>> {
+    use fulgurite::event::Composition;
+    use winit::event::Ime;
+    match ime {
+        Ime::Preedit(text, cursor) => Some(Composition::Preedit(text, *cursor)),
+        Ime::Commit(text) => Some(Composition::Commit(text)),
+        Ime::Disabled => Some(Composition::Cancel),
+        Ime::Enabled => None,
+    }
+}
+
 /// **Whether the input method is wanted**: the focused node takes text.
 /// The whole decision, as a function, so it is not a constant somewhere
 /// in a window's open path again.

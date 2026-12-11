@@ -146,7 +146,9 @@ open window has is `-32602` naming `app.windows`, and every reply carries
 `"window": key`, the window that answered; a call whose drain opened
 windows also carries `"opened": [keys]` (M89/T89.3). `input.compose` takes `{text, commit}` or
 `{cancel: true}` and routes through the same `Host::compose` the window's
-IME path does.
+IME path does; a preedit may carry `cursor: [start, end]`, the input
+method's cursor as a byte range inside `text`, and the caret goes to its end
+(M100/T100.31).
 `input.key`'s `key` is `Enter` `Space` `Escape` `Tab` `Backspace` `Delete`
 `Left` `Right` `Up` `Down` `Home` `End` `PageUp` `PageDown` `Menu` `F1`–`F12`
 or one character (`Menu` and the F keys since M90/T90.3: Shift+F10 and the

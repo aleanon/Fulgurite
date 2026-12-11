@@ -429,9 +429,10 @@ impl<S: TextBuffer, K: InputKind> TextInput<S, K> {
             self.anchor = None;
             self.invalidate();
         }
-        let text = match c {
+        let (text, cursor) = match c {
             fulgurite::event::Composition::Cancel => return had.is_some(),
-            fulgurite::event::Composition::Preedit(t) | fulgurite::event::Composition::Commit(t) => t,
+            fulgurite::event::Composition::Preedit(t, cursor) => (t, cursor),
+            fulgurite::event::Composition::Commit(t) => (t, None),
         };
         // **The single-line filter a paste applies** — M97/T97.3,
         // R-k-widgets-text-1: an input method's commit (or preedit) of
@@ -470,12 +471,22 @@ impl<S: TextBuffer, K: InputKind> TextInput<S, K> {
             // points past the end.
             return had.is_some();
         };
-        if matches!(c, fulgurite::event::Composition::Preedit(_)) {
+        if matches!(c, fulgurite::event::Composition::Preedit(..)) {
             // **Exactly the bytes the buffer took** (M100/T100.6): the
             // next composition removes this range, so a range snapped to
             // the caret's boundary would delete the 🇴 a composed 🇳
             // merged with. Only the caret snaps.
             self.preedit = Some(at..end);
+            // **The caret sits at the input method's cursor** (M100/
+            // T100.31, R-o-platform-2), inside what the buffer took and on
+            // a grapheme boundary; no cursor leaves it at the end.
+            if cursor.is_some() {
+                let s = self.as_str();
+                let off = fulgurite::event::Composition::preedit_caret(cursor, end - at, |b| {
+                    crate::edit::is_boundary(s, at + b)
+                });
+                self.caret = at + off;
+            }
         }
         true
     }

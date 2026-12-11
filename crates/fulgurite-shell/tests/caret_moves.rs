@@ -93,7 +93,7 @@ fn chord(h: &mut Host<App>, mods: Mods, key: Key) {
 fn move_while_composing(wid: &str, mods: Mods, key: Key, next: Composition<'static>, want: &str) {
     let mut h = host();
     focus(&mut h, wid);
-    assert!(h.compose(Composition::Preedit("abc")), "setup: the preedit was not taken");
+    assert!(h.compose(Composition::Preedit("abc", None)), "setup: the preedit was not taken");
     assert_eq!(text(&h, wid), "helloabc", "setup: the preedit is not where the caret was");
     chord(&mut h, mods, key);
     let p = panics(|| {
@@ -108,12 +108,12 @@ fn move_while_composing(wid: &str, mods: Mods, key: Key, next: Composition<'stat
 #[test]
 fn shift_home_during_a_composition_commits_it_in_a_text_input() {
     // Shift+Home selected 0..8; the next preedit replaces the selection.
-    move_while_composing("input", Mods::SHIFT, Key::Home, Composition::Preedit("x"), "x");
+    move_while_composing("input", Mods::SHIFT, Key::Home, Composition::Preedit("x", None), "x");
 }
 
 #[test]
 fn shift_home_during_a_composition_commits_it_in_a_text_area() {
-    move_while_composing("area", Mods::SHIFT, Key::Home, Composition::Preedit("x"), "x");
+    move_while_composing("area", Mods::SHIFT, Key::Home, Composition::Preedit("x", None), "x");
 }
 
 /// Ctrl+A selects 0..8 over a live 5..8. A cancel that follows must
@@ -132,8 +132,8 @@ fn ctrl_a_during_a_composition_commits_it_in_a_text_area() {
 fn a_plain_left_during_a_composition_commits_it() {
     // Not extending: the caret moves to 7, inside what was composed, and
     // the composition is kept as typed text with "x" inserted at 7.
-    move_while_composing("input", Mods::NONE, Key::Left, Composition::Preedit("x"), "helloabxc");
-    move_while_composing("area", Mods::NONE, Key::Left, Composition::Preedit("x"), "helloabxc");
+    move_while_composing("input", Mods::NONE, Key::Left, Composition::Preedit("x", None), "helloabxc");
+    move_while_composing("area", Mods::NONE, Key::Left, Composition::Preedit("x", None), "helloabxc");
 }
 
 
@@ -185,7 +185,7 @@ fn a_shift_click_during_a_composition_leaves_no_anchor_past_the_end() {
         let mut h = host();
         h.pump_with(&mut PerChar);
         focus(&mut h, wid);
-        assert!(h.compose(Composition::Preedit("abc")), "setup: the preedit was not taken");
+        assert!(h.compose(Composition::Preedit("abc", None)), "setup: the preedit was not taken");
         h.pump_with(&mut PerChar);
         let i = fulgurite::style::index_of_wid(<Ui as Widget>::SUB_TABLE, wid).unwrap();
         let s = h.states[i];
@@ -199,7 +199,7 @@ fn a_shift_click_during_a_composition_leaves_no_anchor_past_the_end() {
         };
         assert!(caret < 5 && sel.is_some(), "setup: Shift+click did not select back from 8 (caret {caret}, {sel:?})");
         let p = panics(|| {
-            h.compose(Composition::Preedit("x"));
+            h.compose(Composition::Preedit("x", None));
             h.pump_with(&mut PerChar);
         });
         println!("#{wid} Shift+click to {caret}, selection {sel:?}: panic {p:?}, text {:?}", text(&h, wid));

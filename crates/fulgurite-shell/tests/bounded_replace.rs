@@ -121,7 +121,7 @@ where
     };
 
     let mut h = selected(app(), 2);
-    let took = h.compose(Composition::Preedit("wxyz"));
+    let took = h.compose(Composition::Preedit("wxyz", None));
     h.pump();
     check("Preedit(\"wxyz\") over \"bc\"", took.to_string(), &h, 1..3);
 

@@ -74,9 +74,9 @@ fn a_composition_keeps_its_bytes_and_its_caret_on_a_boundary() {
             "TextInput" => {
                 let mut c: TextInput = TextInput::new(FLAG_O);
                 c.move_home();
-                c.compose(Composition::Preedit(FLAG_N));
+                c.compose(Composition::Preedit(FLAG_N, None));
                 let r = (c.as_str().to_owned(), c.caret(), c.preedit());
-                c.compose(Composition::Preedit(FLAG_N));
+                c.compose(Composition::Preedit(FLAG_N, None));
                 let again = c.as_str().to_owned();
                 c.compose(Composition::Cancel);
                 (r.0, r.1, r.2, again, c.as_str().to_owned())
@@ -84,9 +84,9 @@ fn a_composition_keeps_its_bytes_and_its_caret_on_a_boundary() {
             _ => {
                 let mut c: TextArea = TextArea::new(FLAG_O);
                 c.move_home();
-                c.compose(Composition::Preedit(FLAG_N));
+                c.compose(Composition::Preedit(FLAG_N, None));
                 let r = (c.as_str().to_owned(), c.caret(), c.preedit());
-                c.compose(Composition::Preedit(FLAG_N));
+                c.compose(Composition::Preedit(FLAG_N, None));
                 let again = c.as_str().to_owned();
                 c.compose(Composition::Cancel);
                 (r.0, r.1, r.2, again, c.as_str().to_owned())
@@ -234,9 +234,9 @@ fn a_seeded_sweep_keeps_every_caret_on_a_boundary() {
                     let c = match r.below(4) {
                         0 => Composition::Commit(p),
                         1 => Composition::Cancel,
-                        _ => Composition::Preedit(p),
+                        _ => Composition::Preedit(p, None),
                     };
-                    if matches!(c, Composition::Preedit(_)) && !p.chars().any(|c| c.is_control() || fulgurite::text::ends_line(c)) {
+                    if matches!(c, Composition::Preedit(..)) && !p.chars().any(|c| c.is_control() || fulgurite::text::ends_line(c)) {
                         want_preedit = Some(p.to_owned());
                     }
                     let d = format!("compose {c:?}");

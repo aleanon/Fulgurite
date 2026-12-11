@@ -185,12 +185,12 @@ const LONG: &str = "abcdefghijklmnopqrstuvwx";
 
 #[test]
 fn a_commit_that_scrolls_the_field_draws_the_same_frame_under_both_strategies() {
-    compare::<PlainApp>("plain", &[Commit(LONG), Preedit("yz"), Cancel], true);
+    compare::<PlainApp>("plain", &[Commit(LONG), Preedit("yz", None), Cancel], true);
 }
 
 #[test]
 fn a_commit_into_a_composite_draws_the_same_frame_under_both_strategies() {
-    compare::<SearchApp>("search", &[Commit(LONG), Preedit("yz"), Cancel], true);
+    compare::<SearchApp>("search", &[Commit(LONG), Preedit("yz", None), Cancel], true);
 }
 
 /// **The control**: a commit short enough that nothing scrolls. It
@@ -218,7 +218,7 @@ fn composition_reaches_the_focused_field_through_the_host() {
     h.post(Event::Key { key: Key::Tab, down: true });
     h.pump();
     assert_eq!(h.input.focus, Some(PlainApp::editable() as u32), "setup: Tab did not focus the field");
-    assert!(h.compose(Preedit("ni")), "a preedit into a focused field is a change");
+    assert!(h.compose(Preedit("ni", None)), "a preedit into a focused field is a change");
     assert_eq!(h.app.ui.field.as_str(), "ni");
     assert_eq!(h.app.ui.field.preedit(), Some(0..2));
     assert!(h.compose(Commit("你")), "a commit is a change");
@@ -288,19 +288,19 @@ fn an_emptied_composition_leaves_the_number_field() {
     h.pump();
     assert_eq!(h.input.focus, Some(1), "setup: Tab did not focus the number field");
     let before = h.app.ui.number.as_str().to_owned();
-    assert!(h.compose(Preedit("1")), "setup: the preedit was refused");
+    assert!(h.compose(Preedit("1", None)), "setup: the preedit was refused");
     h.pump();
     let composing = h.app.ui.number.as_str().to_owned();
     assert_eq!(composing.len(), before.len() + 1, "setup: the preedit did not land: {composing:?}");
-    let took = h.compose(Preedit(""));
+    let took = h.compose(Preedit("", None));
     h.pump();
     let after = h.app.ui.number.as_str().to_owned();
     println!("preedit \"1\": {before:?} -> {composing:?}; empty preedit: accepted {took} -> {after:?} (want {before:?})");
     assert!(took && after == before, "an emptied composition stayed in the number field");
     // And a preedit of letters is an emptied preedit too: it replaces
     // what was provisional with nothing.
-    assert!(h.compose(Preedit("2")));
-    let letters = h.compose(Preedit("ab"));
+    assert!(h.compose(Preedit("2", None)));
+    let letters = h.compose(Preedit("ab", None));
     h.pump();
     let last = h.app.ui.number.as_str().to_owned();
     println!("preedit \"2\" then \"ab\": accepted {letters} -> {last:?} (want {before:?})");

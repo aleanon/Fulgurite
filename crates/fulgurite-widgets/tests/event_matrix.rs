@@ -1952,7 +1952,7 @@ fn trap_with(out: &mut Out, w: Which, mode: Mode) {
         });
         judge(&mut p, out, V::Preedit, &format!("a preedit at the modal's button, page at {start}"), &mut |p| {
             each!(p, s => {
-                s.h.compose(Composition::Preedit("pre"));
+                s.h.compose(Composition::Preedit("pre", None));
                 s.pump()
             });
         });
@@ -2080,7 +2080,7 @@ fn live() {
             for (side, r) in [("boundaries", copy.0), ("everything", copy.1)] {
                 out.case(Rl::Live, V::Copy, r.map(|r| format!("{side}: {who}: copy {r:?}")));
             }
-            let pre = each!(p, s => s.h.compose(Composition::Preedit("p")));
+            let pre = each!(p, s => s.h.compose(Composition::Preedit("p", None)));
             let com = each!(p, s => s.h.compose(Composition::Commit("c")));
             let pas = each!(p, s => s.h.paste_taken_with("v", &mut s.m));
             for (side, a, b, c2) in [("boundaries", pre.0, com.0, pas.0), ("everything", pre.1, com.1, pas.1)] {
@@ -2219,7 +2219,7 @@ fn reveal() {
         for k in [Key::Right, Key::Backspace, Key::Space] {
             case!(V::Key, format!("{k:?}"), s => { s.h.post(Event::Key { key: k, down: true }); let t = s.pump(); s.h.post(Event::Key { key: k, down: false }); s.pump(); t });
         }
-        case!(V::Preedit, "a preedit", s => { let t = s.h.compose(Composition::Preedit("p")); s.pump(); t });
+        case!(V::Preedit, "a preedit", s => { let t = s.h.compose(Composition::Preedit("p", None)); s.pump(); t });
         case!(V::Commit, "a commit", s => { let t = s.h.compose(Composition::Commit("c")); s.pump(); t });
         // Taken when it kept something: `Some(0)` is a field whose rule
         // refused every character (a `NumberInput` and "v"), which is a
@@ -2445,7 +2445,7 @@ fn rehover() {
     });
     tally(V::Text, m);
     let m = rehover_case(&mut out, V::Preedit, "a preedit into a field scrolled away", &mut |p| into(p), &mut |p| {
-        each!(p, s => s.h.compose(Composition::Preedit("p")));
+        each!(p, s => s.h.compose(Composition::Preedit("p", None)));
     });
     tally(V::Preedit, m);
     let m = rehover_case(&mut out, V::Commit, "a commit into a field scrolled away", &mut |p| into(p), &mut |p| {
@@ -2540,7 +2540,7 @@ fn filter() {
                 each!(p, s => { s.h.compose(Composition::Commit(&commit)); s.pump() });
             }),
             (V::Preedit, "a preedit of a tab and every line ending", &|p: &mut Pair| {
-                each!(p, s => { s.h.compose(Composition::Preedit(&preedit)); s.pump() });
+                each!(p, s => { s.h.compose(Composition::Preedit(&preedit, None)); s.pump() });
             }),
             (V::Paste, "a paste of every line ending and a tab", &|p: &mut Pair| {
                 each!(p, s => s.h.paste_taken_with(&paste, &mut s.m));
