@@ -26,6 +26,7 @@ fulgurite-shell/line_height: `cfg(feature = "fonts")`, off in the crate's defaul
 fulgurite-shell/markdown_bullet: `cfg(feature = "fonts")`, off in the crate's default build
 fulgurite-shell/measure_negative_size: `cfg(feature = "fonts")`, off in the crate's default build
 fulgurite-shell/measurer_generation: `cfg(feature = "fonts")`, off in the crate's default build
+fulgurite-shell/nbsp_breaks: `cfg(all(feature = "fonts", not(feature = "shader")))`, off in the crate's default build
 fulgurite-shell/partial_text_edge: `cfg(feature = "fonts")`, off in the crate's default build
 fulgurite-shell/scaled_popup_damage: `cfg(feature = "fonts")`, off in the crate's default build
 fulgurite-shell/selection_behind_text: `cfg(feature = "fonts")`, off in the crate's default build

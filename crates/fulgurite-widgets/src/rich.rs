@@ -7,8 +7,9 @@
 //! hook answers *how wide is this string*, not *where would it break*.
 //! So a span here is **atomic**: it never wraps inside itself, and the
 //! line breaker only ever decides whether the next one fits. The parser
-//! therefore splits on whitespace, and a "span" is a word plus the
-//! formatting it carries.
+//! therefore splits at break opportunities (whitespace other than a
+//! no-break space, `breaks`, M100/T100.30), and a "span" is a word plus
+//! the formatting it carries.
 //!
 //! That is one measure call per word rather than a cluster walk, it is
 //! exact (the breaker never guesses a width), and it makes the paint a
@@ -424,18 +425,28 @@ impl RichText {
     fn split_plain(&mut self) {
         self.clear();
         let text = core::mem::take(&mut self.text);
-        let mut at = 0usize;
-        for w in text.split_whitespace() {
-            // `split_whitespace` drops the separators, so the offset is
-            // found rather than accumulated: a run of two spaces would
-            // otherwise put every following span one byte short.
-            let start = text[at..].find(w).map(|k| at + k).unwrap_or(at);
-            at = start + w.len();
-            self.push(Span::plain((start as u32, at as u32)));
+        // Words are what lies between break opportunities ([`breaks`]),
+        // so a no-break space stays inside its word. The offsets come
+        // from the split's own pieces: each is a subslice of `text`.
+        for w in text.split(breaks).filter(|w| !w.is_empty()) {
+            let start = w.as_ptr() as usize - text.as_ptr() as usize;
+            self.push(Span::plain((start as u32, (start + w.len()) as u32)));
         }
         self.text = text;
         self.fit();
     }
+}
+
+/// **Whether `c` separates two words** — M100/T100.30
+/// (R-o-widgets-text-5): whitespace that is a break opportunity. A
+/// no-break space (U+00A0, U+202F narrow, U+2007 figure; UAX #14's class
+/// GL) is whitespace to `char::is_whitespace` and joins its neighbours, so
+/// it stays inside the word it joins, which is then one span, measured
+/// with the space's own width, and never wrapped inside. `RichText`'s
+/// plain split and `Markdown`'s word split both break here and nowhere
+/// else; the accessible value is the source, which keeps the character.
+fn breaks(c: char) -> bool {
+    c.is_whitespace() && !matches!(c, '\u{A0}' | '\u{202F}' | '\u{2007}')
 }
 
 /// Extra leading between wrapped lines, as a multiple of the font size —
@@ -1214,8 +1225,8 @@ fn link_from(b: &[u8], open: usize) -> Option<(usize, usize, usize)> {
 /// line endings, `\n`, `\r\n` and a lone `\r` (M98/R-m-close-5; a split
 /// at `'\n'` set the line after a lone `\r` in a heading). Every other
 /// `fulgurite::text::ends_line` character is not a CommonMark line ending:
-/// it is whitespace (`char::is_whitespace`) to the word split
-/// (`split_whitespace`), so it is never inside a span the measurer sees.
+/// it is a break opportunity to the word split ([`breaks`]), so it is
+/// never inside a span the measurer sees.
 /// `Markdown` and [`link_target`] read the same lines through it. Like
 /// `str::split('\n')`, a source ending in a break has a last, empty line.
 fn source_lines(src: &str) -> impl Iterator<Item = (usize, &str)> {
@@ -1467,13 +1478,14 @@ impl<S: 'static, const LINKS: bool> Markdown<S, LINKS> {
             let mut first_in_line = true;
             let mut at = 0usize;
             while at < body.len() {
-                let ws = body[at..].len() - body[at..].trim_start().len();
+                let ws = body[at..].len() - body[at..].trim_start_matches(breaks).len();
                 at += ws;
                 if at >= body.len() {
                     break;
                 }
-                let end =
-                    body[at..].find(char::is_whitespace).map(|k| at + k).unwrap_or(body.len());
+                // A word ends at a break opportunity, not at every
+                // whitespace: a no-break space joins (M100/T100.30).
+                let end = body[at..].find(breaks).map(|k| at + k).unwrap_or(body.len());
                 let word = &body[at..end];
                 // **Markers are found *inside* the word, not stripped
                 // off its ends.** `**bold**,` is the ordinary case —

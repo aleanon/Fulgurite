@@ -423,6 +423,13 @@ belongs to the same direction milestone, and
 `crates/fulgurite-shell/tests/rich_word_order.rs` holds today's order so
 that building it changes this paragraph in the same commit.
 
+A word there ends at a break opportunity, not at every space: a no-break
+space (U+00A0, the narrow U+202F, the figure U+2007) joins the words beside
+it, so `100\u{A0}km` is one word and never wraps between its halves
+(M100/T100.30). Every widget that wraps holds to that;
+`crates/fulgurite-shell/tests/nbsp_breaks.rs` finds them from the catalogue
+and checks each.
+
 ## What you inherit and what you do not
 
 `TextInput` and `TextArea` own selection, IME composition and clipboard

@@ -2213,6 +2213,27 @@ member with the cap it counts against (Q9).
   - API: `TextMeasure::shape_lent` (provided, `alloc`; a wrapper must
     forward it, and `Finite` does) and `fulgurite::cx::LentLayout`.
 
+- **T100.30, as built.**
+  - **The program found six kinds, not the plan's six.** A catalogue
+    leaf whose height rises from 400 to 40 px of its own width is a
+    member: `Label`, `Button`, `RichText`, `Markdown` (and so
+    `LinkedMarkdown`, whose kind it is), `Chip` and `Selectable`.
+    `TextArea` and `RichTextEditor` wrap inside a box whose height does not
+    follow their lines, so the height test cannot find them; they are
+    judged as cases anyway, beside every member. Only the three rich kinds
+    broke at a no-break space; the measurer's and the shaper's breakers
+    already joined.
+  - **The oracle's first row test counted glyph tops**, which differ
+    within a line ("a" against "k"), so every glyph was a row; a row is a
+    band of tops now. And a width narrower than `100 km` breaks inside it
+    whatever joins it, so the widths judged are the accepting direction's
+    own: those where an ordinary space leaves `km` alone after a whole
+    `aaaa 100` row.
+  - **An injection that restored only `Markdown`'s `find` hung** instead of
+    going red: the trim kept the no-break space, the find stopped on it,
+    and the word was empty and never advanced. The injection restores both
+    halves of the split.
+
 ## Appendix — every finding, its task and its status
 
 <!-- ledger:start -->
