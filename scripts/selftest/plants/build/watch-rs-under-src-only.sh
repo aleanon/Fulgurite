@@ -3,7 +3,7 @@
 # `.rs` file under the crate's `src/` asks for a build, so a shader read
 # through `include_str!`, `build.rs`, `Cargo.toml`, a path dependency and a
 # file the dep-info names never reach the window.
-CHECK='./scripts/tests_ran.sh --passed 3 cargo test -q -p fulgurite-winit --features hot --lib hot_tests'
+CHECK='./scripts/tests_ran.sh --passed 4 cargo test -q -p fulgurite-winit --features hot --lib hot_tests'
 EXPECT='these writes asked for no build: \["src/shader\.wgsl", "build\.rs", "Cargo\.toml"'
 plant() {
     replace crates/fulgurite-winit/src/lib.rs \

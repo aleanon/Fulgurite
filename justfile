@@ -254,7 +254,9 @@ dev-shape:
     # window's open tells it -- the loop's own handlers, without a window,
     # under `hot`, which no other run builds. M99/T99.17 (R-n-reload-2):
     # the watcher follows what a build reads, on a temporary crate.
-    ./scripts/tests_ran.sh --passed 3 cargo test -q -p fulgurite-winit --features hot --lib hot_tests
+    # M100/T100.34 (R-o-platform-3): the bar's header comes from the swap
+    # that wrote it, not from a later install.
+    ./scripts/tests_ran.sh --passed 4 cargo test -q -p fulgurite-winit --features hot --lib hot_tests
     # M83/T83.6: `ShaderView` -- its role row in a build that has it (the
     # `a11y`-alone run above excuses it through FEATURE_GATED), and its
     # damage gates through a `Host` and the journal, behind the agent's
