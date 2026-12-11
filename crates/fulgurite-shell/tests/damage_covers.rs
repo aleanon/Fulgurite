@@ -755,7 +755,7 @@ fn events_at(scale: f32, chunk: usize, of: usize) {
             g.step("Leave", kind, |g| g.post(Event::Leave));
             g.step("Visibility", kind, |g| g.post(Event::Visibility { visible: false }));
             g.step("Visibility", kind, |g| g.post(Event::Visibility { visible: true }));
-            g.step("Menu", kind, |g| g.post(Event::Menu { id: 1 }));
+            g.step("Menu", kind, |g| g.post(Event::Menu { id: 1, from: fulgurite::menu::MenuSource::App }));
             g.step("Theme", kind, |g| g.post(Event::Theme { dark: true }));
         }
         steps += g.steps;

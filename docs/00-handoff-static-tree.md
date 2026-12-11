@@ -764,8 +764,14 @@ swap carries the new build's hook and the loader holds no library `fn`.
 A drawn menu's choice is taken once (`Node::take_menu`) from the node
 that consumed the release or the Enter — the row list, by table index,
 so no wrapper forwards it — and only when a hook is installed; a native
-activation is `Event::Menu { id }` through the input queue, so a
-recorded session replays it. `ContextMenu<W>` opens its `CommandList`
+activation is `Event::Menu { id, from }` through the input queue, so a
+recorded session replays it. **A disabled entry never reaches the hook,
+from any route** (M100/T100.7, R-o-platform-1): `from` names the menu the
+id was chosen in, and the hook's only call (`OnMenu::run`, its `fn`
+private to `menu_hook.rs`) maps the id to its position in that menu and
+asks that menu's mask, for a native activation and an accelerator alike;
+an id the menu does not hold, or a menu never declared, runs nothing. A
+drawn list's row is judged by the list's own mask. `ContextMenu<W>` opens its `CommandList`
 at the request's point (`Anchor::At`). `docs/results-desktop-integration.md`
 T90.4 has the gates.
 
@@ -808,7 +814,9 @@ the window's and not reloadable (`docs/plan-window-reload.md` §2.7).
 zbus, no GTK** (owner decision D2 stands). `fulgurite-winit`'s
 default-off `tray` feature shows a program's tray as a StatusNotifierItem
 with a dbusmenu menu on a thread of its own; a click sends only the
-entry's id, posted as `Event::Menu` to the program's primary session.
+entry's id, posted as `Event::Menu` (from `MenuSource::Tray`) to the
+program's primary session, where the host refuses an entry the tray's mask
+disables (M100/T100.7: `ksni` runs any clicked id, so the mask only draws).
 K90c's size bound was **re-budgeted by the owner (2026-10-07) from 3 MB to
 3,300,000 B** for plain `tray` (measured +3,286,360 B without `a11y`):
 a library cannot ship a size profile, so the default is what an

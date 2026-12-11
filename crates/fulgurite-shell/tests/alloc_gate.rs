@@ -2208,7 +2208,7 @@ fn var_arms<I: fulgurite::invalidate::Invalidation>() -> Vec<VarArm<I>> {
             kind: Some(fulgurite::event::EventKind::Menu),
             why: Why::Quiet("a menu command: this application binds none"),
             measured: |h, k| {
-                h.post(Event::Menu { id: 1 + (k % 2) as u32 });
+                h.post(Event::Menu { id: 1 + (k % 2) as u32, from: fulgurite::menu::MenuSource::Tray });
                 h.pump()
             },
             around: |_, _| {},

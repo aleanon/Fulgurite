@@ -20,9 +20,12 @@ In order, each printing its quantity beside what it wants:
     dbusmenu `enabled` turns false (one window at a time).
 (d) the window's Close button: `app.windows` is `[0]` again -- an answer,
     not an error -- and the item is still registered.
-(e) Lock: Open's `enabled` false and `#status` "locked"; **accept, the same
+(e) Lock: Open's `enabled` false and `#status` "locked"; **the same
     input that must do nothing:** Open clicked while locked leaves
-    `app.windows` `[0]`; Lock again: Open's `enabled` true.
+    `app.windows` `[0]` -- the host refuses a disabled entry by the tray's
+    mask, and the example's `on_menu` does not check its state again, so a
+    window here is the host's miss (M100/T100.7, R-o-platform-1); Lock
+    again: Open's `enabled` true.
 (f) Quit: the process exits within 2 s (its status is the launcher's
     `--expect-exit 0`). On a miss, the stderr lines that name
     `Request::Quit` are printed.
@@ -256,12 +259,21 @@ def drive():
     if not off or status != "locked":
         fail("(e) Lock did not reach the daemon, or its state did not reach the item's enabled property")
     click(name, menu, ids, "Open")
-    time.sleep(0.4)
-    nothing = keys()
-    print(f"  ..  (e) accept: Open clicked while locked: app.windows {nothing} (want [0])")
-    if nothing != [0]:
-        fail(f"(e) a disabled Open opened a window: app.windows {nothing}")
+    # No fixed sleep (docs/results-load-independence.md): Lock is clicked
+    # behind Open, and both cross one ordered queue (ksni's thread, the
+    # loop's proxy, the session's input queue, the requests drained after
+    # each step), so once #status leaves "locked" Open's step has run and
+    # any window it asked for exists.
     click(name, menu, ids, "Lock")
+    unlocked = wait(lambda: result("ui.resolve", {"selector": "#status"}, window=0)["value"] != "locked")
+    nothing = keys()
+    print(f"  ..  (e) Open clicked while disabled (locked), then Lock: #status unlocked {bool(unlocked)}, "
+          f"app.windows {nothing} (want [0])")
+    if not unlocked:
+        fail("(e) setup: the second Lock never reached the daemon")
+    if nothing != [0]:
+        fail(f"(e) a disabled Open opened a window: app.windows {nothing} -- the host ran on_menu for an "
+             f"entry the tray's mask disables")
     on = wait(lambda: enabled_of(name, menu, "Open"))
     print(f"  ..  (e) Lock again: Open's dbusmenu enabled {on} (want True)")
     if not on:

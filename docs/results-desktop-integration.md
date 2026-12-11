@@ -337,7 +337,8 @@ not fire on it.
 A menu is data (`fulgurite::menu`: `MenuEntry`, `Accel`,
 `MenuSection`, `MenuMask`); a choice is its id, taken once from the node
 that consumed the release or the Enter (`Node::take_menu`, asked only
-with a hook installed) or posted natively as `Event::Menu { id }`, and
+with a hook installed) or posted natively as `Event::Menu { id }` (since
+M100/T100.7 `Event::Menu { id, from }`, judged by `from`'s mask), and
 both end in `Program::on_menu`. `ContextMenu<W>` consumes the
 `ContextRequest` that bubbles to it and opens its `CommandList` at the
 point (`Anchor::At`).
@@ -625,6 +626,29 @@ over zbus, behind the window crate's default-off `tray` feature, Linux
 only. A click sends the entry's id through the event loop's proxy
 (`UserEvent::Menu`), and `Win` posts it as `Event::Menu` to the program's
 primary session. `app.tray` reports what reached the tray.
+
+### A disabled tray entry runs nothing (M100/T100.7, R-o-platform-1, 2026-12-11)
+
+The tray only *drew* its mask: `ksni` 0.3.8 runs an entry's activation for
+any `Event(id, "clicked")` the bus sends, enabled or not, and the window
+posted `Event::Menu` for it, which the host handed to `on_menu` with no
+check. `Event::Menu` now carries its menu (`from: MenuSource`), and the
+hook's one call checks the id's position in that menu's mask.
+
+| gate | at the base | now |
+|---|---|---|
+| `crates/fulgurite-shell/tests/menu_source.rs`: a tray whose entry 0 (id 1) is disabled, id 1 posted from the tray | `on_menu [1]`, handled true | `on_menu []` |
+| the same file: id 5 in both menus, enabled in the tray and disabled in the application menu | `[5]` from both | `[5]` from the tray, `[]` from the application menu |
+| an id the tray does not hold (9), and a tray activation with no tray declared | ran | runs nothing |
+| `just tray-drive --private-bus` (e): Open clicked over dbusmenu while disabled, `examples/tray`'s `on_menu` no longer checking its state | (R9's probe: `on_menu id=1`, exit through the disabled entry's `Request::Quit`) | `app.windows [0]`, both strategies |
+
+Injections: the check deleted from `OnMenu::run` (red: `menu_source` ids
+1, 5-from-App and 9-from-Tray ran; `menu_bar`'s "a disabled Save ran
+on_menu"; the live leg (e) `app.windows [0, 2]`); the application menu's
+mask read for a tray id (red: ids 2 and 5 from the tray refused, 9 ran);
+a second call site reading the hook's `fn` directly (does not compile,
+E0616). The last two are plants (`menu-hook-mask-dropped`,
+`menu-hook-bypass`).
 
 ### K90c — the tray's cost, and the owner's re-budget
 

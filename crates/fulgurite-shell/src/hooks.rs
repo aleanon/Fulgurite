@@ -57,9 +57,12 @@ pub(crate) struct HostHooks<'a, A: App> {
     /// change of palette never is.
     pub refill: bool,
     pub on_key: Option<program::KeyHook<A>>,
-    pub on_menu: Option<program::MenuHook<A>>,
+    pub on_menu: Option<crate::menu_hook::OnMenu<A>>,
     pub on_theme: Option<program::ThemeHook<A>>,
     pub menu: Option<program::ProgramMenu<A>>,
+    /// The tray's spec, whose mask a tray activation is judged by
+    /// (M100/T100.7).
+    pub tray: Option<crate::tray::TraySpec<A>>,
     pub quit: &'a mut bool,
     pub passes: &'a mut frame_cost::PassCounts,
     pub stages: &'a mut frame_cost::StageTimes,
@@ -294,16 +297,22 @@ impl<A: App> HostHooks<'_, A> {
     }
 
     /// Run the program's menu hook ([`program::Program::on_menu`]) for
-    /// entry `id` — M90/T90.4. Both routes end here: a drawn row's choice
-    /// ([`HostHooks::take_menus`]) and a native activation posted as
-    /// [`Event::Menu`]. What the hook answers is a
-    /// [`program::KeyOutcome`], read as [`HostHooks::key_hook`] reads it:
-    /// `Handled` is marked as a handled event is, `Quit` sets
-    /// [`crate::Host::quit_requested`]. `false` with no hook.
-    fn menu_hook(&mut self, app: &mut A, id: u32) -> bool {
+    /// entry `id` — M90/T90.4. Every route ends here: a drawn row's choice
+    /// ([`HostHooks::take_menus`]), an accelerator
+    /// ([`HostHooks::accelerator`]) and a native activation posted as
+    /// [`Event::Menu`]. **Only for an entry `from`'s menu enables**
+    /// (M100/T100.7): the hook is reachable only through
+    /// [`crate::menu_hook::OnMenu::run`], which checks that menu's mask.
+    /// What the hook answers is a [`program::KeyOutcome`], read as
+    /// [`HostHooks::key_hook`] reads it: `Handled` is marked as a handled
+    /// event is, `Quit` sets [`crate::Host::quit_requested`]. `false` with
+    /// no hook, and for a refused entry.
+    fn menu_hook(&mut self, app: &mut A, id: u32, from: crate::menu_hook::Chosen) -> bool {
         let Some(hook) = self.on_menu else { return false };
-        let answer = hook(app.state_mut(), id);
-        self.outcome(answer)
+        match hook.run(app.state_mut(), id, from, self.menu, self.tray) {
+            Some(answer) => self.outcome(answer),
+            None => false,
+        }
     }
 
     /// What an application hook answered, read one way for every hook
@@ -354,8 +363,9 @@ impl<A: App> HostHooks<'_, A> {
     ///
     /// The first entry, in flattened order, whose [`Accel`] is this key with
     /// exactly the modifiers held (a letter compared case-blind, since
-    /// Shift may have upper-cased it) is asked of the program's `enabled`
-    /// function; enabled, its id runs [`HostHooks::menu_hook`]. Whether the
+    /// Shift may have upper-cased it) runs [`HostHooks::menu_hook`] as the
+    /// application menu's, whose check asks the program's `enabled`
+    /// function (M100/T100.7: the one check every route takes). Whether the
     /// hook handled it: `false` — so the key goes on to `on_key` — for a
     /// release, a key the focused node owns ([`focus_owns`]), no
     /// match, a **disabled** match, no hook, or a hook that answered
@@ -378,13 +388,9 @@ impl<A: App> HostHooks<'_, A> {
             .sections
             .iter()
             .flat_map(|s| s.entries.iter())
-            .enumerate()
-            .find(|(_, e)| e.accel.is_some_and(|a| fold(a.key) == fold(key) && a.mods == mods));
-        let Some((n, e)) = hit else { return false };
-        if !(menu.enabled)(cx.app.state_mut()).enabled(n) {
-            return false;
-        }
-        self.menu_hook(cx.app, e.id)
+            .find(|e| e.accel.is_some_and(|a| fold(a.key) == fold(key) && a.mods == mods));
+        let Some(e) = hit else { return false };
+        self.menu_hook(cx.app, e.id, crate::menu_hook::Chosen::From(fulgurite::menu::MenuSource::App))
     }
 
     /// **A menu entry chosen by the event just dispatched** — M90/T90.4
@@ -409,14 +415,14 @@ impl<A: App> HostHooks<'_, A> {
         if consumed.overflowed() {
             for n in 0..<A::Tree as Widget>::NODE_COUNT {
                 if let Some(id) = fulgurite::widget::Node::node_mut(app.tree_mut(), n).take_menu() {
-                    self.menu_hook(app, id);
+                    self.menu_hook(app, id, crate::menu_hook::Chosen::Drawn);
                     ran = true;
                 }
             }
         } else {
             for &n in consumed.nodes() {
                 if let Some(id) = fulgurite::widget::Node::node_mut(app.tree_mut(), n as usize).take_menu() {
-                    self.menu_hook(app, id);
+                    self.menu_hook(app, id, crate::menu_hook::Chosen::Drawn);
                     ran = true;
                 }
             }
@@ -575,7 +581,7 @@ impl<A: App, I: Invalidation> Hooks<A, I> for HostHooks<'_, A> {
     /// addressed to the menu hook, not to a node.
     fn app_event(&mut self, cx: &mut Cx<'_, A, I>, ev: &Event) -> bool {
         match *ev {
-            Event::Menu { id } => self.menu_hook(cx.app, id),
+            Event::Menu { id, from } => self.menu_hook(cx.app, id, crate::menu_hook::Chosen::From(from)),
             // The desktop's theme (M92/T92.94): the hook writes state,
             // and the keys asked after `App::update` read it.
             Event::Theme { dark } => {

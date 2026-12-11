@@ -152,9 +152,15 @@ impl App for TrayApp {
 /// **A chosen tray entry** — posted as `Event::Menu` to the windowless
 /// session, which runs this. Every exit is a request: `KeyOutcome::Quit`
 /// from key 0 would close nothing.
+///
+/// **Open trusts the mask** ([`enabled`]): the host runs this hook only for
+/// an entry the tray's mask enables, whatever the panel or the bus sent
+/// (M100/T100.7), so the hook does not check its state again. `just
+/// tray-drive`'s leg (e) clicks Open while it is disabled and wants no
+/// window.
 pub fn on_menu(app: &mut TrayApp, id: u32) -> KeyOutcome {
     match id {
-        OPEN if !app.locked && app.open.is_none() => {
+        OPEN => {
             app.requests.push(Request::OpenWindow { program: WINDOW, tag: OPEN as u64 });
         }
         LOCK => {
@@ -292,9 +298,9 @@ mod tests {
         assert_eq!(got, vec![Request::OpenWindow { program: WINDOW, tag: OPEN as u64 }]);
         assert!(enabled(&app).enabled(0), "Open is disabled before any window opened");
         TrayApp::apply(&mut app, TrayMsg::Opened(7));
+        // A second Open is refused by the host, by this mask
+        // (M100/T100.7): `on_menu` is never called for it.
         assert!(!enabled(&app).enabled(0), "Open stays enabled while its window is open");
-        on_menu(&mut app, OPEN);
-        assert!(drained(&mut app).is_empty(), "a second Open asked for a second window");
     }
 
     #[test]

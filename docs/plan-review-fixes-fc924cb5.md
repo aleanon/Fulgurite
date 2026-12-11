@@ -1864,6 +1864,24 @@ member with the cap it counts against (Q9).
   sweep on the pinned face reads 6 bad seeds of 40 (R9's 2 were on the
   system faces with fewer extender pieces).
 
+- **T100.7's siblings are the compiler's, not a scan's** (rule 22). The
+  hook's `fn` is held as `OnMenu` (`crates/fulgurite-shell/src/menu_hook.rs`)
+  in a field private to that module, so `OnMenu::run`, which checks the
+  mask, is the only call; a second call site does not compile (E0616, the
+  `menu-hook-bypass` plant), and every `Event::Menu` construction names
+  its source because the field is required. The index scan the task
+  describes would hold by spelling what the type holds outright, so none
+  was added. **A drawn list's choice is not checked again**: the host
+  holds no copy of a `ContextMenu`'s table or mask (the rows are the
+  widget's), so `take_menus` passes `Chosen::Drawn`, judged by the list's
+  own filter (`menu.rs:74`, `:179`), as PR-S-4 says no injection here can
+  reach. An accelerator is judged by the id's first position in the
+  flattened application menu (the same entry unless two entries share an
+  id). `examples/tray`'s `on_menu` no longer checks its own state for Open
+  (it trusts the mask), so `tray_drive.py`'s leg (e) can see the defect;
+  its fixed 0.4 s sleep became an ordered wait (Lock clicked behind Open,
+  waited on through `#status`).
+
 ## Appendix — every finding, its task and its status
 
 <!-- ledger:start -->

@@ -16,9 +16,11 @@
 
 use fulgurite::event::EventCtx;
 use fulgurite::prelude::*;
+use fulgurite::menu::{MenuEntry, MenuMask, MenuSource};
 use fulgurite::Event;
 use fulgurite_shell::program::{application, KeyOutcome};
 use fulgurite_shell::session::{Local, Recovering, Session};
+use fulgurite_shell::tray::TraySpec;
 use fulgurite_widgets::prelude::*;
 
 const W: u32 = 240;
@@ -57,13 +59,27 @@ fn on_menu(f: &mut Fx, id: u32) -> KeyOutcome {
     KeyOutcome::Handled
 }
 
+/// The tray the entries are chosen in (M100/T100.7: an activation is
+/// judged by its menu's mask, so the ids must be the tray's).
+const TRAY: [MenuEntry; 3] = [MenuEntry::new("Delete all", 7), MenuEntry::new("Keep", 8), MenuEntry::new("Other", 9)];
+const ICON: [u8; 16] = [0x20; 16];
+
+fn program() -> fulgurite_shell::program::Program<Fx> {
+    application(boot).size(W, H).on_menu(on_menu).tray(TraySpec {
+        icon: (2, 2, &ICON),
+        tooltip: "panic-queue",
+        menu: &TRAY,
+        enabled: |_| MenuMask::ALL,
+    })
+}
+
 fn index(wid: &str) -> usize {
     fulgurite::style::index_of_wid(<Ui as Widget>::SUB_TABLE, wid).expect(wid)
 }
 
 /// A session with the panic screen up.
 fn failed() -> Local<Fx, Recovering> {
-    let mut s = Local::from_program(application(boot).size(W, H).on_menu(on_menu), Recovering);
+    let mut s = Local::from_program(program(), Recovering);
     fulgurite_shell::fonts::lend(&mut s);
     s.frame(16.0, W, H);
     let st = s.host.states[index("boom")];
@@ -81,13 +97,13 @@ fn tray_and_screen_reader_input_is_not_replayed_after_a_retry() {
     let mut s = failed();
     // Twice "Delete all" in the tray, and a screen reader activating
     // #count, all while the screen is up.
-    s.post(Event::Menu { id: 7 });
-    s.post(Event::Menu { id: 7 });
+    s.post(Event::Menu { id: 7, from: MenuSource::Tray });
+    s.post(Event::Menu { id: 7, from: MenuSource::Tray });
     let took = s.a11y_action(index("count") as u64 + 1, fulgurite::Action::Default);
     // And one posted to the host itself, past the session's refusal, as
     // a caller holding a `Host` (a headless one, `Host::guard`'s) can:
     // `Host::retry` must not replay it either.
-    s.host.post(Event::Menu { id: 9 });
+    s.host.post(Event::Menu { id: 9, from: MenuSource::Tray });
     // R.
     assert!(s.retry(), "setup: the retry was refused");
     assert!(!s.failed(), "setup: the retry left the session failed");
@@ -103,7 +119,7 @@ fn tray_and_screen_reader_input_is_not_replayed_after_a_retry() {
     assert!(!took, "a failed session accepted a screen reader's action");
 
     // Accept direction: the same three after the retry all land.
-    s.post(Event::Menu { id: 8 });
+    s.post(Event::Menu { id: 8, from: MenuSource::Tray });
     let took = s.a11y_action(index("count") as u64 + 1, fulgurite::Action::Default);
     s.frame(16.0, W, H);
     println!("recovered: menu {:?} (want [8]), clicks {} (want 1), took {took}", s.host.app.menus, s.host.app.clicks);
@@ -124,7 +140,7 @@ fn tray_and_screen_reader_input_is_not_replayed_after_a_retry() {
 /// it. After the retry the application has to ask again.
 #[test]
 fn an_answer_under_the_panic_screen_is_dropped() {
-    let mut well = Local::from_program(application(boot).size(W, H).on_menu(on_menu), Recovering);
+    let mut well = Local::from_program(program(), Recovering);
     fulgurite_shell::fonts::lend(&mut well);
     well.frame(16.0, W, H);
     well.answer(5, fulgurite::request::Answer::Written);
@@ -178,7 +194,7 @@ fn texts(s: &Local<Fx, Recovering>) -> Vec<(fulgurite::observe::accesskit::Role,
 #[test]
 fn the_panic_screen_publishes_its_own_tree() {
     let has = |t: &[(fulgurite::observe::accesskit::Role, String)], s: &str| t.iter().any(|(_, x)| x.contains(s));
-    let mut well = Local::from_program(application(boot).size(W, H).on_menu(on_menu), Recovering);
+    let mut well = Local::from_program(program(), Recovering);
     fulgurite_shell::fonts::lend(&mut well);
     well.frame(16.0, W, H);
     let before = texts(&well);
@@ -214,7 +230,7 @@ fn the_panic_screen_publishes_its_own_tree() {
 #[test]
 fn the_cursor_over_the_panic_screen_is_the_default() {
     use fulgurite::style::Cursor;
-    let mut s = Local::from_program(application(boot).size(W, H).on_menu(on_menu), Recovering);
+    let mut s = Local::from_program(program(), Recovering);
     fulgurite_shell::fonts::lend(&mut s);
     s.frame(16.0, W, H);
     let st = s.host.states[index("boom")];

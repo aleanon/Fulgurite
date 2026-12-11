@@ -45,6 +45,8 @@ pub mod contrast;
 /// M53/T53.0: what a pump did, counted.
 pub mod frame_cost;
 mod hooks;
+// M100/T100.7: the menu hook, reachable only through its mask check.
+mod menu_hook;
 /// M12/T12.2: golden images, with a diff artifact.
 pub mod golden;
 // M84/T84.1: `ImageStore`, the images an application owns, and behind
@@ -382,6 +384,7 @@ macro_rules! hooks {
             on_menu: $s.on_menu,
             on_theme: $s.on_theme,
             menu: $s.menu,
+            tray: $s.tray,
             quit: &mut $s.quit,
             passes: &mut $s.passes,
             stages: &mut $s.stages,
@@ -646,7 +649,9 @@ pub struct Host<A: App, R: Retention = Incremental, I: Invalidation = fulgurite:
     on_key: Option<program::KeyHook<A>>,
     /// [`program::Program::on_menu`]'s hook — M90/T90.4. `None` means no
     /// node is ever asked [`Node::take_menu`].
-    on_menu: Option<program::MenuHook<A>>,
+    /// Held as [`menu_hook::OnMenu`], whose only call checks the chosen
+    /// entry's mask (M100/T100.7).
+    on_menu: Option<menu_hook::OnMenu<A>>,
     /// [`program::Program::menu`]'s sections and enabled function —
     /// M90/T90.5: the accelerator table. `None` means no key is matched.
     menu: Option<program::ProgramMenu<A>>,
@@ -886,7 +891,7 @@ impl<A: App, R: Retention, I: Invalidation> Host<A, R, I> {
     /// asked [`Node::take_menu`]
     /// and an [`Event::Menu`] goes nowhere.
     pub fn set_on_menu(&mut self, hook: program::MenuHook<A>) {
-        self.on_menu = Some(hook);
+        self.on_menu = Some(menu_hook::OnMenu::new(hook));
     }
 
     /// The program's menu — M90/T90.5, installed by

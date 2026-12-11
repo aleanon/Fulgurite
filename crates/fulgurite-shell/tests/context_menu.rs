@@ -313,14 +313,19 @@ fn without_a_hook_take_menu_is_never_asked() {
     no_hook::<Boundaries<256>>("Boundaries");
 }
 
+/// The application menu a native activation is chosen in: entry 0, id 77
+/// (M100/T100.7: an id is judged by the menu it came from).
+const NATIVE: [MenuEntry; 1] = [MenuEntry::new("Native", 77)];
+const NATIVE_SECTIONS: [fulgurite::menu::MenuSection; 1] = [fulgurite::menu::MenuSection { title: "Native", entries: &NATIVE }];
+
 fn native<I: Invalidation>(strategy: &str) {
-    let mut h = host_of::<I>(program());
-    h.post(Event::Menu { id: 77 });
+    let mut h = host_of::<I>(program().menu(&NATIVE_SECTIONS, |_| MenuMask::ALL));
+    h.post(Event::Menu { id: 77, from: fulgurite::menu::MenuSource::App });
     let handled = h.pump();
-    println!("[{strategy}] Event::Menu {{ id: 77 }}: handled {handled}, on_menu {:?} (want [77])", h.app.ran.ids);
+    println!("[{strategy}] Event::Menu {{ id: 77, from: App }}: handled {handled}, on_menu {:?} (want [77])", h.app.ran.ids);
     assert!(handled && h.app.ran.ids == vec![77], "[{strategy}] a native activation did not reach on_menu");
-    let mut h = host_of::<I>(application(boot).size(W, H));
-    h.post(Event::Menu { id: 77 });
+    let mut h = host_of::<I>(application(boot).size(W, H).menu(&NATIVE_SECTIONS, |_| MenuMask::ALL));
+    h.post(Event::Menu { id: 77, from: fulgurite::menu::MenuSource::App });
     let handled = h.pump();
     println!("[{strategy}] the same with no hook: handled {handled} (want false)");
     assert!(!handled, "[{strategy}] a native activation with no hook was handled");
@@ -397,7 +402,8 @@ fn opening_the_menu_damages_the_list_and_the_wrapper() {
     opening_damage::<Boundaries<256>>("Boundaries");
 }
 
-/// `Event` stays 16 B with `Menu { id }` (K1).
+/// `Event` stays 16 B with `Menu { id, from }` (K1; M100/T100.7 adds
+/// `from`).
 #[test]
 fn event_stays_sixteen_bytes() {
     let n = core::mem::size_of::<Event>();

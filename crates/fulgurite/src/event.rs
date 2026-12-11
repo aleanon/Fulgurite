@@ -507,18 +507,24 @@ pub enum Event {
     ContextRequest { x: f32, y: f32 },
     /// **A menu entry was chosen natively** — M90/T90.4
     /// (`docs/plan-desktop-integration.md`, "A menu is data"). `id` is the
-    /// chosen [`MenuEntry::id`](crate::menu::MenuEntry::id).
+    /// chosen [`MenuEntry::id`](crate::menu::MenuEntry::id), and `from`
+    /// the menu it was chosen in (M100/T100.7).
     ///
     /// Posted by a host for an activation that happened outside the tree
     /// — the tray today, a native menu bar when that half reopens — so it
     /// travels the one input queue and a recorded session replays it. The
     /// host's pump hands it to the program's menu hook (`Program::on_menu`)
     /// and to no node: it is addressed to the application, not to a
-    /// widget. A **drawn** menu's choice never becomes this event; the
+    /// widget. **Only if `from`'s menu holds `id` at an enabled position**:
+    /// a disabled entry, an id that menu does not hold, or a menu the
+    /// program never declared runs nothing, because a native menu cannot be
+    /// trusted to have refused the click (a tray built before the mask
+    /// changed, a panel that ignores `enabled`, any other client on the
+    /// session bus). A **drawn** menu's choice never becomes this event; the
     /// host takes it from the row list that consumed the release
     /// (`Node::take_menu`, a method the `std` tier adds), and both end
     /// in the same hook. `Event` stays 16 B (`tests/modifiers.rs`).
-    Menu { id: u32 },
+    Menu { id: u32, from: crate::menu::MenuSource },
     /// **The desktop's theme is dark, or stopped being** — M92/T92.94
     /// (R-g-close-26).
     ///

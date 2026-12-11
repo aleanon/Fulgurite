@@ -17,10 +17,16 @@
 //! the application's — no `fn`, no pointer into a hot library — is held
 //! here. A click on an entry runs on `ksni`'s thread, which only **sends
 //! the entry's id** through the event loop's proxy
-//! (`UserEvent::Menu`); the window then posts `Event::Menu` to the
-//! program's primary session on its own thread (`Win`'s `user_event`), so
-//! the activation is input in the one queue, recorded and replayed like
-//! any other.
+//! (`UserEvent::Menu`); the window then posts `Event::Menu` from
+//! `MenuSource::Tray` to the program's primary session on its own thread
+//! (`Win`'s `user_event`), so the activation is input in the one queue,
+//! recorded and replayed like any other.
+//!
+//! **The mask here only draws** (`StandardItem::enabled`): `ksni` runs an
+//! entry's activation for any "clicked" id the bus sends, enabled or not,
+//! and a panel may show a menu built before the mask changed. The host
+//! refuses a disabled entry when the event arrives, by the tray's own mask
+//! (M100/T100.7, R-o-platform-1).
 
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;

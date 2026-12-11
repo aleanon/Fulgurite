@@ -1166,6 +1166,13 @@ impl<A: App, I: Invalidation, R: Retention> Program<A, I, R> {
     /// windowless session, key 0, it closes nothing**; a hook that means
     /// to end the process pushes `Request::Quit`.
     ///
+    /// **Only for an enabled entry** (M100/T100.7): a native activation
+    /// names its menu (`Event::Menu { from, .. }`), and the host runs the
+    /// hook only if that menu ([`Program::menu`] or [`Program::tray`]) holds
+    /// the id at a position its `enabled` mask sets, as an accelerator is
+    /// judged; a drawn row is judged by its list's own mask. So the hook
+    /// need not check its state again.
+    ///
     /// **Installed by [`Program::host`], as `on_key` is**, so a hot
     /// swap's new session carries the new build's hook and the loader
     /// holds no `fn` of the library's. Without it no node is ever asked

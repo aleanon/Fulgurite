@@ -141,9 +141,10 @@ pub enum UserEvent {
     /// **A tray entry was chosen** (M90/T90.7): its id, sent from `ksni`'s
     /// thread by the entry's callback, which holds the proxy and the id and
     /// nothing of the application's. The window posts it as
-    /// `Event::Menu { id }` to the program's primary session on the loop's
-    /// own thread (`docs/plan-desktop-integration.md`, "The Linux tray is
-    /// D-Bus, not GTK").
+    /// `Event::Menu { id, from: MenuSource::Tray }` to the program's primary
+    /// session on the loop's own thread (`docs/plan-desktop-integration.md`,
+    /// "The Linux tray is D-Bus, not GTK"), where the host refuses an entry
+    /// the tray's mask disables (M100/T100.7).
     #[cfg(all(feature = "tray", target_os = "linux"))]
     Menu(u32),
 }
@@ -2541,7 +2542,7 @@ impl ApplicationHandler<UserEvent> for Win {
             #[cfg(all(feature = "tray", target_os = "linux"))]
             UserEvent::Menu(id) => {
                 if let Some(i) = self.slot_keyed(self.primary_key()) {
-                    self.slots[i].session.post(fulgurite::Event::Menu { id });
+                    self.slots[i].session.post(fulgurite::Event::Menu { id, from: fulgurite::menu::MenuSource::Tray });
                     self.ask_frame(i);
                 }
             }

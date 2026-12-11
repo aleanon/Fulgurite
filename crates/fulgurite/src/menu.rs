@@ -22,6 +22,21 @@
 
 use crate::event::{Key, Mods};
 
+/// **Which menu a native activation came from** — M100/T100.7
+/// (R-o-platform-1). Carried on [`Event::Menu`](crate::event::Event::Menu)
+/// because an id alone cannot be checked: a program's menus are separate
+/// tables with separate [`MenuMask`]s indexed by entry *position*, and
+/// nothing makes their ids unique. The host maps the id to its position in
+/// this menu and asks this menu's mask before the program's hook runs.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[cfg_attr(feature = "observe", derive(serde::Serialize, serde::Deserialize))]
+pub enum MenuSource {
+    /// The program's own menu (`Program::menu`): its sections, flattened.
+    App,
+    /// The program's tray (`Program::tray`).
+    Tray,
+}
+
 /// The most entries one menu holds: one bit each of a [`MenuMask`].
 pub const MAX_ENTRIES: usize = 64;
 
