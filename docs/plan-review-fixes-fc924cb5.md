@@ -2271,7 +2271,7 @@ member with the cap it counts against (Q9).
 | finding | severity | task | status | note |
 |---|---|---|---|---|
 | R-o-core-frame-1 | S2 | T100.0 | fixed | `e02cb7c5`: every focus walk takes a `FocusScope`; `modal_trap.rs` Window and Cleared red -> green; matrix trap Key 32 failures under the whole-table walk -> 0 |
-| R-o-core-style-lss-1 | S3 | T100.32 | open | a later short `box-shadow` keeps an earlier offset and colour (Q5) |
+| R-o-core-style-lss-1 | S3 | T100.32 | fixed | `7f9a224d`: Q5 (a), every `box-shadow` form writes blur, offset and colour (`Patch::box_shadow` for the short forms); a later `24px` over `0px 8px 16px red` reads the drop and the default colour; 25 form pairs, 0 keep the earlier |
 | R-o-core-style-lss-2 | S3 | T100.33 | open | offer and box decide an unbounded `Fill` axis differently; 67.5 against 168.75 |
 | R-o-core-style-lss-3 | S4 | T100.37 | open | read only; `state()`'s rustdoc against the compiled fallback (Q6) |
 | R-o-widgets-text-1 | S2 | T100.1 | fixed | `286ce94e`: paint takes the paragraph's direction in `TextLook` bits 4–5; `bidi_wrap_carets.rs` 124.3 / 81.2 px and 81 / 39 presses -> 0.0 px, 0 (pinned / system); residual recorded (Q8) |
