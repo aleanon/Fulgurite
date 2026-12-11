@@ -247,8 +247,9 @@ impl Header {
 /// **What a recorded step is on a host** — M100/T100.36
 /// (R-o-agent-reload-macros-4): the one answer [`Recording::replay`] and
 /// [`Recording::export_fn`] both take, so the two cannot treat a class
-/// differently. Matched without a `_` arm, so a new [`MethodClass`]
-/// (`crate::MethodClass`) is a compile error here until it is decided.
+/// differently. Matched without a `_` arm, so a new
+/// [`MethodClass`](crate::MethodClass) is a compile error here until it is
+/// decided.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum OnHost {
     /// Dispatched, and its outcome compared with the recorded one.
