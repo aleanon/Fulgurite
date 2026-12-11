@@ -494,6 +494,12 @@ scopes inked 2,116 px where the innermost allowed 1,936. Scopes past the
 eighth are now intersected into one extra slot, so the fill is exactly
 the innermost scope at depth 9 (1,936 px) and 12 (1,444 px)
 (`crates/fulgurite-shell/tests/clip_depth.rs`).
+**Corrected again by M100/T100.10 (R-o-critic-1):** the intersection is
+not the conservative direction either once a folded scope *closes*: the
+fold stayed, so a sibling drawn after it was clipped to it (64 px of
+1,088). A pass holding its list re-derives the fold (`ClipStack::pop_in`);
+a streaming painter keeps the limit and is refused at boot past it
+(`docs/results-costs-m100.md`, K100.10).
 
 **The limit was off by one first**, and the test found it: slot 0 is the
 band, so the original eight-slot array left room for seven list scopes

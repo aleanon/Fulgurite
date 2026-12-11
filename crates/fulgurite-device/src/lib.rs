@@ -810,6 +810,82 @@ impl<P: Pixel, T: TextPaint> Painter for Band<'_, P, T> {
     }
 }
 
+/// **The clip nesting a band paints exactly** — M100/T100.10
+/// (R-o-critic-1, Q1 (a)). A band painted as a [`Painter`] streams its
+/// commands and keeps no list, so past [`fulgurite::raster::MAX_CLIPS`]
+/// scopes it folds the deeper ones into one rect in fixed memory, and
+/// closing one of them does not restore the others: a sibling of a closed
+/// deep scope is clipped to it, and draws less (64 px of 1,088 in R9's
+/// nest). Exactness would need memory growing with the depth. This is the
+/// limit, and [`fits_streaming`] refuses a tree past it at boot. A band
+/// rendering a list ([`fulgurite::display::Renderer`], `alloc`) re-derives
+/// the fold and has no limit.
+pub const STREAMING_CLIPS: usize = fulgurite::raster::MAX_CLIPS;
+
+/// [`fits_streaming`]'s refusal: the deepest clip nesting the paint
+/// reached, and [`STREAMING_CLIPS`].
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct TooDeep {
+    pub depth: usize,
+    pub limit: usize,
+}
+
+/// **Whether a paint fits a streaming band** — M100/T100.10 (Q1 (a)).
+/// Runs `paint` once into a painter that draws nothing and counts the
+/// clip nesting (a shader bracket is a clip), and refuses a nesting past
+/// [`STREAMING_CLIPS`], which a [`Band`] painted as a [`Painter`] would
+/// draw short of. A firmware calls it at boot, with the paint it will run
+/// into its bands:
+///
+/// ```
+/// use fulgurite::display::Painter;
+/// // Nine scopes fit; a tenth does not.
+/// let nest = |depth: usize| move |p: &mut dyn Painter| {
+///     for _ in 0..depth { p.push_clip([0.0, 0.0, 8.0, 8.0]); }
+///     for _ in 0..depth { p.pop_clip(); }
+/// };
+/// assert!(fulgurite_device::fits_streaming(nest(9)).is_ok());
+/// assert_eq!(fulgurite_device::fits_streaming(nest(10)).unwrap_err().depth, 10);
+/// ```
+///
+/// What it measures is that paint: a tree whose nesting grows with its
+/// state (a popup opened later) is measured by the paint that state
+/// produces.
+pub fn fits_streaming(paint: impl FnOnce(&mut dyn Painter)) -> Result<(), TooDeep> {
+    let mut d = Depth { now: 0, deepest: 0 };
+    paint(&mut d);
+    if d.deepest > STREAMING_CLIPS {
+        Err(TooDeep { depth: d.deepest, limit: STREAMING_CLIPS })
+    } else {
+        Ok(())
+    }
+}
+
+/// [`fits_streaming`]'s painter: draws nothing, counts clip scopes.
+struct Depth {
+    now: usize,
+    deepest: usize,
+}
+
+impl Painter for Depth {
+    fn rect(&mut self, _: Rect, _: Color) {}
+    fn text_run(&mut self, _: Rect, _: &str, _: f32, _: f32, _: u8, _: fulgurite::style::TextLook, _: Color) {}
+    fn rounded_rect(&mut self, _: Rect, _: Color, _: f32) {}
+    fn shadow(&mut self, _: Rect, _: f32, _: f32, _: Option<Point>, _: Color) {}
+    fn stroked_rect(&mut self, _: Rect, _: Color, _: f32, _: f32) {}
+    fn push_clip(&mut self, _: Rect) {
+        self.now += 1;
+        self.deepest = self.deepest.max(self.now);
+    }
+    fn pop_clip(&mut self) {
+        self.now = self.now.saturating_sub(1);
+    }
+    fn fills(&self) -> &[fulgurite::style::Fill] {
+        &[]
+    }
+    fn path(&mut self, _: &[PathEl], _: Affine, _: PathPaint) {}
+}
+
 /// **A band as a renderer of a display list** — behind `alloc`, because
 /// the core's `Renderer` names a list and the leaf tier has none
 /// (`docs/seams-decision.md` §6). For a device that does keep a list, and
@@ -836,7 +912,7 @@ impl<P: Pixel, T: TextPaint> fulgurite::display::Renderer for Band<'_, P, T> {
                 self.clear(page);
             }
             let list = scene.list;
-            for cmd in &list.cmds {
+            for (at, cmd) in list.cmds.iter().enumerate() {
                 // **A non-finite value draws nothing** (M98/T98.33, Q11),
                 // the canvas's and the GPU's rule. A clip is never refused;
                 // `ClipStack::push` opens it empty.
@@ -863,7 +939,9 @@ impl<P: Pixel, T: TextPaint> fulgurite::display::Renderer for Band<'_, P, T> {
                         self.run(*rect, list.str_of(*text), *size, *weight, *line_height, *look, *color)
                     }
                     Cmd::PushClip { rect } => self.clip.push(*rect),
-                    Cmd::PopClip => self.clip.pop(),
+                    // Exactly, from the list (M100/T100.10, R-o-critic-1):
+                    // the streaming `pop_clip` cannot, and keeps the limit.
+                    Cmd::PopClip => self.clip.pop_in(&list.cmds, at),
                     #[cfg(feature = "shadow")]
                     Cmd::Shadow { rect, color, radius, spread } => {
                         let reach = [rect[0] - spread, rect[1] - spread, rect[2] + spread, rect[3] + spread];
@@ -889,7 +967,7 @@ impl<P: Pixel, T: TextPaint> fulgurite::display::Renderer for Band<'_, P, T> {
                     #[cfg(fulgurite_shader)]
                     Cmd::Shader { rect, .. } => self.clip.push(*rect),
                     #[cfg(fulgurite_shader)]
-                    Cmd::ShaderEnd => self.clip.pop(),
+                    Cmd::ShaderEnd => self.clip.pop_in(&list.cmds, at),
                     // Everything else this build does not carry.
                     #[allow(unreachable_patterns)]
                     _ => self.uncarried += 1,

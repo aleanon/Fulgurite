@@ -481,6 +481,12 @@ required-features = ["agent", "session"]
 name = "reveal_axes"
 required-features = ["agent", "session"]
 
+# M100/T100.10: a closed deep clip scope, on the canvas's raster and its
+# text pass, the text drawn with the pinned face.
+[[test]]
+name = "deep_clip"
+required-features = ["fonts"]
+
 # M100/T100.9: every agent method that sends text, each line break, into a
 # single-line and a multi-line field, through a live session.
 [[test]]

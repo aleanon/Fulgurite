@@ -2630,3 +2630,44 @@ fn an_edge_far_past_the_surface_draws_as_one_just_past_it_on_the_gpu() {
     assert!(cases.len() >= 20, "setup: only {} cases", cases.len());
     assert!(wrong.is_empty(), "{wrong:#?}");
 }
+
+/// **A closed deep clip scope, on both backends** — M100/T100.10
+/// (R-o-critic-1). R9's nest (`outer` window clips, scope A, a closed
+/// scope B holding an 8x8 rect, then a 32x32 sibling inside A) at every
+/// `outer` from 0 to 16: the GPU's stack is exact (a `Vec`) and inked
+/// 1,088 at the base, where the canvas inked 64 past the slots; now both
+/// ink 1,088 everywhere, the same pixels.
+#[test]
+fn a_closed_deep_clip_scope_restores_its_parents_clip_on_both_backends() {
+    let Some(mut g) = gpu() else { return };
+    let ink = |px: &[u8]| px.chunks_exact(4).filter(|p| (p[0], p[1], p[2]) != (PAGE.0, PAGE.1, PAGE.2)).count();
+    let mut bad = Vec::new();
+    let mut row = Vec::new();
+    for outer in 0..=16usize {
+        let mut list = DisplayList::new();
+        for _ in 0..=outer {
+            list.push_clip([0.0, 0.0, W as f32, H as f32]);
+        }
+        list.push_clip([0.0, 0.0, 8.0, 8.0]);
+        list.rect([0.0, 0.0, 8.0, 8.0], Color(255, 0, 0, 255));
+        list.pop_clip();
+        list.rect([16.0, 16.0, 48.0, 48.0], Color(0, 0, 255, 255));
+        for _ in 0..=outer {
+            list.pop_clip();
+        }
+        g.clear(PAGE);
+        g.render_scene(Scene::whole(&list, W, H));
+        let gpu_px = g.read_rgba();
+        let mut c = canvas();
+        c.clear(PAGE);
+        <Canvas as fulgurite::Renderer>::render_scene(&mut c, fulgurite::Scene::whole(&list, W, H));
+        let (gi, ci) = (ink(&gpu_px), ink(&c.pixels));
+        let differ = gpu_px.chunks_exact(4).zip(c.pixels.chunks_exact(4)).filter(|(a, b)| a != b).count();
+        row.push(format!("{outer}:{gi}/{ci}/{differ}"));
+        if gi != 1088 || ci != 1088 || differ != 0 {
+            bad.push(format!("outer {outer}: GPU {gi} px, canvas {ci} px, {differ} differ (want 1088, 1088, 0)"));
+        }
+    }
+    println!("deep clip (GPU/canvas inked/pixels differing): {}", row.join(" "));
+    assert!(bad.is_empty(), "{}", bad.join("\n"));
+}

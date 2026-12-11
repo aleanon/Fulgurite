@@ -971,6 +971,9 @@ thumb:
     cargo clippy -p fulgurite-device --target thumbv7em-none-eabihf -- -D warnings
     cargo clippy -p fulgurite-device --target thumbv7em-none-eabihf --all-features -- -D warnings
     out=$(cargo test -q -p fulgurite-device --all-features --test parity 2>&1) || { echo "$out"; exit 1; }; echo "$out" | grep -q '^test result: ok. 15 passed' || { echo "$out"; echo "thumb: FAIL -- the device canvas's parity did not run its fifteen tests"; exit 1; }
+    # M100/T100.10: a closed deep clip scope on a band, the list path behind
+    # `alloc` (re-derived, exact) and the streaming path's boot refusal.
+    out=$(cargo test -q -p fulgurite-device --all-features --test deep_clip 2>&1) || { echo "$out"; exit 1; }; echo "$out" | grep -q '^test result: ok. 2 passed' || { echo "$out"; echo "thumb: FAIL -- the device canvas's deep-clip test did not run its two tests"; exit 1; }
     # The linked-firmware gates (.bss statics, .text ceiling and headline)
     # moved to `firmware`, in `test` (M43/T43.13). The flash ceiling
     # docs/results-embedded.md stated on 2026-09-05 went unchecked until

@@ -1926,6 +1926,37 @@ member with the cap it counts against (Q9).
   `TextInput`'s filters lifted (`paste`'s `printable` and `inserted`'s
   `line_breaks`): either one alone leaves the field dropping the break.
 
+- **T100.10, as built** (Q1 (a); `docs/results-costs-m100.md`, K100.10).
+  - **The walk alone fired K100.10** (6.6x per sibling at N = 1,000
+    against N = 10), so the shipped fix is the rule's written response in
+    a cheaper shape than it names: `ClipStack` keeps the fold from before
+    its latest folded push, which a closed sibling restores in one step,
+    and only two folded levels closed in a row walk the list. It holds
+    (0.82x). The kept fold costs 24 B in every `ClipStack`, the streaming
+    band's included (`just stack`'s band walk 3,712 -> 3,736 B), and
+    `firmware_partial` +40 B of `.text`; the streaming `pop` does not use
+    it, so its limit is Q1's as decided.
+  - **The boot refusal measures a paint, not a type**:
+    `fulgurite_device::fits_streaming(paint)` runs the paint once into a
+    painter that counts clip nesting, because a tree's clips are decided at
+    run time (`overflow: clip`, `Node::clips_children`, a widget's own
+    pushes), not by its table. A nesting that grows with state is measured
+    by the paint of that state; the rustdoc says so.
+  - **The red is `tests/deep_clip.rs`, not a `clip_test.rs` case**: the
+    text leg must draw with a face (the block stand-in is not shaped
+    through `prepare`, and a `prepare`-only injection left the first,
+    stand-in version green), which needs `fonts`, which `clip_test.rs`
+    does not require.
+  - **The members were listed by reading, not by an index scan**: the
+    three list paths, the streaming band, the GPU (`parity.rs`, exact,
+    1,088 at the base) and the contrast walk (exact; it now agrees with
+    the canvas at every depth). The journal's `ClipContext` is left out as
+    the plan says. A scan for every `ClipStack` field or local and every
+    clip-popped `Vec<Rect>` was not built; it is owed to M100b's index
+    work (T100.11's corpus) if a fifth holder appears.
+  - **The catalogue's deepest clip nesting is 1** (25 scopes in 486
+    commands, `deep_clip.rs`), so R9's S3 stands.
+
 ## Appendix — every finding, its task and its status
 
 <!-- ledger:start -->

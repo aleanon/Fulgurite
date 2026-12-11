@@ -263,13 +263,16 @@ impl TextState {
             }
             match c {
                 Cmd::PushClip { rect } => clip.push(*rect),
-                Cmd::PopClip => clip.pop(),
+                // Exactly, as the raster loop closes it (M100/T100.10,
+                // R-o-critic-1): a fold left stale culled a sibling's run
+                // here before the raster loop could draw it.
+                Cmd::PopClip => clip.pop_in(&list.cmds, i),
                 // The same scope the raster loop gives a bracket (M83/T83.3),
                 // so a fallback's runs are culled as they will be drawn.
                 #[cfg(fulgurite_shader)]
                 Cmd::Shader { rect, .. } => clip.push(*rect),
                 #[cfg(fulgurite_shader)]
-                Cmd::ShaderEnd => clip.pop(),
+                Cmd::ShaderEnd => clip.pop_in(&list.cmds, i),
                 Cmd::Text { rect, text, size, weight, line_height, look, .. } => {
                     // Culled on the bare rect, as the raster loop culls it:
                     // a run is drawn clipped to its rect (M91, R-close-2).
@@ -1761,8 +1764,11 @@ impl Surface<'_> {
                     // later command paint outside this strip's rows.
                     // `ClipStack::pop` keeps the floor itself — slot 0
                     // is the band, never popped — and closes a scope
-                    // folded past the eighth before a slotted one.
-                    clip.pop();
+                    // folded past the eighth before a slotted one;
+                    // `pop_in` re-derives the fold from the scopes still
+                    // open, so a sibling of a closed deep scope is not
+                    // clipped to it (M100/T100.10, R-o-critic-1).
+                    clip.pop_in(&list.cmds, index);
                 }
                 // **A shader bracket is a clip here** (M83/T83.3,
                 // `docs/plan-gpu-extension.md`): the canvas runs no shader,
@@ -1772,7 +1778,7 @@ impl Surface<'_> {
                 #[cfg(fulgurite_shader)]
                 Cmd::Shader { rect, .. } => clip.push(*rect),
                 #[cfg(fulgurite_shader)]
-                Cmd::ShaderEnd => clip.pop(),
+                Cmd::ShaderEnd => clip.pop_in(&list.cmds, index),
             }
         }
     }

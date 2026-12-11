@@ -220,13 +220,6 @@ pub fn segment_cov<M: Math>(px: f32, py: f32, a: crate::desc::Point, b: crate::d
     crate::num::clamp(hw + 0.5 - d, 0.0, 1.0)
 }
 
-/// Slots in a rasteriser's clip stack: the damage band, plus eight scopes
-/// from the list. One more slot past them holds every deeper scope,
-/// intersected ([`ClipStack::push`]).
-///
-/// Slot 0 is the band and is never one of the eight. A `Repeat` inside a
-/// `Popup` inside a `Card` is three; the deepest tree in this repository
-/// reaches four.
 /// **A clip with a non-finite edge is an empty one** — M98/T98.33
 /// (R-m-shell-3, Q11). Every raster pushes its clips through this
 /// ([`ClipStack::push`], and the GPU's own stack), and
@@ -268,6 +261,16 @@ pub fn near(shape: Rect, bounds: Rect, reach: f32) -> Rect {
 /// clamps it.
 pub const NEAR: f32 = 1024.0;
 
+/// Slots in a rasteriser's clip stack: the damage band, plus eight scopes
+/// from the list. One more slot past them holds every deeper scope,
+/// intersected ([`ClipStack::push`]).
+///
+/// Slot 0 is the band and is never one of the eight. A `Repeat` inside a
+/// `Popup` inside a `Card` is three; the widget catalogue painted whole
+/// nests one (`fulgurite-shell/tests/deep_clip.rs` prints it). Nine
+/// scopes from a list are exact on every path; past them a list-driven
+/// pass stays exact ([`ClipStack::pop_in`]) and a streaming painter does
+/// not (M100/T100.10: `fulgurite_device::STREAMING_CLIPS`).
 pub const MAX_CLIPS: usize = 9;
 
 /// The open clip scopes of a raster pass, at a fixed depth.
@@ -276,9 +279,17 @@ pub const MAX_CLIPS: usize = 9;
 /// Past [`MAX_CLIPS`] scopes are not refused and not dropped: they are
 /// folded into one more slot as their intersection, and counted, so a
 /// pop closes a folded scope before a slotted one and the stack stays
-/// balanced. A folded scope is not restored when one of them closes; it
-/// stays the intersection until all of them have. That is the
-/// conservative direction: it draws less, never more.
+/// balanced.
+///
+/// **A fold is not restored by [`ClipStack::pop`]**: closing one folded
+/// scope while another stays open leaves the intersection of all of them,
+/// so what is drawn after it, a sibling of the closed scope, is clipped to
+/// the closed scope's rect too. That hides ink, a sibling drawing nothing
+/// (M100/T100.10, R-o-critic-1: 64 px of 1,088 at ten scopes deep). A
+/// pass that holds its display list closes a scope with
+/// [`ClipStack::pop_in`], which re-derives the fold from the scopes still
+/// open and is exact; a streaming painter has no list and keeps this
+/// limit, which `fulgurite_device::fits_streaming` refuses at boot.
 #[derive(Clone, Copy, Debug)]
 pub struct ClipStack {
     /// Slots `0..n`, then, while `deep > 0`, the intersection of the
@@ -289,6 +300,12 @@ pub struct ClipStack {
     n: usize,
     /// Scopes open past the slots, all folded into `stack[MAX_CLIPS]`.
     deep: usize,
+    /// The fold before the latest folded push, and the `deep` it was
+    /// taken at (M100/T100.10, K100.10): [`ClipStack::pop_in`] restores it
+    /// when that scope closes, so a run of closed sibling scopes costs one
+    /// step each and not a walk past every earlier sibling.
+    below: Rect,
+    below_deep: usize,
 }
 
 impl ClipStack {
@@ -297,7 +314,7 @@ impl ClipStack {
     pub fn new(outer: Rect) -> ClipStack {
         let mut stack = [[0.0; 4]; MAX_CLIPS + 1];
         stack[0] = outer;
-        ClipStack { stack, n: 1, deep: 0 }
+        ClipStack { stack, n: 1, deep: 0, below: [0.0; 4], below_deep: 0 }
     }
 
     /// Open a scope. **A clip with a non-finite edge admits nothing**
@@ -315,6 +332,8 @@ impl ClipStack {
             self.deep = 1;
         } else {
             let d = self.stack[MAX_CLIPS];
+            self.below = d;
+            self.below_deep = self.deep;
             self.stack[MAX_CLIPS] = [d[0].max(rect[0]), d[1].max(rect[1]), d[2].min(rect[2]), d[3].min(rect[3])];
             self.deep += 1;
         }
@@ -336,6 +355,30 @@ impl ClipStack {
         &self.stack[..self.n + usize::from(self.deep > 0)]
     }
 
+    /// **Closes the innermost scope exactly** — M100/T100.10
+    /// (R-o-critic-1, Q1 (a)): [`ClipStack::pop`], and when it closed a
+    /// folded scope with others still folded, the fold re-derived as the
+    /// intersection of the scopes still open past the slots. `cmds` is
+    /// the pass's list and `at` the index of the closing command; the
+    /// open scopes are found by walking back from it, a closed scope's
+    /// commands skipped by their balance, unless the closed scope is the
+    /// latest folded push, whose fold before it is kept: so N closed
+    /// sibling scopes cost N steps, and only closing two folded levels in
+    /// a row walks (K100.10, `docs/results-costs-m100.md`). Allocates
+    /// nothing.
+    ///
+    /// A list-driven pass (the canvas raster and its text pass, a band
+    /// rendering a list) calls this; a streaming painter cannot.
+    #[inline]
+    pub fn pop_in(&mut self, cmds: &[crate::display::Cmd], at: usize) {
+        let refold = self.deep > 1;
+        self.pop();
+        if refold {
+            self.stack[MAX_CLIPS] =
+                if self.deep == self.below_deep { self.below } else { open_fold(cmds, at, self.deep) };
+        }
+    }
+
     /// This stack with `rect` as one more scope, by value: a text run's
     /// own rect. Never refused for depth: the extra slot is the copy's,
     /// so a run nine clips deep is still held to its rect.
@@ -347,6 +390,39 @@ impl ClipStack {
         stack[s.len()] = rect;
         RunClip { stack, n: s.len() + 1 }
     }
+}
+
+/// The intersection of the innermost `need` scopes open at `cmds[at]`
+/// ([`ClipStack::pop_in`]).
+fn open_fold(cmds: &[crate::display::Cmd], at: usize, need: usize) -> Rect {
+    use crate::display::Cmd;
+    let mut fold = [f32::NEG_INFINITY, f32::NEG_INFINITY, f32::INFINITY, f32::INFINITY];
+    // The scope `cmds[at]` closes is the first open one met: count it closed.
+    let (mut closed, mut left) = (1usize, need);
+    for c in cmds[..at.min(cmds.len())].iter().rev() {
+        let open = match c {
+            Cmd::PushClip { rect } => Some(*rect),
+            #[cfg(feature = "shader")]
+            Cmd::Shader { rect, .. } => Some(*rect),
+            Cmd::PopClip => None,
+            #[cfg(feature = "shader")]
+            Cmd::ShaderEnd => None,
+            _ => continue,
+        };
+        match open {
+            None => closed += 1,
+            Some(_) if closed > 0 => closed -= 1,
+            Some(r) => {
+                let r = finite_clip(r);
+                fold = [fold[0].max(r[0]), fold[1].max(r[1]), fold[2].min(r[2]), fold[3].min(r[3])];
+                left -= 1;
+                if left == 0 {
+                    break;
+                }
+            }
+        }
+    }
+    fold
 }
 
 /// [`ClipStack::with`]'s answer: the stack and one run's rect.
@@ -448,5 +524,63 @@ mod tests {
         assert_eq!(clipped([0.0, 0.0, 10.0, 10.0], &[[2.0, 3.0, 5.0, 20.0]]), Some([2.0, 3.0, 5.0, 10.0]));
         assert_eq!(clipped([f32::NAN, 0.0, 10.0, 10.0], &[[2.0, 3.0, 5.0, 20.0]]), None);
         assert_eq!(clipped([0.0, 0.0, 1.0, 1.0], &[[2.0, 3.0, 5.0, 20.0]]), None);
+    }
+
+    /// **`pop_in` is exact on any nest** — M100/T100.10 (R-o-critic-1):
+    /// 2,000 seeded sequences of up to 400 pushes and pops, up to 24
+    /// deep, each with the list it would be on. After every command the
+    /// stack's slice admits what the open scopes' exact intersection
+    /// admits, compared on that intersection. Both of `pop_in`'s answers
+    /// run: the kept fold (a closed sibling) and the walk (two folded
+    /// levels closed in a row), and each is counted and must be reached.
+    #[cfg(feature = "alloc")]
+    #[test]
+    fn pop_in_matches_the_open_scopes_exact_intersection() {
+        use crate::display::Cmd;
+        let outer = [0.0, 0.0, 1000.0, 1000.0];
+        let meet = |a: Rect, b: Rect| [a[0].max(b[0]), a[1].max(b[1]), a[2].min(b[2]), a[3].min(b[3])];
+        let mut seed = 0x9e37_79b9_7f4a_7c15u64;
+        let mut next = move || {
+            seed ^= seed << 13;
+            seed ^= seed >> 7;
+            seed ^= seed << 17;
+            seed
+        };
+        let (mut kept, mut walked, mut checks) = (0usize, 0usize, 0usize);
+        for _ in 0..2000 {
+            let mut cmds: alloc::vec::Vec<Cmd> = alloc::vec::Vec::new();
+            let mut open: alloc::vec::Vec<Rect> = alloc::vec::Vec::new();
+            let mut st = ClipStack::new(outer);
+            for _ in 0..400 {
+                let r = next();
+                if open.len() < 24 && (open.is_empty() || r % 100 < 52) {
+                    let x = (r >> 8) as f32 % 400.0;
+                    let y = (r >> 20) as f32 % 400.0;
+                    let rect = [x, y, x + 200.0 + (r >> 32) as f32 % 500.0, y + 200.0 + (r >> 44) as f32 % 500.0];
+                    cmds.push(Cmd::PushClip { rect });
+                    open.push(rect);
+                    st.push(rect);
+                } else {
+                    cmds.push(Cmd::PopClip);
+                    open.pop();
+                    let before = (st.deep, st.below_deep);
+                    st.pop_in(&cmds, cmds.len() - 1);
+                    if before.0 > 1 {
+                        if st.deep == before.1 {
+                            kept += 1;
+                        } else {
+                            walked += 1;
+                        }
+                    }
+                }
+                let exact = open.iter().fold(outer, |a, &b| meet(a, b));
+                let have = st.as_slice().iter().fold([f32::NEG_INFINITY, f32::NEG_INFINITY, f32::INFINITY, f32::INFINITY], |a, &b| meet(a, b));
+                let empty = |r: Rect| r[0] >= r[2] || r[1] >= r[3];
+                assert!(have == exact || (empty(have) && empty(exact)), "after {:?}: stack admits {have:?}, the open scopes {exact:?}", cmds.last());
+                checks += 1;
+            }
+        }
+        std::println!("pop_in: {checks} checks, {kept} folded pops restored from the kept fold, {walked} walked");
+        assert!(kept > 100 && walked > 100, "setup: kept {kept}, walked {walked}: a branch was not reached");
     }
 }
