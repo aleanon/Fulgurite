@@ -471,7 +471,7 @@ pub struct Gpu {
     /// instead of re-uploading every image each frame.
     image_gave_up: bool,
     /// The largest side of any image the draw in progress asked the image
-    /// atlas for ([`Gpu::settle_image_atlas`], M95/T95.27).
+    /// atlas for ([`Gpu::settle_atlases`], M95/T95.27; M100/T100.25).
     image_side_seen: u32,
     /// Quiet draws in a row ([`IMAGE_QUIET`]), and the largest side any of
     /// them asked for.
@@ -2016,37 +2016,36 @@ impl Gpu {
         self.reset_images();
     }
 
-    /// **Give back an image atlas larger than the draws need** — M95/T95.27
-    /// (R-i-close-18): the last draw's largest image is tallied against the
-    /// atlas's edge, and after [`IMAGE_QUIET`] draws in a row that fit a
-    /// smaller one the atlas is remade at the edge their largest image
-    /// needs. One that needs the current edge ends the quiet period; an
-    /// atlas at [`IMAGE_ATLAS`] or below, or none yet, has nothing to give.
-    fn settle_image_atlas(&mut self) {
-        // take: a `u32` read and reset; it owns no buffer
-        let side = std::mem::take(&mut self.image_side_seen);
+    /// **Give back an atlas larger than the screen needs** — every atlas,
+    /// judged by one rule on the last draw (M100/T100.25, R-o-gpu-4):
+    /// **only a draw that covered the whole surface is evidence** (`whole`),
+    /// since a partial draw touches what its regions show and leaves the
+    /// rest of the screen holding what it drew. The image atlas
+    /// ([`IMAGE_QUIET`], M95/T95.27, R-i-close-18) tallies that draw's
+    /// largest image (`side`) against its edge; the glyph and path atlases
+    /// ([`MASK_QUIET`], M98/T98.26, R-m-gpu-2) the texels it used. After
+    /// the quiet run each is remade at the edge the largest of those draws
+    /// needs. An atlas at its floor has nothing to give and costs no walk.
+    /// Until T100.25 the image atlas was judged on every draw, so a caret
+    /// blinking beside a large photo shrank the atlas after 120 blinks and
+    /// regrew and re-uploaded it on the next draw that reached the photo:
+    /// one 9.2 MB upload a round (`tests/atlas_shrink.rs`).
+    fn settle_atlases(&mut self, whole: bool, side: u32) {
+        if !whole {
+            return;
+        }
         let edge = self.image_atlas.size();
         if edge <= IMAGE_ATLAS || image_edge(side, self.max_atlas) >= edge {
             self.image_quiet = (0, 0);
-            return;
-        }
-        let (n, widest) = self.image_quiet;
-        self.image_quiet = (n + 1, widest.max(side));
-        if self.image_quiet.0 >= IMAGE_QUIET {
-            let to = image_edge(self.image_quiet.1, self.max_atlas);
-            self.image_quiet = (0, 0);
-            self.make_image_atlas(to);
-            self.atlas_stats.image_shrinks += 1;
-        }
-    }
-
-    /// **Give back a glyph or path atlas larger than the screen needs** —
-    /// M98/T98.26 (R-m-gpu-2): [`MASK_QUIET`]'s rule, judged on the last
-    /// draw if it covered the whole surface. An atlas at its floor has
-    /// nothing to give and costs no walk.
-    fn settle_mask_atlases(&mut self) {
-        if !std::mem::take(&mut self.drew_whole) {
-            return;
+        } else {
+            let (n, widest) = self.image_quiet;
+            self.image_quiet = (n + 1, widest.max(side));
+            if self.image_quiet.0 >= IMAGE_QUIET {
+                let to = image_edge(self.image_quiet.1, self.max_atlas);
+                self.image_quiet = (0, 0);
+                self.make_image_atlas(to);
+                self.atlas_stats.image_shrinks += 1;
+            }
         }
         let (start, max) = (self.glyph_start, self.max_atlas);
         if let Some(to) = quiet_edge(&self.glyph_atlas, start, max, &mut self.glyph_quiet) {
@@ -2282,12 +2281,12 @@ impl Gpu {
         // The last frame's commands before this one's uploads (`pending`).
         self.flush();
         self.runs.begin_frame();
-        // The last draw's images decide whether the image atlas is kept at
-        // its edge (M95/T95.27): settled before this draw asks for any.
-        self.settle_image_atlas();
-        // And the last whole-surface draw's glyphs and tiles whether the
-        // mask atlases are (M98/T98.26); then this draw's own count.
-        self.settle_mask_atlases();
+        // The last draw, if it covered the whole surface, decides whether
+        // each atlas is kept at its edge (M100/T100.25): settled before
+        // this draw asks for anything; then this draw's own count.
+        // take: a `bool` and a `u32` read and reset; neither owns a buffer
+        let (whole, side) = (std::mem::take(&mut self.drew_whole), std::mem::take(&mut self.image_side_seen));
+        self.settle_atlases(whole, side);
         self.glyph_atlas.begin_draw();
         self.path_atlas.begin_draw();
         let (sw, sh) = self.size;

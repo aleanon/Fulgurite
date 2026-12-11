@@ -2122,6 +2122,20 @@ member with the cap it counts against (Q9).
     (`write_covered`), behind `write_texture` and T100.23's
     `write_sub_texture`.
 
+- **T100.25, as built.**
+  - **One settle function** (`settle_atlases(whole, side)`) for the image,
+    glyph and path atlases, with the whole-surface condition at its head,
+    as the siblings line asked. The gate destructures `AtlasStats` without
+    `..`.
+  - **The red reads 5 uploads and 46,200,000 B after the first**, not the
+    plan's 6 and 55,440,000 B: the gate counts from the first whole draw,
+    so the first upload is in its baseline. That is the same six uploads.
+  - **K100.25's arm times the frame with the device waited for, not GPU
+    timestamps.** The cost the finding names is an atlas rebuild and a
+    re-upload, which a timestamp query over the passes would not see
+    (`docs/results-costs-m100.md`, K100.25). It holds: partial-row uploads
+    5 to 0, every median inside the spreads.
+
 ## Appendix — every finding, its task and its status
 
 <!-- ledger:start -->

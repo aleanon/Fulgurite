@@ -379,7 +379,7 @@ back, paid for with one re-upload; a slideshow of large images never
 shrinks, since every draw needs the edge.
 
 **Verdict: fixed, no kill rule fired.** Built as written above
-(`IMAGE_QUIET` = 120 draws, `Gpu::settle_image_atlas` at the head of each
+(`IMAGE_QUIET` = 120 draws, `Gpu::settle_atlases` (then settle_image_atlas) at the head of each
 draw, `AtlasStats::image_shrinks`). On llvmpipe (Vulkan):
 
 | | image atlas | shrinks | uploads |

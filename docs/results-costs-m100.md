@@ -190,3 +190,38 @@ inside control 2's. **K4:** `just firmware-delta ebf48710` +0 `.text` and
 +0 `.rodata` on all seven firmwares (`firmware_interactive` 36,828 B,
 bound 550): the device's code is unchanged and the core's change is the
 `TextPaint::coverage` rustdoc.
+
+## K100.25 — every atlas judged on whole-surface draws (R-o-gpu-4)
+
+**The cost.** The image atlas's settle now returns before its quiet
+tally on a partial draw (one `settle_atlases(whole, side)` for all
+three atlases). That is less work a partial draw, never more.
+
+**Arm.** `cargo run --release -p fulgurite-wgpu --example gpu_costs images`
+(committed first, `88068d21`), `GPU_COSTS_RUNS=1` so builds interleave:
+600², 1100² and 2100² images on a 1920×1080 renderer, 21 whole draws, then
+five rounds of 121 partial draws away from the image and one that reaches
+it. Uploads and bytes are exact counts. The time is the frame's wall time
+with the device waited for (ms, median of the row's frames), **not GPU
+timestamps as the plan wrote** (a timestamp query would time the passes,
+and the cost R-o-gpu-4 names is the atlas rebuild and upload, which a
+wait includes). Base `88068d21`; control the base with a never-taken
+panic at the head of `settle_image_atlas`; eight invocations a side,
+interleaved; min / median / max; RTX 4070, Vulkan.
+
+| row | base | control | fix | verdict |
+|---|---|---|---|---|
+| 600² whole | 0.0734 / 0.0738 / 0.0797, 0 up | 0.0733 / 0.0738 / 0.0775, 0 up | 0.0735 / **0.0741** / 0.0745, 0 up | inside |
+| 600² partial | 0.0321 / 0.0325 / 0.0429, 0 up | 0.0320 / 0.0325 / 0.0339, 0 up | 0.0321 / **0.0325** / 0.0329, 0 up | inside |
+| 1100² whole | 0.0733 / 0.0739 / 0.0742, 0 up | 0.0736 / 0.0741 / 0.0750, 0 up | 0.0733 / **0.0735** / 0.0944, 0 up | inside |
+| 1100² partial | 0.0321 / 0.0329 / 0.0370, **5 up** | 0.0322 / 0.0328 / 0.0344, 5 up | 0.0322 / **0.0325** / 0.0506, **0 up** | inside |
+| 2100² whole | 0.0746 / 0.0754 / 0.0770, 0 up | 0.0750 / 0.0753 / 0.0756, 0 up | 0.0746 / **0.0751** / 0.0757, 0 up | inside |
+| 2100² partial | 0.0323 / 0.0327 / 0.0387, **5 up** | 0.0323 / 0.0326 / 0.0516, 5 up | 0.0321 / **0.0325** / 0.0327, **0 up** | inside |
+
+Bytes: the base's partial rows uploaded 24,200,000 B (1100²) and
+88,200,000 B (2100²) a run, the fix's 0; every whole row 0 on both.
+
+**Verdict: holds.** Uploads and bytes are unchanged on the whole rows
+(exact) and lower on the partial rows (5 to 0); every fix median is
+inside the larger spread. The shrink-and-regrow a round does not show in
+the median frame time, since it is one frame in 122.

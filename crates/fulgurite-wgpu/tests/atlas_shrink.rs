@@ -19,11 +19,14 @@
 //! - the thrash: big and small frames alternating at two periods, one
 //!   shorter than the quiet window and one longer; at most one shrink per
 //!   quiet window's worth of frames, printed.
+//! - partial draws (M98/T98.26, and every atlas since M100/T100.25): a
+//!   draw over a corner is no evidence about what the rest of the screen
+//!   shows, so no atlas shrinks on one, the image atlas included.
 //!
 //! Skips without an adapter under a plain `cargo test`; `just gpu` sets
 //! FULGURITE_REQUIRE_GPU=1, under which a missing adapter fails.
 
-use fulgurite::display::{Color, DisplayList, PathEl, PathPaint, Renderer, Scene, AFFINE_IDENTITY};
+use fulgurite::display::{Color, DisplayList, ImageId, PathEl, PathPaint, Renderer, Scene, AFFINE_IDENTITY};
 use fulgurite::Point;
 use fulgurite_shell::text::FontStack;
 use fulgurite_wgpu::{AtlasStats, Gpu, GLYPH_ATLAS};
@@ -221,4 +224,91 @@ fn partial_draws_over_a_corner_do_not_shrink_what_the_screen_shows() {
         (0, 0, 0),
         "the whole page regrew or refilled after partial draws"
     );
+}
+
+/// One 2,100 × 1,100 picture, whatever id is asked.
+struct Photo(Vec<u8>);
+impl fulgurite::ImageSource for Photo {
+    fn image(&self, _: ImageId, _: u32) -> Option<(u32, u32, &[u8])> {
+        Some((2100, 1100, &self.0))
+    }
+}
+
+/// **Partial draws are not evidence, for any atlas** — M100/T100.25
+/// (R-o-gpu-4; R9's image-quiet probe). The big page with a 2,100 × 1,100
+/// image drawn whole, then five rounds of 121 draws damaged over a corner
+/// away from the image and one that reaches it. The image is on screen
+/// throughout, so no atlas shrinks and nothing is uploaded after the
+/// first. At the base the image atlas was judged on every draw: each round
+/// was one shrink, one growth and one re-upload of the image (shrinks 5,
+/// growths 5, uploads 6, 55,440,000 B uploaded). **Every counter is
+/// named** (`AtlasStats` destructured without `..`), so an atlas added
+/// with its own shrink counter fails to compile here until it is held too.
+/// Injection: the image atlas's early return on a partial draw removed,
+/// red by name: one shrink a round.
+#[test]
+fn partial_draws_shrink_no_atlas_the_screen_shows() {
+    let Some(mut g) = gpu() else { return };
+    with_font(&mut g);
+    g.set_images(Box::new(Photo(vec![90u8; 2100 * 1100 * 4])));
+    let mut page = big();
+    page.image([0.0, 0.0, 1000.0, 524.0], ImageId(1), Color(255, 255, 255, 255), 0);
+    let full = [0.0, 0.0, W as f32, H as f32];
+    let white = Some(Color(255, 255, 255, 255));
+    g.draw_regions(&page, &[full], white);
+    let a = g.atlas_stats();
+    for _ in 0..5 {
+        for _ in 0..121 {
+            g.draw_regions(&page, &[[3795.0, 2115.0, 3815.0, 2145.0]], white);
+        }
+        g.draw_regions(&page, &[[0.0, 0.0, 20.0, 20.0]], white);
+    }
+    g.draw_regions(&page, &[full], white);
+    let b = g.atlas_stats();
+    let AtlasStats {
+        resets,
+        growths,
+        give_ups,
+        glyph_size,
+        glyph_shrinks,
+        path_shrinks,
+        image_size,
+        image_shrinks,
+        path_masks,
+        path_texels: _,
+        image_uploads,
+        image_upload_bytes,
+        path_resets,
+        path_size,
+        glyph_rasters,
+        runs_placed: _,
+        run_bytes: _,
+    } = b;
+    println!(
+        "whole: image atlas {}², {} uploads; after 5 rounds of 121 corner draws and one on the image, and the page \
+         whole again: shrinks glyph {} path {} image {} (bound 0 each), growths {} (bound 0), uploads {} and {} B (bound 0), \
+         image atlas {image_size}²",
+        a.image_size,
+        a.image_uploads,
+        glyph_shrinks - a.glyph_shrinks,
+        path_shrinks - a.path_shrinks,
+        image_shrinks - a.image_shrinks,
+        growths - a.growths,
+        image_uploads - a.image_uploads,
+        image_upload_bytes - a.image_upload_bytes
+    );
+    assert!(a.image_size > 1024 && a.image_uploads == 1, "setup: the image grew no atlas or was not uploaded once: {a:?}");
+    assert_eq!(
+        (glyph_shrinks - a.glyph_shrinks, path_shrinks - a.path_shrinks, image_shrinks - a.image_shrinks),
+        (0, 0, 0),
+        "partial draws shrank an atlas the screen needs (glyph, path, image)"
+    );
+    assert_eq!(
+        (image_uploads - a.image_uploads, image_upload_bytes - a.image_upload_bytes),
+        (0, 0),
+        "the image was uploaded again after partial draws"
+    );
+    assert_eq!((growths, resets, path_resets, give_ups), (a.growths, a.resets, a.path_resets, a.give_ups), "an atlas grew, reset or gave up");
+    assert_eq!((glyph_size, path_size, image_size), (a.glyph_size, a.path_size, a.image_size), "an atlas's edge moved");
+    assert_eq!((glyph_rasters, path_masks), (a.glyph_rasters, a.path_masks), "the whole page rasterised again");
 }
