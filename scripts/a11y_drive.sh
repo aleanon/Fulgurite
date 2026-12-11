@@ -13,7 +13,11 @@
 #                                    there;
 #   showcase --features agent        a `Program` application, the front
 #                                    door since M32 -- on the bus since
-#                                    T54.2 (it was absent: R15-F1);
+#                                    T54.2 (it was absent: R15-F1); and
+#                                    its AT-SPI actions are input
+#                                    (M100/T100.35, `--input`): timed,
+#                                    and a focus that changes nothing
+#                                    presents nothing;
 #   two-windows --features a11y      two windows of one process (M89/T89.3):
 #                                    a frame each, each with its buttons.
 #
@@ -51,7 +55,7 @@ cargo build --release -q -p showcase --features agent
 entry=$(target/release/showcase --entries | awk -F'\t' '$1 == "Button" && !f {print NR - 1; f = 1}')
 [ -n "$entry" ] || { echo "a11y-drive: FAIL -- no Button entry in the showcase catalogue" >&2; exit 1; }
 $LAUNCH --leg showcase --exe target/release/showcase --arg "$entry" \
-    -- python3 scripts/a11y_drive.py {port} --expect present --button Primary --act Primary
+    -- python3 scripts/a11y_drive.py {port} --expect present --button Primary --input Primary --act Primary
 
 # M89/T89.3 gate 6: two windows of one process, each with its own adapter
 # -- a frame per window on the bus, each with its own window's buttons.

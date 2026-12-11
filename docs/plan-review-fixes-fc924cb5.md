@@ -2305,6 +2305,26 @@ member with the cap it counts against (Q9).
   - `app.reloads` gains `installs_refused`; `shaders_refused` is the last
     swap's alone.
 
+- **T100.35, as built.**
+  - **`Session::a11y_action` still answers "queued or ran"**, not "changed
+    anything". The plan had it answer whether anything changed, so a no-op
+    presents nothing; but a main-table action is queued (`Host::action`)
+    and runs in the next pump, so whether it changed anything is known only
+    after that frame. With the arm asking the window's own frame
+    (`ask_input_redraw`), the frame's damage decides the present
+    (`pacing::present_needed`), which is the claim: the second focus on the
+    focused `Primary` read (presented, skipped) 1, 1 at the base and 0, 3
+    after.
+  - **The live leg waits on the input's own frame**, the first journal
+    frame since the action that reports an input latency, under a hang
+    ceiling. A wait on "one more redraw of either kind" could stop on an
+    unrelated skipped frame (each `app.perf` poll is one) before the
+    action's; the latency also proves which frame it was.
+  - The scan is `redraw_reasons` (a new module under `src/scans/`, held to
+    the corpus's call role: six spellings classified, `call.macro_tokens`
+    named cannot-see as every call scan does). Six existing platform
+    redraws gained a `// redraw:` reason.
+
 ## Appendix — every finding, its task and its status
 
 <!-- ledger:start -->

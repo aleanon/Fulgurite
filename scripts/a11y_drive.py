@@ -26,6 +26,10 @@ on the bus for the pid (`app.windows`), each frame's push-button count
 equal to its own window's agent `Button` count (the agent's `"window"`
 member), and none of them zero -- each window has its own adapter.
 
+`--input NAME` (M100/T100.35): two AT-SPI focuses on the push button
+NAME, the second of which must present nothing, then its press, which
+`app.perf` must time as input (`at_input`).
+
 Exit 77, with the reason, when there is no AT-SPI to walk: no `gi`
 bindings, or a desktop with no applications on it.
 """
@@ -109,6 +113,8 @@ def main() -> int:
                                     "window, each with its own buttons (M89/T89.3)")
     ap.add_argument("--act", help="perform the named push button's AT-SPI action, and require the "
                                    "application's tree to change (M54/T54.4)")
+    ap.add_argument("--input", help="the named push button: two AT-SPI focuses, the second presenting "
+                                     "nothing, and a press timed as input (M100/T100.35)")
     a = ap.parse_args()
     pid = int(os.environ.get("FULGURITE_LIVE_PID", "0"))
     if pid == 0:
@@ -168,6 +174,8 @@ def main() -> int:
         if a.button not in buttons:
             fail(f"no push button named {a.button!r} among {buttons}")
         print(f"a11y-drive: push button {a.button!r} found")
+    if a.input:
+        at_input(found[2], a.input, a.port, a.timeout)
     if a.act:
         act(found[2], a.act, a.port)
     return 0
@@ -209,6 +217,67 @@ def per_window(a, pid: int) -> int:
         fail(f"per-frame push buttons {frames} do not match the agent's per-window counts {want}")
     print("a11y-drive: every window is on the bus as its own frame, with its own buttons")
     return 0
+
+
+def push_button(app, name: str):
+    stack = [app]
+    while stack:
+        o = stack.pop()
+        try:
+            if o.get_role_name() == "push button" and o.get_name() == name:
+                return o
+            stack.extend(o.get_child_at_index(i) for i in range(o.get_child_count()))
+        except Exception:
+            continue
+    fail(f"no push button named {name!r}")
+
+
+def redraws(port: int) -> tuple[int, int]:
+    p = rpc(port, "app.presents")
+    return p["presents"], p["skipped"]
+
+
+def at_input(app, name: str, port: int, timeout: float) -> None:
+    """M100/T100.35 (R-o-platform-4): **an assistive technology's action is
+    input.** Two AT-SPI focuses (`Component.GrabFocus`, accesskit's
+    `Focus`) on the named button, then its press. Each must be timed as
+    input: the frame that shows it reports an input latency (`app.perf`
+    since the frame before the action), which is also how the drive knows
+    that frame was drawn -- waited for under a hang ceiling, never a sleep.
+    And the second focus changes nothing, so its frame presents nothing
+    (`app.presents`' `presents` unmoved), as a window's own frame does
+    since M53/T53.4. Each step's counts are printed."""
+    target = push_button(app, name)
+    comp = target.get_component_iface()
+    if comp is None:
+        fail(f"--input: {name!r} has no Component interface to focus through")
+
+    def timed(what: str, act) -> tuple[list, tuple[int, int]]:
+        f0 = rpc(port, "app.perf")["frame"]
+        before = redraws(port)
+        ok = act()
+        deadline = time.monotonic() + timeout
+        lat: list = []
+        while not lat and time.monotonic() < deadline:
+            time.sleep(0.05)
+            lat = rpc(port, "app.perf", {"since": f0})["since"]["input_latency_ns"]
+        after = redraws(port)
+        print(f"a11y-drive: AT-SPI {what} on {name!r} (answered {ok}): input latencies since frame {f0}: "
+              f"{lat} ns; (presented, skipped) {after[0] - before[0]}, {after[1] - before[1]}")
+        if not lat:
+            fail(f"--input: the AT-SPI {what} on {name!r} was never timed as input "
+                 f"(no frame since {f0} reports a latency in {timeout} s)")
+        return lat, (after[0] - before[0], after[1] - before[1])
+
+    timed("focus 1", comp.grab_focus)
+    _, second = timed("focus 2", comp.grab_focus)
+    if second[0] != 0:
+        fail(f"--input: a second AT-SPI focus on the focused {name!r} presented {second[0]} frame(s); "
+             "a routed action that changes nothing presents nothing")
+    before = values(port)
+    timed("press", lambda: target.get_action_iface().do_action(0))
+    if values(port) == before:
+        fail(f"--input: the AT-SPI press on {name!r} changed nothing -- the setup did not land")
 
 
 def values(port: int) -> list[str]:

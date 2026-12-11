@@ -1691,7 +1691,11 @@ is skipped outright under a strategy that can skip — no place, paint or
 `finish`, damage `None` — with the shadow oracle judging skipped frames
 too. An unmarked write to the tree, which paint used to hide, now paints
 nothing at all. A window's own redraw with no damage presents nothing
-(T53.4); a redraw the platform asked for always presents. Figures: `docs/results-damage-precision.md` T53.2 and
+(T53.4); a redraw the platform asked for always presents. **An assistive
+technology's action is input** (M100/T100.35): its frame is the window's
+own and is timed for `app.perf`, and every other `request_redraw` in the
+window crate names the platform request it answers (`just scans`,
+`redraw_reasons`). Figures: `docs/results-damage-precision.md` T53.2 and
 T53.3.
 **DECIDED 2026-11-18 (M92/T92.30 and T92.34, `docs/seams-decision.md`
 §1): the frame's order is written once, in the core, and a firmware

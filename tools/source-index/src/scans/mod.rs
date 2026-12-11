@@ -29,6 +29,7 @@ pub mod lss_setters;
 pub mod methods;
 pub mod overlay_readers;
 pub mod pointer_cancel;
+pub mod redraw_reasons;
 pub mod retired_claims;
 pub mod stack_series;
 
@@ -208,6 +209,7 @@ pub fn all() -> Vec<Scan> {
         Scan::roleless("methods"),
         overlay_readers::scan(),
         Scan::roleless("pointer_cancel"),
+        redraw_reasons::scan(),
         Scan::roleless("retired_claims"),
         Scan::roleless("stack_series"),
     ]

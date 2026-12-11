@@ -1385,6 +1385,7 @@ impl Win {
             if slot.session.failed() {
                 slot.last_frame = None;
                 slot.own_redraw = true;
+                // redraw: M36's screen was raised after this frame ran; `own_redraw` is set above, so it is the window's own frame
                 window.request_redraw();
                 None
             } else {
@@ -1482,6 +1483,7 @@ impl Win {
             // retry's own damage says nothing: it must present
             // (M53/T53.4).
             slot.must_present = true;
+            // redraw: the retry of a dropped present, which must present (`must_present`)
             window.request_redraw();
         }
         // **A lost device moves every window on it** (M92/T92.80,
@@ -2514,12 +2516,17 @@ impl ApplicationHandler<UserEvent> for Win {
                 let session = &slot.session;
                 let req = a.event(e, || a11y::tree_of(&**session));
                 // A screen reader's action, as the framework's own event
-                // (M54/T54.4): dispatched from its target like a key.
+                // (M54/T54.4): dispatched from its target like a key. **It
+                // is input** (M100/T100.35, R-o-platform-4): timed from
+                // here for `app.perf`, and its frame is the window's own,
+                // so one that changed nothing presents nothing
+                // (`pacing::present_needed`), as a key's does. It asked for
+                // a platform redraw, which presents whatever the damage.
                 if let Some((target, action)) = req.as_ref().and_then(a11y::action_of) {
                     if slot.session.a11y_action(target, action) {
-                        if let Some(w) = &slot.window {
-                            w.request_redraw();
-                        }
+                        let now = Instant::now();
+                        slot.input_at.get_or_insert(now);
+                        slot.ask_input_redraw(now);
                     }
                 }
             }
@@ -3482,6 +3489,7 @@ impl Win {
         // with a caret has focus.
         slot.ime.open(&*window);
         // Ask for the first frame explicitly: nothing else will.
+        // redraw: the window's first frame, which nothing else asks for
         window.request_redraw();
         slot.window = Some(window);
     }
@@ -3618,6 +3626,7 @@ impl Win {
                     slot.must_present = true;
                     slot.uncovered = true;
                     if let Some(w) = &slot.window {
+                        // redraw: an uncover, which must present (`must_present`, M92/T92.67)
                         w.request_redraw();
                     }
                 }
@@ -3642,6 +3651,7 @@ impl Win {
                 let slot = &mut self.slots[i];
                 slot.must_present = true;
                 if let Some(w) = &slot.window {
+                    // redraw: a resize, which must present (`must_present`, M95/T95.23)
                     w.request_redraw();
                 }
             }
@@ -3694,6 +3704,7 @@ impl Win {
                 {
                     slot.must_present = true;
                     if let Some(w) = &slot.window {
+                        // redraw: an X11 change of stacking, which must present (`must_present`, M53/T53.4)
                         w.request_redraw();
                     }
                 }
