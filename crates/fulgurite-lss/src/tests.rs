@@ -252,7 +252,8 @@ fn every_property_lowers_to_its_setter() {
         set("radius", Val::F32(8.0)),
         set("font_size", Val::F32(15.0)),
         set("font_weight", Val::F32(600.0)),
-        set("shadow", Val::F32(12.0)),
+        // M100/T100.32: the whole shadow, the drop and default colour.
+        set("box_shadow", Val::ShadowDrop(12.0)),
         set("pressed_dim", Val::F32(0.15)),
         set("hover_dim", Val::F32(0.07)),
         set("disabled", Val::Bool(true)),
@@ -330,7 +331,11 @@ fn every_property_lowers_to_its_setter() {
     let used: Vec<&str> = s.base.iter().flat_map(|r| r.setters.iter().map(|x| x.method)).collect();
     for p in PROPERTIES {
         assert!(
-            used.contains(&p.setter) || p.role_setter.is_some_and(|r| used.contains(&r)),
+            used.contains(&p.setter)
+                || p.role_setter.is_some_and(|r| used.contains(&r))
+                // M100/T100.32: `box-shadow: 12px` lowers to its `ALSO`
+                // setter `box_shadow`, not the row's `shadow`.
+                || crate::lower::ALSO.iter().any(|a| a.property == p.name && used.contains(&a.also_setter)),
             "property `{}` is not exercised by this test",
             p.name
         );
@@ -868,7 +873,7 @@ fn t62_4_a_misspelt_alias_suggests_the_property() {
     let s = lowered("#t { border-radius: 4px; box-shadow: 12px; background: #ffffff; spacing: 2px; }");
     assert_eq!(
         s.base[0].setters.iter().map(|x| x.method).collect::<Vec<_>>(),
-        ["radius", "shadow", "background", "spacing"]
+        ["radius", "box_shadow", "background", "spacing"]
     );
 }
 
@@ -1127,11 +1132,14 @@ fn t64_12_text_decoration_and_the_selection_role_lower() {
 /// blur; `t62_4_a_misspelt_alias_suggests_the_property` holds it as
 /// `shadow`).
 ///
-/// **The full form is three setters** (`lower::ALSO`): the blur through
-/// the row's `shadow`, then `shadow_offset` and `shadow_color`. The one
-/// length stays one `shadow`, so a sheet written before T63.6 keeps the
-/// drop of 0.35 × its blur. CSS's fourth length, the spread, is refused by
-/// name, and so is an offset the core cannot store.
+/// **Every form writes the whole shadow** (`lower::ALSO`; M100/T100.32
+/// made the short forms whole): the full form the blur through the row's
+/// `shadow`, then
+/// `shadow_offset` and `shadow_color` (the default when none is written).
+/// The one length and `none` are one `box_shadow`, which writes the blur,
+/// the drop (0.35 × the blur below the box, as a sheet written before T63.6
+/// drew) and the default colour. CSS's fourth length, the
+/// spread, is refused by name, and so is an offset the core cannot store.
 #[test]
 fn t63_6_box_shadow_takes_an_offset_and_a_colour() {
     use crate::lower::Val;
@@ -1144,7 +1152,8 @@ fn t63_6_box_shadow_takes_an_offset_and_a_colour() {
     );
     println!("box-shadow lowers to {m:?}");
     let full = ["shadow", "shadow_offset", "shadow_color"];
-    assert_eq!(m, [&full[..], &full[..], &["shadow"][..], &["shadow", "shadow_offset"][..], &["shadow"][..]]);
+    let drop = ["box_shadow"];
+    assert_eq!(m, [&full[..], &full[..], &drop[..], &full[..], &drop[..]]);
     let s = compile("#a { box-shadow: -2px 4px 8px rgb(0 0 0 / 30%); }").expect("compiles");
     let v: Vec<Val> = s.base[0].setters.iter().map(|x| x.value).collect();
     println!("values {v:?}");

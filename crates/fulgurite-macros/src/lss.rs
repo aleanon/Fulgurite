@@ -788,6 +788,11 @@ fn val(v: &Val) -> Ts2 {
             quote!(#l)
         }
         Val::Bool(b) => quote!(#b),
+        // M100/T100.32: `.box_shadow(blur, None, SHADOW_COLOR)`.
+        Val::ShadowDrop(b) => {
+            let b = f32_lit(b);
+            quote!(#b, ::core::option::Option::None, ::fulgurite::display::SHADOW_COLOR)
+        }
         // M63/T63.6: a two-argument setter, `.shadow_offset(x, y)`.
         Val::Pair(x, y) => {
             let (x, y) = (f32_lit(x), f32_lit(y));

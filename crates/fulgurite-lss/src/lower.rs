@@ -363,6 +363,10 @@ pub enum Val {
     /// Two `f32`s for a two-argument setter — M63/T63.6: a shadow's
     /// `x` and `y` offset in whole px, for `Patch::shadow_offset`.
     Pair(f32, f32),
+    /// A `box-shadow` of a blur alone — M100/T100.32: the one-length
+    /// form and `none`, which write the drop and the default colour for
+    /// what they omit, as `Patch::box_shadow(blur, None, SHADOW_COLOR)`.
+    ShadowDrop(f32),
 }
 
 /// `fulgurite::style::Length`.
@@ -602,9 +606,13 @@ pub enum Takes {
     Millis,
     /// `box-shadow` — M63/T63.6: one length (`12px`, the blur, with
     /// today's drop of 0.35 × it), `none`, or CSS's `<x> <y> <blur>
-    /// [<colour>]`. The second form lowers to three setters, not one
-    /// ([`ALSO`]): `shadow` for the blur, `shadow_offset`, and
-    /// `shadow_color` when a colour is written. **CSS's fourth length, the
+    /// [<colour>]`. **Every form replaces the whole shadow** (M100/T100.32,
+    /// Q5 (a)), as CSS's one property does: it lowers to three setters
+    /// ([`ALSO`]): the full form to `shadow` for the blur, `shadow_offset`
+    /// and `shadow_color` (the default, [`SHADOW_COLOR`], when none is
+    /// written); the one length and `none` to `box_shadow` ([`Val::ShadowDrop`]),
+    /// which writes the blur, the drop and the default colour. So a later
+    /// short form keeps nothing of an earlier full one. **CSS's fourth length, the
     /// spread, is refused by name**: the renderer grows no box before
     /// blurring, and its `spread` is CSS's blur. The offsets are whole px
     /// from -127 to 127, which is what the core stores
@@ -774,13 +782,16 @@ pub struct Also {
 /// **The setters a declaration calls beyond its row's one** — M63/T63.6.
 ///
 /// [`PROPERTIES`] maps a property to one setter, and every other property
-/// lowers to exactly that call. `box-shadow`'s full form sets three
-/// fields, so its blur goes through the row's `shadow` and its offset and
-/// colour through these. The parsed source index reads the `also_setter:`
+/// lowers to exactly that call. `box-shadow` sets three fields in every
+/// form (M100/T100.32): the full form's blur goes through the row's
+/// `shadow` and its offset and colour through `shadow_offset` and
+/// `shadow_color`; the one length and `none` through `box_shadow`, which
+/// writes all three. The parsed source index reads the `also_setter:`
 /// strings beside the table's (`tools/source-index/tests/lss_setters.rs`), and `tests/lss_parity.rs` requires the every-variant sheet
 /// to set each one.
 pub const ALSO: &[Also] = &[
     Also { property: "box-shadow", also_setter: "shadow_offset" },
+    Also { property: "box-shadow", also_setter: "box_shadow" },
     Also { property: "box-shadow", also_setter: "shadow_color" },
 ];
 
@@ -2230,10 +2241,14 @@ fn typed(takes: Takes, v: &Value) -> Option<Val> {
 /// The error is the sentence after the property's name.
 fn box_shadow(v: &Value) -> Result<Vec<Setter>, String> {
     let set = |method: &'static str, value: Val| Setter { method, value };
+    // **The whole property, every form** (M100/T100.32): what a form omits
+    // is written as its default, so a later declaration keeps nothing of an
+    // earlier one.
+    let dropped = |blur: f32| vec![set("box_shadow", Val::ShadowDrop(blur))];
     let items: Vec<&Value> = match v {
-        Value::Keyword(k) if k == "none" => return Ok(vec![set("shadow", Val::F32(0.0))]),
+        Value::Keyword(k) if k == "none" => return Ok(dropped(0.0)),
         // Today's form: one length, the blur, any sign as before.
-        Value::Number(_, Unit::Px) => return px(v).map(|b| vec![set("shadow", Val::F32(b))]).ok_or_else(takes),
+        Value::Number(_, Unit::Px) => return px(v).map(dropped).ok_or_else(takes),
         Value::List(items) => items.iter().collect(),
         _ => return Err(takes()),
     };
@@ -2261,7 +2276,7 @@ fn box_shadow(v: &Value) -> Result<Vec<Setter>, String> {
     }
     let mut out = vec![set("shadow", Val::F32(blur)), set("shadow_offset", Val::Pair(x, y))];
     match colour.first() {
-        None => {}
+        None => out.push(set("shadow_color", Val::Color(SHADOW_COLOR))),
         Some(Value::Color(c)) => out.push(set("shadow_color", Val::Color(*c))),
         Some(Value::Function(name, args)) if crate::colour::is_colour_function(name) => {
             out.push(set("shadow_color", Val::Color(crate::colour::evaluate(name, args)?)))
@@ -2274,6 +2289,12 @@ fn box_shadow(v: &Value) -> Result<Vec<Setter>, String> {
 fn takes() -> String {
     format!("takes {}", Takes::BoxShadow.describe())
 }
+
+/// The core's default shadow colour (`fulgurite::display::SHADOW_COLOR`),
+/// which a `box-shadow` form with no colour writes — M100/T100.32. This
+/// crate does not depend on the core; `crates/fulgurite-shell/tests/
+/// lss_box_shadow.rs` holds the two equal.
+pub const SHADOW_COLOR: [u8; 4] = [0, 0, 0, 80];
 
 /// One to four px lengths in CSS order, each passing `ok`, as left, right,
 /// top and bottom.

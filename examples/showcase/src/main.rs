@@ -1641,7 +1641,7 @@ fn stylesheet_with(c: Chrome) -> Vec<StyleRule> {
                 .border_width(1)
                 .border_color(c.hairline)
                 .radius(16.0)
-                .shadow(6.0)
+                .box_shadow(6.0, None, fulgurite::display::SHADOW_COLOR)
                 .padding(Edges::all(32.0)),
         ),
         StyleRule::new(Selector::Id("st"), Patch::new().height(Length::FILL)),
@@ -1677,7 +1677,7 @@ fn stylesheet_with(c: Chrome) -> Vec<StyleRule> {
                 .border_width(1)
                 .border_color(c.hairline)
                 .radius(12.0)
-                .shadow(12.0),
+                .box_shadow(12.0, None, fulgurite::display::SHADOW_COLOR),
         ),
         // ---- the demos -------------------------------------------
         //
@@ -1721,7 +1721,7 @@ fn stylesheet_with(c: Chrome) -> Vec<StyleRule> {
             Patch::new()
                 .width(Length::Fixed(280.0))
                 .background(Color(0, 0, 0, 0))
-                .shadow(0.0)
+                .box_shadow(0.0, None, fulgurite::display::SHADOW_COLOR)
                 .background_fill(1),
         ),
         StyleRule::new(Selector::Id("d_card_title"), Patch::new().font_weight(600.0)),
@@ -1875,7 +1875,7 @@ fn stylesheet_with(c: Chrome) -> Vec<StyleRule> {
                 .background_role(Role::Surface)
                 .padding(Edges::all(20.0))
                 .radius(12.0)
-                .shadow(12.0),
+                .box_shadow(12.0, None, fulgurite::display::SHADOW_COLOR),
         ),
         // A modal is sized to its content (M57/B41): its body is a
         // derived column, FILL like any, which filled the veil's 80% cap.

@@ -287,7 +287,7 @@ mod tests {
                         .radius(26.0)
                         .padding(Edges::all(32.0))
                         .width(Length::Fixed(360.0))
-                        .shadow(18.0)
+                        .box_shadow(18.0, None, fulgurite::display::SHADOW_COLOR)
                         .align(Align::Center),
                 ),
                 Rule::new(Selector::Id("caption"), Patch::new().color(MUTED).font_size(13.0).font_weight(700.0)),

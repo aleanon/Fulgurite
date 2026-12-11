@@ -3813,11 +3813,37 @@ impl Patch {
     }
 
     /// The drop shadow's spread — how far its falloff reaches past the
-    /// box, which CSS calls the blur. `.lss` `box-shadow: 12px`, or the
-    /// third length of `box-shadow: <x> <y> <blur> <colour>` (M63/T63.6).
+    /// box, which CSS calls the blur — **and only that field**: every
+    /// `Patch` setter writes one. A later rule's `shadow` keeps an earlier
+    /// rule's offset and colour. The whole `.lss` `box-shadow` property,
+    /// which replaces all three (M100/T100.32, Q5 (a)), is
+    /// [`Patch::box_shadow`].
     pub const fn shadow(mut self, spread: f32) -> Self {
         self.scalars = self.scalars.with(Scalars::SHADOW, spread);
         self
+    }
+
+    /// **The whole shadow, as `.lss` `box-shadow` writes it** — M100/T100.32
+    /// (R-o-core-style-lss-1, Q5 (a)): the spread ([`Patch::shadow`]), the
+    /// offset ([`Patch::shadow_offset`], or the drop for `None`) and the
+    /// colour ([`Patch::shadow_color`]),
+    /// so a later rule replaces an earlier one whole, as CSS's one property
+    /// does. `box-shadow: 12px` is `box_shadow(12.0, None, SHADOW_COLOR)`
+    /// and lowers to exactly that; `none` is `box_shadow(0.0, None,
+    /// SHADOW_COLOR)`. `None` is the drop, 0.35 × the spread below the box
+    /// ([`ShadowOffset::DROP`]), written with [`Patch::SHADOW_OFFSET`] so it
+    /// replaces an earlier rule's offset.
+    pub const fn box_shadow(self, spread: f32, offset: Option<(f32, f32)>, c: crate::display::Color) -> Self {
+        let p = self.shadow(spread).shadow_color(c);
+        match offset {
+            Some((x, y)) => p.shadow_offset(x, y),
+            None => {
+                let mut p = p;
+                p.shadow_offset = ShadowOffset::DROP;
+                p.shadow_set |= Patch::SHADOW_OFFSET;
+                p
+            }
+        }
     }
 
     /// [`Patch::shadow_set`]'s bit for the colour — M63/T63.6.

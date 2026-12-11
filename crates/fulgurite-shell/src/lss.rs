@@ -269,6 +269,7 @@ fn set(p: Patch, method: &str, v: Val) -> Patch {
         ("font_weight", Val::F32(x)) => p.font_weight(x),
         ("shadow", Val::F32(x)) => p.shadow(x),
         ("shadow_offset", Val::Pair(x, y)) => p.shadow_offset(x, y),
+        ("box_shadow", Val::ShadowDrop(b)) => p.box_shadow(b, None, fulgurite::display::SHADOW_COLOR),
         ("shadow_color", Val::Color(c)) => p.shadow_color(colour(c)),
         ("pressed_dim", Val::F32(x)) => p.pressed_dim(x),
         ("hover_dim", Val::F32(x)) => p.hover_dim(x),

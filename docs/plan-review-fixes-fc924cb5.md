@@ -2249,6 +2249,22 @@ member with the cap it counts against (Q9).
     workspace-shaped tree as it is and with `Composition` put back to one
     field (`tests/stamp_source.rs`); it does not build two images.
 
+- **T100.32, as built.**
+  - **The short forms lower to `box_shadow`, not to three setters.** The
+    plan had every form write `shadow`, `shadow_offset` and
+    `shadow_color`; the drop cannot be spelled through `shadow_offset`
+    (`ShadowOffset::px` saturates at ±127, and the drop is `y = -128`), and
+    a separate `shadow_drop` setter would be a `Patch` method `.lss` never
+    declares, which `lss_setters.rs` refuses. So `box-shadow: 12px` and
+    `none` lower to `Patch::box_shadow(blur, None, SHADOW_COLOR)` (a new
+    `Val::ShadowDrop`), which writes all three fields, and the full form
+    keeps its three setters, now always with a colour. Both are `ALSO`
+    setters, so the every-variant sheet sets each.
+  - **The family is `ALSO`'s properties**, and today that is
+    `box-shadow` alone: `padding` and `border` lower to one setter each.
+    Every ordered pair of five accepted forms (25) is checked through the
+    run-time reader.
+
 ## Appendix — every finding, its task and its status
 
 <!-- ledger:start -->

@@ -457,7 +457,11 @@ What v1 accepts:
   the blur, dropped below the box as every shadow is by default; or CSS's
   `<x> <y> <blur> <colour>`, the offset in whole px from -127 to 127 and
   the colour optional; `none`; CSS's fourth length, the spread, is
-  refused, because the blur is what this renderer spreads), `hover-dim`,
+  refused, because the blur is what this renderer spreads; **one
+  property, replaced whole**, as CSS's is: a form writes the drop and the
+  default colour for what it omits, so `box-shadow: 24px` after
+  `0px 8px 16px red` keeps neither the offset nor the red, M100/T100.32;
+  in Rust, `Patch::box_shadow`), `hover-dim`,
   `pressed-dim` (from 0 to 1, which the core clamps to), `line-height` (a
   bare ratio, `1.5`, from 1/16 to 255/16, what the cascade's byte of
   sixteenths holds; M97/T97.24 refuses a number outside each range rather

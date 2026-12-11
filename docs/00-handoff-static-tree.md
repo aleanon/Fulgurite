@@ -2062,6 +2062,12 @@ remains** — which is why §10 Step 1 is the kill criterion.
    stores the look and paints the drop. `Style` 100 → 104 B, `NodeState`
    88 → 96 B (`docs/results-embedded.md`, `docs/plan-style-capabilities.md`
    T63.6, `crates/fulgurite-shell/tests/shadow_damage.rs`).
+   **DECIDED (M100/T100.32, Q5 (a)): `box-shadow` is one property,
+   replaced whole** — every form writes the blur, the offset and the
+   colour, the drop and `display::SHADOW_COLOR` for what it omits, so a
+   later short form keeps nothing of an earlier full one; in Rust,
+   `Patch::box_shadow`, while `Patch::shadow` stays one field
+   (`crates/fulgurite-shell/tests/lss_box_shadow.rs`).
 
    **Text alignment is per line, applied where the run is placed —
    DECIDED 2026-11-26 (M63/T63.3).** `text-align: start | center | end`
