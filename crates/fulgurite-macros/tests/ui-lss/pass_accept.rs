@@ -34,7 +34,7 @@ fn by_hand(loud: bool) -> Vec<Rule> {
         .border_width(1)
         .border_color(Color(0x33, 0x44, 0x55, 0xff))
         .radius(8.0)
-        .shadow(12.0)
+        .box_shadow(12.0, None, fulgurite::display::SHADOW_COLOR)
         .hover_dim(0.07)
         .pressed_dim(0.15)
         .transition_ms(150);
