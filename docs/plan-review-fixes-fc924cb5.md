@@ -2010,7 +2010,7 @@ member with the cap it counts against (Q9).
 | R-o-close-8 | S4 | T100.2 | fixed | `9b1af39c`: the rect ends at the content box; `button_label_room.rs` 200 -> 186 |
 | R-o-close-9 | S4 | T100.8 | fixed | `222280c8`: a message breaks at every `ends_line` character (`recover::paragraphs`); `failure_screen.rs` 6 of 8 separators one line -> 0 |
 | R-o-close-10 | S3 | T100.9 | fixed | `2d69fbb5`: `input.type` types a break into a focused text area as Enter; `text_methods.rs` 6 of 8 separators dropped -> 0 |
-| R-o-critic-1 | S3 | T100.10 | open | past nine clips the canvas and `Band` drop a closed scope's sibling; 1,088 px against 64 (Q1) |
+| R-o-critic-1 | S3 | T100.10 | fixed | `1adbc65a`: list paths re-derive the fold (`ClipStack::pop_in`), 64 -> 1,088 px at outer 8..16 on the canvas, `prepare` and the band's list; streaming refused at boot past 9 (`fits_streaming`); K100.10 holds |
 <!-- ledger:end -->
 
 **Carried from M98, not an R9 finding.** `check_review_ledger.py` reads
