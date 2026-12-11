@@ -2149,7 +2149,7 @@ member with the cap it counts against (Q9).
 | R-o-platform-5 | S4 | T100.38 | open | read only; the tray manifest says a passing gate is red |
 | R-o-gpu-1 | S3 | T100.22 | fixed | `42a84423`: the search stops at `2 * side + 5` widths and each pass is clamped to its capture; sigma 1e6 8,140,527 pairs -> 0 (bound 11,535), reach 939,987 -> 319 over a 320 px capture; the 1e9 sweep case restored, 0 apart; K100.22 holds |
 | R-o-gpu-2 | S3 | T100.23 | fixed | `17a92844`: `atlas::Insert` answers never-fits apart from full, and such a glyph is drawn in tiles meeting the clip; a 6,000 px glyph on a 4,096 px device GPU ink 0 -> 21,267 (canvas 21,267), resets and give-ups +5 -> +0 over five frames; K100.23 holds |
-| R-o-gpu-3 | S3 | T100.24 | open | a short coverage slice panics both backends |
+| R-o-gpu-3 | S3 | T100.24 | fixed | `756704e9`: a short slice draws what it holds on the canvas, the GPU and the `Band`; hostile one-byte and half-rows cuts, canvas = GPU on ten frames, band = canvas 0 px; `coverage_consumers` holds the 4 consumers to their cases; K100.24 fired, its response holds; K4 +0 |
 | R-o-gpu-4 | S3 | T100.25 | open | the image atlas shrinks on partial draws and re-uploads |
 | R-o-gpu-5 | S3 | T100.26 | open | a 20000x64 image holds 4 GiB of atlas |
 | R-o-gpu-6 | S3 | T100.16 | fixed | `8a28c33f`: a field's line from its `syn` span (the index's `field_lines`), never skipped; R9's plants 1 store -> 4; corpus `field.tuple`, `.one_line`, `.attr_same_line`, `.pub_in_path` 0 -> 1, KNOWN empty; workspace 95 -> 96 stores; the text search restored is red on all four |
