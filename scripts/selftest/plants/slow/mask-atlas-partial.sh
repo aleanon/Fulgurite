@@ -5,8 +5,8 @@ CHECK='FULGURITE_REQUIRE_GPU=1 cargo test -q -p fulgurite-wgpu --test atlas_shri
 EXPECT='partial draws shrank an atlas the screen needs'
 plant() {
     replace crates/fulgurite-wgpu/src/lib.rs \
-        '        if !std::mem::take(&mut self.drew_whole) {
+        '        if !whole {
             return;
         }' \
-        '        let _ = std::mem::take(&mut self.drew_whole); // PLANTED: every draw is whole'
+        '        let _ = whole; // PLANTED: every draw is whole'
 }

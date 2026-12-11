@@ -5,6 +5,6 @@ CHECK='FULGURITE_REQUIRE_GPU=1 cargo test -q -p fulgurite-wgpu --test glass_pari
 EXPECT='the windows were searched 60 times for two blur values'
 plant() {
     replace crates/fulgurite-wgpu/src/lib.rs \
-        '.find(|(b, _)| *b == key) {' \
-        '.find(|(b, _)| *b == key && false) { // PLANTED: never kept'
+        '.find(|(b, s, _)| *b == key && *s == side) {' \
+        '.find(|(b, s, _)| *b == key && *s == side && false) { // PLANTED: never kept'
 }

@@ -36,6 +36,7 @@ fulgurite-shell/subpixel_phase: `cfg(all(feature = "fonts", feature = "shaping")
 fulgurite-shell/text_align: `cfg(feature = "fonts")`, off in the crate's default build
 fulgurite-shell/text_containment: `cfg(feature = "fonts")`, off in the crate's default build
 fulgurite-shell/text_decoration: `cfg(feature = "fonts")`, off in the crate's default build
+fulgurite-shell/textarea_lent: `cfg(feature = "fonts")`, off in the crate's default build
 fulgurite-shell/textarea_scale: `cfg(feature = "fonts")`, off in the crate's default build
 fulgurite-shell/textarea_visible: `cfg(feature = "fonts")`, off in the crate's default build
 fulgurite-shell/textarea_wheel: `cfg(feature = "fonts")`, off in the crate's default build

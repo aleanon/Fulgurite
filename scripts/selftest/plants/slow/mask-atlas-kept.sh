@@ -6,8 +6,8 @@ CHECK='FULGURITE_REQUIRE_GPU=1 cargo test -q -p fulgurite-wgpu --test atlas_shri
 EXPECT='the glyph atlas kept its peak: 2048² after 1,000 small frames'
 plant() {
     replace crates/fulgurite-wgpu/src/lib.rs \
-        '    fn settle_mask_atlases(&mut self) {
-        if !std::mem::take(&mut self.drew_whole) {' \
-        '    fn settle_mask_atlases(&mut self) {
-        if true || !std::mem::take(&mut self.drew_whole) { // PLANTED: never settles'
+        '    fn settle_atlases(&mut self, whole: bool, side: u32) {
+        if !whole {' \
+        '    fn settle_atlases(&mut self, whole: bool, side: u32) {
+        if true || !whole { // PLANTED: never settles'
 }
