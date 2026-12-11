@@ -2276,5 +2276,5 @@ only the table above and only ids R9 defines, so this row is kept by hand.
 
 | item | origin | task | status | note |
 |---|---|---|---|---|
-| T98.30 option C | the owner's ruling, 2026-12-07 (`docs/plan-review-fixes-f0cbf519.md` §7) | T100.28 | open | a `TextArea` owns its layout buffers; `font_heap.rs`' 1 MiB kept; first checks glibc's threshold (Q7) |
+| T98.30 option C | the owner's ruling, 2026-12-07 (`docs/plan-review-fixes-f0cbf519.md` §7) | T100.28 | fixed | `6abfd31c`; Q7's headless arm churned (7.05 `brk`, 2,026 faults a keystroke), the live one did not; a focused `TextArea` lends the measurer its buffers and gives them back on blur: 25 allocations a keystroke, the largest 4 MiB, to 0; K100.28 holds |
 | measurement round | R9 §2, §6 | T100.41 | open | `just compare`, `compare-embedded`, `just consumers`, `just mobile-drive`; recipes, not gates |
