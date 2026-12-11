@@ -146,6 +146,12 @@ path = "src/bin/costs_m97d.rs"
 name = "costs-m98c"
 path = "src/bin/costs_m98c.rs"
 
+# M100c's counts (docs/results-costs-m98c.md, T98.30; M100/T100.28): Q7's
+# per-keystroke heap-top and fault counts on a large TextArea.
+[[bin]]
+name = "costs-m100"
+path = "src/bin/costs_m100.rs"
+
 # M99b's CPU-clock arms (docs/results-costs-m99b.md): the Basic path's
 # placement and clusters over --bin reshape's scene, and the shaper over
 # --bin textarea's mixed document (under `shaping`).
