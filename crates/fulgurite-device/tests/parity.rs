@@ -808,3 +808,75 @@ fn an_edge_far_past_the_surface_draws_as_one_just_past_it_on_a_band() {
     assert!(cases.len() >= 16, "setup: only {} cases", cases.len());
     assert!(wrong.is_empty(), "{wrong:#?}");
 }
+
+/// A painter over the pinned face whose every glyph's coverage is cut:
+/// its real `(w, h)` with `keep(w, h, len)` bytes of its slice.
+struct Cut {
+    inner: BakedPaint,
+    keep: fn(u32, u32, usize) -> usize,
+}
+
+impl fulgurite::text::TextPaint for Cut {
+    fn place(&mut self, text: &str, px: f32, weight: f32, line_height: u8, look: fulgurite::style::TextLook, max_w: f32) -> (&[fulgurite::text::Placement], fulgurite::Size) {
+        self.inner.place(text, px, weight, line_height, look, max_w)
+    }
+    fn coverage(&self, key: fulgurite::text::GlyphKey, f: &mut dyn FnMut(u32, u32, &[u8])) {
+        let keep = self.keep;
+        self.inner.coverage(key, &mut |w, h, cov| f(w, h, &cov[..keep(w, h, cov.len()).min(cov.len())]));
+    }
+    fn generation(&self) -> u32 {
+        self.inner.generation()
+    }
+}
+
+/// **A short coverage slice draws what it covers, on the band as on the
+/// canvas** — M100/T100.24 (R-o-gpu-3), `fulgurite-wgpu`'s
+/// `tests/hostile_seams.rs`'s `Band` leg, here because it needs no
+/// adapter. Every glyph of [`words`] answers its real size with its slice
+/// one byte short, or with half its rows and one column of the next; the
+/// band and the desktop canvas must be the same bytes, and the half cut
+/// must ink strictly between the whole text and none of it (so the rows a
+/// slice holds are drawn). At the base the canvas panicked in
+/// `blit_glyph` on the first short glyph; the band did not, and drew the
+/// covered rows (`cov.get(..).copied().unwrap_or(0)`). Injection: the
+/// band's read made to drop the whole glyph on a short slice, red by name
+/// on the band.
+#[test]
+fn a_short_coverage_slice_draws_what_it_covers_on_the_band() {
+    let draw_desktop = |keep: fn(u32, u32, usize) -> usize| {
+        let mut list = DisplayList::new();
+        words(&mut list);
+        let mut c = Canvas::with_painter(W, H, Box::new(Cut { inner: BakedPaint::new(faces()), keep }));
+        c.clear(Color(1, 2, 3, 255));
+        c.render_scene(Scene { page: Some(PAGE), ..Scene::whole(&list, W, H) });
+        c.pixels
+    };
+    let draw_band = |keep: fn(u32, u32, usize) -> usize| {
+        let mut frame = vec![Rgba8([1, 2, 3, 255]); (W * H) as usize];
+        let mut text = Cut { inner: BakedPaint::new(faces()), keep };
+        for (i, px) in frame.chunks_mut((W * 7) as usize).enumerate() {
+            let mut band = Band::new(px, W, i as u32 * 7, &mut text);
+            band.clear(PAGE);
+            words(&mut band);
+        }
+        frame.iter().flat_map(|p| p.0).collect::<Vec<u8>>()
+    };
+    let whole = inked(&draw_desktop(|_, _, n| n));
+    let none = inked(&draw_desktop(|_, _, _| 0));
+    for (name, keep) in [
+        ("one byte short", (|_, _, n| n.saturating_sub(1)) as fn(u32, u32, usize) -> usize),
+        ("half the rows", |w, h, _| ((h / 2) * w + 1) as usize),
+    ] {
+        let (desk, band) = (draw_desktop(keep), draw_band(keep));
+        let (d, lv) = differ(&band, &desk);
+        let (ink_desk, ink_band) = (inked(&desk), inked(&band));
+        println!(
+            "{name}: canvas inks {ink_desk} px, band {ink_band} px (whole text {whole}, none {none}); {d} px differ (bound 0, largest {lv} levels)"
+        );
+        assert!(whole > 1500 && none < whole, "setup: {whole} px of whole text, {none} with every slice empty");
+        if name == "half the rows" {
+            assert!(none < ink_desk && ink_desk < whole, "the half-covered text inked {ink_desk} px on the canvas, not between {none} and {whole}");
+        }
+        assert_eq!(d, 0, "{name}: the band's short-slice text is not the canvas's ({ink_band} px against {ink_desk})");
+    }
+}

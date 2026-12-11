@@ -4087,43 +4087,59 @@ fn glyph_tiles(
 /// texels wide, starting `offset` texels in: the rows are read in place,
 /// not copied out (M100/T100.23). One byte a texel.
 fn write_sub_texture(queue: &wgpu::Queue, tex: &wgpu::Texture, slot: atlas::Slot, data: &[u8], stride: u32, offset: u32) {
-    let need = offset as usize + (slot.h as usize - 1) * stride as usize + slot.w as usize;
-    let Some(data) = data.get(..need) else { return };
-    queue.write_texture(
-        wgpu::TexelCopyTextureInfo {
-            texture: tex,
-            mip_level: 0,
-            origin: wgpu::Origin3d { x: slot.x, y: slot.y, z: 0 },
-            aspect: wgpu::TextureAspect::All,
-        },
-        data,
-        wgpu::TexelCopyBufferLayout { offset: offset as u64, bytes_per_row: Some(stride), rows_per_image: Some(slot.h) },
-        wgpu::Extent3d { width: slot.w, height: slot.h, depth_or_array_layers: 1 },
-    );
+    write_covered(queue, tex, slot, data, stride, offset, 1);
 }
 
-fn write_texture(
-    queue: &wgpu::Queue,
-    tex: &wgpu::Texture,
-    slot: atlas::Slot,
-    data: &[u8],
-    bpp: u32,
-) {
-    queue.write_texture(
-        wgpu::TexelCopyTextureInfo {
-            texture: tex,
-            mip_level: 0,
-            origin: wgpu::Origin3d { x: slot.x, y: slot.y, z: 0 },
-            aspect: wgpu::TextureAspect::All,
-        },
-        &data[..(slot.w * slot.h * bpp) as usize],
-        wgpu::TexelCopyBufferLayout {
-            offset: 0,
-            bytes_per_row: Some(slot.w * bpp),
-            rows_per_image: Some(slot.h),
-        },
-        wgpu::Extent3d { width: slot.w, height: slot.h, depth_or_array_layers: 1 },
-    );
+/// Upload `data`, `slot.w` x `slot.h` texels of `bpp` bytes, into `slot`.
+fn write_texture(queue: &wgpu::Queue, tex: &wgpu::Texture, slot: atlas::Slot, data: &[u8], bpp: u32) {
+    write_covered(queue, tex, slot, data, slot.w, 0, bpp);
+}
+
+/// **What a slice covers, and zeros past it** — M100/T100.24 (R-o-gpu-3).
+/// `slot.w` x `slot.h` texels of `bpp` bytes, row `r` at
+/// `offset + r * stride` texels into `data`. The rows `data` holds whole
+/// are copied in place; a partial last row and every row past it are
+/// written from zeros with that row's covered bytes, so a slice shorter
+/// than its size draws what it holds and nothing else, as the canvas and
+/// the device's `Band` draw it (`TextPaint::coverage`'s contract). Until
+/// T100.24 this sliced `data[..w * h * bpp]`, and a coverage one byte
+/// short panicked on the GPU. The short case allocates; a whole slice is
+/// one copy, as before.
+fn write_covered(queue: &wgpu::Queue, tex: &wgpu::Texture, slot: atlas::Slot, data: &[u8], stride: u32, offset: u32, bpp: u32) {
+    if slot.w == 0 || slot.h == 0 {
+        return;
+    }
+    let (row, step, at) = ((slot.w * bpp) as usize, (stride * bpp) as usize, (offset * bpp) as usize);
+    // Rows `data` holds whole.
+    let whole = (0..slot.h as usize).take_while(|&r| at + r * step + row <= data.len()).count() as u32;
+    let put = |origin_y: u32, h: u32, bytes: &[u8], off: u64, per_row: u32| {
+        queue.write_texture(
+            wgpu::TexelCopyTextureInfo {
+                texture: tex,
+                mip_level: 0,
+                origin: wgpu::Origin3d { x: slot.x, y: slot.y + origin_y, z: 0 },
+                aspect: wgpu::TextureAspect::All,
+            },
+            bytes,
+            wgpu::TexelCopyBufferLayout { offset: off, bytes_per_row: Some(per_row), rows_per_image: Some(h) },
+            wgpu::Extent3d { width: slot.w, height: h, depth_or_array_layers: 1 },
+        );
+    };
+    if whole > 0 {
+        let end = at + (whole as usize - 1) * step + row;
+        put(0, whole, &data[..end], at as u64, step as u32);
+    }
+    if whole < slot.h {
+        let rest = (slot.h - whole) as usize;
+        let mut pad = vec![0u8; rest * row];
+        for r in 0..rest {
+            let from = at + (whole as usize + r) * step;
+            let have = data.get(from..).unwrap_or(&[]);
+            let n = have.len().min(row);
+            pad[r * row..r * row + n].copy_from_slice(&have[..n]);
+        }
+        put(whole, rest as u32, &pad, 0, row as u32);
+    }
 }
 
 fn make_quad_buffer(device: &wgpu::Device, cap: usize) -> wgpu::Buffer {

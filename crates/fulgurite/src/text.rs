@@ -1064,6 +1064,13 @@ pub trait TextPaint {
     /// too, on every renderer (M97/T97.17, `fulgurite-wgpu`'s
     /// `tests/hostile_seams.rs`).
     ///
+    /// **The slice is `width * height` bytes.** A shorter one draws the
+    /// rows and columns it holds, row-major from the top, and nothing past
+    /// them, on every renderer (M100/T100.24, R-o-gpu-3): the canvas, the
+    /// GPU and the device's `Band` ink alike (`tests/hostile_seams.rs`,
+    /// `fulgurite-device`'s `tests/parity.rs`), and none panics. Bytes past
+    /// `width * height` are not read.
+    ///
     /// `&self`, so a banded rasteriser can ask from several threads at
     /// once on a cache miss; a renderer asks for a key once and keeps what
     /// it is lent. Equal keys give equal coverage for as long as

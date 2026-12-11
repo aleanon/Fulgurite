@@ -72,6 +72,13 @@ enum Hole {
     NoColumns,
     /// `f` never called: a key the painter has no glyph for.
     Missing,
+    /// The glyph's real `(w, h)` with its slice one byte short
+    /// (M100/T100.24, R-o-gpu-3).
+    Short,
+    /// The real `(w, h)` with only the first half of its rows, and one
+    /// column of the next: what a short slice covers is drawn, so the ink
+    /// lands between the whole glyph's and none (M100/T100.24).
+    Half,
 }
 
 /// The shell's painter, except that the first glyph it ever places
@@ -107,6 +114,11 @@ impl TextPaint for Holey {
                 Hole::NoRows => f(5, 0, &[]),
                 Hole::NoColumns => f(0, 5, &[]),
                 Hole::Missing => {}
+                Hole::Short => self.inner.coverage(key, &mut |w, h, cov| f(w, h, &cov[..cov.len().saturating_sub(1)])),
+                Hole::Half => self.inner.coverage(key, &mut |w, h, cov| {
+                    let keep = ((h / 2) * w + 1).min(w * h) as usize;
+                    f(w, h, &cov[..keep.min(cov.len())])
+                }),
             }
             return;
         }
@@ -162,6 +174,64 @@ fn a_painter_answering_an_empty_glyph_draws_the_rest_of_its_run_on_both_backends
             "{hole:?}: ink canvas {sw} px (whole run {whole_ink}), gpu {gw:?} (bound: equal); \
              over {FRAMES} frames resets {resets}, give-ups {give_ups} (bound 0, 0), glyph atlas {}²",
             after.glyph_size
+        );
+        assert_eq!((resets, give_ups), (0, 0), "{hole:?}: the glyph atlas reset {resets} and gave up {give_ups} times");
+        for (f, &n) in gw.iter().enumerate() {
+            assert_eq!(n, sw, "{hole:?}: frame {f} inked {n} px on the GPU against the canvas's {sw}");
+        }
+    }
+}
+
+/// **R-o-gpu-3 — a short coverage slice draws what it has, on both
+/// backends** (M100/T100.24). The hostile painter answers its glyph's real
+/// size with the slice cut by one byte ([`Hole::Short`]) or to half its
+/// rows and one column ([`Hole::Half`]). At the base the GPU panicked in
+/// `write_texture` ("range end index 120 out of range for slice of length
+/// 119") and the canvas in `blit_glyph` ("the len is 119 but the index is
+/// 119"), through the glyph cache's refusal of a short slice and the
+/// uncached draw. Now both ink alike, frame after frame, with no atlas
+/// reset or give-up, and the half glyph inks strictly between the whole
+/// run's and the run without that glyph (the `Missing` hole's), so the
+/// part it covers is drawn. The device's `Band` is held to the canvas in
+/// `fulgurite-device`'s `tests/parity.rs`, which needs no adapter.
+/// Injection: the canvas's slice bound removed (red: the panic); the
+/// GPU's zero-fill of what the slice lacks removed (red: the panic).
+#[test]
+fn a_short_coverage_slice_draws_what_it_covers_on_both_backends() {
+    let font = dejavu();
+    let page = text_page();
+    let paint = |hole: Option<Hole>| {
+        let mut c = Canvas::new(W, H);
+        c.set_painter(Some(match hole {
+            Some(h) => holey(&font, h),
+            None => font.painter(),
+        }));
+        c.render_scene(Scene::whole(&page, W, H));
+        ink(&c.pixels)
+    };
+    let (whole, none) = (paint(None), paint(Some(Hole::Missing)));
+    for hole in [Hole::Short, Hole::Half] {
+        let sw = paint(Some(hole));
+        match hole {
+            Hole::Half => assert!(
+                none < sw && sw < whole,
+                "the half-covered glyph inked {sw} px on the canvas, not between the run without it ({none}) and the whole run ({whole})"
+            ),
+            _ => assert!(sw > none, "setup: the one-byte-short glyph inked {sw} px, no more than the run without it ({none})"),
+        }
+        let Some(mut g) = gpu() else { return };
+        g.set_painter(Some(holey(&font, hole)));
+        let before = g.atlas_stats();
+        let mut gw = Vec::new();
+        for _ in 0..FRAMES {
+            g.render_scene(Scene::whole(&page, W, H));
+            gw.push(ink(&g.read_rgba()));
+        }
+        let after = g.atlas_stats();
+        let (resets, give_ups) = (after.resets - before.resets, after.give_ups - before.give_ups);
+        println!(
+            "{hole:?}: ink canvas {sw} px (whole run {whole}, without the glyph {none}), gpu {gw:?} (bound: equal); \
+             over {FRAMES} frames resets {resets}, give-ups {give_ups} (bound 0, 0)"
         );
         assert_eq!((resets, give_ups), (0, 0), "{hole:?}: the glyph atlas reset {resets} and gave up {give_ups} times");
         for (f, &n) in gw.iter().enumerate() {

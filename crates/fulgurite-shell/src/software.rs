@@ -438,8 +438,21 @@ impl Surface<'_> {
     /// rect is integer, so `ceil` of a clip inside it stays inside it —
     /// and the loop is bounded by the coverage's own size as well, so a
     /// placement whose box disagrees with its bitmap cannot index past it.
+    ///
+    /// **And by the slice** (M100/T100.24, R-o-gpu-3): a coverage shorter
+    /// than `gw` x `gh` draws the rows and columns it holds and nothing
+    /// past them, `TextPaint::coverage`'s contract and what the device's
+    /// `Band` draws ([`Surface::blit_short`]). It indexed
+    /// `cov[row * gw + col]` alone until T100.24, and a slice one byte
+    /// short panicked here. **One length check a glyph**, not a bound a
+    /// row: bounding each row's columns by the slice cost +6.6% and +8.0%
+    /// on `raster_rows glyphs` (K100.24, `docs/results-costs-m100.md`),
+    /// and the kill rule's written response is this.
     #[allow(clippy::too_many_arguments)]
     fn blit_glyph(&mut self, cov: &[u8], gw: usize, gh: usize, gx: f32, gy: f32, r: [f32; 4], color: Color) {
+        if cov.len() < gw * gh {
+            return self.blit_short(cov, gw, gh, gx, gy, r, color);
+        }
         let (w, h) = (self.width as i64, self.y_hi());
         let (x0, y0) = ((r[0].floor() as i64).max(0), (r[1].floor() as i64).max(self.y0));
         let x1 = (r[2].ceil() as i64).min(w).min(gx as i64 + gw as i64);
@@ -449,6 +462,31 @@ impl Surface<'_> {
             for x in x0..x1 {
                 let col = (x - gx as i64) as usize;
                 let c = cov[row * gw + col];
+                if c != 0 {
+                    self.blend_cov(x, y, color, c);
+                }
+            }
+        }
+        crate::glyphs::count_drawn(1);
+    }
+
+    /// [`Surface::blit_glyph`] of a coverage shorter than `gw` x `gh`
+    /// (M100/T100.24): each row's columns stop where the slice does.
+    /// Out of line and cold: only a third party's painter reaches it.
+    #[cold]
+    #[inline(never)]
+    #[allow(clippy::too_many_arguments)]
+    fn blit_short(&mut self, cov: &[u8], gw: usize, gh: usize, gx: f32, gy: f32, r: [f32; 4], color: Color) {
+        let (w, h) = (self.width as i64, self.y_hi());
+        let (x0, y0) = ((r[0].floor() as i64).max(0), (r[1].floor() as i64).max(self.y0));
+        let x1 = (r[2].ceil() as i64).min(w).min(gx as i64 + gw as i64);
+        let y1 = (r[3].ceil() as i64).min(h).min(gy as i64 + gh as i64);
+        for y in y0..y1 {
+            let row = (y - gy as i64) as usize;
+            let line = cov.get(row * gw..).unwrap_or(&[]);
+            let x1 = x1.min(gx as i64 + line.len().min(gw) as i64);
+            for x in x0..x1 {
+                let c = line[(x - gx as i64) as usize];
                 if c != 0 {
                     self.blend_cov(x, y, color, c);
                 }

@@ -147,3 +147,46 @@ working tree of the fix commit; eight invocations a side, interleaved; min
 median is not a firing, and none of the change is on a path that should
 make the page faster, so the 9% is read as placement the control did not
 reproduce, not as a saving. No firmware links `fulgurite-wgpu`.
+
+## K100.24 — a short coverage slice draws what it has (R-o-gpu-3)
+
+**The cost.** The canvas's `blit_glyph` runs for every glyph drawn from
+the glyph cache; the GPU's texture upload runs once per glyph rasterised;
+the device's `Band` is unchanged (it already read the slice through
+`get(..).unwrap_or(0)`).
+
+**Arm.** `benches --bin raster_rows glyphs` (committed first, `ebf48710`):
+the `text` row's 46-line 16 px paragraph and twelve lines at 64 px on a
+1920×1080 canvas, the glyph cache warm, ns a render on the thread's CPU
+clock (median of the bench's blocks), each with its ink checksum (equal
+on every side). **And K4**: `just firmware-delta`. Base `ebf48710`;
+control 1 the base with a never-taken panic at the head of `blit_glyph`,
+control 2 the base with one in `draw_uncached` (both present in their
+binaries); eight invocations a side, interleaved; min / median / max.
+
+**First build (each row's columns bounded by the slice): fired.**
+
+| row | base | control 1 | fix | |
+|---|---|---|---|---|
+| glyph blit 16 px | 648,109 / 649,209 / 653,527 | 644,690 / 653,381 / 662,381 | 690,758 / **692,043** / 697,317 | +6.6%, above both |
+| glyph blit 64 px | 491,613 / 494,863 / 498,023 | 462,876 / 464,528 / 469,523 | 533,101 / **534,308** / 545,601 | +8.0%, above both |
+
+**The written response, built: one length check a glyph**, the original
+loop when the slice is whole and an out-of-line cold `blit_short` when it
+is not.
+
+| row | base | control 1 | control 2 | fix | verdict |
+|---|---|---|---|---|---|
+| glyph blit 16 px | 648,399 / 651,284 / 654,538 | 649,594 / 653,086 / 662,053 | 648,972 / 651,924 / 655,295 | 648,027 / **649,935** / 655,997 | inside every spread |
+| glyph blit 64 px | 489,719 / 492,788 / 495,009 | 462,537 / 464,469 / 466,257 | 500,112 / 502,865 / 516,151 | 509,068 / **510,573** / 511,536 | inside control 2's |
+
+(The 64 px fix column is one run of eight beside base and control 1 and
+one beside base and control 2; both readings are 510.6–511.0 µs.)
+
+**Verdict: holds, on the written response.** The 64 px row is the
+placement-bound one: two inert changes move it −5.8% and +1.9%, so the
+larger spread is a control's, and the fix's +3.4% over the base sits
+inside control 2's. **K4:** `just firmware-delta ebf48710` +0 `.text` and
++0 `.rodata` on all seven firmwares (`firmware_interactive` 36,828 B,
+bound 550): the device's code is unchanged and the core's change is the
+`TextPaint::coverage` rustdoc.

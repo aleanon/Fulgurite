@@ -14,6 +14,7 @@ use std::path::Path;
 pub mod arena_owners;
 pub mod cache_bounds;
 pub mod caret_spans;
+pub mod coverage_consumers;
 pub mod case_fold;
 pub mod catalogue_rows;
 pub mod containers;
@@ -192,6 +193,7 @@ pub fn all() -> Vec<Scan> {
         Scan::roleless("arena_owners"),
         cache_bounds::scan(),
         caret_spans::scan(),
+        coverage_consumers::scan(),
         case_fold::scan(),
         Scan::roleless("catalogue_rows"),
         Scan::roleless("containers"),

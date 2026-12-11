@@ -2099,6 +2099,29 @@ member with the cap it counts against (Q9).
   - **A second injection** (the resident check skipped, so every frame
     asks for the glyph) is red on the rasters assertion, 5.
 
+- **T100.24, as built.**
+  - **K100.24 fired on its first build and its written response
+    holds.** Bounding each row's columns by the slice cost +6.6% and
+    +8.0% on `raster_rows glyphs`; the canvas now checks the length once a
+    glyph and draws a short slice in an out-of-line cold `blit_short`
+    (`docs/results-costs-m100.md`, K100.24). The 64 px row is
+    placement-bound (two inert changes move it −5.8% and +1.9%), and a
+    second control was built to read its spread.
+  - **The `Band` needed no change**, as §2 said; its leg holds it to the
+    canvas to the byte on a one-byte cut and a half-rows cut.
+  - **A half-rows cut was added beside the one-byte cut** in both tests:
+    the one-byte cut can only remove a corner pixel, so it shows no panic
+    and parity, and the half cut shows that the rows a slice holds are
+    drawn (ink strictly between none and the whole glyph).
+  - **The siblings are a new scan, `coverage_consumers`**: every call of
+    `coverage` under `crates/*/src` (five, in four functions) sits in a
+    consumer the scan's table names with its hostile test; held to the corpus
+    (`call.macro_tokens` cannot-see, as every call scan). The functions a
+    consumer's closure hands the slice to are named in its header as what
+    it cannot see. The GPU's upload is one function now
+    (`write_covered`), behind `write_texture` and T100.23's
+    `write_sub_texture`.
+
 ## Appendix — every finding, its task and its status
 
 <!-- ledger:start -->
