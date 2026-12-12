@@ -20,7 +20,9 @@
 > fixed at that close; R-o-close-12, ruled by the owner on 2026-12-12, is
 > fixed since (`c58beb8f`: a division-free texel index on every raster),
 > 53 of 53, on its own `just ci-verify 338d1766` green (39 steps, 0
-> failed, 0 skipped). T100.41 is left.
+> failed, 0 skipped). **T100.41 done 2026-12-12**: speed and mobile
+> re-judged partly met (R9 §2's addendum); two open items for the next
+> round; R-o-close-15 found and fixed on the way (54 of 54).
 > **Base: `fc924cb5`**, the review's commit, which is M99's close
 > (`d2dba34f`) plus docs, so no crate differs between them.
 
@@ -2419,4 +2421,4 @@ only the table above and only ids R9 defines, so this row is kept by hand.
 | item | origin | task | status | note |
 |---|---|---|---|---|
 | T98.30 option C | the owner's ruling, 2026-12-07 (`docs/plan-review-fixes-f0cbf519.md` §7) | T100.28 | fixed | `6abfd31c`; Q7's headless arm churned (7.05 `brk`, 2,026 faults a keystroke), the live one did not; a focused `TextArea` lends the measurer its buffers and gives them back on blur: 25 allocations a keystroke, the largest 4 MiB, to 0; K100.28 holds |
-| measurement round | R9 §2, §6 | T100.41 | open | `just compare`, `compare-embedded`, `just consumers`, `just mobile-drive`; recipes, not gates |
+| measurement round | R9 §2, §6 | T100.41 | done | 2026-12-12: all four recipes ran (`docs/results-competitive.md` §8 "T100.41" and §9, `docs/results-consumers.md` "At M100's close", R9 §2's addendum); the first `just compare` could not run (R-o-close-15). Open for the next round: three stage rows of the frame arm over the timing rule (M63, M98, M99), and the default `.text` and Android package over their ceilings (M62, M64, M99) |

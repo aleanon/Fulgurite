@@ -116,6 +116,66 @@ launches at 8.5 to 11.3 (T92.50's own were at 7 to 9).
 - Measured on the machine whose `/proc/cpuinfo` names an i9-14900K, as
   every figure M92 took (`docs/results-review-d06e7bec.md` §2).
 
+## At M100's close (T100.41, 2026-12-12)
+
+**Re-measured 2026-12-12 at `71bfd436` and `f8dec078`** (the same code:
+`f8dec078` changed the comparison harness and docs only) by M100/T100.41,
+with `just consumers count size rss latency first-frame` and `just
+mobile-drive`. The two timings were each taken **beside M92's closing
+commit `c2f8a505`**, interleaved launch by launch, so their ceilings are
+that build's own figures in the session plus the timing rule's
+tolerances. The M92 table above is kept as it was; this section owns the
+figures below.
+
+| archetype | quantity | at M92's close | ceiling | at M100's close | holds |
+|---|---|---:|---:|---:|---|
+| Android app | package size | 864,611 B | 869,369 B | **930,147 B** | **no**, +60,778 B over |
+| | first frame, beside `c2f8a505` | median 172.5 ms, p90 203 ms (beside `977284d2`) | `c2f8a505` in the session: median 171.5 + 10% = 188.65 ms, p90 192 + 25% = 240 ms | median 170.5 ms, p90 189 ms, max 196 ms (not judged); LOADED, 4.5 to 10.7 | yes |
+| | the drive (`just mobile-drive`) | passed | — | passes: identity, a real tap (54,214 px over 6 frames), typing and a delete through the platform's input, a HOME round trip, the agent switch cleared | yes |
+| X11-only kiosk | `.text` | 1,498,902 B | under the default | 1,571,382 B | yes |
+| | crate count | 57 | under 92 | 57 | yes |
+| | idle RSS | 16,280 kB | 17,604 kB | 16,420 kB (16,428 / 16,336 / 16,420) | yes |
+| GPU-only desktop | `.text` | 6,679,030 B | under the gpu build with the presenter, 6,945,958 B at this commit | 6,783,718 B | yes (−162,240 B) |
+| | crate count | 126 | under 130 | 126 | yes |
+| | idle RSS, GPU in use | 190,076 kB | 190,392 kB | 189,696 kB (222,668 / 189,696 / 189,316) on the RTX 4070 | yes |
+| default desktop | `.text` | 2,865,142 B | 2,916,422 B | **2,938,214 B** | **no**, +21,792 B over |
+| | crate count | 92 | 99 | 92 | yes |
+| | idle RSS | 17,604 kB | 28,127 kB | 17,600 kB (17,600 / 17,676 / 17,492) | yes |
+| | input latency, beside `c2f8a505` | median 0.4145 ms, p90 0.778 ms (beside `aaa8fb8e`) | `c2f8a505` in the session: median 0.471 + 10% = 0.518 ms, p90 0.735 + 25% = 0.919 ms | median **0.182 ms**, p90 0.362 ms, max 1.075 ms (not judged); quiet, 0.81 to 0.90 | yes |
+
+- **Two sizes are over their ceilings, and they are one growth.** Built
+  at every milestone close from `c2f8a505` (each `-p minimal` alone, and
+  `cargo apk build -p mobile --lib --release`), the default `.text` and
+  the package grow at the same closes and nowhere else by much:
+
+  | close | default `.text` | package |
+  |---|---:|---:|
+  | `c2f8a505` (M92) | 2,865,398 B | 864,611 B |
+  | `194263d4` (M93) | 2,865,398 | 864,611 |
+  | `37d8f21a` (M62) | 2,884,726 (+19,328) | 880,995 (+16,384) |
+  | `2bd17701` (M63) | 2,890,822 (+6,096) | 885,091 (+4,096) |
+  | `3377d681` (M64) | 2,906,822 (+16,000) | 897,379 (+12,288) |
+  | `7bbd0fbe` (M94 to M98) | 2,923,462 (+16,640) | 913,763 (+16,384) |
+  | `d2dba34f` (M99) | 2,934,182 (+10,720) | 926,051 (+12,288) |
+  | `219aaa0c`, `f8dec078` (M100) | 2,934,790, 2,938,214 (+4,032) | 930,147 (+4,096) |
+
+  The package moves in 4,096 B steps (the archive's alignment); its
+  library grew 2,281,880 → 2,421,056 B. Most of it lands at M62 and M64
+  (the `.lss` cascade and parity) and M99 (shaping beyond one script),
+  in the shared crates every consumer links; no single commit is named. **This is an open item for the next
+  round**, outside Q9's cap (T100.41's rule); no ceiling was moved.
+- **The input latency is 2.6× lower than the baseline's in the same
+  session**, and lower than any figure above (M92's lone quiet run read
+  0.172 ms median; this one 0.182). The session was quiet, which M92's
+  beside-runs never were, so the baseline's own 0.471 ms is higher than
+  its recorded 0.394; the ceiling is the session's, by the rule.
+- **The Android first frame is unchanged** beside `c2f8a505` (−1 ms
+  median, −3 ms p90), at a load the owner's virtual machine held at 3 to
+  11 (LOADED, both sides alike).
+- Sizes are deterministic and are compared with the recorded figures;
+  `c2f8a505`'s package rebuilt here is 864,611 B, byte for byte the size
+  M92 recorded.
+
 ## The timing rule (2026-11-22)
 
 **The rule.** A timing in this document is judged on two figures of

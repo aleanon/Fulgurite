@@ -62,6 +62,29 @@ These are the review's readings. A goal no reviewer measured says so.
 | Agent and reload trust | **Partly met** | One real hot swap was driven end to end and kept its state, and no hole was found in the transport or the ABI stamp. But `input.fill` refuses a correct fill (R-o-agent-reload-macros-1) and presses Enter before it refuses (-2), `expect_visible` passes a clipped node (-3), and an exported recording cannot pass (-4). |
 | Gate trustworthiness | **Partly met** | The selftest runner, `check_static_plants` and the kind lists hold. Weaknesses: five index-fed scans pass spellings nobody planted (R-o-gates-1..4, R-o-gpu-6); `damage_covers` family (b) has no "it landed" floor (-5); `a11y_follows_keys` and `wrapper_contract` cannot see the defects in their own families (R-o-widgets-other-1, R-o-widgets-text-2); no test is deeper than nine clips (critic). |
 
+**Addendum, 2026-12-12 (M100/T100.41).** The two rows above that were not
+judged, re-judged from the recipes R9 named, after M100's last close. The
+rows themselves are kept as R9 wrote them.
+
+- **Speed: partly met.** `just compare` at `f8dec078` (quiet for
+  fulgurite's arms): `Host::pump_with` is 4.1× ahead of iced and 4.2× of
+  Qt at 3 000 rows, one row changing (`docs/results-competitive.md` §8).
+  Beside `6cbbc9eb`, the commit R9 found quoted, the pump an application
+  runs costs +4.3% and holds the timing rule; three stage rows do not
+  (`+paint +observe` +19%, `+render (damage)` +18%, and `+paint` at 1 000
+  rows +12%), spent at M63, M98 and M99 (§8, "T100.41"). Input latency is
+  0.182 ms median, 2.6× under M92's close beside it
+  (`docs/results-consumers.md`, "At M100's close"). Open for the next
+  round: the three stage rows.
+- **Mobile: partly met.** `just mobile-drive` passes on the emulator, and
+  the first frame holds beside M92's close (170.5 ms median, LOADED). The
+  package is 60,778 B over its ceiling, and the default desktop's `.text`
+  21,792 B over its own, one growth of the shared crates at M62, M64 and
+  M99 (`docs/results-consumers.md`). Open for the next round: that growth.
+- **Embedded** (judged by R9): §9's LVGL arm reads +470 B of `.text` and
+  +40 B of first-frame stack since 2026-12-04; LVGL's image is 2.06×
+  fulgurite's.
+
 ## 3. Themes and root causes
 
 1. **A fix reached one member of its family, not all of them (about 10 findings).**
