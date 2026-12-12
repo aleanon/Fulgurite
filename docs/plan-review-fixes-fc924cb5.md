@@ -13,8 +13,12 @@
 > whose first form would have lost text or a target. **Q1–Q10 DECIDED
 > 2026-12-09, all as recommended** (§4); the owner's go came the same
 > day. **M100a and M100b DONE 2026-12-11: `just ci-verify 219aaa0c`
-> green** (39 steps, 0 failed, 0 skipped), one record for both; M100c and
-> M100d are left.
+> green** (39 steps, 0 failed, 0 skipped), one record for both. **M100c
+> and M100d DONE 2026-12-12: `just ci-verify b6c31042` green** (39 steps,
+> 0 failed, 0 skipped), one record for both; the run at `5edce8e2` failed
+> two lists M100's own commits left stale (R-o-close-14). Ledger: 52 of 53
+> fixed; R-o-close-12 is open, ruled by the owner on 2026-12-12 to be
+> fixed (a division-free texel index on every raster). T100.41 is left.
 > **Base: `fc924cb5`**, the review's commit, which is M99's close
 > (`d2dba34f`) plus docs, so no crate differs between them.
 

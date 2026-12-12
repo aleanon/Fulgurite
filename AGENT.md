@@ -1652,6 +1652,24 @@ found" section rather than silently replacing itself.
     Filed R-o-close-1..11. Ledger: 32 fixed, 18 open (M100c, M100d). API
     breaks: `pass::next_focusable_in` takes a `FocusScope`, `Event::Menu`
     carries `from`, `Option`/`Either`'s `STACK` change value.
+  - **M100c and M100d DONE 2026-12-12: `just ci-verify b6c31042` green**
+    (39 steps, 0 failed, 0 skipped), one record for both. M100c: a GPU
+    blur's work is bounded by its capture, a glyph past the atlas limit
+    and a long thin image are drawn in tiles, a short coverage slice draws
+    what it has, every atlas is judged on whole-surface draws, a GIF's peak
+    holds whatever its frame order, and a focused `TextArea` holds its
+    layout's buffers and gives them back on blur (T98.30's option C: 0
+    allocations a keystroke). K100.24 and K100.27 fired and their written
+    responses hold; K100.22, .23, .25, .26 and .28 hold
+    (`docs/results-costs-m100.md`). M100d: the input method's cursor
+    reaches the widget, a no-break space does not break, `box-shadow`
+    replaces the whole shadow, offer and box decide every axis alike, an
+    AT action is input, the reload bar's header comes from its swap, and
+    the docs say one thing. The run at `5edce8e2` failed two lists M100's
+    own commits left stale (R-o-close-14). Filed R-o-close-12..14. Ledger:
+    52 of 53 fixed; R-o-close-12 (the GPU's texel quotient) is open, ruled
+    on 2026-12-12 to be fixed. API breaks: `Composition::Preedit` carries
+    the cursor, the reload bar's writes go through `hot::Refusals`.
 
 Unsequenced: ~~`docs/plan-harness.md`.~~ — **M12 DONE 2026-09-20.**
 T12.3 and T12.4 landed 2026-09-04; T12.1 (a locator and expectation API,
