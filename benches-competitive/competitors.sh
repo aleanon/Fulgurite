@@ -550,6 +550,16 @@ cmd_smoke() {
     out=$("$0" size "$a" 2>&1); rc=$?
     judge "$a" "$rc" "$(head -n1 <<<"$out")" $'\tsize\t[0-9.]+ MB exe'
   done
+  # The rasteriser arm (`just vello`, and compare.sh's `vello` rows) is not
+  # in cmd_build's table: compare.sh builds it on its own. Built here with
+  # compare.sh's features, or it rots unseen -- it did, from M63/T63.6's
+  # `shadow` signature until T100.41 met it.
+  if (cd "$HERE" && cargo build --locked --release -q -p vello-cpu-arm --features simd,threads) \
+      >"$BUILD/smoke-vello.log" 2>&1; then
+    ran=$((ran + 1)); note vello-cpu-arm ran "builds (--features simd,threads)"
+  else
+    failed=$((failed + 1)); note vello-cpu-arm FAILED "did not build (see $BUILD/smoke-vello.log)"
+  fi
   echo "smoke: $ran arms ran, $skipped Lumen arms skipped by name, $other_skip other skips, $failed failed (SIB=$SIB)"
   [ "$failed" -eq 0 ] || return 1
   [ "$other_skip" -eq 0 ] || return 77

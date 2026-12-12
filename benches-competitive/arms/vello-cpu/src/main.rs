@@ -85,7 +85,7 @@ fn fulgurite_scene(w: u32, h: u32, list: &mut DisplayList) {
     );
     for (x, y) in cards(fw, fh) {
         let card = [x, y, x + 204.0, y + 74.0];
-        list.shadow(card, 8.0, 6.0);
+        list.shadow(card, 8.0, 6.0, None, fulgurite::display::SHADOW_COLOR);
         list.rounded_rect(card, Color(36, 42, 58, 255), 8.0);
         list.text([x + 12.0, y + 10.0, x + 190.0, y + 30.0], TITLE, 16.0, Color(240, 244, 250, 255));
         list.text([x + 12.0, y + 34.0, x + 190.0, y + 50.0], SUB, 13.0, Color(150, 160, 180, 255));
