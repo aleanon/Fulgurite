@@ -2409,6 +2409,7 @@ member with the cap it counts against (Q9).
 | R-o-close-12 | S3 | T100.26 | fixed | `c58beb8f`, on the owner's ruling of 2026-12-12: every raster takes `floor((centre - x0) * k)` with `k = iw / w` from the CPU, the shader divides nowhere; the seam sweep's canvas comparison 17 px -> 0, asserted |
 | R-o-close-13 | S3 | T100.33 | fixed | `32f93ebc`: the offer's follow clamps into the limits alone; 9,216 cases, 480 at 81.25 px -> 0 |
 | R-o-close-14 | S4 | T100.28 | fixed | `f7abbf2d`: `textarea_lent` allowed zero tests alone (unallowed 1 -> 0) and three slow GPU plants re-anchored at T100.22/T100.25's code (3 of 7 not applied -> 7 of 7 red) |
+| R-o-close-15 | S3 | T100.41 | fixed | `8fc559a8`: the vello arm passes T63.6's shadow defaults, and `competitors.sh smoke` builds it; `just compare-smoke` 1 failed -> 0 (outside Q9's cap) |
 | R-o-critic-1 | S3 | T100.10 | fixed | `1adbc65a`: list paths re-derive the fold (`ClipStack::pop_in`), 64 -> 1,088 px at outer 8..16 on the canvas, `prepare` and the band's list; streaming refused at boot past 9 (`fits_streaming`); K100.10 holds |
 <!-- ledger:end -->
 

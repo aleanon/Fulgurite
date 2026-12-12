@@ -679,3 +679,18 @@ at M100d's close (M100d, 2 of its 5).
   per-commit gate. The allowance names the test, and each plant breaks
   the same mechanism at its new spelling (7 of 7 red by their own
   EXPECT).
+
+**R-o-close-15: the vello arm had not built since M63, and no gate built
+it.** S3, confirmed, shown by `just compare` at `71bfd436` ("the vello arm
+failed to build", E0061). `benches-competitive/arms/vello-cpu/src/main.rs`,
+`benches-competitive/competitors.sh` (`smoke`). Filed by T100.41, outside
+Q9's cap.
+
+- **Claim.** M63/T63.6 (`b885722e`) widened `DisplayList::shadow` to take
+  an offset and a colour; the rasteriser arm kept the three-argument call.
+  `smoke` (`just compare-smoke`, in `check-extra`) judged only
+  `competitors.sh build`'s table, which does not list the arm, so `just
+  vello` and `just compare` could not run while every CI run was green.
+  The call passes T63.6's defaults, and `smoke` builds the arm with
+  `compare.sh`'s features: red by name with the old call (18 ran, 1
+  failed), green with the fix (19 ran, 0 failed). Fixed in `8fc559a8`.
