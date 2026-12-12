@@ -112,6 +112,8 @@ struct Instance {
     // and radius with `w` = 1 (`GradAxis::uv`).
     @location(4) uv: vec4<f32>,
     @location(5) kind: u32,
+    // An image tile's first texel (`Quad::tile`); zero elsewhere.
+    @location(6) tile: vec2<u32>,
 };
 
 struct VsOut {
@@ -136,6 +138,7 @@ struct VsOut {
     // the panel and not on the pixel. Flat, so every fragment reads the
     // provoking vertex's value bit for bit. Zero for everything else.
     @location(7) @interpolate(flat) mean: vec3<f32>,
+    @location(8) @interpolate(flat) tile: vec2<u32>,
 };
 
 @vertex
@@ -169,6 +172,7 @@ fn vs(@builtin(vertex_index) vi: u32, inst: Instance) -> VsOut {
     out.params = inst.params;
     out.uv = inst.uv;
     out.kind = inst.kind;
+    out.tile = inst.tile;
     out.mean = vec3(0.0);
     // A glass quad with `adapt` set carries the panel's primary rect in
     // `color` (unused by glass otherwise) and its adapt in `params.y`;
@@ -385,8 +389,8 @@ fn fs(in: VsOut) -> @location(0) vec4<f32> {
         case KIND_IMAGE: {
             // **The canvas's texel, read by index** (M95/T95.21,
             // R-i-gpu-1): `software::Canvas::blit_image` takes texel
-            // `floor((centre - x0) / w * iw)` and draws nothing where that
-            // is outside `0..iw`. Until T95.21 this sampled a uv
+            // `floor((centre - x0) * k)`, `k = iw / w`, and draws nothing
+            // where that is outside `0..iw`. Until T95.21 this sampled a uv
             // interpolated across the quad with the `Nearest` sampler and
             // no clamp, so an edge pixel's uv could fall just outside the
             // slot and read the atlas's gutter (transparent on a fresh
@@ -398,19 +402,17 @@ fn fs(in: VsOut) -> @location(0) vec4<f32> {
             let dims = vec2<f32>(textureDimensions(image_tex));
             let o = round(in.uv.xy * dims);
             let n = round((in.uv.zw - in.uv.xy) * dims);
-            var t = floor((p - in.rect.xy) / (in.rect.zw - in.rect.xy) * n);
-            // **A tile of a cut image** (M100/T100.26, R-o-gpu-5): its
-            // quad is its share of the image's rect, and `params` carries
-            // the whole image's mapping on the cut axis, `[lo, hi, texels,
-            // a]` (texels negative for a cut along y), so the texel is
-            // `floor((centre - lo) / (hi - lo) * texels)`, the canvas's
-            // index into the whole image, less the tile's first texel `a`.
-            // Each pixel is drawn by exactly the tile that holds its texel.
-            if (in.params.z > 0.0) {
-                t.x = floor((p.x - in.params.x) / (in.params.y - in.params.x) * in.params.z) - in.params.w;
-            } else if (in.params.z < 0.0) {
-                t.y = floor((p.y - in.params.x) / (in.params.y - in.params.x) * -in.params.z) - in.params.w;
-            }
+            // `params` is the whole image's `[x0, y0, kx, ky]`, `k` the
+            // CPU's `iw / w`: **no division here** (R-o-close-12). WGSL's
+            // `/` is accurate to 2.5 ulp where the canvas's is correctly
+            // rounded, so dividing per pixel took the neighbouring texel
+            // near a boundary (17 of 465,236 px of `image_frames.rs`' seam
+            // sweep); `-` and `*` are correctly rounded on both. **A tile
+            // of a cut image** (M100/T100.26, R-o-gpu-5) has its share of
+            // the rect as its quad and its first texel in `tile`: the
+            // canvas's index into the whole image, less that, so each
+            // pixel is drawn by exactly the tile that holds its texel.
+            let t = floor((p - in.params.xy) * in.params.zw) - vec2<f32>(in.tile);
             if (t.x < 0.0 || t.y < 0.0 || t.x >= n.x || t.y >= n.y) {
                 discard;
             }

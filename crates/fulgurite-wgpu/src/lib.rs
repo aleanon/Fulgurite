@@ -314,7 +314,10 @@ struct Quad {
     params: [f32; 4],
     uv: [f32; 4],
     kind: u32,
-    _pad: [u32; 3],
+    /// An image tile's first texel, `[x, y, 0]`, subtracted from the
+    /// whole image's index (`shader.wgsl`'s `KIND_IMAGE`, M100/T100.26 and
+    /// R-o-close-12); zero for every other quad and every uncut image.
+    tile: [u32; 3],
 }
 
 /// Four colour stops, out of line. Mirrors `Grad` in `shader.wgsl`.
@@ -1390,7 +1393,7 @@ impl GpuContext {
                     step_mode: wgpu::VertexStepMode::Instance,
                     attributes: &wgpu::vertex_attr_array![
                         0 => Float32x4, 1 => Float32x4, 2 => Float32x4,
-                        3 => Float32x4, 4 => Float32x4, 5 => Uint32
+                        3 => Float32x4, 4 => Float32x4, 5 => Uint32, 6 => Uint32x2
                     ],
                 })],
             },
@@ -2300,7 +2303,7 @@ impl Gpu {
             params: [0.0; 4],
             uv: [0.0; 4],
             kind: KIND_ROUNDED,
-            _pad: [0; 3],
+            tile: [0; 3],
         });
         self.submit(&fr);
         self.frame = fr;
@@ -2409,7 +2412,7 @@ impl Gpu {
                         params: [0.0; 4],
                         uv: [0.0; 4],
                         kind: KIND_ROUNDED,
-                        _pad: [0; 3],
+                        tile: [0; 3],
                     });
                 }
                 // **Every region is built, overflow or not** (M91/T91.61,
@@ -2759,7 +2762,7 @@ impl Gpu {
                                 ],
                                 uv: src,
                                 kind: KIND_BLUR,
-                                _pad: [0; 3],
+                                tile: [0; 3],
                             });
                         }
                     } else {
@@ -2780,7 +2783,7 @@ impl Gpu {
                                 ],
                                 uv: src,
                                 kind: KIND_BLUR,
-                                _pad: [0; 3],
+                                tile: [0; 3],
                             });
                         }
                     }
@@ -2818,7 +2821,7 @@ impl Gpu {
                         params: [rad, adapt, 0.0, (mats.len() - 1) as f32],
                         uv: src,
                         kind: KIND_GLASS,
-                        _pad: [0; 3],
+                        tile: [0; 3],
                     });
                     splits.push(Split::Glass { glass, blur });
                 }
@@ -2842,7 +2845,7 @@ impl Gpu {
                             params: [rad, *spread, 0.0, 0.0],
                             uv: s,
                             kind: KIND_SHADOW,
-                            _pad: [0; 3],
+                            tile: [0; 3],
                         });
                     }
                 }
@@ -2864,7 +2867,7 @@ impl Gpu {
                             params: [0.0, hw, 0.0, 0.0],
                             uv: [a.x, a.y, b.x, b.y],
                             kind: KIND_LINE,
-                            _pad: [0; 3],
+                            tile: [0; 3],
                         });
                     }
                 }
@@ -2888,7 +2891,7 @@ impl Gpu {
                         params: [rad, 0.0, 0.0, idx],
                         uv,
                         kind: KIND_GRADIENT,
-                        _pad: [0; 3],
+                        tile: [0; 3],
                     });
                 }
                 Cmd::Text { rect, text, size, weight, line_height, look, color } => {
@@ -3047,7 +3050,7 @@ impl Gpu {
             // `text::DECORATION`): a square-cornered quad in the run's
             // colour, never a glyph the atlas is asked for.
             if g.key.face == fulgurite::text::DECORATION {
-                out.push(Quad { rect: dst, clip: r, color: col, params: [0.0; 4], uv: [0.0; 4], kind: KIND_ROUNDED, _pad: [0; 3] });
+                out.push(Quad { rect: dst, clip: r, color: col, params: [0.0; 4], uv: [0.0; 4], kind: KIND_ROUNDED, tile: [0; 3] });
                 continue;
             }
             // **A glyph no atlas holds is drawn in tiles** (M100/T100.23,
@@ -3129,7 +3132,7 @@ impl Gpu {
                 params: [0.0; 4],
                 uv,
                 kind: KIND_GLYPH,
-                _pad: [0; 3],
+                tile: [0; 3],
             });
         }
         Ok(())
@@ -3213,7 +3216,7 @@ impl Gpu {
                         slot.uv(self.path_atlas.size())
                     }
                 };
-                out.push(Quad { rect: dst, clip: r, color: col, params: [0.0; 4], uv, kind: KIND_PATH, _pad: [0; 3] });
+                out.push(Quad { rect: dst, clip: r, color: col, params: [0.0; 4], uv, kind: KIND_PATH, tile: [0; 3] });
             }
         }
         Ok(())
@@ -3334,24 +3337,27 @@ impl Gpu {
             };
             self.image_used.insert((key, i));
             let uv = slot.uv(self.image_atlas.size());
-            // A tile's quad covers its share of the rect; its `params`
-            // carry the whole image's mapping on the cut axis
-            // (`[lo, hi, ±texels, a]`, `shader.wgsl`'s `KIND_IMAGE`), so
-            // its texel is the one the canvas takes.
-            let (q, params) = match tiling {
-                None => (rect, [0.0; 4]),
+            // `params` carry the whole image's mapping, `[x0, y0, kx, ky]`
+            // with `k = texels / extent` computed here, once, as the canvas
+            // computes it: the shader multiplies and never divides, so its
+            // texel is the one the canvas takes (R-o-close-12). A tile's
+            // quad covers its share of the rect, and `tile` names its first
+            // texel, subtracted from the whole image's index (M100/T100.26).
+            let params = [rect[0], rect[1], iw as f32 / (rect[2] - rect[0]), ih as f32 / (rect[3] - rect[1])];
+            let (q, tile) = match tiling {
+                None => (rect, [0; 3]),
                 Some(_) if along_x => {
                     let k = (rect[2] - rect[0]) / iw as f32;
                     let (x0, x1) = (rect[0] + a as f32 * k, rect[0] + (a + tw) as f32 * k);
-                    ([x0, rect[1], x1, rect[3]], [rect[0], rect[2], iw as f32, a as f32])
+                    ([x0, rect[1], x1, rect[3]], [a, 0, 0])
                 }
                 Some(_) => {
                     let k = (rect[3] - rect[1]) / ih as f32;
                     let (y0, y1) = (rect[1] + a as f32 * k, rect[1] + (a + th) as f32 * k);
-                    ([rect[0], y0, rect[2], y1], [rect[1], rect[3], -(ih as f32), a as f32])
+                    ([rect[0], y0, rect[2], y1], [0, a, 0])
                 }
             };
-            out.push(Quad { rect: q, clip, color: linear(tint), params, uv, kind: KIND_IMAGE, _pad: [0; 3] });
+            out.push(Quad { rect: q, clip, color: linear(tint), params, uv, kind: KIND_IMAGE, tile });
         }
         if key == ImageSlot::Current(id) {
             if wrote || current {
@@ -3924,7 +3930,7 @@ fn shape(rect: Rect, clip: Rect, color: Color, radius: f32, kind: u32) -> Quad {
         params: [radius, 0.0, 0.0, 0.0],
         uv: [0.0; 4],
         kind,
-        _pad: [0; 3],
+        tile: [0; 3],
     }
 }
 
@@ -4187,7 +4193,7 @@ fn glyph_tiles(
                 continue;
             }
             let uv = slot.uv(atlas.size());
-            out.push(Quad { rect, clip: r, color: col, params: [0.0; 4], uv, kind: KIND_GLYPH, _pad: [0; 3] });
+            out.push(Quad { rect, clip: r, color: col, params: [0.0; 4], uv, kind: KIND_GLYPH, tile: [0; 3] });
         }
     }
     Ok(true)

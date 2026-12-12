@@ -1471,12 +1471,18 @@ impl Surface<'_> {
     /// for. `Fit` already keeps the aspect, so the common case is a
     /// scale close to 1.
     ///
-    /// **A pixel draws texel `floor((centre - x0) / w * iw)`, and nothing
-    /// when that is outside `0..iw`** (the same for rows), which is the
-    /// GPU's image arm in `fulgurite-wgpu`'s `shader.wgsl` (M95/T95.21,
-    /// R-i-gpu-1). Until T95.21 the index was truncated toward zero, so a
-    /// pixel whose centre lay up to a texel left of (or above) the image
-    /// drew texel 0: ink outside the image's own rect.
+    /// **A pixel draws texel `floor((centre - x0) * k)`, `k = iw / w`
+    /// computed once, and nothing when that is outside `0..iw`** (the same
+    /// for rows), which is the GPU's image arm in `fulgurite-wgpu`'s
+    /// `shader.wgsl` (M95/T95.21, R-i-gpu-1) and the device raster's. Until
+    /// T95.21 the index was truncated toward zero, so a pixel whose centre
+    /// lay up to a texel left of (or above) the image drew texel 0: ink
+    /// outside the image's own rect. Until M100 (R-o-close-12) it divided
+    /// per pixel, `(centre - x0) / w * iw`: WGSL's `/` is accurate to 2.5
+    /// ulp where Rust's is correctly rounded, so near a texel boundary the
+    /// GPU took the neighbouring texel (17 of 465,236 px of
+    /// `image_frames.rs`' seam sweep). `*` is correctly rounded on every
+    /// raster, and the GPU is handed this same `k` from the CPU.
     fn blit_image(
         &mut self,
         dst: [f32; 4],
@@ -1490,6 +1496,7 @@ impl Surface<'_> {
         if dw <= 0.0 || dh <= 0.0 {
             return;
         }
+        let (kx, ky) = (iw as f32 / dw, ih as f32 / dh);
         let (x0, y0) = (area[0].floor().max(0.0) as i64, (area[1].floor() as i64).max(self.y0));
         let (x1, y1) = (
             (area[2].ceil() as i64).min(self.width as i64),
@@ -1501,12 +1508,12 @@ impl Surface<'_> {
         #[cfg(feature = "raster-counters")]
         if self.per_pixel {
             for y in y0..y1 {
-                let v = ((y as f32 + 0.5 - dst[1]) / dh * ih as f32).floor() as i64;
+                let v = ((y as f32 + 0.5 - dst[1]) * ky).floor() as i64;
                 if v < 0 || v >= ih as i64 {
                     continue;
                 }
                 for x in x0..x1 {
-                    let u = ((x as f32 + 0.5 - dst[0]) / dw * iw as f32).floor() as i64;
+                    let u = ((x as f32 + 0.5 - dst[0]) * kx).floor() as i64;
                     if u < 0 || u >= iw as i64 {
                         continue;
                     }
@@ -1521,7 +1528,7 @@ impl Surface<'_> {
         // multiplied (M92/T92.64, R-g-raster-8).
         let white = tint == Color(255, 255, 255, 255);
         for y in y0..y1 {
-            let v = ((y as f32 + 0.5 - dst[1]) / dh * ih as f32).floor() as i64;
+            let v = ((y as f32 + 0.5 - dst[1]) * ky).floor() as i64;
             if v < 0 || v >= ih as i64 {
                 continue;
             }
@@ -1530,7 +1537,7 @@ impl Surface<'_> {
             let texels = &px[v as usize * iw as usize * 4..(v as usize + 1) * iw as usize * 4];
             let row = self.row(y);
             for x in x0..x1 {
-                let u = ((x as f32 + 0.5 - dst[0]) / dw * iw as f32).floor() as i64;
+                let u = ((x as f32 + 0.5 - dst[0]) * kx).floor() as i64;
                 if u < 0 || u >= iw as i64 {
                     continue;
                 }

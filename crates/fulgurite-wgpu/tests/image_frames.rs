@@ -784,10 +784,13 @@ fn sweep() -> Vec<[f32; 4]> {
 /// canvas's index expression on the same floats, so every pixel must
 /// agree; a tile that mapped its texel from its own quad instead of the
 /// whole image's rounds otherwise near some seams, which only rows like
-/// these reach. The canvas is printed beside it and not asserted: on the
-/// RTX 4070 the GPU's quotient rounds otherwise than the canvas's on a few
-/// pixels whether the image is cut or not (R-o-close-12).
-/// Injection: the shader's whole-image mapping removed, red by name.
+/// these reach. **And both draw what the canvas draws** (R-o-close-12):
+/// until the index was division-free, WGSL's `/` (2.5 ulp) took the
+/// neighbouring texel on 17 of the sweep's pixels where the canvas's
+/// correctly rounded one did not; now every raster multiplies by the one
+/// `iw / w` the CPU computes, and `*` is correctly rounded on all of them.
+/// Injections: the shader's whole-image mapping removed, red by name; the
+/// shader dividing again, red on the canvas comparison.
 #[test]
 fn a_cut_image_draws_what_the_same_image_laid_whole_draws() {
     const W: u32 = 1200;
@@ -814,12 +817,13 @@ fn a_cut_image_draws_what_the_same_image_laid_whole_draws() {
     println!(
         "seam sweep, 4000 x 16: cut (image atlas {}², {} uploads) and whole (image atlas {}², {} uploads) differ on \
          {apart} px (bound 0) of {inked} inked; the canvas differs from the cut on {canvas_cut} px and from the whole \
-         on {canvas_whole} (R-o-close-12, printed)",
+         on {canvas_whole} (bound 0, R-o-close-12)",
         cut.1.image_size, cut.1.image_uploads, whole.1.image_size, whole.1.image_uploads - cut.1.image_uploads
     );
     assert!(inked > 400_000, "setup: the sweep inked {inked} px");
     assert!(cut.1.image_size < whole.1.image_size, "setup: the image was not cut ({}² cut, {}² whole)", cut.1.image_size, whole.1.image_size);
     assert_eq!(apart, 0, "a cut image draws otherwise than the same image laid whole");
+    assert_eq!((canvas_cut, canvas_whole), (0, 0), "the GPU takes another texel than the canvas near a texel boundary");
 }
 
 /// **A long, thin image costs what it holds** — M100/T100.26 (R-o-gpu-5).
