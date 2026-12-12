@@ -17,8 +17,9 @@
 > and M100d DONE 2026-12-12: `just ci-verify b6c31042` green** (39 steps,
 > 0 failed, 0 skipped), one record for both; the run at `5edce8e2` failed
 > two lists M100's own commits left stale (R-o-close-14). Ledger: 52 of 53
-> fixed; R-o-close-12 is open, ruled by the owner on 2026-12-12 to be
-> fixed (a division-free texel index on every raster). T100.41 is left.
+> fixed at that close; R-o-close-12, ruled by the owner on 2026-12-12, is
+> fixed since (`c58beb8f`: a division-free texel index on every raster),
+> 53 of 53. T100.41 is left.
 > **Base: `fc924cb5`**, the review's commit, which is M99's close
 > (`d2dba34f`) plus docs, so no crate differs between them.
 
@@ -2171,7 +2172,9 @@ member with the cap it counts against (Q9).
     otherwise than the canvas's near a texel boundary, cut or not (17 of
     465,236 px; 84 of 480,000 on a 20000 × 64 sweep). Flat inputs changed
     nothing and one `fma` residual step halved it; the exact fix changes
-    the canvas's formula and is left open.
+    the canvas's formula, and was built on the owner's ruling of
+    2026-12-12 (`c58beb8f`): every raster multiplies by one `k = iw / w`
+    the CPU computes, so the sweep asserts the canvas too (17 px -> 0).
 
 - **T100.27, as built.**
   - **K100.27 fired on the first build and its written response holds**:
@@ -2402,7 +2405,7 @@ member with the cap it counts against (Q9).
 | R-o-close-9 | S4 | T100.8 | fixed | `222280c8`: a message breaks at every `ends_line` character (`recover::paragraphs`); `failure_screen.rs` 6 of 8 separators one line -> 0 |
 | R-o-close-10 | S3 | T100.9 | fixed | `2d69fbb5`: `input.type` types a break into a focused text area as Enter; `text_methods.rs` 6 of 8 separators dropped -> 0 |
 | R-o-close-11 | S3 | T100.19 | fixed | `a6ae6a50`: `expect_unhandled` with a click fails when the press did not reach the node; `expect_reach.rs` 2 of 2 out-of-reach cases passed -> 0 |
-| R-o-close-12 | S3 | T100.26 | open | filed by T100.26: the GPU's quotient takes a neighbouring texel near a boundary, cut or not (17 of 465,236 px of the seam sweep; 84 of 480,000 at 20000 x 64); flat inputs 0 change, one `fma` step 84 -> 44; the exact fix changes the canvas's formula, for the owner |
+| R-o-close-12 | S3 | T100.26 | fixed | `c58beb8f`, on the owner's ruling of 2026-12-12: every raster takes `floor((centre - x0) * k)` with `k = iw / w` from the CPU, the shader divides nowhere; the seam sweep's canvas comparison 17 px -> 0, asserted |
 | R-o-close-13 | S3 | T100.33 | fixed | `32f93ebc`: the offer's follow clamps into the limits alone; 9,216 cases, 480 at 81.25 px -> 0 |
 | R-o-close-14 | S4 | T100.28 | fixed | `f7abbf2d`: `textarea_lent` allowed zero tests alone (unallowed 1 -> 0) and three slow GPU plants re-anchored at T100.22/T100.25's code (3 of 7 not applied -> 7 of 7 red) |
 | R-o-critic-1 | S3 | T100.10 | fixed | `1adbc65a`: list paths re-derive the fold (`ClipStack::pop_in`), 64 -> 1,088 px at outer 8..16 on the canvas, `prepare` and the band's list; streaming refused at boot past 9 (`fits_streaming`); K100.10 holds |

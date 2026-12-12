@@ -638,8 +638,15 @@ it). `shader.wgsl`, `KIND_IMAGE`. Filed by T100.26 (M100c, 1 of its 5).
   residual step after the division takes the 84 to 44, not 0, since a
   SPIR-V `fma` need not be fused. A division-free index (a per-axis
   multiplier computed once, on both backends) would be exact, but it
-  changes the canvas's own formula and so can move every scaled-image
-  golden; it is not built here.
+  changes the canvas's own formula.
+- **Fixed 2026-12-12, on the owner's ruling** (`c58beb8f`). Every raster
+  takes `floor((centre - x0) * k)`, `k = iw / w` computed once on the CPU
+  and handed to the shader. What it moved: no golden file holds an image;
+  over image widths 1..256, drawn widths 1..512 and four sub-pixel
+  origins the two formulas differ on 22,564 of 134,348,288 px (about 1 in
+  6,000), each centred within rounding error of a texel edge, and the old
+  one erred at exact ratios too, since it rounded twice. The seam sweep
+  asserts the canvas now: 17 px -> 0.
 
 **R-o-close-13: a `Fixed` axis keeps its length in the offer while the box
 gives it up for the ratio.** S3, confirmed, shown by T100.33's sweep

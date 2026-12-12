@@ -1667,9 +1667,11 @@ found" section rather than silently replacing itself.
     AT action is input, the reload bar's header comes from its swap, and
     the docs say one thing. The run at `5edce8e2` failed two lists M100's
     own commits left stale (R-o-close-14). Filed R-o-close-12..14. Ledger:
-    52 of 53 fixed; R-o-close-12 (the GPU's texel quotient) is open, ruled
-    on 2026-12-12 to be fixed. API breaks: `Composition::Preedit` carries
-    the cursor, the reload bar's writes go through `hot::Refusals`.
+    52 of 53 fixed at the close; R-o-close-12 (the GPU's texel quotient),
+    ruled by the owner on 2026-12-12, is fixed since (`c58beb8f`: every
+    raster multiplies by one `k = iw / w`, 17 px -> 0), 53 of 53, owed its
+    own `just ci-verify`. API breaks: `Composition::Preedit` carries the
+    cursor, the reload bar's writes go through `hot::Refusals`.
 
 Unsequenced: ~~`docs/plan-harness.md`.~~ — **M12 DONE 2026-09-20.**
 T12.3 and T12.4 landed 2026-09-04; T12.1 (a locator and expectation API,
