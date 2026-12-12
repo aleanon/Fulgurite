@@ -1669,8 +1669,8 @@ found" section rather than silently replacing itself.
     own commits left stale (R-o-close-14). Filed R-o-close-12..14. Ledger:
     52 of 53 fixed at the close; R-o-close-12 (the GPU's texel quotient),
     ruled by the owner on 2026-12-12, is fixed since (`c58beb8f`: every
-    raster multiplies by one `k = iw / w`, 17 px -> 0), 53 of 53, owed its
-    own `just ci-verify`. API breaks: `Composition::Preedit` carries the
+    raster multiplies by one `k = iw / w`, 17 px -> 0), 53 of 53, on its own
+    `just ci-verify 338d1766` green (39 steps, 0 failed, 0 skipped). API breaks: `Composition::Preedit` carries the
     cursor, the reload bar's writes go through `hot::Refusals`.
 
 Unsequenced: ~~`docs/plan-harness.md`.~~ — **M12 DONE 2026-09-20.**

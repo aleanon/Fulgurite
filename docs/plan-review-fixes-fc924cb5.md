@@ -19,7 +19,8 @@
 > two lists M100's own commits left stale (R-o-close-14). Ledger: 52 of 53
 > fixed at that close; R-o-close-12, ruled by the owner on 2026-12-12, is
 > fixed since (`c58beb8f`: a division-free texel index on every raster),
-> 53 of 53. T100.41 is left.
+> 53 of 53, on its own `just ci-verify 338d1766` green (39 steps, 0
+> failed, 0 skipped). T100.41 is left.
 > **Base: `fc924cb5`**, the review's commit, which is M99's close
 > (`d2dba34f`) plus docs, so no crate differs between them.
 
