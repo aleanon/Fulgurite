@@ -1672,6 +1672,19 @@ found" section rather than silently replacing itself.
     raster multiplies by one `k = iw / w`, 17 px -> 0), 53 of 53, on its own
     `just ci-verify 338d1766` green (39 steps, 0 failed, 0 skipped). API breaks: `Composition::Preedit` carries the
     cursor, the reload bar's writes go through `hot::Refusals`.
+  - **T100.41 DONE 2026-12-12 (`a6c45244`)**: the measurement round, after
+    the close. Speed and mobile re-judged *partly met* (R9 §2's addendum).
+    `Host::pump_with` +4.3% beside `6cbbc9eb` and holds the timing rule;
+    input latency 0.182 ms, 2.6x under M92's close beside it; Android's
+    first frame holds and `just mobile-drive` passes. **Open for the next
+    round:** three stage rows of the frame arm over the rule (`+paint
+    +observe` +19%, `+render (damage)` +18%, `+paint` +12% at 1,000 rows;
+    spent at M63, M98, M99), and the default `.text` (+21,792 B) and the
+    Android package (+60,778 B) over their ceilings, one growth at M62,
+    M64 and M99 (`docs/results-competitive.md` §8, "T100.41";
+    `docs/results-consumers.md`, "At M100's close"). The first `just
+    compare` could not run: the vello arm had not built since M63
+    (R-o-close-15, fixed; `just compare-smoke` builds it). Ledger 54 of 54.
 
 Unsequenced: ~~`docs/plan-harness.md`.~~ — **M12 DONE 2026-09-20.**
 T12.3 and T12.4 landed 2026-09-04; T12.1 (a locator and expectation API,
