@@ -1686,6 +1686,20 @@ found" section rather than silently replacing itself.
     compare` could not run: the vello arm had not built since M63
     (R-o-close-15, fixed; `just compare-smoke` builds it). Ledger 54 of 54.
 
+- **M101 — `docs/plan-measured-regressions.md`** (T101.0–T101.12): the
+  two items T100.41 left open, written 2026-12-13. **M101a**, sizes:
+  attribute the default `.text` and Android package growth by symbol
+  (`just size-diff`), trim what is duplicated, leaked or linked twice
+  under K101.1, and hold both sizes to absolute ceilings in `just ci`
+  (the desktop gate's ±2% ratchet re-anchored at each firing, and
+  nothing read the package's size). **M101b**, the frame arm's stage
+  rows: bisect M63, M98 and M99's steps to commits (`just
+  stage-bisect`), then fix under K101.2-K101.4. No ceiling moves
+  without the owner's ruling; T101.12 measures again after the close.
+  - **Base: `2f242306`**, M100's last commit (K2's milestone base).
+  - **Questions Q1–Q6 OPEN** (§4). Q1: this machine counts no
+    instructions (`perf_event_paranoid` 4, no valgrind).
+
 Unsequenced: ~~`docs/plan-harness.md`.~~ — **M12 DONE 2026-09-20.**
 T12.3 and T12.4 landed 2026-09-04; T12.1 (a locator and expectation API,
 `fulgurite_agent::harness::TestApp`) and T12.2 (golden images with a
