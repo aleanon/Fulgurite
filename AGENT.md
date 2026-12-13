@@ -1700,8 +1700,13 @@ found" section rather than silently replacing itself.
   - **Questions Q1–Q6 DECIDED 2026-12-13, all as recommended** (§4);
     the owner set `perf_event_paranoid` to 1, so the bisects count
     instructions on one pinned P-core.
-  - **M101a built 2026-12-13** (T101.0–T101.5; not yet closed on
-    `just ci-verify`). The size growth since M92 is about 66 KB of
+  - **M101a and M101b DONE 2026-12-14: `just ci-verify 0ccb4b0a`
+    green** (40 steps, 0 failed, 0 skipped), one record for both. The
+    run at `71eb1fdb` failed nine steps on clippy alone (the packed
+    tables' `| 0` rows and `unpacked` dead without `alloc`, fixed in
+    `70934fbf`); two at `70934fbf` died on a full disk, not on code.
+    T101.12, the measurement round, follows with its own SHA.
+  - **M101a** (T101.0–T101.5). The size growth since M92 is about 66 KB of
     capability: the cascade's phases, shaping and graphemes, reveal and
     finiteness. Nothing leaked (`docs/results-measured-regressions.md`).
     The trims took back 1,680 B of `.text` and 11,720 B of `.rodata`; the
@@ -1709,8 +1714,7 @@ found" section rather than silently replacing itself.
     already squeezed them. The ceilings are now 2,995,264 B and
     948,749 B (Q2 (a), the figure after the trims plus 2%), held by `just
     consumer-sizes` in `check-extra`, which never re-anchors.
-  - **M101b built 2026-12-13** (T101.6–T101.11; not yet closed on
-    `just ci-verify`). Each stage step sits on one commit: M63's `+paint`
+  - **M101b** (T101.6–T101.11). Each stage step sits on one commit: M63's `+paint`
     on `d53afcc9` (a padding byte in `Cmd::Text` made the CPU unable to
     forward each run's rect, 3,149 blocked forwards a paint; T101.9 takes
     the rect apart, 5), M98's `+render (damage)` on `8d011bbd` (T101.8

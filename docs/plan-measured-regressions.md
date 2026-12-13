@@ -14,6 +14,8 @@
 > counts are available. **The one ceiling moved, by the owner's ruling
 > of 2026-12-13:** the frame arm's `+paint +observe` median at plus 15%
 > beside `6cbbc9eb` (T101.10).
+> **M101a and M101b DONE 2026-12-14: `just ci-verify 0ccb4b0a` green**
+> (40 steps, 0 failed, 0 skipped), one record for both; T101.12 is open.
 > **Base: `2f242306`**, M100's last commit (K2's milestone base, M95/T95.12).
 
 ## 0. Where it stands
