@@ -99,3 +99,45 @@ per message arity that `wayland-client` builds, and the last is a registry
 argument. None of it is fulgurite's. The mobile library has none of it.
 It is recorded here as an upstream observation, outside M101's scope
 (plan §5).
+
+## T101.6 — the bisect recipe, shown working (2026-12-13)
+
+`just stage-bisect <good> <bad> "<row>"` (`scripts/stage_bisect.sh`)
+builds the frame arm's `observe` build at each commit, each in its own
+worktree and target directory. It runs the arm pinned to P-core 2, under
+the bench lock.
+
+**What judges a step: the row's own figure.** That figure is the arm's
+minimum over 200 frames. The two commits are interleaved run by run,
+eight runs a side, and their medians compared. A midpoint is blamed when
+it is at least half the step over the good commit.
+
+**Instructions are printed beside it, for the whole arm.** The arm's rows
+run in one process with no switch to start and stop a counter, so a row
+cannot be counted alone (plan §7). The count is
+`perf stat -e cpu_core/instructions/u` at 100 and at 200 frames,
+differenced so that start-up cancels. Pinned, it repeats to within about
+10 ppm: 11,185.75M, 11,185.77M and 11,185.86M instructions at 100 frames,
+from three runs of one binary.
+
+- **It names a planted culprit.** Three scratch commits on `7b5848e6`
+  were built: a harmless one, one with a spin inside `+paint`'s timed
+  region (`81ceeddf`), and another harmless one. Bisecting them for
+  `+paint`, at a load of 4.5 to 5.0:
+  - the step was 42.85 → 50.25 µs (+17.3%);
+  - the midpoint `81ceeddf` read +6.90 µs against a half-step of 3.70,
+    and was blamed;
+  - the harmless commit before it read +0.25, and was cleared;
+  - the result was `81ceeddf`.
+- **It refuses a commit whose arm does not build, and names the range
+  left.** Over `7b5848e6..196ea442`, the midpoint `4950c286` carries a
+  `compile_error!`. The recipe stopped there with "the culprit is in
+  7db50c47..196ea442 (3 commits in all)" and exited 1, rather than skip
+  the commit. The same run printed the instruction count beside each
+  reading: 116,237,904 instructions per frame at the good commit and
+  116,472,817 at the bad one, the planted spin's +234,913.
+- **Its first spelling of the event counted nothing.** On this kernel's
+  perf, `cpu_core/instructions:u/` is a syntax error, and a probe of
+  `true` run without pinning can land on an E-core. The recipe spells it
+  `cpu_core/instructions/u` and pins the probe to the P-core it measures
+  on.

@@ -373,7 +373,7 @@ with their own SHA.
 included: Q1 (a), Q2 (a), Q3 approve T101.9b after its note, Q4 (a), Q5
 in `just ci`, Q6 accept as measured if no shipped build reaches it. The
 machine is a hybrid CPU, so a count is read from one pinned P-core
-(`taskset`, `cpu_core/instructions:u/`); an unpinned run splits between
+(`taskset`, `cpu_core/instructions/u`); an unpinned run splits between
 `cpu_atom` and `cpu_core` and reads either.
 
 - **Q1. Instruction counts for the bisects?**
@@ -458,7 +458,7 @@ machine is a hybrid CPU, so a count is read from one pinned P-core
 | T101.3 consumer sizes in `just ci` | M101a | open |
 | T101.4 each close prints its growth | M101a | open |
 | T101.5 the ruling on what remains | M101a | open |
-| T101.6 the bisect recipe | M101b | open |
+| T101.6 the bisect recipe | M101b | done 2026-12-13 |
 | T101.7 three bisects | M101b | open |
 | T101.8 M98's `+render (damage)` | M101b | open |
 | T101.9 M63's `+paint` | M101b | open |

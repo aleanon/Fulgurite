@@ -905,6 +905,14 @@ consumers *what:
 size-diff base head="HEAD" what="minimal":
     ./scripts/size_diff.sh {{ base }} {{ head }} {{ what }}
 
+# Which commit moved a stage row of the frame arm (M101/T101.6): a
+# bisect over the ancestry path, each step the row's own figure beside
+# the good commit, interleaved on one pinned P-core, with the arm's
+# instructions per frame printed beside it. Under the bench lock; a
+# record, not a gate. `just stage-bisect 4259113b 7bbd0fbe "+render (damage)"`.
+stage-bisect good bad row rows="3000":
+    ./scripts/bench_lock.sh ./scripts/stage_bisect.sh {{ good }} {{ bad }} "{{ row }}" {{ rows }}
+
 # Section sizes of a linked Cortex-M4F firmware (docs/results-embedded.md).
 firmware-size:
     #!/usr/bin/env bash
