@@ -64,6 +64,7 @@ pub(crate) fn class_of(table: &[u32], c: u32) -> u8 {
 
 /// `Grapheme_Cluster_Break` (auxiliary/GraphemeBreakProperty.txt), its
 /// value as the index into ['Other', 'CR', 'LF', 'Control', 'Extend', 'ZWJ', 'Regional_Indicator', 'Prepend', 'SpacingMark', 'L', 'V', 'T', 'LV', 'LVT'] (M99/T99.9).
+#[allow(clippy::identity_op)]
 pub(crate) static GCB: [u32; 1734] = [
     (0x0000 << 4) | 3,
     (0x000A << 4) | 2,
@@ -1803,6 +1804,7 @@ pub(crate) static GCB: [u32; 1734] = [
 
 /// `InCB`, Indic_Conjunct_Break (DerivedCoreProperties.txt), its value
 /// as the index into ['None', 'Consonant', 'Extend', 'Linker'] (M99/T99.9).
+#[allow(clippy::identity_op)]
 pub(crate) static INCB: [u32; 905] = [
     (0x0300 << 4) | 2,
     (0x0370 << 4) | 0,

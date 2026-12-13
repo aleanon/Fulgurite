@@ -82,7 +82,10 @@ def classed(name, rows):
     if out[0] == (0, 0):
         out.pop(0)  # a leading run of class 0 is what an empty prefix answers
     body = "".join(f"    (0x{lo:04X} << 4) | {k},\n" for lo, k in out)
-    return f"pub(crate) static {name}: [u32; {len(out)}] = [\n{body}];\n"
+    # `(0x0000 << 4) | 3` and `| 0` are identities clippy refuses; every row
+    # keeps the one shape so a reader sees start and class apart.
+    return (f"#[allow(clippy::identity_op)]\n"
+            f"pub(crate) static {name}: [u32; {len(out)}] = [\n{body}];\n")
 
 
 def generate():

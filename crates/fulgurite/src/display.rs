@@ -1439,7 +1439,9 @@ pub fn cmd_ink(c: &Cmd) -> Option<Rect> {
 /// the CPU cannot forward it and waits for the store to commit. M63/T63.3's
 /// alignment byte made `Cmd::Text` that shape: one blocked forward per text
 /// run, +14% on the frame arm's `+paint`. Taken apart here, the four floats
-/// stay in registers and are stored where they belong.
+/// stay in registers and are stored where they belong. Only the recorders
+/// call it, and they need `alloc`.
+#[cfg(feature = "alloc")]
 #[inline(always)]
 fn unpacked(r: Rect) -> Rect {
     let [x0, y0, x1, y1] = r;
