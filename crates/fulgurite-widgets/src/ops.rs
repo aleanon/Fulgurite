@@ -66,7 +66,8 @@ pub struct Label<S: TextStorage = &'static str> {
     measure: Measured,
     /// The cut, from layout — M80/T80.3: the prefix's end byte
     /// (`u32::MAX` = paint the whole text, as before `overflow` existed)
-    /// and where the `…` starts from the content box's left edge, which
+    /// and where the `…` starts from the content box's left edge — the
+    /// prefix's pen end, not its box (`fit::cut`) — which
     /// is negative under `Clip` (no mark), and at or below `RTL_MARK`
     /// for a right-to-left cut whose mark sits at the left (M81/T81.3,
     /// `cut_places`). **+8 B per `Label`** where

@@ -157,7 +157,12 @@ which is not M.*
   `fit.rs`), a binary search over **byte offsets** snapped down to a
   grapheme boundary with `edit::floor_boundary` (new, beside
   `prev_boundary`), measuring prefixes with `measure_weighted` and the
-  ellipsis once. The leaf profile has no `unicode-segmentation`, so
+  ellipsis once. *Since 2026-12-13 each prefix is measured with `shape`
+  instead, which reports the ceiled box the fit is judged on and, as its
+  trailing cluster, the unrounded pen the `…` is placed at: placed at the
+  box, the mark stood a pixel a glyph past the text
+  (`crates/fulgurite-shell/tests/ellipsis_gap.rs`). Same runs per cut,
+  same cuts.* The leaf profile has no `unicode-segmentation`, so
   there it snaps to `char` boundaries, which is `edit.rs`'s existing,
   documented tier rule. A hard line break ends the visible line and
   counts as overflow. `Clip` is the same cut with no mark, **not** a

@@ -30,8 +30,21 @@ use fulgurite::cx::TextMeasure;
 pub const ELLIPSIS: &str = "…";
 
 /// Where `text` is cut to fit `room` px on one line at `px`/`weight`:
-/// `Some((end, width))`, the prefix `&text[..end]` and its measured width,
-/// or `None` when the whole text is one line that fits and nothing is cut.
+/// `Some((end, width))`, the prefix `&text[..end]` and where its pen ends
+/// — the x its `…` is painted at — or `None` when the whole text is one
+/// line that fits and nothing is cut.
+///
+/// **The fit is judged on the box, the mark placed at the pen.** A run's
+/// box is its glyphs' advances each ceiled (`FontStack::extent`, kept by
+/// M99/T99.14 as the room fontdue wraps in), and its glyphs are painted
+/// on the unrounded pen, so the box outruns the ink by up to a pixel a
+/// glyph. The search still asks whether the box fits, so where a text is
+/// cut does not move; but a mark placed at the box's end sat that far
+/// past the last glyph (measured in
+/// `crates/fulgurite-shell/tests/ellipsis_gap.rs`). The pen
+/// is read from the same `shape` call that measures the box, the
+/// trailing insertion point's `x`, so it costs no run; a measurer that
+/// reports no clusters falls back to the box.
 ///
 /// `mark` reserves room for [`ELLIPSIS`] (`TextOverflow::Ellipsis`);
 /// without it (`Clip`) the prefix may take the whole room. **A hard line
@@ -57,12 +70,20 @@ pub fn cut(m: &mut dyn TextMeasure, text: &str, px: f32, weight: f32, room: f32,
         Some((n, _)) => text.get(..n).unwrap_or(text),
         None => text,
     };
-    let mut w = |s: &str| if s.is_empty() { 0.0 } else { m.measure_weighted(s, px, weight, f32::INFINITY).w };
-    let full = w(line);
+    // The box (what the fit is judged on) and the pen (where a mark goes).
+    let mut run = |s: &str| -> (f32, f32) {
+        if s.is_empty() {
+            return (0.0, 0.0);
+        }
+        let mut pen = PenEnd { len: s.len() as u32, at: None };
+        let w = m.shape(s, px, weight, f32::INFINITY, &mut pen).w;
+        (w, pen.at.map_or(w, |x| x.min(w)))
+    };
+    let (full, full_pen) = run(line);
     if line.len() == text.len() && full <= room {
         return None;
     }
-    let e = if mark { w(ELLIPSIS) } else { 0.0 };
+    let e = if mark { run(ELLIPSIS).0 } else { 0.0 };
     // The prefix a raw byte offset `b` stands for: snapped down to a
     // grapheme boundary, trailing space dropped. Its length never shrinks
     // as `b` grows, so its width never does either and the search below
@@ -72,23 +93,39 @@ pub fn cut(m: &mut dyn TextMeasure, text: &str, px: f32, weight: f32, room: f32,
     // The largest `b` in 0..=len whose prefix fits. `lo` is known to fit
     // (the empty prefix, width 0, is taken to fit: a box narrower than
     // the mark still shows the mark, as every platform's does).
-    let (mut lo, mut hi, mut lo_w) = (0usize, line.len(), 0.0f32);
+    let (mut lo, mut hi, mut lo_pen) = (0usize, line.len(), 0.0f32);
     if full + e <= room {
         // Only a hard break made this a cut: the whole first line fits.
         let p = prefix(line.len());
-        return Some((p, if p == line.len() { full } else { w(at(p)) }));
+        return Some((p, if p == line.len() { full_pen } else { run(at(p)).1 }));
     }
     while lo < hi {
         let mid = lo + (hi - lo).div_ceil(2);
-        let width = w(at(prefix(mid)));
+        let (width, pen) = run(at(prefix(mid)));
         if width + e <= room {
             lo = mid;
-            lo_w = width;
+            lo_pen = pen;
         } else {
             hi = mid - 1;
         }
     }
-    Some((prefix(lo), lo_w))
+    Some((prefix(lo), lo_pen))
+}
+
+/// The `x` of a run's trailing insertion point: where its pen ends.
+struct PenEnd {
+    len: u32,
+    at: Option<f32>,
+}
+
+impl fulgurite::cx::GlyphSink for PenEnd {
+    fn cluster(&mut self, c: fulgurite::cx::Cluster) {
+        // The last report wins: at a direction change one byte is
+        // reported twice, the trailing edge first.
+        if c.byte == self.len {
+            self.at = Some(c.x);
+        }
+    }
 }
 
 /// Whether `text`'s paragraph runs right to left, as the measurer lays it
