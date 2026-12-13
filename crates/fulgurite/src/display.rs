@@ -1431,6 +1431,21 @@ pub fn cmd_ink(c: &Cmd) -> Option<Rect> {
     })
 }
 
+/// **A rect as four floats, for a recorder's push** (M101/T101.9,
+/// `docs/results-measured-regressions.md`). A `Cmd` built straight from a
+/// `Rect` argument is assembled on the stack and copied into the list as
+/// one block that starts at the variant's first padding byte, one byte
+/// below the rect; that 16-byte load straddles the rect's own store, so
+/// the CPU cannot forward it and waits for the store to commit. M63/T63.3's
+/// alignment byte made `Cmd::Text` that shape: one blocked forward per text
+/// run, +14% on the frame arm's `+paint`. Taken apart here, the four floats
+/// stay in registers and are stored where they belong.
+#[inline(always)]
+fn unpacked(r: Rect) -> Rect {
+    let [x0, y0, x1, y1] = r;
+    [x0, y0, x1, y1]
+}
+
 /// Where a widget's `paint` puts what it draws — M10a.
 ///
 /// `Node::paint` writes through this rather than into a concrete
@@ -1813,7 +1828,7 @@ impl DisplayList {
         let bytes = &uniforms[..uniforms.len().min(MAX_UNIFORMS)];
         let start = self.uniforms.len() as u32;
         self.uniforms.extend_from_slice(bytes);
-        self.cmds.push(Cmd::Shader { rect, id, uniforms: (start, bytes.len() as u32) });
+        self.cmds.push(Cmd::Shader { rect: unpacked(rect), id, uniforms: (start, bytes.len() as u32) });
     }
 
     /// Close the innermost shader bracket (M83/T83.3, [`Cmd::ShaderEnd`]).
@@ -1850,7 +1865,7 @@ impl DisplayList {
         let start = self.paths.len() as u32;
         self.paths.extend(els.iter().map(|e| e.map(&xf)));
         self.cmds.push(Cmd::Path {
-            rect,
+            rect: unpacked(rect),
             els: (start, els.len() as u32),
             fill: paint.fill,
             stroke: paint.stroke,
@@ -1871,7 +1886,7 @@ impl DisplayList {
     /// (`docs/plan-review-fixes.md` F1.6).
     pub fn rect(&mut self, rect: Rect, color: Color) {
         if has_area(rect) {
-            self.cmds.push(Cmd::Rect { rect, color });
+            self.cmds.push(Cmd::Rect { rect: unpacked(rect), color });
         }
     }
 
@@ -1904,14 +1919,14 @@ impl DisplayList {
         let start = self.text.len() as u32;
         self.text.push_str(s);
         let range = (start, self.text.len() as u32 - start);
-        self.cmds.push(Cmd::Text { rect, text: range, size, weight, line_height, look, color });
+        self.cmds.push(Cmd::Text { rect: unpacked(rect), text: range, size, weight, line_height, look, color });
     }
 
     /// Record a filled rect with rounded corners. A non-finite radius is
     /// refused as an empty area is (M98/T98.33, Q11).
     pub fn rounded_rect(&mut self, rect: Rect, color: Color, radius: f32) {
         if has_area(rect) && color.3 != 0 && radius.is_finite() {
-            self.cmds.push(Cmd::RoundedRect { rect, color, radius });
+            self.cmds.push(Cmd::RoundedRect { rect: unpacked(rect), color, radius });
         }
     }
 
@@ -1925,7 +1940,7 @@ impl DisplayList {
         if width <= 0.0 || color.3 == 0 {
             return;
         }
-        self.cmds.push(Cmd::StrokedRect { rect, color, radius, width });
+        self.cmds.push(Cmd::StrokedRect { rect: unpacked(rect), color, radius, width });
     }
 
     /// A soft drop shadow: `spread` px of translucent rounded rects
@@ -1943,7 +1958,7 @@ impl DisplayList {
             return;
         }
         let r = shadow_drop(rect, spread, offset);
-        self.cmds.push(Cmd::Shadow { rect: r, color, radius, spread });
+        self.cmds.push(Cmd::Shadow { rect: unpacked(r), color, radius, spread });
     }
 
     /// A backdrop filter, dropped only when it has **no area**.
@@ -1954,7 +1969,7 @@ impl DisplayList {
     /// copying the neighbouring guard would have dropped it.
     pub fn glass(&mut self, rect: Rect, radius: f32, material: Material) {
         if has_area(rect) {
-            self.cmds.push(Cmd::Glass { rect, radius, material });
+            self.cmds.push(Cmd::Glass { rect: unpacked(rect), radius, material });
         }
     }
 
@@ -1968,7 +1983,7 @@ impl DisplayList {
     /// A gradient, dropped when it has no area or no stops.
     pub fn gradient(&mut self, rect: Rect, stops: Stops, shape: GradShape, corner: f32) {
         if has_area(rect) && stops.len > 0 {
-            self.cmds.push(Cmd::Gradient { rect, stops, kind: shape.kind(), geom: shape.geom(), corner });
+            self.cmds.push(Cmd::Gradient { rect: unpacked(rect), stops, kind: shape.kind(), geom: shape.geom(), corner });
         }
     }
 
@@ -1976,7 +1991,7 @@ impl DisplayList {
     /// commands follow.
     pub fn image(&mut self, rect: Rect, id: ImageId, tint: Color, frame: u32) {
         if has_area(rect) {
-            self.cmds.push(Cmd::Image { rect, id, tint, frame });
+            self.cmds.push(Cmd::Image { rect: unpacked(rect), id, tint, frame });
         }
     }
 
@@ -1985,7 +2000,7 @@ impl DisplayList {
     /// still opened, so the list stays balanced, and it admits nothing on
     /// any backend, whether or not that backend guards.
     pub fn push_clip(&mut self, rect: Rect) {
-        self.cmds.push(Cmd::PushClip { rect: crate::raster::finite_clip(rect) });
+        self.cmds.push(Cmd::PushClip { rect: unpacked(crate::raster::finite_clip(rect)) });
     }
 
     pub fn pop_clip(&mut self) {
