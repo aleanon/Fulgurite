@@ -32,7 +32,7 @@
 //! another crate, and a call left out of line there is what
 //! `docs/results-wide-stores.md` measured at 5.6 times a loop's cost.
 
-use crate::display::{Color, Rect};
+use crate::display::{Cmd, Color, Rect};
 
 /// The three functions a kernel needs that `core` does not have.
 pub trait Math {
@@ -80,6 +80,33 @@ impl Math for Soft {
 #[inline]
 pub fn cover<M: Math>(lo: f32, hi: f32) -> (i64, i64) {
     (M::floor(lo) as i64, M::ceil(hi) as i64)
+}
+
+/// **Whether a list raster skips `c` under `clip`**: a drawing command
+/// whose ink ([`crate::display::cmd_ink`]) misses the clip, or that holds a
+/// non-finite value ([`Cmd::refused`], M98/T98.33, Q11). A bracket (a clip,
+/// a shader's) is never skipped: it opens or closes a scope.
+///
+/// **Culled before it is refused** (M101/T101.8,
+/// `docs/results-measured-regressions.md`). Refusing every command first
+/// checked every float of every command on every frame, 6,000 commands for
+/// a 3,000-row list whose damaged frame draws a handful, which was M98's
+/// +8% on the frame arm's `+render (damage)`. A command outside the clip
+/// draws nothing either way, and [`clipped`] refuses a non-finite rect on
+/// entry, so the order changes no pixel: what is drawn is still only what
+/// is finite. The ink is each arm's own cull rect, so this skips nothing an
+/// arm would draw.
+#[inline]
+pub fn skips(c: &Cmd, clip: &[Rect]) -> bool {
+    match c {
+        Cmd::PushClip { .. } | Cmd::PopClip => false,
+        #[cfg(feature = "shader")]
+        Cmd::Shader { .. } | Cmd::ShaderEnd => false,
+        _ => match crate::display::cmd_ink(c) {
+            Some(ink) if clipped(ink, clip).is_none() => true,
+            _ => c.refused(),
+        },
+    }
 }
 
 /// Intersect a rect with every clip on the stack; `None` if nothing

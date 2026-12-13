@@ -257,8 +257,8 @@ impl TextState {
         let mut clip = ClipStack::new(outer);
         for (i, c) in list.cmds.iter().enumerate() {
             // The raster loop's refusal (M98/T98.33): a run it will not draw
-            // is not shaped.
-            if c.refused() {
+            // is not shaped. Culled first ([`raster::skips`], M101/T101.8).
+            if raster::skips(c, clip.as_slice()) {
                 continue;
             }
             match c {
@@ -1646,8 +1646,10 @@ impl Surface<'_> {
             // **A non-finite value draws nothing** (M98/T98.33, Q11): a
             // command built directly or decoded from the wire is not
             // trusted to have come through the builders. A clip is never
-            // refused; `ClipStack::push` opens it empty.
-            if c.refused() {
+            // refused; `ClipStack::push` opens it empty. Culled before it is
+            // refused ([`raster::skips`], M101/T101.8): a command outside the
+            // clip draws nothing either way.
+            if raster::skips(c, clip.as_slice()) {
                 continue;
             }
             match c {
