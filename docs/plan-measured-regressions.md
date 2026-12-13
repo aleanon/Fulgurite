@@ -11,7 +11,9 @@
 > left to the owner to rule on. **No ceiling moves without an owner
 > ruling.** **Q1–Q6 DECIDED 2026-12-13, all as recommended** (§4); the
 > owner set `kernel.perf_event_paranoid=1` the same day, so instruction
-> counts are available.
+> counts are available. **The one ceiling moved, by the owner's ruling
+> of 2026-12-13:** the frame arm's `+paint +observe` median at plus 15%
+> beside `6cbbc9eb` (T101.10).
 > **Base: `2f242306`**, M100's last commit (K2's milestone base, M95/T95.12).
 
 ## 0. Where it stands
@@ -490,6 +492,6 @@ machine is a hybrid CPU, so a count is read from one pinned P-core
 | T101.7 three bisects | M101b | done 2026-12-13: `d53afcc9`, `8d011bbd`, `497ae718` |
 | T101.8 M98's `+render (damage)` | M101b | done 2026-12-13 (`641693c0`); K101.2 holds |
 | T101.9 M63's `+paint` | M101b | done 2026-12-13: a store-forward stall, not `Style`; K101.3 holds |
-| T101.10 M99's `+paint +observe` | M101b | done 2026-12-13: agent-only, measured (Q6) |
+| T101.10 M99's `+paint +observe` | M101b | done 2026-12-13: agent-only, measured (Q6); the owner moved its median ceiling to +15% |
 | T101.11 the stage rows' future | M101b | done 2026-12-13 (a close rule in AGENT.md) |
 | T101.12 the measurement round | close | open |

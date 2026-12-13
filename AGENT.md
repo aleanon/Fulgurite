@@ -1709,6 +1709,16 @@ found" section rather than silently replacing itself.
     already squeezed them. The ceilings are now 2,995,264 B and
     948,749 B (Q2 (a), the figure after the trims plus 2%), held by `just
     consumer-sizes` in `check-extra`, which never re-anchors.
+  - **M101b built 2026-12-13** (T101.6–T101.11; not yet closed on
+    `just ci-verify`). Each stage step sits on one commit: M63's `+paint`
+    on `d53afcc9` (a padding byte in `Cmd::Text` made the CPU unable to
+    forward each run's rect, 3,149 blocked forwards a paint; T101.9 takes
+    the rect apart, 5), M98's `+render (damage)` on `8d011bbd` (T101.8
+    culls a command before refusing it). `+paint` now reads +2.9% and
+    `+render (damage)` +6.4% beside `6cbbc9eb`. M99's `+paint +observe`
+    (+11.9%) reaches only `agent` builds; **the owner moved its median
+    ceiling to +15%** (2026-12-13, `docs/results-consumers.md`, "The
+    timing rule"). No other ceiling moved.
 
 Unsequenced: ~~`docs/plan-harness.md`.~~ — **M12 DONE 2026-09-20.**
 T12.3 and T12.4 landed 2026-09-04; T12.1 (a locator and expectation API,

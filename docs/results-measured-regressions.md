@@ -327,3 +327,9 @@ rows with T101.8 and T101.9 in place (+12.6% / +12.9% at 1,000), down
 from +19.8% at HEAD. It is over the timing rule, and it stays over: that
 is the price of the journal reporting a shadow's spread past its box
 (R-n-agent-3).
+
+**The owner moved the row's ceiling, 2026-12-13**: `+paint +observe` is
+judged at its baseline's median plus 15% (p90 plus 25%, unchanged),
+stated in `docs/results-consumers.md`'s "The timing rule". The worst
+reading above, +12.6% at 1,000 rows, leaves 2.4 points, the margin Q2
+(a) gave the size ceilings. No other row's ceiling moved.
