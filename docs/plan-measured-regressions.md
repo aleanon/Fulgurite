@@ -297,6 +297,9 @@ both. Each must reach half of its expected bytes.
 
 **T101.9 — M63's `+paint`.** *(Q3.)*
 
+*T101.7 named another mechanism, so the candidate below is not what
+was built: §7 and the results doc's T101.9 say what was.*
+
 - **Candidate.** `Style` grew from 84 to 108 B on a host
   (`docs/results-style-capabilities.md`), so the paint walk reads 28%
   more bytes per node. The shadow's offset and colour are among the new
@@ -457,6 +460,22 @@ machine is a hybrid CPU, so a count is read from one pinned P-core
   arm's instructions per frame are printed beside it, so a step the clock
   blames and the count does not see is visible.
 
+- **T101.7: T100.41's reading of M63 was wrong, and so was T101.9's
+  premise.** The step is T63.3's text alignment, not `Style`'s growth: the
+  commit that grew `Style` reads −0.55 µs. Q3's `Style` split is not built.
+  The mechanism was not in any diff either. `d53afcc9` added one byte to
+  `Cmd::Text` and moved where LLVM starts a copy, which turned each text
+  run's push into a store the CPU could not forward. Instructions rose 5%
+  and cycles 23%, so only a cycle profile, and then the CPU's own
+  `ld_blocks.store_forward` counter, could name it.
+- **T101.9: a sweep of the disassembly is how its siblings were found.**
+  Five other recorders and two provided shims had the same odd-offset
+  16-byte stack load. One helper serves all of them, and the sweep now
+  finds only the driver's once-a-frame copy.
+- **T101.8: the precondition was moot.** The check stays per command, so
+  no path needs enumerating. Only its order moved, behind a cull every arm
+  already made.
+
 ## Appendix — tasks and status
 
 | task | half | status |
@@ -468,9 +487,9 @@ machine is a hybrid CPU, so a count is read from one pinned P-core
 | T101.4 each close prints its growth | M101a | done 2026-12-13 (in the gate's line, not the record's) |
 | T101.5 the ruling on what remains | M101a | done 2026-12-13: 2,995,264 B and 948,749 B |
 | T101.6 the bisect recipe | M101b | done 2026-12-13 |
-| T101.7 three bisects | M101b | open |
-| T101.8 M98's `+render (damage)` | M101b | open |
-| T101.9 M63's `+paint` | M101b | open |
-| T101.10 M99's `+paint +observe` | M101b | open |
-| T101.11 the stage rows' future | M101b | open |
+| T101.7 three bisects | M101b | done 2026-12-13: `d53afcc9`, `8d011bbd`, `497ae718` |
+| T101.8 M98's `+render (damage)` | M101b | done 2026-12-13 (`641693c0`); K101.2 holds |
+| T101.9 M63's `+paint` | M101b | done 2026-12-13: a store-forward stall, not `Style`; K101.3 holds |
+| T101.10 M99's `+paint +observe` | M101b | done 2026-12-13: agent-only, measured (Q6) |
+| T101.11 the stage rows' future | M101b | done 2026-12-13 (a close rule in AGENT.md) |
 | T101.12 the measurement round | close | open |

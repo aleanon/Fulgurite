@@ -217,3 +217,113 @@ from three runs of one binary.
   `true` run without pinning can land on an E-core. The recipe spells it
   `cpu_core/instructions/u` and pins the probe to the P-core it measures
   on.
+
+## T101.7 — three bisects, each to one commit (2026-12-13)
+
+`just stage-bisect` over each step T100.41 left open, eight interleaved
+runs a side on P-core 2, at 3,000 rows. **Each step sits whole on one
+commit**: the named commit's parent reads good and the commit reads the
+full step, so none is recorded as split (plan §2, T101.7).
+
+| step | row | good → bad | named commit | its reading beside good |
+|---|---|---|---|---|
+| M63 | `+paint` | 38.8 → 44.4 µs (+14.4%) | `d53afcc9` feat(T63.3): text-align | +5.40 of +5.60 µs |
+| M98 | `+render (damage)` | 79.0 → 85.3 µs (+8.0%) | `8d011bbd` fix(T98.33): a non-finite value draws nothing | +6.80 of +6.30 µs |
+| M99 | `+paint +observe` | 89.3 → 95.15 µs (+6.6%) | `497ae718` fix(T99.3): damage is what commands ink | +5.80 of +5.85 µs |
+
+**T100.41's reading of M63 was wrong.** It put the step on `Style`'s
+growth from 84 to 108 B, and the plan's T101.9 was written against that.
+The bisect clears the commit that grew `Style` for the shadow
+(`b885722e`, −0.55 µs) and names T63.3, which added a byte to `Cmd::Text`
+and nothing to the walk. The `Style` split Q3 approved is not built:
+nothing measured asks for it.
+
+## T101.8 — M98's step: the refusal ran before the cull (2026-12-13)
+
+`8d011bbd` added `Cmd::refused`, a check of every float a command
+carries, at the top of each raster loop. The software canvas ran it for
+every command of every band, before the arm's clip cull, so a 3,000-row
+list paid it about 6,000 times for a damaged frame that draws a handful.
+
+**The fix (`641693c0`) culls first** (`raster::skips`): on
+`display::cmd_ink`, the rect each arm already culls on, and refuses only
+what survives. A command outside the clip draws nothing either way, and
+`raster::clipped` refuses a non-finite rect on entry, so no pixel moves.
+The plan's precondition for moving the check to list entry is moot: the
+check stays per command, where every path reaches it, and only its order
+changes.
+
+- **Shown red:** with the refusal deleted after the cull,
+  `tests/nonfinite.rs`'s sweep over every float field of every kind inks
+  on 40 of 189 cases (`RoundedRect.radius = NaN`: 5,312 px). Restored: 0.
+- **K101.2 holds**, judged with T101.9's fix in place below, beside
+  `6cbbc9eb`: `+render (damage)` +6.4% median / +7.0% p90 at 3,000 rows,
+  +5.9% / +6.8% at 1,000 (bounds +10% / +25%). On its own commit, beside
+  the step's parent `4259113b`, it read +3.9% / +2.3%. The device raster
+  keeps its own order: its text and line arms do not cull on the ink
+  rect, and its fallback arm counts every command.
+
+## T101.9 — M63's step: a store the CPU could not forward (2026-12-13)
+
+T63.3 put `align` (now `TextLook`) in the byte after `line_height`, which
+left byte 3 of `Cmd::Text` as padding. `DisplayList::text_run` builds the
+command on the stack (the rect stored as 16 bytes at its offset 4) and
+copies it into the list as one block that starts at the padding byte:
+a 16-byte load one byte below the rect's store. A load that straddles an
+earlier store cannot be forwarded from it, so the CPU waits for the store
+to commit, once per text run.
+
+Found by isolating the stage: the arm with a probe that runs layout
+alone or layout and paint (never committed), counted with `perf stat` at
+200 and 1,200 iterations and differenced. Paint alone, before and at the
+culprit:
+
+| per paint | `b885722e` | `d53afcc9` |
+|---|---|---|
+| cycles | 110,985 | 136,540 (+23%) |
+| instructions | 530,149 | 557,170 (+5%) |
+
+So the cost was stalls, not work. `perf annotate` put 62% of
+`text_run`'s cycles on the one store after that load, and HEAD
+(`641693c0`) still had it: **3,149 blocked store forwards per paint**
+(`cpu_core/ld_blocks.store_forward/u`), one per row's text run.
+
+**The fix takes the rect apart into four floats** (`display::unpacked`),
+at every recorder that pushes a `Cmd` with a rect, so LLVM keeps them in
+registers and stores each where it belongs. A sweep of the arm's
+disassembly for 16-byte stack loads at odd offsets found the same shape
+in `rect`, `push_clip`, `gradient` and the provided `text`/`text_weighted`
+shims. After the fix, only `Driver::pump`'s once-a-frame copy is left.
+
+| per paint (probe) | HEAD `641693c0` | fixed |
+|---|---|---|
+| paint cycles beyond layout | 149,736 | 117,726 (−21%) |
+| blocked store forwards | 3,149 | 5 |
+
+**K101.3, beside `6cbbc9eb`** (interleaved, eight runs a side, P-core 2):
+
+| row | 3,000 rows | 1,000 rows |
+|---|---|---|
+| `+paint` | +2.9% / +4.4% p90 | +3.5% / +3.8% p90 |
+| `pump (Host)` | +4.8% / +5.1% p90 | +5.7% / +6.1% p90 |
+
+Beside HEAD, at 3,000 rows: `+paint` −7.9%, the pump −2.2%. Every stage
+row is faster.
+
+## T101.10 — M99's step reaches no shipped build (2026-12-13)
+
+`497ae718`'s runtime code is the agent's journal (`journal.rs`, the
+union of each node's commands' ink) and `display::cmd_ink`, which only
+the journal called until T101.8's cull. The arm's `+paint +observe` row
+is `fulgurite_agent::Agent::frame_done`. The agent crate is reached only
+through the `agent` features (`fulgurite-shell/agent`,
+`fulgurite-winit/agent`, the showcase's `agent`), none of them default.
+`a11y`, which the showcase ships, enables `fulgurite/a11y` and
+`accesskit_winit`, not the agent. **So the cost falls on dev and agent
+builds only**, and under Q6 it is accepted as measured.
+
+`+paint +observe` reads +11.9% / +12.4% p90 beside `6cbbc9eb` at 3,000
+rows with T101.8 and T101.9 in place (+12.6% / +12.9% at 1,000), down
+from +19.8% at HEAD. It is over the timing rule, and it stays over: that
+is the price of the journal reporting a shadow's spread past its box
+(R-n-agent-3).

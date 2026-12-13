@@ -1700,6 +1700,15 @@ found" section rather than silently replacing itself.
   - **Questions Q1–Q6 DECIDED 2026-12-13, all as recommended** (§4);
     the owner set `perf_event_paranoid` to 1, so the bisects count
     instructions on one pinned P-core.
+  - **M101a built 2026-12-13** (T101.0–T101.5; not yet closed on
+    `just ci-verify`). The size growth since M92 is about 66 KB of
+    capability: the cascade's phases, shaping and graphemes, reveal and
+    finiteness. Nothing leaked (`docs/results-measured-regressions.md`).
+    The trims took back 1,680 B of `.text` and 11,720 B of `.rodata`; the
+    packed tables save the package almost nothing, because deflate had
+    already squeezed them. The ceilings are now 2,995,264 B and
+    948,749 B (Q2 (a), the figure after the trims plus 2%), held by `just
+    consumer-sizes` in `check-extra`, which never re-anchors.
 
 Unsequenced: ~~`docs/plan-harness.md`.~~ — **M12 DONE 2026-09-20.**
 T12.3 and T12.4 landed 2026-09-04; T12.1 (a locator and expectation API,
@@ -1714,6 +1723,13 @@ them per package, `docs/plan-gate-hygiene.md`.)*
 **A milestone is not done until `just ci-verify` passes for the commit
 that closed it, and its queue entry cites that SHA** (`docs/plan-m38-fixes.md`
 §5; M43/T43.13).
+
+**And `just compare` is run at every milestone close**, with its block
+in `docs/results-competitive.md` §8 rewritten from it
+(`docs/plan-measured-regressions.md` T101.11). A timing is not a gate, so
+`ci-verify` does not enforce this. T100.41 found M63's +14% on `+paint`
+six milestones after it landed, and a close that reads its own stage rows
+finds it at that close.
 
 Task ids (`T0.6`, `F1.3`, `T16.7`) go in commit subjects. Decision records live beside it in `docs/`; the
 design spec is `docs/00-handoff-static-tree.md`, whose DECIDED/SUPERSEDED
