@@ -10,7 +10,8 @@ reaches core or the default window graph.
 Input: the pinned extracts in crates/fulgurite/ucd/ (DerivedCoreProperties,
 GraphemeBreakProperty and emoji-data; T99.9 added the last two) (each names the
 upstream file and its sha256 in its header). Output: sorted, merged
-inclusive ranges. The tables are held to an independent oracle by
+inclusive ranges, and the two classed tables as packed `u32` boundaries
+(M101/T101.2a). The tables are held to an independent oracle by
 crates/fulgurite/tests/ucd.rs (the UCD file parsed by the test itself, and
 dev-dependency crates), not by this script.
 """
@@ -59,15 +60,29 @@ INCB = ["None", "Consonant", "Extend", "Linker"]
 
 
 def classed(name, rows):
-    """Rows (lo, hi, class), adjacent rows of one class merged."""
-    out = []
+    """Rows (lo, hi, class) as packed boundaries, `(start << 4) | class`.
+
+    Each entry starts a run of one class that lasts until the next entry;
+    a gap between rows is written as a run of class 0, and the last row is
+    closed by one. A code point is at most 0x10FFFF (21 bits) and a class
+    at most 13, so one `u32` holds both, where a `(u32, u32, u8)` row took
+    12 bytes: GCB 16,632 -> 6,936 B and INCB 5,676 -> 3,624 B (M101/T101.2a,
+    docs/results-measured-regressions.md).
+    """
+    out = []  # (start, class)
+    end = -1
     for lo, hi, k in sorted(rows):
-        if out and out[-1][2] == k and lo == out[-1][1] + 1:
-            out[-1] = (out[-1][0], hi, k)
-        else:
-            out.append((lo, hi, k))
-    body = "".join(f"    (0x{lo:04X}, 0x{hi:04X}, {k}),\n" for lo, hi, k in out)
-    return f"pub(crate) static {name}: [(u32, u32, u8); {len(out)}] = [\n{body}];\n"
+        assert 0 < k < 16 and hi <= 0x10FFFF and lo > end, (name, lo, hi, k)
+        if lo > end + 1 and (not out or out[-1][1] != 0):
+            out.append((end + 1, 0))
+        if not out or out[-1][1] != k:
+            out.append((lo, k))
+        end = hi
+    out.append((end + 1, 0))
+    if out[0] == (0, 0):
+        out.pop(0)  # a leading run of class 0 is what an empty prefix answers
+    body = "".join(f"    (0x{lo:04X} << 4) | {k},\n" for lo, k in out)
+    return f"pub(crate) static {name}: [u32; {len(out)}] = [\n{body}];\n"
 
 
 def generate():
@@ -86,7 +101,8 @@ def generate():
         "//! says whether this file is current.\n"
         "//!\n"
         "//! Inclusive code point ranges, sorted and merged, searched by\n"
-        "//! [`in_ranges`]. Nothing here is linked unless a caller is: no core\n"
+        "//! [`in_ranges`]; the two classed tables are packed boundaries, searched\n"
+        "//! by [`class_of`]. Nothing here is linked unless a caller is: no core\n"
         "//! measurer asks, so a firmware carries none of it.\n"
         "\n"
         f"/// The Unicode version the tables were generated from.\n"
@@ -110,21 +126,17 @@ def generate():
         "/// `Default_Ignorable_Code_Point` (DerivedCoreProperties.txt).\n"
         + ranges("DEFAULT_IGNORABLE", dcp)
         + "\n"
-        "/// The class of [`GCB`]'s and [`INCB`]'s rows, by value, searched by\n"
-        "/// [`class_of`] (0 where no row holds the code point).\n"
-        "#[inline]\n"
-        "pub(crate) fn class_of(table: &[(u32, u32, u8)], c: u32) -> u8 {\n"
-        "    match table.binary_search_by(|&(lo, hi, _)| {\n"
-        "        if hi < c {\n"
-        "            core::cmp::Ordering::Less\n"
-        "        } else if lo > c {\n"
-        "            core::cmp::Ordering::Greater\n"
-        "        } else {\n"
-        "            core::cmp::Ordering::Equal\n"
-        "        }\n"
-        "    }) {\n"
-        "        Ok(i) => table[i].2,\n"
-        "        Err(_) => 0,\n"
+        "/// The class of the code point `c` in [`GCB`] or [`INCB`]: the class of the\n"
+        "/// last boundary at or before `c` (0 before the first). Each entry is\n"
+        "/// `(start << 4) | class` and starts a run that lasts until the next\n"
+        "/// (M101/T101.2a). Out of line: inlined, its search was copied into\n"
+        "/// `grapheme_end`, `incb_of` and `fit::cut`, +368 B of `.text` in the\n"
+        "/// default window; it runs only for non-ASCII characters.\n"
+        "#[inline(never)]\n"
+        "pub(crate) fn class_of(table: &[u32], c: u32) -> u8 {\n"
+        "    match table.partition_point(|&b| b >> 4 <= c) {\n"
+        "        0 => 0,\n"
+        "        i => (table[i - 1] & 0xF) as u8,\n"
         "    }\n"
         "}\n"
         "\n"
