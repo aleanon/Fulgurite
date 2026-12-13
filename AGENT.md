@@ -1697,8 +1697,9 @@ found" section rather than silently replacing itself.
   stage-bisect`), then fix under K101.2-K101.4. No ceiling moves
   without the owner's ruling; T101.12 measures again after the close.
   - **Base: `2f242306`**, M100's last commit (K2's milestone base).
-  - **Questions Q1–Q6 OPEN** (§4). Q1: this machine counts no
-    instructions (`perf_event_paranoid` 4, no valgrind).
+  - **Questions Q1–Q6 DECIDED 2026-12-13, all as recommended** (§4);
+    the owner set `perf_event_paranoid` to 1, so the bisects count
+    instructions on one pinned P-core.
 
 Unsequenced: ~~`docs/plan-harness.md`.~~ — **M12 DONE 2026-09-20.**
 T12.3 and T12.4 landed 2026-09-04; T12.1 (a locator and expectation API,

@@ -9,7 +9,9 @@
 > the commits that caused the growth before it changes any code, removes
 > what is accidental under a kill rule written first, and gives what is
 > left to the owner to rule on. **No ceiling moves without an owner
-> ruling.** Questions Q1–Q6 (§4) are **open**.
+> ruling.** **Q1–Q6 DECIDED 2026-12-13, all as recommended** (§4); the
+> owner set `kernel.perf_event_paranoid=1` the same day, so instruction
+> counts are available.
 > **Base: `2f242306`**, M100's last commit (K2's milestone base, M95/T95.12).
 
 ## 0. Where it stands
@@ -348,10 +350,14 @@ with their own SHA.
   appendix below. A defect found on the way is filed as `R-p-close-N`,
   with M100's rule for such defects.
 
-## 4. Questions for the owner — Q1–Q6 OPEN
+## 4. Questions for the owner — Q1–Q6 DECIDED 2026-12-13
 
-Each question gives a recommendation. The plan is written so that it
-works under the recommended answer.
+**All six were decided as recommended**, on the owner's word, the go
+included: Q1 (a), Q2 (a), Q3 approve T101.9b after its note, Q4 (a), Q5
+in `just ci`, Q6 accept as measured if no shipped build reaches it. The
+machine is a hybrid CPU, so a count is read from one pinned P-core
+(`taskset`, `cpu_core/instructions:u/`); an unpinned run splits between
+`cpu_atom` and `cpu_core` and reads either.
 
 - **Q1. Instruction counts for the bisects?**
   - (a) Set `kernel.perf_event_paranoid=1` on the reference machine
@@ -409,13 +415,13 @@ works under the recommended answer.
 | T101.0 the attribution table | M101a | open |
 | T101.1 the profile, as a fact | M101a | open |
 | T101.2 the trims (listed after T101.0) | M101a | open |
-| T101.3 consumer sizes in `just ci` | M101a | open (Q5) |
+| T101.3 consumer sizes in `just ci` | M101a | open |
 | T101.4 each close prints its growth | M101a | open |
-| T101.5 the ruling on what remains | M101a | open (Q2) |
-| T101.6 the bisect recipe | M101b | open (Q1) |
+| T101.5 the ruling on what remains | M101a | open |
+| T101.6 the bisect recipe | M101b | open |
 | T101.7 three bisects | M101b | open |
 | T101.8 M98's `+render (damage)` | M101b | open |
-| T101.9 M63's `+paint` | M101b | open (Q3) |
-| T101.10 M99's `+paint +observe` | M101b | open (Q6) |
+| T101.9 M63's `+paint` | M101b | open |
+| T101.10 M99's `+paint +observe` | M101b | open |
 | T101.11 the stage rows' future | M101b | open |
 | T101.12 the measurement round | close | open |
