@@ -897,6 +897,14 @@ profile-sizes *profiles:
 consumers *what:
     ./scripts/consumer_builds.sh {{ what }}
 
+# Where a consumer's bytes went between two commits (M101/T101.0,
+# docs/plan-measured-regressions.md): `examples/minimal` or the Android
+# library, built at both in worktrees under target/m101/, compared by
+# section, by crate, by symbol and by instantiation count. A record.
+# `just size-diff c2f8a505` compares M92's close with HEAD.
+size-diff base head="HEAD" what="minimal":
+    ./scripts/size_diff.sh {{ base }} {{ head }} {{ what }}
+
 # Section sizes of a linked Cortex-M4F firmware (docs/results-embedded.md).
 firmware-size:
     #!/usr/bin/env bash
