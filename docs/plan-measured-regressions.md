@@ -427,6 +427,15 @@ machine is a hybrid CPU, so a count is read from one pinned P-core
 
 ## 7. What building found
 
+- **T101.4 is a line in the gate, not in the `ci-verify` record.** The
+  record keeps every step's log (`target/ci/logs/<sha>/`). Printing the
+  growth since the ceiling's figure there needs no build of the
+  milestone base, where the plan's form would have needed two.
+- **T101.2a frees bytes the package does not count.** Deflate had already
+  compressed the old 12-byte rows, so packing them took back 12.6 KB of
+  the library as installed and 986 B of the package, below one 4,096 B
+  step.
+
 - **T101.0: a target directory shared between two commits' worktrees
   is unsafe.** The head side's build used the base's compiled
   `fulgurite-macros` proc-macro (two path packages, one artifact name) and
@@ -453,11 +462,11 @@ machine is a hybrid CPU, so a count is read from one pinned P-core
 | task | half | status |
 |---|---|---|
 | T101.0 the attribution table | M101a | done 2026-12-13 |
-| T101.1 the profile, as a fact | M101a | open |
-| T101.2 the trims (listed after T101.0) | M101a | open |
-| T101.3 consumer sizes in `just ci` | M101a | open |
-| T101.4 each close prints its growth | M101a | open |
-| T101.5 the ruling on what remains | M101a | open |
+| T101.1 the profile, as a fact | M101a | done 2026-12-13 |
+| T101.2 the trims (listed after T101.0) | M101a | done 2026-12-13 (`4223bcf3`, `4ef992d0`) |
+| T101.3 consumer sizes in `just ci` | M101a | done 2026-12-13 |
+| T101.4 each close prints its growth | M101a | done 2026-12-13 (in the gate's line, not the record's) |
+| T101.5 the ruling on what remains | M101a | done 2026-12-13: 2,995,264 B and 948,749 B |
 | T101.6 the bisect recipe | M101b | done 2026-12-13 |
 | T101.7 three bisects | M101b | open |
 | T101.8 M98's `+render (damage)` | M101b | open |

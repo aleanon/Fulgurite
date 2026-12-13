@@ -176,6 +176,41 @@ figures below.
   `c2f8a505`'s package rebuilt here is 864,611 B, byte for byte the size
   M92 recorded.
 
+## The size ceilings (M101/T101.3)
+
+**Set 2026-12-13 by the owner's ruling** (M101's Q2 (a),
+`docs/plan-measured-regressions.md` §4). The figure is the one after
+M101's trims, at `4ef992d0`, and the ceiling is that figure plus 2%, the
+rule T92.5 wrote the first ceilings by. **These rows are the gate's
+input.** `scripts/check_consumer_sizes.sh` (`just consumer-sizes`, in
+`check-extra`) reads the bold figure of each row and fails above it. It
+never re-anchors: a ceiling moves only by a ruling recorded here, with its
+attribution.
+
+| row | profile | figure at `4ef992d0` | ceiling |
+|---|---|---:|---:|
+| default desktop `.text` | `examples/minimal`, `release`, built alone | 2,936,534 B | **2,995,264 B** |
+| Android package | `examples/mobile`, `release`, signed with the debug key | 930,147 B | **948,749 B** |
+
+**What the ruling bought.** The M92 ceilings were 2,916,422 B and 869,369 B.
+At M100's close the two consumers were over them by 21,792 B and 60,778 B
+("At M100's close", above), and T101.0 attributed the growth by symbol
+(`docs/results-measured-regressions.md`). About 66 KB of the +72 KB of
+`.text` is capability that M62 to M100 shipped on purpose: the cascade's
+phases, shaping and graphemes, reveal, finiteness and decorations. Nothing
+leaked. M101's trims (T101.2) took back 1,680 B of `.text`, 11,720 B of
+`.rodata` and 12,920 B of the mobile library. Inside the package that was
+986 B before the 4,096 B alignment and none after it, because deflate had
+already compressed the tables that were packed.
+
+**The `size` profile, for information** (T101.1, Q4 (a): the ceilings
+stay on `release`, like-for-like with every earlier figure). At
+`4ef992d0`:
+- `examples/minimal` `.text` is 1,761,078 B (−40.0%);
+- the Android package is 639,331 B (−31.3%), its library 1,480,288 B.
+A consumer that copies the `size` profile (`book/src/embedded.md`) ships
+those.
+
 ## The timing rule (2026-11-22)
 
 **The rule.** A timing in this document is judged on two figures of

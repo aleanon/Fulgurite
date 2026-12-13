@@ -640,7 +640,7 @@ bench-lock +cmd:
 # decision CI gets to make.
 
 # Release-shape rustdoc, binsize, and the exhaustive f32 check.
-check-extra: floats thumb wire32 index32 stack gpu simd threads book agent-symbols clipboard-image-symbols tray-symbols release-window-shape backends cross-check mobile-clippy compare-smoke compare-embedded-smoke shell-debug-assertions
+check-extra: floats thumb wire32 index32 stack gpu simd threads book agent-symbols clipboard-image-symbols tray-symbols release-window-shape consumer-sizes backends cross-check mobile-clippy compare-smoke compare-embedded-smoke shell-debug-assertions
     # Release-shape rustdoc: `--workspace` hides broken links that point at
     # items which only exist behind `observe`/`reload`.
     RUSTDOCFLAGS="-D warnings" cargo doc -p fulgurite --no-deps
@@ -691,6 +691,16 @@ release-window-shape:
     # M92/T92.2 (R-g-mem-11): the same binary's `.text`, within 2% of the
     # headline row in docs/results-embedded.md.
     ./scripts/check_minimal_size.sh
+
+# M101/T101.3 (docs/plan-measured-regressions.md, Q5): the default
+# desktop's `.text` and the Android release package against the absolute
+# ceilings of docs/results-consumers.md, "The size ceilings". Unlike the
+# +-2% headline above, these never re-anchor: growth in small steps adds
+# up until it fails. The desktop first, so a skipped package (77, no NDK
+# or cargo-apk) never hides it. In `check-extra`.
+consumer-sizes:
+    ./scripts/check_consumer_sizes.sh desktop
+    ./scripts/check_consumer_sizes.sh android
 
 # M92/T92.20, T92.21: each single back-end set of the window crate (X11
 # only, Wayland only, one GPU back end) and of the GPU crate lints, passes
