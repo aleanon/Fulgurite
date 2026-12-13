@@ -4024,12 +4024,13 @@ impl Patch {
         self
     }
 
-    #[inline]
     /// Apply the fields this patch sets, as written, its roles resolved
     /// against `palette`. The cascade repairs the result when the sheet
     /// carries a length that cannot be laid out ([`Patch::needs_repair`],
     /// M55/T55.5); this does not. Public since M62/T62.5, for a test that
     /// cascades by another loop and compares (`tests/support/tiers.rs`).
+    /// Not `#[inline]`: at about 1.5 KB, every codegen unit that called it
+    /// kept a copy of its own (M101/T101.2b).
     pub fn apply_to(&self, s: &mut Style, palette: &Palette) {
         if let Some(v) = self.width {
             s.width = v;

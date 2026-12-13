@@ -147,13 +147,28 @@ impl Default for WindowInput {
 
 /// [`window_event`], writing [`WindowInput`]: the cursor as ever, and the
 /// modifiers, which the loop wrote beside it until M97/T97.8.
+///
+/// A shim over one body taking `&dyn Fn`: each caller's closure is its own
+/// type, so a generic body was compiled once per call site (two copies,
+/// +1,209 B of `.text` in every window, M101/T101.2b,
+/// `docs/results-measured-regressions.md`).
+#[inline]
 pub fn window_input(
     event: &WindowEvent,
     state: &mut WindowInput,
     clicks: &mut ClickCounter,
     to_logical: impl Fn(f32, f32) -> (f32, f32),
 ) -> Translated {
-    let t = window_event(event, &mut state.cursor, clicks, state.mods, to_logical);
+    window_input_dyn(event, state, clicks, &to_logical)
+}
+
+fn window_input_dyn(
+    event: &WindowEvent,
+    state: &mut WindowInput,
+    clicks: &mut ClickCounter,
+    to_logical: &dyn Fn(f32, f32) -> (f32, f32),
+) -> Translated {
+    let t = window_event_dyn(event, &mut state.cursor, clicks, state.mods, to_logical);
     if let WindowEvent::ModifiersChanged(m) = event {
         state.mods = mods(m.state());
     }
@@ -172,12 +187,25 @@ pub fn window_input(
 /// `held` is the modifier state as of the last `ModifiersChanged`. It is
 /// needed here, not just by the host, because it decides whether a
 /// keystroke types (T14.2).
+///
+/// Like [`window_input`], a shim over one body taking `&dyn Fn`.
+#[inline]
 pub fn window_event(
     event: &WindowEvent,
     cursor: &mut Cursor,
     clicks: &mut ClickCounter,
     held: Mods,
     to_logical: impl Fn(f32, f32) -> (f32, f32),
+) -> Translated {
+    window_event_dyn(event, cursor, clicks, held, &to_logical)
+}
+
+fn window_event_dyn(
+    event: &WindowEvent,
+    cursor: &mut Cursor,
+    clicks: &mut ClickCounter,
+    held: Mods,
+    to_logical: &dyn Fn(f32, f32) -> (f32, f32),
 ) -> Translated {
     match event {
         WindowEvent::CursorMoved { position, .. } => {
