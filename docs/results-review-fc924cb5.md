@@ -95,8 +95,9 @@ baselines.
   P-core as the owner ruled on 2026-12-14 (`+paint` +4.0%, `+render
   (damage)` +7.4%, `+paint +observe` +11.7% under its +15%; §8,
   "T101.12"). `+paint +observe` at 100 rows, an `agent`-only cost, reads
-  +12.5 to +18.5%. Input latency is 0.221 ms median, 2.6× under
-  `c2f8a505` beside it. Open for the owner: the 100-row reading.
+  +12.5 to +18.5%, which the owner ruled covered by the agent-only
+  ceiling. Input latency is 0.221 ms median, 2.6× under `c2f8a505`
+  beside it. Nothing is left open from M101.
 - **Mobile: partly met.** `just mobile-drive` passes; the first frame
   holds beside `c2f8a505` (165.5 ms median, LOADED); the package
   (930,147 B) and the default `.text` (2,937,430 B) hold their M101

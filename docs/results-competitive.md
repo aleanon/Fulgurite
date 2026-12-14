@@ -1101,8 +1101,9 @@ to 2.80 µs against 3.15 to 3.20, a fixed 0.4 µs a frame on a row the
 harness prints in 0.1 µs steps. The row times `Agent::frame_done` alone,
 which only the `observe` build (`fulgurite-agent`, an optional
 dependency) compiles, as T101.10 found for applications; the ruling cited
-3 000 and 1 000 rows only, so the 100-row reading is the owner's to rule
-on.
+3 000 and 1 000 rows only, and **the owner ruled on 2026-12-14 that the
+100-row reading is covered by it**: an `agent`-only cost, accepted as
+measured, not a firing.
 
 *Unpinned*, T100.41's method, five sessions, the second LOADED (4.89 to
 3.02) and the others at 0.46 to 1.38. Medians at 3 000 rows unless named:

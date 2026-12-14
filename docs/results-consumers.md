@@ -264,7 +264,10 @@ the baseline's median **plus 15%**, its p90 at plus 25% as every row's.
 It is the agent journal's cost (M99/T99.3's union of each node's ink),
 paid only by builds with the `agent` feature, and it reads +11.9% at
 3,000 rows and +12.6% at 1,000 beside `6cbbc9eb` after M101's fixes
-(`docs/results-measured-regressions.md`, T101.10). Every other row keeps
+(`docs/results-measured-regressions.md`, T101.10). At 100 rows it reads
++12.5 to +18.5% (a fixed 0.4 µs a frame), which the owner ruled covered
+by this exception on 2026-12-14: the ceiling is judged at 1,000 and 3,000
+rows (`docs/results-competitive.md` §8, "T101.12"). Every other row keeps
 plus 10%.
 
 **The frame arm is measured pinned** (the owner's ruling, 2026-12-14):

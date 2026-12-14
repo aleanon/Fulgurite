@@ -18,7 +18,8 @@
 > (40 steps, 0 failed, 0 skipped), one record for both. **T101.12 done
 > 2026-12-14** at `1b70adcf`: every size and timing holds, the frame arm
 > judged pinned on the owner's ruling of the same day; `+paint +observe`
-> at 100 rows (`agent` builds only) is over its +15%, for the owner
+> at 100 rows (`agent` builds only, +12.5 to +18.5%) is covered by the
+> row's ceiling, the owner's ruling of the same day
 > (`docs/results-competitive.md` §8, "T101.12").
 > **Base: `2f242306`**, M100's last commit (K2's milestone base, M95/T95.12).
 
@@ -500,4 +501,4 @@ machine is a hybrid CPU, so a count is read from one pinned P-core
 | T101.9 M63's `+paint` | M101b | done 2026-12-13: a store-forward stall, not `Style`; K101.3 holds |
 | T101.10 M99's `+paint +observe` | M101b | done 2026-12-13: agent-only, measured (Q6); the owner moved its median ceiling to +15% |
 | T101.11 the stage rows' future | M101b | done 2026-12-13 (a close rule in AGENT.md) |
-| T101.12 the measurement round | close | done 2026-12-14 at `1b70adcf`; the 100-row `+paint +observe` for the owner |
+| T101.12 the measurement round | close | done 2026-12-14 at `1b70adcf` |

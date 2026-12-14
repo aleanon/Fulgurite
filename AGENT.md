@@ -1711,8 +1711,9 @@ found" section rather than silently replacing itself.
     beside `6cbbc9eb`, **pinned to P-core 2, which the owner ruled is how
     the frame arm is judged** (2026-12-14: unpinned sessions spread up to
     9 points). `+paint +observe` at 100 rows, an `agent`-only cost,
-    reads +12.5 to +18.5% and is the owner's to rule on
-    (`docs/results-competitive.md` §8, "T101.12").
+    reads +12.5 to +18.5%, and the owner ruled it covered by that
+    row's agent-only ceiling (`docs/results-competitive.md` §8,
+    "T101.12"). **M101 is complete.**
   - **M101a** (T101.0–T101.5). The size growth since M92 is about 66 KB of
     capability: the cascade's phases, shaping and graphemes, reveal and
     finiteness. Nothing leaked (`docs/results-measured-regressions.md`).
