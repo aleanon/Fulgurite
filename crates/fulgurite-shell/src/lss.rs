@@ -77,13 +77,74 @@ pub fn load(path: impl AsRef<Path>, block: Option<&str>) -> Result<Vec<Rule>, Ls
 /// `scripts/check_lss_release.sh`). A second window's session is built
 /// behind `OpenProgram`'s vtable, so a `bool` there would compile the
 /// reader into every such build whatever it said; a `None` names nothing.
-/// The window passes `Some(read)` in the builds where it reads the
+/// The window passes `Some(READER)` in the builds where it reads the
 /// primary's file live, and `None` otherwise.
-pub type Reader = fn(&str, Option<&str>) -> Result<Vec<Rule>, LssError>;
+///
+/// **Three readers, since M102/T102.4**: a live window re-reads the
+/// file's rules, and, for a program that said its `@media` blocks
+/// ([`Program::media_lss`](crate::program::Program::media_lss)) or its
+/// `@fills` table ([`Program::fills_lss`](crate::program::Program::fills_lss))
+/// came from the same file, those too. Before, an edit inside `@media` or
+/// `@fills` needed a rebuild.
+#[derive(Clone, Copy)]
+pub struct Reader {
+    /// The file's top-level rules, then `@sheet block`'s: [`read`].
+    pub rules: fn(&str, Option<&str>) -> Result<Vec<Rule>, LssError>,
+    /// The file's `@media` blocks, made `'static`: [`read_media`].
+    pub media: fn(&str, Option<&str>) -> Result<&'static [style::Media], LssError>,
+    /// The file's `@fills` table: [`read_fills`].
+    pub fills: fn(&str) -> Result<Vec<style::Fill>, LssError>,
+}
 
-/// [`load`] with a `&str` path: the [`Reader`] a live session calls.
+/// The readers a live window hands over: [`read`], [`read_media`] and
+/// [`read_fills`].
+pub const READER: Reader = Reader { rules: read, media: read_media, fills: read_fills };
+
+/// [`load`] with a `&str` path: the rules a live session reads.
 pub fn read(path: &str, block: Option<&str>) -> Result<Vec<Rule>, LssError> {
     load(path, block)
+}
+
+/// [`load_fills`] with a `&str` path: the fill table a live session reads.
+pub fn read_fills(path: &str) -> Result<Vec<style::Fill>, LssError> {
+    load_fills(path)
+}
+
+/// The file's `@media` blocks (the top level's, then `@sheet block`'s), as
+/// the `'static` blocks a host keeps — M102/T102.4.
+///
+/// **Leaked, once per distinct content.** A host holds `&'static [Media]`
+/// because `include_lss_media!`'s blocks are `const`s; a read at run time
+/// has nothing `'static` to point into. Equal blocks read again are the
+/// same leak, so a session leaks one copy per distinct version of the
+/// file's media blocks it ever read, not per save. Recorded, as the
+/// selectors' interning is (this module's note).
+pub fn read_media(path: &str, block: Option<&str>) -> Result<&'static [style::Media], LssError> {
+    let src = std::fs::read_to_string(path)
+        .map_err(|e| LssError { messages: vec![format!("{path}: cannot read: {e}")] })?;
+    Ok(intern_media(load_media_str(path, &src, block)?))
+}
+
+/// One read's blocks and the `'static` copy made of them.
+type MediaLeak = (Vec<MediaBlock>, &'static [style::Media]);
+
+/// The leak [`read_media`] reuses for equal blocks.
+fn intern_media(blocks: Vec<MediaBlock>) -> &'static [style::Media] {
+    // bound: one entry per distinct media content a session read (read_media's note)
+    static SEEN: OnceLock<Mutex<Vec<MediaLeak>>> = OnceLock::new();
+    let mut seen = SEEN.get_or_init(|| Mutex::new(Vec::new())).lock().unwrap_or_else(|p| p.into_inner());
+    if let Some((_, leaked)) = seen.iter().find(|(b, _)| *b == blocks) {
+        return leaked;
+    }
+    let leaked: &'static [style::Media] = Box::leak(
+        blocks
+            .iter()
+            .map(|b| style::Media::new(Box::leak(b.any.clone().into_boxed_slice()), Box::leak(b.rules.clone().into_boxed_slice())))
+            .collect::<Vec<_>>()
+            .into_boxed_slice(),
+    );
+    seen.push((blocks, leaked));
+    leaked
 }
 
 /// [`load`], from text already in hand. `file` is only for the messages.
@@ -161,10 +222,9 @@ pub fn load_fills_str(file: &str, src: &str) -> Result<Vec<fulgurite::style::Fil
 
 /// One `@media` block read at run time — M64/T64.7: what
 /// `include_lss_media!` emits as a `fulgurite::style::Media`, as owned
-/// values, for the parity gate. A window's media blocks are the ones its
-/// build compiled in (`Program::media`): a live window re-reads its
-/// top-level rules from the file, and not its media blocks
-/// (`docs/plan-lss-parity.md` T64.7).
+/// values, for the parity gate and for [`read_media`], which a live
+/// window calls for a program that gave its blocks with
+/// `Program::media_lss` (M102/T102.4).
 #[derive(Clone, Debug, PartialEq)]
 // bound: a parsed sheet's value, replaced when the sheet is
 pub struct MediaBlock {

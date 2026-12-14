@@ -687,8 +687,9 @@ nothing and allocates nothing (`docs/results-lss-parity.md` §12). There is
 no pointer or platform query, because a build knows its platform and `cfg`
 says so; CSS's range syntax (`width > 600px`), media types, `not`, `only`
 and a nested `@media` are each refused by name. A live window re-reads its
-top-level rules from the file, and keeps the media blocks it was built
-with.
+top-level rules from the file, and, for a program that gave its blocks with
+`Program::media_lss` (and its fill table with `Program::fills_lss`), those
+too; blocks given with `Program::media` are kept as built.
 
 Everything else Lumen's grammar has is **refused with its own message,
 not ignored**: a sheet that silently dropped a rule would be worse than

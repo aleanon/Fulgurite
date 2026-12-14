@@ -378,7 +378,8 @@ macro_rules! hooks {
             composed: &mut $s.composed,
             sheet_key: &mut $s.sheet_key,
             palette_key: &mut $s.palette_key,
-            fill_table: &$s.fill_table,
+            fill_table: &mut $s.fill_table,
+            fills_source: &$s.fills_source,
             refill: false,
             on_key: $s.on_key,
             on_menu: $s.on_menu,
@@ -605,6 +606,10 @@ pub struct Host<A: App, R: Retention = Incremental, I: Invalidation = fulgurite:
     /// [`program::Program::host`] and re-asked wherever the sheet source
     /// is. `None`: the blocks [`Host::set_media`] last set, if any.
     media_source: Option<std::rc::Rc<dyn program::MediaSource<A>>>,
+    /// A live program's fill table — M102/T102.4, set by
+    /// [`program::Program::host`] for a program that read its `@fills`
+    /// live, and re-asked wherever the media source is.
+    fills_source: Option<program::FillsSource>,
     /// The sheet as given, the media blocks, which of them match the
     /// window, and the whole-tree cascades counted — M64/T64.7. The sheet
     /// in force, `sheet`, is composed from it.
@@ -1184,6 +1189,9 @@ impl<A: App, R: Retention, I: Invalidation> Host<A, R, I> {
         if let Some(media) = self.media_source.clone() {
             self.composed.set_blocks(media.media(&self.app));
         }
+        if let Some(fills) = self.fills_source.clone() {
+            self.set_fills(&fills());
+        }
         if let Some(source) = self.sheet_source.clone() {
             let sheet = source.sheet(&self.app);
             self.set_stylesheet(&sheet);
@@ -1302,6 +1310,7 @@ impl<A: App, R: Retention, I: Invalidation> Host<A, R, I> {
             shaders: &[],
             sheet_source: None,
             media_source: None,
+            fills_source: None,
             composed: hooks::Composed::new(fulgurite::style::Viewport {
                 width: width as f32,
                 height: height as f32,
@@ -1572,6 +1581,14 @@ impl<A: App, R: Retention, I: Invalidation> Host<A, R, I> {
         self.composed.set_blocks(blocks);
         // Composed and cascaded whatever matched before: the blocks are new.
         self.remedia(true);
+    }
+
+    /// Install a live program's fill table source, and keep it so the
+    /// frame re-asks it wherever it re-asks the sheet — M102/T102.4
+    /// ([`program::Program::fills_lss`]).
+    pub fn set_fills_source(&mut self, source: program::FillsSource) {
+        self.set_fills(&source());
+        self.fills_source = Some(source);
     }
 
     /// Install the program's media source, and keep it so a later

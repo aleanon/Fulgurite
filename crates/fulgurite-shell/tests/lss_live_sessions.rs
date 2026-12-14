@@ -118,7 +118,7 @@ fn a_second_windows_session_reads_its_sheet_live() {
     let path = scratch("second.lss");
     write(path, "102030", 0);
     let entry: Box<dyn OpenProgram> = Box::new(program(path));
-    let s = entry.session(false, Some(fulgurite_shell::lss::read));
+    let s = entry.session(false, Some(fulgurite_shell::lss::READER));
     follows_its_file("second window", path, s);
 }
 

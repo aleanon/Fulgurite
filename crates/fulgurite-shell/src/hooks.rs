@@ -48,8 +48,11 @@ pub(crate) struct HostHooks<'a, A: App> {
     pub sheet_key: &'a mut Option<Box<dyn program::SheetKey<A>>>,
     pub palette_key: &'a mut Option<Box<dyn program::PaletteKey<A>>>,
     /// The fill table as written, for [`Hooks::placed`] to resolve again
-    /// when `refill` is set.
-    pub fill_table: &'a [fulgurite::style::Fill],
+    /// when `refill` is set; replaced from `fills_source` when the sheet's
+    /// key changes (M102/T102.4).
+    pub fill_table: &'a mut Vec<fulgurite::style::Fill>,
+    /// A live program's fill table, re-read with the sheet (M102/T102.4).
+    pub fills_source: &'a Option<program::FillsSource>,
     /// The palette changed in this pump's after-update hook, so the
     /// frame list's resolved fills are the old palette's. The list is
     /// not in hand there; `placed` is the next point that has it, and it
@@ -791,6 +794,17 @@ impl<A: App, I: Invalidation> Hooks<A, I> for HostHooks<'_, A> {
                     // composed with them.
                     if let Some(media) = self.media_source.as_ref() {
                         self.composed.set_blocks(media.media(cx.app));
+                    }
+                    // A live fill table (M102/T102.4): a changed entry
+                    // changes the paint of every node that names it, which
+                    // no restyle marks, so everything is.
+                    if let Some(fills) = self.fills_source.as_ref() {
+                        let table = fills();
+                        if table != *self.fill_table {
+                            *self.fill_table = table;
+                            self.refill = true;
+                            cx.invalidation.mark_all();
+                        }
                     }
                     let sheet = source.sheet(cx.app);
                     apply_sheet(

@@ -773,7 +773,7 @@ const CATCHES_PANICS: bool = cfg!(all(panic = "unwind", any(debug_assertions, fe
 /// is not linked (kill rule K3, `fulgurite_shell::lss::Reader` says why it
 /// is a pointer and not a flag).
 #[cfg(any(debug_assertions, feature = "reload"))]
-const LIVE_LSS: Option<fulgurite_shell::lss::Reader> = Some(fulgurite_shell::lss::read);
+const LIVE_LSS: Option<fulgurite_shell::lss::Reader> = Some(fulgurite_shell::lss::READER);
 /// See the `debug_assertions`/`reload` definition.
 #[cfg(not(any(debug_assertions, feature = "reload")))]
 const LIVE_LSS: Option<fulgurite_shell::lss::Reader> = None;

@@ -306,7 +306,7 @@ impl<A> SheetKey<A> for MtimeKey<A> {
 /// the reader the window handed over ([`crate::lss::Reader`]), so nothing
 /// here names it.
 fn read_lss(read: crate::lss::Reader, path: &str, block: Option<&str>, compiled: &'static [Rule], say: fn(&str)) -> Vec<Rule> {
-    match read(path, block) {
+    match (read.rules)(path, block) {
         Ok(rules) => rules,
         Err(e) => {
             say(&format!("fulgurite: {e}\n  (drawing with the sheet this build compiled in)"));
@@ -676,6 +676,11 @@ impl<A, K: PartialEq + Copy> PageKey<A> for KeyedPage<A, K> {
 /// What makes a host's [`PageKey`]: one per host.
 type PageKeyMaker<A> = Rc<dyn Fn() -> Box<dyn PageKey<A>>>;
 
+/// The fill table a live program re-reads from its `.lss` file, or the
+/// table its build compiled in when the file does not lower — M102/T102.4
+/// ([`Program::fills_lss`]).
+pub type FillsSource = Rc<dyn Fn() -> Vec<fulgurite::style::Fill>>;
+
 /// A boot function, erased: the application and the jobs to start.
 ///
 /// Shared, because the host keeps it (M49/T49.4): `Host::reload` (behind `reload`)
@@ -705,6 +710,13 @@ pub struct Program<A: App, I: Invalidation = DefaultInval, R: Retention = Defaul
     /// [`Program::media`]'s blocks — M64/T64.7. Re-asked wherever the
     /// sheet is.
     media: Option<Rc<dyn MediaSource<A>>>,
+    /// Whether [`Program::media_lss`] and [`Program::fills_lss`] said the
+    /// media blocks and the fill table came from the program's `.lss`
+    /// file, so [`Program::live_lss`] re-reads them too — M102/T102.4.
+    from_lss: (bool, bool),
+    /// The fill table a live program re-reads — M102/T102.4; set by
+    /// [`Program::live_lss`] for a program that called [`Program::fills_lss`].
+    fills_source: Option<FillsSource>,
     /// The key [`Program::style_by`] re-asks the sheet on, when it was
     /// used; `None` for a sheet that changes only on `adopt`.
     sheet_key: Option<SheetKeyMaker<A>>,
@@ -862,6 +874,8 @@ where
         title: Box::new("fulgurite"),
         sheet: None,
         media: None,
+        from_lss: (false, false),
+        fills_source: None,
         sheet_key: None,
         palette_key: None,
         page_key: None,
@@ -984,6 +998,8 @@ impl<A: App, I: Invalidation, R: Retention> Program<A, I, R> {
             title: self.title,
             sheet: self.sheet,
             media: self.media,
+            from_lss: self.from_lss,
+            fills_source: self.fills_source,
             sheet_key: self.sheet_key,
             palette_key: self.palette_key,
             page_key: self.page_key,
@@ -1086,11 +1102,26 @@ impl<A: App, I: Invalidation, R: Retention> Program<A, I, R> {
     /// `restore`, `reload`), independent of the order this and
     /// [`Program::style`] are called in.
     ///
-    /// **A live window reads its top-level rules from the file and keeps
-    /// the media blocks its build compiled in** ([`Program::live_lss`]):
-    /// an edit inside `@media` needs a rebuild.
+    /// **A live window keeps these blocks**: only blocks declared with
+    /// [`Program::media_lss`] are re-read from the file when it changes.
     pub fn media(mut self, media: impl MediaSource<A> + 'static) -> Self {
         self.media = Some(Rc::new(media));
+        self.from_lss.0 = false;
+        self
+    }
+
+    /// [`Program::media`], **from the program's `.lss` file** — M102/T102.4.
+    /// `compiled` is `include_lss_media!`'s output for the file
+    /// [`Program::style_lss`] or [`Program::style_lss_by`] names (and, for
+    /// the latter, the same `@sheet` its block function picks), and the
+    /// blocks are drawn with in every build. A live window
+    /// ([`Program::live_lss`]) re-reads them from that file whenever it
+    /// re-reads the rules, so an edit inside `@media` reaches the next
+    /// frame without a rebuild; a file that does not lower keeps
+    /// `compiled` and says why through the diagnostic hook.
+    pub fn media_lss(mut self, compiled: impl MediaSource<A> + 'static) -> Self {
+        self.media = Some(Rc::new(compiled));
+        self.from_lss.0 = true;
         self
     }
 
@@ -1176,7 +1207,7 @@ impl<A: App, I: Invalidation, R: Retention> Program<A, I, R> {
     where
         A: 'static,
     {
-        self.live_lss_with(crate::lss::read)
+        self.live_lss_with(crate::lss::READER)
     }
 
     /// [`Program::live_lss`] with the reader passed in — M91/T91.43. What
@@ -1189,6 +1220,31 @@ impl<A: App, I: Invalidation, R: Retention> Program<A, I, R> {
     {
         if let Some(LssSource { path, block, compiled }) = self.lss.take() {
             let say = self.diagnostic;
+            // M102/T102.4: the media blocks and the fill table the program
+            // said came from this file, re-read with the rules. The host
+            // re-asks both wherever it re-asks the sheet.
+            if self.from_lss.0 {
+                if let Some(built) = self.media.take() {
+                    let block = Rc::clone(&block);
+                    self.media = Some(Rc::new(move |a: &A| match (read.media)(path, block(a)) {
+                        Ok(blocks) => blocks,
+                        Err(e) => {
+                            say(&format!("fulgurite: {e}\n  (drawing with the media blocks this build compiled in)"));
+                            built.media(a)
+                        }
+                    }));
+                }
+            }
+            if self.from_lss.1 {
+                let built = self.fills;
+                self.fills_source = Some(Rc::new(move || match (read.fills)(path) {
+                    Ok(table) => table,
+                    Err(e) => {
+                        say(&format!("fulgurite: {e}\n  (drawing with the fill table this build compiled in)"));
+                        built.to_vec()
+                    }
+                }));
+            }
             self.sheet = Some(Rc::new(move |a: &A| read_lss(read, path, block(a), compiled(a), say)));
             let inner = self.sheet_key.take();
             self.sheet_key = Some(Rc::new(move || {
@@ -1566,6 +1622,18 @@ impl<A: App, I: Invalidation, R: Retention> Program<A, I, R> {
     /// once-read `Config`.
     pub fn fills(mut self, table: &'static [fulgurite::style::Fill]) -> Self {
         self.fills = table;
+        self.from_lss.1 = false;
+        self
+    }
+
+    /// [`Program::fills`], **from the program's `.lss` file** —
+    /// M102/T102.4. `compiled` is `include_lss_fills!`'s output for the file
+    /// [`Program::style_lss`] names; a live window ([`Program::live_lss`])
+    /// re-reads the table from that file whenever it re-reads the rules,
+    /// and a file that does not lower keeps `compiled`.
+    pub fn fills_lss(mut self, compiled: &'static [fulgurite::style::Fill]) -> Self {
+        self.fills = compiled;
+        self.from_lss.1 = true;
         self
     }
 
@@ -1985,6 +2053,9 @@ impl<A: App, I: Invalidation, R: Retention> Program<A, I, R> {
             host.set_palette_key(make());
         }
         host.set_fills(self.fills);
+        if let Some(source) = &self.fills_source {
+            host.set_fills_source(Rc::clone(source));
+        }
         if let Some(workers) = self.workers {
             host.set_workers(workers);
         }

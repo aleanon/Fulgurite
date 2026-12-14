@@ -934,7 +934,7 @@ found" section rather than silently replacing itself.
   its headline, attributed per commit and re-recorded
   (`docs/results-embedded.md`). The second, at `5af8027a`, failed four on one
   clippy lint the fix had caused (`3377d681`). Open: live reload misses
-  `@fills` and `@media`; run-time classes reach leaves only; K64.6 reads
+  `@fills` and `@media` (fixed by M102/T102.4); run-time classes reach leaves only; K64.6 reads
   1.450× of 1.5×. The budgets M63 left are nearly nothing (§1.6), so nothing new
   reaches a firmware, `Patch` is compacted before any property takes a
   byte, and M64a (syntax and cascade inputs, no per-node storage) is

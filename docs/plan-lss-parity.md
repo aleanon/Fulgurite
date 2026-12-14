@@ -922,7 +922,10 @@ media rule loses to an earlier top-level one of lower specificity, named.
   keeps the media blocks its build compiled in, so an edit inside `@media`
   needs a rebuild. Recorded, not built: the live reader's `fn` pointer would
   have to carry a second reader (kill rule K3 keeps it a single pointer the
-  release window leaves `None`).
+  release window leaves `None`). *Built by M102/T102.4*: the reader is a
+  struct of three pointers the release window still leaves `None`, and a
+  program whose blocks and fills came from its file (`Program::media_lss`,
+  `Program::fills_lss`) has both re-read with the rules.
 - **The gates.** `t64_7` un-ignored, and `t64_7_every_media_form_and_refusal`
   (merging, `x`, the scheme, a block inside `@sheet` after the top level's,
   every refusal at its `line:col`, and each bound refused one past it and

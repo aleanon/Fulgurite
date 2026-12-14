@@ -1154,8 +1154,10 @@ rules of the blocks that match with its sheet into one sorted `SheetBuf`
 the set that matches changes (a resize, a scale change, a theme event), then
 cascades the whole tree once. A resize that crosses no breakpoint cascades
 nothing and allocates nothing (`docs/results-lss-parity.md` §12). No pointer
-or platform query, and no container query (plan §4). A live window keeps the
-media blocks its build compiled in. Every path that cascades uses the composed sheet,
+or platform query, and no container query (plan §4). A live window re-reads
+the media blocks and fill table a program said came from its file
+(`Program::media_lss`, `Program::fills_lss`; M102/T102.4) and keeps any
+others as built. Every path that cascades uses the composed sheet,
 `Host::restyle_subtree` included since M94/T94.6 (R-h-shell-4): it had
 cascaded the sheet it was handed and composed afterwards.
 **AMENDED 2026-12-01 (M64/T64.8):** a class may be **dynamic** (Q13 (a)):
