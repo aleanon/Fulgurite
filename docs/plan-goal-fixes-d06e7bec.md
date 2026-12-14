@@ -4427,7 +4427,7 @@ Statuses are M91's: `open`, `fixed`, `fixed-unshown`, `not-reproduced`,
 | R-g-robust-2 | S3 | T92.95 | fixed | `2f230292`; five examples turned the agent on by default, 0 now; the copy reply returned the clipboard, not without the opt-in |
 | R-g-robust-3 | S3 | T92.54 | fixed | `e411cc46`; a window with no display exited 101; it returns a platform error and exits 1 with the reason |
 | R-g-robust-4 | S3 | T92.45 | fixed | `36c5d3bc`, `2b4b6e63`; the alloc tier's answer to an exhausted heap is recorded and stated: an abort, shown under a 64 KB cap |
-| R-g-robust-5 | S3 | T92.96 | open | T92.96: the fix is about 30 lines, but showing it needs a two-image harness with a checking allocator (about half a day); left for T92.100 |
+| R-g-robust-5 | S3 | T92.96 | fixed | `ff9acd5e` (M102/T102.5): `Hot` keeps the library's pointer and hands the same one to `fulgurite_drop`; a side-tagged checking allocator in the reload crate's unit tests reads 0 foreign frees, 2 with the old take-and-give; the loader-side allocator rule is stated beside the library's |
 | R-g-robust-6 | S3 | T92.71 | fixed | `b4de9765`; an 8192 square PNG peaked at 448 MiB; the limit is an argument and bounds the peak, 256 MiB |
 | R-g-robust-7 | S4 | T92.48 | fixed | `9dde0daa`; a byte length wrapped on i686 and a 65536-wide canvas held 0 bytes on x86_64; refused where it wraps, checked at a 32-bit width |
 | R-g-robust-8 | S4 | T92.96 | fixed | `d3655fdc`; a 1 GiB read was handed to the writing call; anything over 1 MiB is refused as oversized |
@@ -4469,7 +4469,7 @@ Statuses are M91's: `open`, `fixed`, `fixed-unshown`, `not-reproduced`,
 | R-g-close-20 | S3 | T92.91 | fixed | `605b5ca1`, `a84cf264`; the request queue and the std host input queue are the program's: a burst of 200 lost 136 at the fixed 64, 0 at 256 |
 | R-g-close-21 | S3 | T92.99 | fixed | `d23711b0`; the derive refused a timer key; a derived application applies a 120 ms timer 25 times in 3000 ms |
 | R-g-close-22 | S4 | T92.69 | measured | `d5221a27`; a missing codepoint costs 1,008 ns to re-measure against 348, and a still frame measures neither; no memo built |
-| R-g-close-23 | S4 | T92.100 | open | T92.13: a static face copy lingers until the next call, and one per hot swap is never returned |
+| R-g-close-23 | S4 | T92.100 | fixed | `281e4b0c` (M102/T102.6): `FaceBuffer` boxes the bytes, so the table's weak reference keeps two words and the copy goes with its last user; `font_heap.rs` reads 1,048,720 B -> 128 B after a dropped 1 MiB face, no lookup since |
 | R-g-close-24 | S3 | T92.43 | decided-against | `74c17130`; the one firmware that paints through the wrapper retains with streaming and needs every observation; the others link none |
 | R-g-close-25 | S3 | T92.45 | open | T92.30: the driver cannot leave out its gesture steps, 1,052 B on a device with no touch |
 | R-g-close-26 | S3 | T92.94 | fixed | `05036c93`; the page colour follows the state, and the desktop theme is an event |
