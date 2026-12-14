@@ -26,7 +26,7 @@ use fulgurite::style::{TextDecoration, TextLook};
 use fulgurite::text::{default_ignorable, DecorationMetrics, GlyphKey, LineAligner, Placement, TextPaint};
 use std::sync::Arc;
 
-use crate::fonts::{FaceRef, Fallbacks, FontSource, Fonts, Primary, Shaping};
+use crate::fonts::{FaceBuffer, FaceRef, Fallbacks, FontSource, Fonts, Primary, Shaping};
 
 /// A loaded font, shared by the measurer and the rasterizer so the two
 /// cannot disagree about advances.
@@ -129,7 +129,7 @@ enum Origin {
     File(Arc<str>, u32),
     Static(&'static [u8]),
     /// Bytes a source handed over, and the face's index in them.
-    Shared(Arc<[u8]>, u32),
+    Shared(FaceBuffer, u32),
     Unknown,
 }
 
@@ -174,7 +174,7 @@ impl Sources {
 #[derive(Clone)]
 enum Bytes {
     Static(&'static [u8]),
-    Shared(Arc<[u8]>),
+    Shared(FaceBuffer),
     File(Arc<Vec<u8>>),
 }
 
@@ -267,7 +267,7 @@ impl Given<'_> {
     /// is the only case that copies.
     fn held(&self) -> Bytes {
         match self {
-            Given::Borrowed(b) => Bytes::Shared(Arc::from(*b)),
+            Given::Borrowed(b) => Bytes::Shared(FaceBuffer::new(b.to_vec())),
             Given::Held(b) => b.clone(),
         }
     }
@@ -463,7 +463,7 @@ enum Map {
     /// A file's `cmap` table.
     Table(Box<[u8]>),
     /// A face held as bytes, and its index in them.
-    In(Arc<[u8]>, u32),
+    In(FaceBuffer, u32),
 }
 
 impl Coverage {
@@ -2223,7 +2223,7 @@ impl fulgurite_text::FaceSource for FontStack {
     fn bytes(&self, face: u8) -> Option<(&'static [u8], u32)> {
         let slot = self.sources.bytes.get(face as usize)?;
         let file = |path: &str| file_bytes(path).map(|b| b.forever());
-        let shared = |b: &Arc<[u8]>| Bytes::Shared(b.clone()).forever();
+        let shared = |b: &FaceBuffer| Bytes::Shared(b.clone()).forever();
         *slot.get_or_init(|| {
             let origin = match face {
                 REGULAR => &self.sources.regular,

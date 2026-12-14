@@ -70,7 +70,7 @@ pub enum Shaping {
 }
 /// One face: a file and the face's index in it, or the face's bytes.
 ///
-/// **Owned** — a path is an `Arc<str>` and bytes an `Arc<[u8]>` — because a
+/// **Owned** — a path is an `Arc<str>` and bytes a [`FaceBuffer`] — because a
 /// source built in a hot library must not point into that library's image
 /// (`docs/seams-decision.md` §4, "Paths and bytes are owned").
 ///
@@ -87,7 +87,60 @@ pub enum FaceRef {
     /// A face's bytes: a decompressed asset, a face the application
     /// fetched, or an `include_bytes!` ([`FaceRef::from_static`]). Shared,
     /// never copied, by every clone and by the stack built from it.
-    Bytes { bytes: Arc<[u8]>, index: u32 },
+    Bytes { bytes: FaceBuffer, index: u32 },
+}
+
+/// **A face's bytes, shared** — M102/T102.6 (R-g-close-23). Cloning
+/// shares; nothing here copies but [`FaceRef::from_static`], once per
+/// process.
+///
+/// **Not an `Arc<[u8]>`**, which it was: an `Arc<[u8]>` keeps its bytes
+/// inline, so the weak reference [`FaceRef::from_static`]'s table holds
+/// kept the whole face resident until the table's next lookup, and a hot
+/// library's table is never looked up in after its swap, which kept one
+/// copy of each static face per swap. The bytes sit behind a box here, so
+/// a weak reference keeps two words and the face goes with its last user
+/// (`tests/font_heap.rs`, `a_static_face_copy_is_returned_with_its_last_user`).
+///
+/// Equal when it is the same buffer (no compare) or the same bytes; hashed
+/// by its bytes, as `Arc<[u8]>` was.
+#[derive(Clone)]
+pub struct FaceBuffer(Arc<Box<[u8]>>);
+
+impl FaceBuffer {
+    /// Take `bytes` as a face's buffer. A `Vec` is not copied (it may be
+    /// shrunk to its length); a slice must be made a `Vec` first, which
+    /// is the copy it costs, spelled out.
+    pub fn new(bytes: impl Into<Box<[u8]>>) -> Self {
+        FaceBuffer(Arc::new(bytes.into()))
+    }
+}
+
+impl From<Vec<u8>> for FaceBuffer {
+    fn from(bytes: Vec<u8>) -> Self {
+        FaceBuffer::new(bytes)
+    }
+}
+
+impl core::ops::Deref for FaceBuffer {
+    type Target = [u8];
+    fn deref(&self) -> &[u8] {
+        &self.0
+    }
+}
+
+impl PartialEq for FaceBuffer {
+    fn eq(&self, other: &Self) -> bool {
+        Arc::ptr_eq(&self.0, &other.0) || **self == **other
+    }
+}
+
+impl Eq for FaceBuffer {}
+
+impl core::hash::Hash for FaceBuffer {
+    fn hash<H: core::hash::Hasher>(&self, h: &mut H) {
+        (**self).hash(h)
+    }
 }
 
 impl FaceRef {
@@ -105,12 +158,12 @@ impl FaceRef {
     /// shared, never copied: by every clone of the source, by the stack
     /// built from it, and by whatever of that stack keeps the face's bytes.
     ///
-    /// **It takes the `Arc` itself** (M92/T92.13). It took anything that
+    /// **It takes the buffer itself** (M92/T92.13). It took anything that
     /// converts into one, and a slice converts by copying, so
     /// `FaceRef::bytes(include_bytes!(..))` allocated a copy of the face
     /// each time a source was stated. Bytes compiled into the program go
     /// through [`FaceRef::from_static`].
-    pub fn bytes(bytes: Arc<[u8]>) -> Self {
+    pub fn bytes(bytes: FaceBuffer) -> Self {
         FaceRef::Bytes { bytes, index: 0 }
     }
 
@@ -122,8 +175,10 @@ impl FaceRef {
     /// and every hot swap state it again; each used to copy the face
     /// (`docs/results-text.md`, "face bytes held once"). The copy is found
     /// again by the static's address, and held weakly: it lives as long as
-    /// a source or a stack uses it, and its allocation is returned at the
-    /// next call after the last one stops.
+    /// a source or a stack uses it, and is returned when the last one
+    /// stops (M102/T102.6: it was kept until the table's next lookup, which
+    /// a swapped-out hot image never makes). What the table keeps of a
+    /// dead entry is two words, dropped at its next lookup ([`FaceBuffer`]).
     ///
     /// Not zero, because a face reference is owned
     /// (`docs/seams-decision.md` §4): a source stated in a hot library
@@ -131,17 +186,17 @@ impl FaceRef {
     /// A program that builds its own stack with no source in between pays
     /// none: `text::FontStack::from_static`.
     pub fn from_static(bytes: &'static [u8]) -> Self {
-        type Table = Vec<(usize, usize, std::sync::Weak<[u8]>)>;
+        type Table = Vec<(usize, usize, std::sync::Weak<Box<[u8]>>)>;
         static TABLE: std::sync::Mutex<Table> = std::sync::Mutex::new(Vec::new());
         let key = (bytes.as_ptr() as usize, bytes.len());
         let mut t = TABLE.lock().unwrap_or_else(|e| e.into_inner());
         t.retain(|(_, _, w)| w.strong_count() > 0);
         let held = t.iter().find(|(p, l, _)| (*p, *l) == key).and_then(|(_, _, w)| w.upgrade());
-        let bytes = held.unwrap_or_else(|| {
-            let copy: Arc<[u8]> = Arc::from(bytes);
+        let bytes = FaceBuffer(held.unwrap_or_else(|| {
+            let copy: Arc<Box<[u8]>> = Arc::new(Box::from(bytes));
             t.push((key.0, key.1, Arc::downgrade(&copy)));
             copy
-        });
+        }));
         FaceRef::Bytes { bytes, index: 0 }
     }
 }

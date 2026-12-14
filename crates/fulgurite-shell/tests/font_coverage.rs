@@ -78,7 +78,7 @@ fn what_is_not_a_face_has_no_map() {
     let _one = one();
     let bytes = pinned::bytes();
     assert!(Coverage::of(&FaceRef::from_static(b"not a face at all")).is_none());
-    assert!(Coverage::of(&FaceRef::Bytes { bytes: bytes.into(), index: 1 }).is_none(), "a single face has no face 1");
+    assert!(Coverage::of(&FaceRef::Bytes { bytes: bytes.to_vec().into(), index: 1 }).is_none(), "a single face has no face 1");
     assert!(Coverage::of(&FaceRef::file_at(PINNED, 1)).is_none(), "a single face file has no face 1");
     assert!(Coverage::of(&FaceRef::file("/nonexistent/face.ttf")).is_none());
     let dir = std::env::temp_dir().join(format!("fulgurite-font-coverage-{}", std::process::id()));

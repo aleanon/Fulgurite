@@ -53,15 +53,28 @@ mod pinned;
 static LIVE: AtomicUsize = AtomicUsize::new(0);
 static PEAK: AtomicUsize = AtomicUsize::new(0);
 
+std::thread_local! {
+    /// This thread's net bytes, for a reading the harness's own threads
+    /// must not move (M102/T102.6: libtest frees captured output while a
+    /// test runs, which moved `LIVE` by kilobytes either way).
+    static MINE: core::cell::Cell<isize> = const { core::cell::Cell::new(0) };
+}
+
+fn mine(by: isize) {
+    let _ = MINE.try_with(|c| c.set(c.get() + by));
+}
+
 struct Counting;
 unsafe impl GlobalAlloc for Counting {
     unsafe fn alloc(&self, l: Layout) -> *mut u8 {
         let now = LIVE.fetch_add(l.size(), Relaxed) + l.size();
         PEAK.fetch_max(now, Relaxed);
+        mine(l.size() as isize);
         unsafe { System.alloc(l) }
     }
     unsafe fn dealloc(&self, p: *mut u8, l: Layout) {
         LIVE.fetch_sub(l.size(), Relaxed);
+        mine(-(l.size() as isize));
         unsafe { System.dealloc(p, l) }
     }
 }
@@ -415,7 +428,6 @@ mod coverage {
 mod held {
     use super::*;
     use fulgurite_shell::fonts::{FaceRef, FontSource};
-    use std::sync::Arc;
 
     /// A copy of the committed face under a path of this test's own.
     ///  interns a face file's bytes by path for the process, and
@@ -522,7 +534,7 @@ mod held {
         println!("font-bytes [regular; {}]: a second stack over the file read it {reads} times (bound {})", features(), !keeps as u64);
         assert!(!HELD || reads == !keeps as u64, "a second stack over a file read it {reads} times, with its bytes {}", if keeps { "resident" } else { "not kept" });
         // A buffer the application shares: its `Arc` is the one copy.
-        let shared: Arc<[u8]> = Arc::from(bytes);
+        let shared = fulgurite_shell::fonts::FaceBuffer::new(bytes.to_vec());
         let source = FontSource::listed(FaceRef::Bytes { bytes: shared.clone(), index: 0 }, None);
         let held = resident(&[400.0], || mode(FontStack::from_source(&source).expect("parses")));
         rows.push(Row { what: "a shared buffer", held: above(held), need: 0 });
@@ -563,7 +575,7 @@ mod held {
         rows.push(Row { what: "files, bold unparsed", held: above(held, 1, regular), need: 1 + outlines });
         let held = resident(&[400.0, 700.0], || FontStack::from_files(r, Some(b)).expect("parses"));
         rows.push(Row { what: "files, after a bold run", held: above(held, 2, both), need: 2 * outlines });
-        let shared: Arc<[u8]> = Arc::from(bytes);
+        let shared = fulgurite_shell::fonts::FaceBuffer::new(bytes.to_vec());
         let face_ref = FaceRef::Bytes { bytes: shared.clone(), index: 0 };
         let source = FontSource::listed(face_ref.clone(), Some(face_ref));
         let held = resident(&[400.0], || FontStack::from_source(&source).expect("parses"));
@@ -861,4 +873,27 @@ fn a_text_area_keeps_one_buffer_of_clusters() {
             }
         }
     }
+}
+
+/// **A static face's copy is returned when its last user goes** —
+/// M102/T102.6 (R-g-close-23). `FaceRef::from_static` shares one copy per
+/// process through a table of weak references, and a weak reference to
+/// the bytes kept the whole allocation until the table's next lookup. A
+/// hot library's image is never looked up in again after its swap, so its
+/// table kept one copy of every static face it named, per swap. Shown
+/// here as that state: a source named, dropped, and no lookup after; what
+/// stays resident must be the table's entry, not the face.
+#[test]
+fn a_static_face_copy_is_returned_with_its_last_user() {
+    static FACE: [u8; 1 << 20] = [7; 1 << 20];
+    let _one = ONE.lock().unwrap_or_else(|e| e.into_inner());
+    let here = || MINE.with(core::cell::Cell::get);
+    let before = here();
+    let face = fulgurite_shell::fonts::FaceRef::from_static(&FACE);
+    let named = (here() - before).max(0) as usize;
+    drop(face);
+    let kept = (here() - before).max(0) as usize;
+    println!("a {} B static face: {named} B while named, {kept} B after its last user, no lookup since (bound 1024)", FACE.len());
+    assert!(named >= FACE.len(), "setup: naming the face copied {named} B, not its {} B", FACE.len());
+    assert!(kept <= 1024, "{kept} B of a dropped static face's copy stay resident until the next lookup");
 }

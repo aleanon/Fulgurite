@@ -627,7 +627,9 @@ seam names (`reload/lib.rs:397-470`).
 pub struct FontSource { pub primary: Primary, pub fallbacks: Fallbacks, pub shaping: Shaping }
 pub enum Primary { System, Listed { regular: FaceRef, bold: Option<FaceRef> } }
 pub enum Fallbacks { System, Listed(Arc<[FaceRef]>), None }
-pub enum FaceRef { File { path: Arc<str>, index: u32 }, Bytes { bytes: Arc<[u8]>, index: u32 } }
+pub enum FaceRef { File { path: Arc<str>, index: u32 }, Bytes { bytes: FaceBuffer, index: u32 } }
+// FaceBuffer: an Arc of a boxed slice (M102/T102.6), so a weak reference
+// to a static face's copy keeps two words, not the face.
 
 // shell. The one stack, as the seam sees it.
 pub trait Fonts: Send + Sync {

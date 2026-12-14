@@ -437,7 +437,8 @@ pub mod abi {
                 // M92/T92.10 (docs/seams-decision.md §4): the font seam.
                 // The source crosses out by value: its parts (`Primary`,
                 // `Fallbacks`, `FaceRef`) are shell types holding `Arc<str>`
-                // and `Arc<[u8]>` and nothing of a font library. The fonts
+                // and `FaceBuffer` (an `Arc` of a boxed slice since M102/T102.6)
+                // and nothing of a font library. The fonts
                 // object crosses in behind a shell trait; the stack behind it
                 // is the loader's and is never named by the library.
                 ("FontSource", type_name::<fulgurite_shell::fonts::FontSource>()),

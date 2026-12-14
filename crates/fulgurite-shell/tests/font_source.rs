@@ -102,7 +102,7 @@ fn differing(a: &[u8], b: &[u8]) -> usize {
 #[test]
 fn a_program_given_the_pinned_face_measures_and_paints_with_it() {
     masked();
-    let face: Arc<[u8]> = pinned::bytes().into();
+    let face = fulgurite_shell::fonts::FaceBuffer::new(pinned::bytes().to_vec());
     let source = FontSource::listed(FaceRef::Bytes { bytes: face.clone(), index: 0 }, None);
     let mut s = Local::from_program(program().fonts(source.clone()), Crashing);
     assert_eq!(s.font_source(), source, "setup: the session does not answer its program's source");
@@ -231,7 +231,7 @@ impl Fonts for Counting {
 /// the trait is required.
 #[test]
 fn a_session_measures_through_whatever_fonts_it_is_lent() {
-    let face: Arc<[u8]> = pinned::bytes().into();
+    let face = fulgurite_shell::fonts::FaceBuffer::new(pinned::bytes().to_vec());
     let stack = Arc::new(FontStack::from_bytes(&face, None).expect("the pinned face parses"));
     let fonts = Arc::new(Counting { inner: stack.clone(), asked: AtomicU32::new(0), painters: AtomicU32::new(0) });
     let mut s = Local::from_program(program(), Crashing);

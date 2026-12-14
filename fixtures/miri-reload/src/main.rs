@@ -38,7 +38,7 @@ trait Session {
 #[derive(Clone, PartialEq, Debug)]
 struct Source {
     path: Arc<str>,
-    bytes: Arc<[u8]>,
+    bytes: Arc<Box<[u8]>>,
 }
 
 /// `Fonts`' shape: an object the loader owns and the session calls.
@@ -59,7 +59,7 @@ struct Counter(u32, Source, Option<Arc<dyn Fonts>>);
 
 impl Counter {
     fn new(n: u32) -> Self {
-        Counter(n, Source { path: Arc::from("/fonts/a.ttf"), bytes: Arc::from(&b"face"[..]) }, None)
+        Counter(n, Source { path: Arc::from("/fonts/a.ttf"), bytes: Arc::new(Box::from(&b"face"[..])) }, None)
     }
 }
 
@@ -179,7 +179,7 @@ fn main() {
     hit("Box<dyn Session> round trip");
     // The session is gone; what it answered and what it was lent are not.
     drop(second);
-    assert_eq!(source, Source { path: Arc::from("/fonts/a.ttf"), bytes: Arc::from(&b"face"[..]) });
+    assert_eq!(source, Source { path: Arc::from("/fonts/a.ttf"), bytes: Arc::new(Box::from(&b"face"[..])) });
     assert_eq!(Arc::strong_count(&fonts), 1, "a dropped session kept the fonts it was lent");
     hit("font_source() outlives its session");
 
