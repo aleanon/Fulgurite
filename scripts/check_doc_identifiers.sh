@@ -101,7 +101,9 @@ if [ -n "$mdfiles" ]; then
 fi
 
 # Manifest comments: item-shaped names, and the stripped-span shape.
-mapfile -t tomls < <(find . -name Cargo.toml -not -path '*/target/*' -not -path './experiments/*' | sed 's@^\./@@' | sort)
+# Not `.claude/`: an agent's git worktree lives there (git-excluded), and
+# its copy of benches-competitive escaped the case below (M102/T102.0).
+mapfile -t tomls < <(find . -name Cargo.toml -not -path '*/target/*' -not -path './experiments/*' -not -path './.claude/*' | sed 's@^\./@@' | sort)
 : > "$tmp/tomlcands"; stripped=0
 for t in "${tomls[@]}"; do
     grep -nE '^[[:space:]]*#' "$t" > "$tmp/tc" || true
