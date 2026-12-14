@@ -923,6 +923,15 @@ size-diff base head="HEAD" what="minimal":
 stage-bisect good bad row rows="3000":
     ./scripts/bench_lock.sh ./scripts/stage_bisect.sh {{ good }} {{ bad }} "{{ row }}" {{ rows }}
 
+# The frame arm beside a baseline commit, judged by the timing rule
+# (M101/T101.12, docs/results-consumers.md "The timing rule"): both builds
+# at both commits, interleaved, pinned to one P-core as the owner ruled
+# (2026-12-14); fails naming each judged row over its ceiling. Under the
+# bench lock; a record, not a gate. Run at a milestone close beside
+# `just compare`: `just frame-beside 6cbbc9eb`.
+frame-beside base head="HEAD":
+    ./scripts/bench_lock.sh ./scripts/frame_beside.sh {{ base }} {{ head }}
+
 # Section sizes of a linked Cortex-M4F firmware (docs/results-embedded.md).
 firmware-size:
     #!/usr/bin/env bash

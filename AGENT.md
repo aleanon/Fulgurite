@@ -1748,7 +1748,9 @@ that closed it, and its queue entry cites that SHA** (`docs/plan-m38-fixes.md`
 
 **And `just compare` is run at every milestone close**, with its block
 in `docs/results-competitive.md` §8 rewritten from it
-(`docs/plan-measured-regressions.md` T101.11). A timing is not a gate, so
+(`docs/plan-measured-regressions.md` T101.11), **and `just frame-beside
+<base>` beside it**, the frame arm against the commit §8 last judged,
+pinned as the owner ruled (2026-12-14) and judged by the timing rule. A timing is not a gate, so
 `ci-verify` does not enforce this. T100.41 found M63's +14% on `+paint`
 six milestones after it landed, and a close that reads its own stage rows
 finds it at that close.

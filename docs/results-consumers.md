@@ -276,7 +276,11 @@ above. Unpinned, quiet sessions of the same two binaries differed by up
 to 9 points on one row, against 1.2 points pinned, so an unpinned session
 could not tell a +10% ceiling from noise (`docs/results-competitive.md`
 §8, "T101.12"). The consumer timings above are whole-process launches
-and stay unpinned.
+and stay unpinned. **`just frame-beside <base>`** runs it
+(`scripts/frame_beside.sh`): both builds of the arm at both commits, eight
+runs a side at 100, 1,000 and 3,000 rows, judged at 1,000 and 3,000 by
+`scripts/frame_beside_judge.py`, which fails naming each row over its
+ceiling.
 
 **Why.** The two ceilings it replaced were each one extreme value: the
 latency's was the baseline's single worst click of forty, and the first
