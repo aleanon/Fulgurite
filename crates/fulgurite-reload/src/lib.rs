@@ -175,7 +175,11 @@ pub mod panic;
 /// It cannot see everything: transitive dependency versions are not in
 /// it (`docs/step4-hot-reload.md`, the stamp), a `#[global_allocator]`
 /// in the library is invisible to it, and a hot library must not set one, because values
-/// allocated on one side are freed on the other.
+/// allocated on one side are freed on the other. **Nor may the loader**
+/// (M102/T102.5, R-g-robust-5): every owned value a `Session` method
+/// returns is allocated in the library and freed in the loader, so both
+/// images must use `std::alloc::System`. The session's own handle does
+/// not cross since then (`hot::Hot`); its returns still do.
 pub mod abi {
     /// This image's stamp: the compiler, the target, the panic strategy,
     /// the framework's source, the core's build ([`fulgurite::reload::build_fields`]), and
@@ -708,13 +712,14 @@ pub mod hot {
             if p.is_null() {
                 return Err(self.take_panic().unwrap_or_else(|| "the library's boot returned nothing".into()));
             }
-            // SAFETY: a non-null `fulgurite_boot` result is a thin pointer to a
+            // **Kept as the library gave it** (M102/T102.5, R-g-robust-5): a
+            // non-null `fulgurite_boot` result is a thin pointer to a
             // `Box<dyn Session>` the library allocated, and the stamp says
-            // both sides lay one out alike.
-            let Some(session) = (unsafe { crate::raw::take::<Box<dyn Session>>(p) }) else {
-                return Err(self.take_panic().unwrap_or_else(|| "the library's boot returned nothing".into()));
-            };
-            Ok(Hot { session: Some(*session), drop: self.drop })
+            // both sides lay one out alike. Taking it into a box here and
+            // unwrapping freed the library's outer box with this image's
+            // allocator; `Hot` holds the pointer and hands the same one
+            // back to `fulgurite_drop`.
+            Ok(Hot { session: p, drop: self.drop })
         }
 
         /// The report of the last panic the library caught outside a
@@ -1241,25 +1246,40 @@ pub mod hot {
     }
 
     /// A session a library built, returned to that library to be dropped.
+    ///
+    /// **Its handle makes a round trip** — M102/T102.5 (R-g-robust-5):
+    /// `session` is the pointer the library's `fulgurite_boot` returned (a
+    /// thin pointer to the `Box<dyn Session>` it allocated), borrowed here
+    /// and handed back, the same pointer, to `fulgurite_drop`. Before, the
+    /// loader took the outer box (freeing the library's allocation with
+    /// its own allocator) and gave a new one back (which the library then
+    /// freed), so a loader and library on different allocators corrupted
+    /// both heaps at the first boot. Values a `Session` method returns
+    /// still cross: both images use `std::alloc::System` (this crate's
+    /// note on the stamp, `abi`).
     pub struct Hot {
-        session: Option<Box<dyn Session>>,
+        session: *mut core::ffi::c_void,
         drop: DropFn,
     }
 
     impl Hot {
         fn s(&self) -> &dyn Session {
-            self.session.as_deref().expect("a live session")
+            // SAFETY: `session` is `fulgurite_boot`'s live, non-null
+            // `give::<Box<dyn Session>>` until `drop` hands it back, and is
+            // borrowed only through `&self`/`&mut self`.
+            unsafe { crate::raw::get::<Box<dyn Session>>(self.session) }.expect("a live session").as_ref()
         }
         fn m(&mut self) -> &mut dyn Session {
-            self.session.as_deref_mut().expect("a live session")
+            // SAFETY: as `s`, exclusively through `&mut self`.
+            unsafe { crate::raw::get_mut::<Box<dyn Session>>(self.session) }.expect("a live session").as_mut()
         }
     }
 
     impl Drop for Hot {
         fn drop(&mut self) {
-            if let Some(s) = self.session.take() {
-                let p = crate::raw::give(s);
-                // SAFETY: `p` is the box `Build::boot` took from this
+            let p = core::mem::replace(&mut self.session, core::ptr::null_mut());
+            if !p.is_null() {
+                // SAFETY: `p` is the pointer `Build::boot` got from this
                 // library, handed back once.
                 unsafe { (self.drop)(p) };
             }
@@ -1429,6 +1449,80 @@ pub mod hot {
         }
     }
 
+    /// **A session's handle is freed by the side that made it** —
+    /// M102/T102.5 (R-g-robust-5). [`Build::boot`] over stand-in entry
+    /// points that run as the library (`crate::sided`): the library boots
+    /// a real `Local` session and gives it, the loader holds and drops the
+    /// `Hot`, and the library's `fulgurite_drop` takes it back. No block
+    /// may be freed on the side that did not make it. Injection (recorded
+    /// in the commit): today's handling, the outer box taken in `boot` and
+    /// a new one given in `drop`.
+    #[cfg(test)]
+    mod round_trip {
+        use super::{Build, Session};
+        use crate::sided;
+        use core::ffi::c_void;
+        use core::sync::atomic::Ordering;
+        use fulgurite::prelude::*;
+        use fulgurite::Color;
+        use fulgurite_shell::session::{Crashing, Local};
+        use fulgurite_shell::Host;
+        use fulgurite_widgets::prelude::*;
+
+        #[derive(StaticTree, Default)]
+        #[widget(column)]
+        struct Ui {
+            first: Label,
+        }
+
+        #[derive(DeriveApp, Default)]
+        struct App {
+            #[tree]
+            ui: Ui,
+        }
+
+        unsafe extern "C" fn boot_as_library(_index: u16, _saved: *const u8, _len: usize) -> *mut c_void {
+            let was = sided::set(sided::LIBRARY);
+            let mut app = App::default();
+            app.ui.first.set("first");
+            let host: Host<App> = Host::new(app, 200, 100);
+            let s: Box<dyn Session> = Box::new(Local::from_host(host, "round trip", Color(255, 255, 255, 255), Crashing));
+            let p = crate::raw::give(s);
+            sided::set(was);
+            p
+        }
+
+        unsafe extern "C" fn drop_as_library(p: *mut c_void) {
+            let was = sided::set(sided::LIBRARY);
+            // SAFETY: `p` is `boot_as_library`'s, handed back once.
+            drop(unsafe { crate::raw::take::<Box<dyn Session>>(p) });
+            sided::set(was);
+        }
+
+        unsafe extern "C" fn no_panic(_buf: *mut u8, _cap: usize) -> usize {
+            0
+        }
+
+        #[test]
+        fn a_session_handle_is_freed_by_the_side_that_made_it() {
+            let build = Build { path: std::path::PathBuf::new(), boot: boot_as_library, drop: drop_as_library, take_panic: no_panic };
+            let (foreign, made) = (sided::FOREIGN.load(Ordering::SeqCst), sided::LIBRARY_ALLOCS.load(Ordering::SeqCst));
+            let was = sided::set(sided::LOADER);
+            // **No frame between**: a `Session` method runs the library's
+            // code on the library's allocator, which a stand-in in this
+            // image cannot model (a first draft framed here and counted
+            // the frame's own frees as the loader's).
+            let hot = build.boot(0, None).expect("the stand-in library boots");
+            drop(hot);
+            sided::set(was);
+            let foreign = sided::FOREIGN.load(Ordering::SeqCst) - foreign;
+            let made = sided::LIBRARY_ALLOCS.load(Ordering::SeqCst) - made;
+            println!("boot, then drop: {made} blocks the library made; {foreign} freed on the other side (bound 0)");
+            assert!(made > 0, "setup: the library side allocated nothing");
+            assert_eq!(foreign, 0, "{foreign} blocks were freed by the side that did not make them");
+        }
+    }
+
     /// **`Hot` forwards what a window tells its session** — M92/T92.53,
     /// §1 rule 4 of `docs/plan-goal-fixes-d06e7bec.md`: a new `Session`
     /// method is required, and a wrapper that does not forward it is red
@@ -1469,7 +1563,7 @@ pub mod hot {
         }
 
         fn hot() -> Hot {
-            Hot { session: Some(local()), drop: drop_here }
+            Hot { session: crate::raw::give(local()), drop: drop_here }
         }
 
         /// The frame's command stream, folded.
@@ -1503,7 +1597,7 @@ pub mod hot {
             }
             let program = application(App::default).on_lifecycle(hook);
             let mut wrapped =
-                Hot { session: Some(Box::new(Local::from_program(program, Crashing))), drop: drop_here };
+                Hot { session: crate::raw::give::<Box<dyn Session>>(Box::new(Local::from_program(program, Crashing))), drop: drop_here };
             let redraw = [Lifecycle::Suspended, Lifecycle::Resumed, Lifecycle::LowMemory].map(|l| wrapped.lifecycle(l));
             let told = TOLD.load(Ordering::SeqCst);
             println!("through Hot: the hook was told {told} times (want 3), redraw asked {redraw:?} (want all true)");
@@ -1588,4 +1682,91 @@ macro_rules! export_program {
             unsafe { $crate::panic::take(buf, cap) }
         }
     };
+}
+
+/// **A checking allocator that knows which side of the boundary it is
+/// on** — M102/T102.5 (R-g-robust-5), this crate's unit-test binary only.
+///
+/// Every allocation carries a header naming the side that made it: the
+/// loader, the library, or nobody (a thread that is not watched). A free
+/// on a watched thread of a block the *other* side made is counted in
+/// [`sided::FOREIGN`]: with two images on two allocators, that free hands
+/// one allocator a pointer the other produced. Two images in one process
+/// cannot be built inside a test at less than a full framework build, so
+/// the library's entry points are stand-ins that switch the side for
+/// their bodies (`hot::round_trip`); what is checked is the loader's own
+/// handling of the handle, which is where the crossings were.
+#[cfg(test)]
+pub(crate) mod sided {
+    use core::sync::atomic::{AtomicUsize, Ordering};
+    use std::alloc::{GlobalAlloc, Layout, System};
+    use std::cell::Cell;
+
+    pub const OFF: u8 = 0;
+    pub const LOADER: u8 = 1;
+    pub const LIBRARY: u8 = 2;
+
+    std::thread_local! {
+        static SIDE: Cell<u8> = const { Cell::new(OFF) };
+    }
+
+    /// Frees, on a watched thread, of a block the other side made.
+    pub static FOREIGN: AtomicUsize = AtomicUsize::new(0);
+    /// Blocks the library side made, so a test can assert it ran.
+    pub static LIBRARY_ALLOCS: AtomicUsize = AtomicUsize::new(0);
+
+    /// This thread's side, and the previous one.
+    pub fn set(side: u8) -> u8 {
+        SIDE.try_with(|c| c.replace(side)).unwrap_or(OFF)
+    }
+
+    fn side() -> u8 {
+        SIDE.try_with(Cell::get).unwrap_or(OFF)
+    }
+
+    /// The header's size: room for the side byte, at the block's alignment.
+    fn head(layout: Layout) -> usize {
+        layout.align().max(16)
+    }
+
+    pub struct Sided;
+
+    // SAFETY: every block is `System`'s, `head` bytes larger at the same
+    // (or larger) alignment, and `dealloc` frees exactly what `alloc` got.
+    unsafe impl GlobalAlloc for Sided {
+        unsafe fn alloc(&self, layout: Layout) -> *mut u8 {
+            let h = head(layout);
+            let Ok(outer) = Layout::from_size_align(layout.size() + h, h) else { return core::ptr::null_mut() };
+            // SAFETY: `outer` has a non-zero size.
+            let base = unsafe { System.alloc(outer) };
+            if base.is_null() {
+                return base;
+            }
+            let side = side();
+            if side == LIBRARY {
+                LIBRARY_ALLOCS.fetch_add(1, Ordering::Relaxed);
+            }
+            // SAFETY: `base` holds `h >= 16` bytes before the block.
+            unsafe {
+                base.write(side);
+                base.add(h)
+            }
+        }
+        unsafe fn dealloc(&self, ptr: *mut u8, layout: Layout) {
+            let h = head(layout);
+            // SAFETY: `ptr` is `alloc`'s, `h` past its base.
+            let base = unsafe { ptr.sub(h) };
+            // SAFETY: the header byte `alloc` wrote.
+            let made = unsafe { base.read() };
+            let now = side();
+            if now != OFF && made != OFF && made != now {
+                FOREIGN.fetch_add(1, Ordering::Relaxed);
+            }
+            // SAFETY: the layout `alloc` used for `base`.
+            unsafe { System.dealloc(base, Layout::from_size_align_unchecked(layout.size() + h, h)) };
+        }
+    }
+
+    #[global_allocator]
+    static ALLOC: Sided = Sided;
 }

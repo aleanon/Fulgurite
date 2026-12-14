@@ -338,7 +338,13 @@ agreeing, and once with the core's `observe` on, which is refused with
 it removed, the `observe` build was *accepted*, because none of the seven
 listed sizes moves even though every widget's vtable does. The stamp
 cannot see a `#[global_allocator]`. A hot library must not set one,
-because values are allocated on one side and freed on the other.
+because values are allocated on one side and freed on the other, and
+neither may the loader (M102/T102.5, R-g-robust-5): every owned value a
+`Session` method returns is made in the library and freed in the loader.
+The session's own handle no longer crosses: `Hot` keeps the pointer the
+library's `fulgurite_boot` returned and hands that same pointer to
+`fulgurite_drop`, which `hot::round_trip`'s side-tagged allocator holds
+at 0 foreign frees.
 
 **Sizes could not see a reordering** (R4-F5). A library built after
 `Cmd::Rect` was moved below `Cmd::Text` agreed on all 12 fields and was
