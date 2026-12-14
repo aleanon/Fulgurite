@@ -210,7 +210,7 @@ debug". Closes R4-F2.
 
 | task | half | status |
 |---|---|---|
-| T102.0 the stale rows | M102a | open |
+| T102.0 the stale rows | M102a | done 2026-12-15 |
 | T102.1 R-g-close-13's bisect | M102a | open |
 | T102.2 R-g-close-79, `--all-features` tests | M102a | open |
 | T102.3 R-g-close-38, the audit's rows | M102a | open |
