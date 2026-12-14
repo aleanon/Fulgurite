@@ -3836,7 +3836,8 @@ R-g-robust-10).
     -41 and -45 are fixed. **R-g-close-38 is open**: the audit's findings
     are keyed by main-table index, and nothing enumerates an arena's
     materialized rows from outside the owner, so walking them needs a
-    seam on `Node` and a finding key with a row. About a day.
+    seam on `Node` and a finding key with a row. About a day. *(Fixed
+    by M102/T102.3, `92ad0b58`.)*
   - **R-g-close-49**, filed here from T92.94's author, is fixed. Its check
     over the role table's catalogue found `SearchField`'s field answering
     `textinput` against a `searchinput` seed.
@@ -4483,7 +4484,7 @@ Statuses are M91's: `open`, `fixed`, `fixed-unshown`, `not-reproduced`,
 | R-g-close-35 | S3 | T92.96 | fixed | `e1bf8162`; the scroll view published no clip, offset or action and left row 11 unhidden; it publishes all three, hides row 11, and a scroll request scrolls |
 | R-g-close-36 | S3 | T92.96 | fixed | `549a85b5`; rows advertised 12 actions and 2 were routed; rows advertise only what is routed, 2 of 2 |
 | R-g-close-37 | S4 | T92.96 | fixed | `6b7916c5`, `facad252`, `6e86c7f8`; two instance ids collided in both builds and 50 of 55 nodes took a text set-value; ids assert every field in every build, 55 of 55 |
-| R-g-close-38 | S3 | T92.96 | open | T92.96: the audit keys findings by main-table index and nothing can list an arena's rows; needs a seam on Node and a row-carrying key, about a day |
+| R-g-close-38 | S3 | T92.96 | fixed | `92ad0b58` (M102/T102.3): `Node::arena_rows` behind `observe`, a finding keyed with its row; W1013 and W1014 per row |
 | R-g-close-39 | S3 | T92.47 | fixed | `7922d210`; a wrapper forwarding the old render was asked for 9,600 px where the region is 3,844; the trait has one method |
 | R-g-close-40 | S3 | T92.56 | fixed | `4b946e49`; the shot drew with the shell canvas; it draws with the program's renderer, 0 of 51,200 px differ |
 | R-g-close-41 | S3 | T92.96 | fixed | `e2800751`; the edit walk panicked inside the segmentation crate; the offset is snapped to its character |
@@ -4520,8 +4521,8 @@ Statuses are M91's: `open`, `fixed`, `fixed-unshown`, `not-reproduced`,
 | R-g-close-73 | S4 | T92.100 | fixed | `6cbbc9eb`; the consumers record launched a build that size no longer made; it reads the build that exists |
 | R-g-close-74 | S3 | T92.100 | fixed | `a0df46bb` (M93/T93.0): nothing was deferred; the click presented inside its own agent request, which `app.presents` did not count; red: "in the request 0 (want 1)" on a quiet machine; it counts `in_requests` now |
 | R-g-close-75 | S4 | T92.100 | open | load work: the GPU downlevel test died on SIGSEGV twice in about 40 runs; not shown to be ours |
-| R-g-close-76 | S4 | T93.1 | open | M93/T93.1: the window's call to the drain has no deterministic gate; read, not injected |
-| R-g-close-77 | S4 | T62.0 | open | M62 Part A: one failure in the full fonts suite, 0 of 4 alone; a process-wide counter read beside a parallel sibling |
+| R-g-close-76 | S4 | T93.1 | fixed | `06cb46e0` (M102/T102.11): `run`'s tail is `ended`, and a unit test holds a reply in flight |
+| R-g-close-77 | S4 | T62.0 | fixed | `ff2c00bc` (M97a, R-k-close-12): every test in `font_coverage.rs` holds one lock, shown red there as an order (13 maps looked for against 3, 3 faces parsed against 0); found already fixed by M102/T102.12 |
 | R-g-close-78 | S4 | T62.6 | not-reproduced | M62/T62.6: showcase with agent failed clippy since c2db9281; M102/T102.0 re-ran `cargo clippy -p showcase --features agent -- -D warnings` at `00e49034`, clean; the fixing commit was not looked for |
 | R-g-close-79 | S4 | T62.6 | fixed | M102/T102.2 `a77ca33c`: the two tests moved to fixtures/reload-tests, which names `reload` on core and the widgets; `just core-all-features` (check-extra) holds it, red with the old placement (4 errors) |
 | R-g-close-80 | S3 | T92.81 | split | fixed `d211897e`: `just gpu` runs the GL-alone case under Mesa's EGL where NVIDIA's is installed, and the test draws as well as names (red with indirect-call validation off: 0 of 64 px); measured: NVIDIA's GL is wgpu-hal 30's 3.3 core context (GLSL 330, no storage buffers), a known limit until wgpu asks for more |
