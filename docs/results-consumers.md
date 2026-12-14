@@ -211,6 +211,42 @@ stay on `release`, like-for-like with every earlier figure). At
 A consumer that copies the `size` profile (`book/src/embedded.md`) ships
 those.
 
+## At M101's close (T101.12, 2026-12-14)
+
+**Re-measured 2026-12-14 at `1b70adcf`** by M101/T101.12, with the
+recipes and baselines T100.41 used (`just consumers count size rss
+latency first-frame`, `just mobile-drive`), the two timings each beside
+`c2f8a505`, interleaved launch by launch. The sizes are judged against
+the ceilings above (M101/T101.3), the rest as at M100's close.
+
+| archetype | quantity | ceiling | at M101's close | holds |
+|---|---|---:|---:|---|
+| Android app | package size | 948,749 B | 930,147 B | yes |
+| | first frame, beside `c2f8a505` | `c2f8a505` in the session: median 167.5 + 10% = 184.25 ms, p90 182 + 25% = 227.5 ms | median 165.5 ms, p90 184 ms, max 196 ms (not judged); LOADED, 1.38 to 9.50 | yes |
+| | the drive (`just mobile-drive`) | — | passes, 0 panics, 0 ANRs, 0 relaunches | yes |
+| X11-only kiosk | `.text` | under the default | 1,569,078 B | yes |
+| | crate count | under 92 | 57 | yes |
+| | idle RSS | 17,604 kB | 16,456 kB (16,440 / 16,472 / 16,456) | yes |
+| GPU-only desktop | `.text` | under the gpu build with the presenter, 6,945,174 B | 6,782,662 B | yes (−162,512 B) |
+| | crate count | under 130 | 126 | yes |
+| | idle RSS, GPU in use | 190,392 kB | 188,820 kB (188,908 / 188,808 / 188,820) on the RTX 4070 | yes |
+| default desktop | `.text` | 2,995,264 B | 2,937,430 B | yes, 57,834 B under |
+| | crate count | 99 | 92 | yes |
+| | idle RSS | 28,127 kB | 17,676 kB (17,676 / 17,720 / 17,624) | yes |
+| | input latency, beside `c2f8a505` | `c2f8a505` in the session: median 0.575 + 10% = 0.632 ms, p90 0.726 + 25% = 0.907 ms | median **0.221 ms**, p90 0.506 ms, max 1.128 ms (not judged); quiet, 0.64 to 0.75 | yes |
+
+- **Both sizes hold.** The default `.text` is 896 B over the ceilings'
+  anchor (2,936,534 B at `4ef992d0`), the four code commits since (T101.8,
+  T101.9 and its clippy follow-up, and the ellipsis fix `1b4d8a59`); it
+  was not attributed further. The package is
+  930,147 B, the same 4,096 B-aligned figure as at M100's close: the trims
+  saved its library 12,920 B, which the alignment absorbed (above).
+- **The input latency is 2.6× under the baseline's** in the same session
+  again (0.221 against 0.575 ms median), as at M100's close.
+- **The first frame is unchanged** beside `c2f8a505` (−2 ms median), with
+  the emulator's own boot driving the load to 9.5 (LOADED, both sides
+  alike).
+
 ## The timing rule (2026-11-22)
 
 **The rule.** A timing in this document is judged on two figures of

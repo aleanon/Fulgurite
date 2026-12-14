@@ -15,7 +15,10 @@
 > of 2026-12-13:** the frame arm's `+paint +observe` median at plus 15%
 > beside `6cbbc9eb` (T101.10).
 > **M101a and M101b DONE 2026-12-14: `just ci-verify 0ccb4b0a` green**
-> (40 steps, 0 failed, 0 skipped), one record for both; T101.12 is open.
+> (40 steps, 0 failed, 0 skipped), one record for both. **T101.12 done
+> 2026-12-14** at `1b70adcf`: every size and timing holds pinned; unpinned,
+> two stage rows tie, and `+paint +observe` at 100 rows is over its +15%
+> (`docs/results-competitive.md` §8, "T101.12").
 > **Base: `2f242306`**, M100's last commit (K2's milestone base, M95/T95.12).
 
 ## 0. Where it stands
@@ -496,4 +499,4 @@ machine is a hybrid CPU, so a count is read from one pinned P-core
 | T101.9 M63's `+paint` | M101b | done 2026-12-13: a store-forward stall, not `Style`; K101.3 holds |
 | T101.10 M99's `+paint +observe` | M101b | done 2026-12-13: agent-only, measured (Q6); the owner moved its median ceiling to +15% |
 | T101.11 the stage rows' future | M101b | done 2026-12-13 (a close rule in AGENT.md) |
-| T101.12 the measurement round | close | open |
+| T101.12 the measurement round | close | done 2026-12-14 at `1b70adcf`; two questions for the owner |
