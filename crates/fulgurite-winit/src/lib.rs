@@ -964,17 +964,38 @@ fn start(
     if let Err(e) = event_loop.run_app(&mut win) {
         win.failed.get_or_insert(RunError::Platform { call: "run", reason: e.to_string() });
     }
-    // **The last replies reach the wire before the process can end**
-    // (M92/T92.100, R-g-close-72): `app.quit` is answered and then the
-    // loop leaves, and the reply is written by the connection's thread, so
-    // a `main` that returned at once could end before it -- the client
-    // read a closed connection from a process that exited 0. Bounded, so
-    // a client that stops reading cannot hold the exit.
     #[cfg(feature = "agent")]
-    if win.config.agent.is_some() {
-        fulgurite_agent::transport::drain(std::time::Duration::from_secs(2));
-    }
-    win.failed.map_or(Ok(()), Err)
+    let served = win.config.agent.is_some();
+    #[cfg(not(feature = "agent"))]
+    let served = false;
+    ended(win.failed, served, std::time::Duration::from_secs(2)).0
+}
+
+/// **What `run` does once its loop has left**, and what it answers —
+/// M102/T102.11 (R-g-close-76).
+///
+/// **The last replies reach the wire before the process can end**
+/// (M92/T92.100, R-g-close-72): `app.quit` is answered and then the loop
+/// leaves, and the reply is written by the connection's thread, so a
+/// `main` that returned at once could end before it -- the client read a
+/// closed connection from a process that exited 0. Bounded by `within`,
+/// so a client that stops reading cannot hold the exit.
+///
+/// A function of its own so a test can hold a reply in flight and see
+/// the wait (`tests::the_exit_waits_for_a_reply_in_flight`): only a live
+/// script could tell before, and only when the race was lost. `run`
+/// returns this function's answer, so skipping it is not a deleted line
+/// but a rewritten return. The second value is the drain's: `None` for a
+/// window that served no agent, else whether every reply was written.
+fn ended(failed: Option<RunError>, served: bool, within: std::time::Duration) -> (Result<(), RunError>, Option<bool>) {
+    #[cfg(feature = "agent")]
+    let drained = served.then(|| fulgurite_agent::transport::drain(within));
+    #[cfg(not(feature = "agent"))]
+    let drained = {
+        let _ = (served, within);
+        None
+    };
+    (failed.map_or(Ok(()), Err), drained)
 }
 
 /// **Where the agent endpoint is served, if anywhere** — M48/T48.11
@@ -4585,6 +4606,49 @@ pub mod hot {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// **The exit waits for a reply in flight** — M102/T102.11
+    /// (R-g-close-76). A request held inside its handler, on the
+    /// transport's own thread, is a reply not yet written: [`ended`]
+    /// asked to wait no time must say so, and once the handler returns and
+    /// its reply is read, must say every reply was written. Ordered by
+    /// channels, not timed: the handler says when it holds the request and
+    /// returns only when told. A window that served no agent waits for
+    /// nothing. Injection (recorded in the commit): the drain removed from
+    /// `ended`.
+    #[cfg(feature = "agent")]
+    #[test]
+    fn the_exit_waits_for_a_reply_in_flight() {
+        use std::io::{BufRead, Write};
+        use std::sync::{mpsc, Arc, Mutex};
+        let (entered, held) = (mpsc::channel::<()>(), mpsc::channel::<()>());
+        let (tell, release) = (entered.0, Arc::new(Mutex::new(held.1)));
+        let listener = fulgurite_agent::transport::bind("127.0.0.1:0").expect("bind");
+        let addr = listener.local_addr().expect("addr");
+        let handler = move |req: serde_json::Value| {
+            let _ = tell.send(());
+            let _ = release.lock().map(|r| r.recv());
+            Some(serde_json::json!({ "jsonrpc": "2.0", "id": req["id"], "result": "held" }))
+        };
+        std::thread::spawn(move || fulgurite_agent::transport::serve(listener, handler));
+        let mut s = std::net::TcpStream::connect(addr).expect("connect");
+        s.write_all(b"{\"jsonrpc\":\"2.0\",\"id\":7,\"method\":\"app.quit\"}\n").expect("send");
+        entered.1.recv().expect("the handler never ran");
+
+        let (ok, held_now) = ended(None, true, std::time::Duration::ZERO);
+        println!("a reply held in its handler: ended -> {ok:?}, drained {held_now:?} (want Some(false))");
+        assert!(ok.is_ok());
+        assert_eq!(held_now, Some(false), "the exit did not wait for the reply in flight");
+
+        held.0.send(()).expect("release");
+        let mut line = String::new();
+        std::io::BufReader::new(&s).read_line(&mut line).expect("read the reply");
+        let (_, written) = ended(None, true, std::time::Duration::from_secs(60));
+        println!("reply read ({} B): drained {written:?} (want Some(true)); no agent: {:?} (want None)", line.len(), ended(None, false, std::time::Duration::ZERO).1);
+        assert!(line.contains("held"), "the reply was not the held one: {line:?}");
+        assert_eq!(written, Some(true), "every reply was written and the exit still reports one in flight");
+        assert_eq!(ended(None, false, std::time::Duration::ZERO).1, None, "a window without an agent waited for one");
+    }
 
     /// **The lifecycle reaches the application** — M92/T92.54
     /// (R-g-mob-9). A program with `on_lifecycle`, in the window's handler

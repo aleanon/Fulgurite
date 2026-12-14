@@ -265,6 +265,10 @@ dev-shape:
     # M100/T100.34 (R-o-platform-3): the bar's header comes from the swap
     # that wrote it, not from a later install.
     ./scripts/tests_ran.sh --passed 4 cargo test -q -p fulgurite-winit --features hot --lib hot_tests
+    # M102/T102.11 (R-g-close-76): the window's exit waits for a reply in
+    # flight -- `ended`, `run`'s tail, under `agent`, which no other lib run
+    # names.
+    ./scripts/tests_ran.sh --passed 1 cargo test -q -p fulgurite-winit --features agent --lib tests::the_exit_waits_for_a_reply_in_flight
     # M83/T83.6: `ShaderView` -- its role row in a build that has it (the
     # `a11y`-alone run above excuses it through FEATURE_GATED), and its
     # damage gates through a `Host` and the journal, behind the agent's
