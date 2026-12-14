@@ -1098,8 +1098,11 @@ At 1 000 rows, pinned, every row holds in all three sessions: `+paint`
 to +12.6% (p90 up to +19.7%, under its +25%), `pump (Host)` +2.4 to +3.3%.
 **At 100 rows `+paint +observe` reads +14.5%, +12.5% and +18.5%**: 2.70
 to 2.80 µs against 3.15 to 3.20, a fixed 0.4 µs a frame on a row the
-harness prints in 0.1 µs steps. The ruling cited 3 000 and 1 000 rows
-only, so the 100-row reading is the owner's to rule on.
+harness prints in 0.1 µs steps. The row times `Agent::frame_done` alone,
+which only the `observe` build (`fulgurite-agent`, an optional
+dependency) compiles, as T101.10 found for applications; the ruling cited
+3 000 and 1 000 rows only, so the 100-row reading is the owner's to rule
+on.
 
 *Unpinned*, T100.41's method, five sessions, the second LOADED (4.89 to
 3.02) and the others at 0.46 to 1.38. Medians at 3 000 rows unless named:
@@ -1121,10 +1124,11 @@ and `+paint +observe`, each two of four. The same rows pinned sit 2.6 and
 2.5 points under their ceilings with a spread of 0.2 and 0.8 points. The
 unpinned spread, up to 9 points between quiet sessions on one row, is
 wider than the margin the rule tests. The likely cause, not shown here,
-is the scheduler placing a run on an E-core. **Which method the timing
-rule means for the frame arm is the owner's to rule on**; until then
-T100.41's three stage rows are recorded as fixed when pinned and as at
-their ceilings unpinned.
+is the scheduler placing a run on an E-core. **The owner ruled on
+2026-12-14 that the frame arm is judged pinned** (`docs/results-consumers.md`,
+"The timing rule"), so the pinned table is T101.12's verdict: **T100.41's
+three stage rows are fixed, and every row at 1 000 and 3 000 rows holds.**
+The unpinned sessions are kept as the evidence for the ruling.
 
 **§9, the embedded arm**, against T100.41's run (`71bfd436`): unchanged,
 byte for byte (`.text` 39,188 B, first-frame stack 2,424 B; LVGL's image

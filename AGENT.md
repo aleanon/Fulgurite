@@ -1707,11 +1707,11 @@ found" section rather than silently replacing itself.
     `70934fbf`); two at `70934fbf` died on a full disk, not on code.
     **T101.12 done 2026-12-14** at `1b70adcf`: both sizes hold their
     ceilings; latency, first frame and `mobile-drive` hold beside
-    `c2f8a505`; pinned to P-core 2, every frame-arm row at 1,000 and
-    3,000 rows holds beside `6cbbc9eb`. Unpinned (T100.41's method),
-    `+render (damage)` and `+paint +observe` at 3,000 rows hold in two
-    of four quiet sessions, and `+paint +observe` at 100 rows reads
-    +12.5 to +18.5% either way; both are the owner's to rule on
+    `c2f8a505`; every frame-arm row at 1,000 and 3,000 rows holds
+    beside `6cbbc9eb`, **pinned to P-core 2, which the owner ruled is how
+    the frame arm is judged** (2026-12-14: unpinned sessions spread up to
+    9 points). `+paint +observe` at 100 rows, an `agent`-only cost,
+    reads +12.5 to +18.5% and is the owner's to rule on
     (`docs/results-competitive.md` §8, "T101.12").
   - **M101a** (T101.0–T101.5). The size growth since M92 is about 66 KB of
     capability: the cascade's phases, shaping and graphemes, reveal and

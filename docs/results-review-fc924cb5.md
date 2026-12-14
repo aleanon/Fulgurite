@@ -91,13 +91,12 @@ baselines.
 
 - **Speed: partly met.** `Host::pump_with` is 4.2× ahead of iced and 4.1×
   of Qt at 3 000 rows (§8). Beside `6cbbc9eb` the pump costs +3.5% and
-  holds; pinned to one P-core, T100.41's three stage rows hold too
-  (`+paint` +4.0%, `+render (damage)` +7.4%, `+paint +observe` +11.7%
-  under its +15%), but unpinned two of them hold in only two of four quiet
-  sessions (§8, "T101.12"), and `+paint +observe` at 100 rows reads
-  +12.5 to +18.5% either way. Input latency is 0.221 ms median, 2.6× under
-  `c2f8a505` beside it. Open for the owner: which method the frame arm is
-  judged by, and the 100-row reading.
+  holds, and so do T100.41's three stage rows, judged pinned to one
+  P-core as the owner ruled on 2026-12-14 (`+paint` +4.0%, `+render
+  (damage)` +7.4%, `+paint +observe` +11.7% under its +15%; §8,
+  "T101.12"). `+paint +observe` at 100 rows, an `agent`-only cost, reads
+  +12.5 to +18.5%. Input latency is 0.221 ms median, 2.6× under
+  `c2f8a505` beside it. Open for the owner: the 100-row reading.
 - **Mobile: partly met.** `just mobile-drive` passes; the first frame
   holds beside `c2f8a505` (165.5 ms median, LOADED); the package
   (930,147 B) and the default `.text` (2,937,430 B) hold their M101

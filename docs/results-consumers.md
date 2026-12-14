@@ -267,6 +267,14 @@ paid only by builds with the `agent` feature, and it reads +11.9% at
 (`docs/results-measured-regressions.md`, T101.10). Every other row keeps
 plus 10%.
 
+**The frame arm is measured pinned** (the owner's ruling, 2026-12-14):
+both commits' binaries run on one P-core (`taskset -c 2`), interleaved as
+above. Unpinned, quiet sessions of the same two binaries differed by up
+to 9 points on one row, against 1.2 points pinned, so an unpinned session
+could not tell a +10% ceiling from noise (`docs/results-competitive.md`
+§8, "T101.12"). The consumer timings above are whole-process launches
+and stay unpinned.
+
 **Why.** The two ceilings it replaced were each one extreme value: the
 latency's was the baseline's single worst click of forty, and the first
 frame's the largest of three launches. A ceiling that is a maximum is
