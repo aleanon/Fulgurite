@@ -59,7 +59,14 @@ LATENCY_BUDGET_MS = 100.0
 # has never come close to firing.
 FRAME_BUDGET_MS = 16.0
 
-# The regression bound, which is what actually catches a change.
+# **Information, not a verdict** -- M102/T102.10 (M48 §6, Q3 (a)). This
+# line printed FAIL and never reached `fails`, so it could not fail the
+# gate; and a frame's wall-clock median on a machine in use is not a
+# pre-commit gate at all (the owner's rule, 2026-11-21,
+# docs/results-load-independence.md). It is printed beside its old bound
+# with "info"; the latency figure is judged by `just consumers latency`,
+# a recipe, and the frame arm by `just frame-beside`. What follows is the
+# reasoning the bound was set with, kept for the next reader of the line.
 #
 # **On p50, not p95, and that was measured.** Five consecutive runs of
 # this gate on an idle machine gave p50 0.05, 0.05, 0.06, 0.05, 0.05 and
@@ -335,10 +342,11 @@ def check_latency(c: AgentClient, selector: str = "#inc") -> list[str]:
         fails.append(f"{len(lat)} of 5 clicks' frames carried an input latency: the input was not timed to its frame")
     t1 = "ok " if lat and lat_p95 <= LATENCY_BUDGET_MS else ("FAIL" if measuring else "--  (not judged)")
     t2 = "ok " if frame_p95 <= FRAME_BUDGET_MS else ("FAIL" if measuring else "--  (not judged)")
-    t3 = "ok " if frame_p50 <= p50_bound else "FAIL"
+    # Information only (T102.10): printed, never judged.
+    t3 = "info"
     print(f"  {t1} latency  click->presented max {lat_p95:.1f} ms over {len(lat)} clicks (budget {LATENCY_BUDGET_MS:.0f})")
     print(f"  {t2} frame    p95 {frame_p95:.2f} ms  layout {w['layout_ns']['p95']/1e3:.0f} us  paint {w['paint_ns']['p95']/1e3:.0f} us  render {w['render_ns']['p95']/1e6:.2f} ms  present {w['present_ns']['p95']/1e6:.2f} ms (ceiling {FRAME_BUDGET_MS:.0f})")
-    print(f"  {t3} regress  frame p50 {frame_p50:.3f} ms (baseline {FRAME_P50_BASELINE_MS} x{FRAME_P50_ALLOWANCE:.0f} = {p50_bound:.2f})")
+    print(f"  {t3} regress  frame p50 {frame_p50:.3f} ms (old bound {FRAME_P50_BASELINE_MS} x{FRAME_P50_ALLOWANCE:.0f} = {p50_bound:.2f}, not judged)")
     if t1 == "FAIL":
         fails.append(f"input latency {lat_p95:.1f} ms > {LATENCY_BUDGET_MS}")
     if t2 == "FAIL":

@@ -220,7 +220,7 @@ debug". Closes R4-F2.
 | T102.7 R-g-gpu-8, the glass scratch | M102b | open |
 | T102.8 R-g-close-25, gesture steps | M102b | open |
 | T102.9 the shadow seam | M102b | open (Q2 (a)) |
-| T102.10 `ui_check.py`'s p50 line | M102c | open (Q3 (a)) |
+| T102.10 `ui_check.py`'s p50 line | M102c | done 2026-12-15 (information only) |
 | T102.11 R-g-close-76 | M102c | open |
 | T102.12 R-g-close-77 | M102c | open |
 | T102.13 R-g-close-52 | M102c | open |

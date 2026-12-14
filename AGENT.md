@@ -607,7 +607,8 @@ found" section rather than silently replacing itself.
       light-theme values (M54 §6; shared with M56);
     - a 2 px seam under every card shadow (M51 §6), which changes every
       golden when fixed;
-    - `ui_check.py`'s p50 line cannot fail (M48 §6);
+    - `ui_check.py`'s p50 line cannot fail (M48 §6; information only
+      since M102/T102.10);
     - the drive harness could judge lint findings by key rather than by
       index (M55 §6);
     - intermittent segfaults of unrelated programs on the reference
