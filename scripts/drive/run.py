@@ -156,9 +156,33 @@ def selftest_scale() -> int:
     return 1 if fail else 0
 
 
+def selftest_lint() -> int:
+    """The lint verdict, by key, on canned findings both ways (M102/T102.3,
+    `just static`, no window). The first case is the one the count rule
+    passed: a finding opening on one node while another closes elsewhere."""
+    from drive.harness import _lint_key, new_lint_findings
+    f = lambda code, idx, row=None: {"code": code, "index": idx, **({"row": row, "inner": 2} if row is not None else {})}  # noqa: E731
+    cases = [
+        ("one opens as another closes", [f("W1005", 3)], [f("W1001", 5)], (), 1),
+        ("the same findings, reordered", [f("W1005", 3), f("W1001", 5)], [f("W1001", 5), f("W1005", 3)], (), 0),
+        ("a new finding the action expects", [], [f("W1005", 3)], ("W1005",), 0),
+        ("another row of the same owner", [f("W1014", 7, row=1)], [f("W1014", 7, row=3)], (), 1),
+        ("a finding that closed", [f("W1005", 3)], [], (), 0),
+    ]
+    fail = 0
+    for name, before, after, expected, want in cases:
+        got = len(new_lint_findings({_lint_key(x) for x in before}, after, expected))
+        print(f"widget-drive selftest: lint, {name}: {got} new (want {want})")
+        fail += got != want
+    print("widget-drive selftest: lint " + ("ok" if not fail else "FAIL"))
+    return 1 if fail else 0
+
+
 def main() -> int:
     if sys.argv[1:2] == ["--selftest-scale"]:
         return selftest_scale()
+    if sys.argv[1:2] == ["--selftest-lint"]:
+        return selftest_lint()
     if sys.argv[1:2] == ["--manifest-only"]:
         bad = check_manifest(inventories())
         for b in bad:

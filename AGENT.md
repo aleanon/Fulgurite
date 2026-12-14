@@ -610,7 +610,7 @@ found" section rather than silently replacing itself.
     - `ui_check.py`'s p50 line cannot fail (M48 §6; information only
       since M102/T102.10);
     - the drive harness could judge lint findings by key rather than by
-      index (M55 §6);
+      index (M55 §6; done by M102/T102.3);
     - intermittent segfaults of unrelated programs on the reference
       machine (python3, LLVM `opt`, rustc; `dmesg` shows ip 0), which
       look like hardware or system instability rather than any code.

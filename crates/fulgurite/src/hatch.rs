@@ -685,6 +685,17 @@ impl<W: Widget> Node for List<W> {
         Some((item.node(node), self.slice(k)))
     }
 
+    #[cfg(feature = "observe")]
+    fn arena_rows(&self) -> Option<crate::arena::Rows<'_>> {
+        Some(crate::arena::Rows { first: 0, len: self.items.len() as u64, table: W::SUB_TABLE, style: self.arena.style() })
+    }
+
+    #[cfg(feature = "observe")]
+    fn arena_row_node(&self, row: u64, node: usize) -> Option<&dyn Node> {
+        let k = usize::try_from(row).ok()?;
+        self.items.get(k).filter(|_| node < W::NODE_COUNT).map(|item| item.node(node))
+    }
+
     fn arena_node_mut(&mut self, row: u64, node: usize) -> Option<&mut dyn Node> {
         if !Self::DEFERS {
             return None;
@@ -1272,6 +1283,16 @@ impl<S> Node for Dyn<S> {
             return None;
         }
         Some((self.inner.node(node), self.arena.slice(0)))
+    }
+
+    #[cfg(feature = "observe")]
+    fn arena_rows(&self) -> Option<crate::arena::Rows<'_>> {
+        Some(crate::arena::Rows { first: 0, len: 1, table: self.table, style: self.arena.style() })
+    }
+
+    #[cfg(feature = "observe")]
+    fn arena_row_node(&self, row: u64, node: usize) -> Option<&dyn Node> {
+        (row == 0 && node < self.table.len()).then(|| self.inner.node(node))
     }
 
     fn arena_node_mut(&mut self, row: u64, node: usize) -> Option<&mut dyn Node> {

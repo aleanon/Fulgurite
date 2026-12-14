@@ -273,18 +273,30 @@ pub mod codes {
     /// a `Video` (`on_seek`; its play button answers as a button) and a
     /// linked `Markdown` that has a link (`on_link`). Not reported: a
     /// `Chip`, which is a tag until it is given a handler, and a `Pop`,
-    /// which wraps its content whether or not anyone is told. **Not seen:
-    /// a repeater's rows**, which are off the table and wired by their
-    /// bind.
+    /// which wraps its content whether or not anyone is told. **A
+    /// repeater's rows are seen since M102/T102.3**: a row is wired by its
+    /// bind, and a bind that forgot is reported with the row.
     pub const UNWIRED: &str = "W1014";
 }
 
 /// A condition that is true of the current frame.
 pub(crate) struct Finding {
     pub code: &'static str,
+    /// The main-table node: for a finding inside an arena, its owner.
     pub idx: u32,
+    /// Where inside `idx`'s arena, or [`MAIN`] — M102/T102.3
+    /// (R-g-close-38): the data row and the template node, as
+    /// `Node::arena_row_node` addresses them.
+    pub row: (u64, u32),
     pub what: What,
 }
+
+/// A finding's `row` when it is on the main table, not in an arena.
+pub(crate) const MAIN: (u64, u32) = (u64::MAX, u32::MAX);
+
+/// A finding key: structural, never text — the code, the main-table
+/// node, and the row and template node inside its arena (M102/T102.3).
+pub(crate) type Key = (&'static str, u32, (u64, u32));
 
 /// What a finding found, as numbers.
 ///
@@ -314,8 +326,14 @@ pub(crate) enum What {
 
 impl Finding {
     /// The identity used for the presence diff: structural, never text.
-    fn key(&self) -> (&'static str, u32) {
-        (self.code, self.idx)
+    fn key(&self) -> Key {
+        (self.code, self.idx, self.row)
+    }
+
+    /// The row and template node inside `idx`'s arena, when the finding
+    /// is in one.
+    pub fn in_row(&self) -> Option<(u64, u32)> {
+        (self.row != MAIN).then_some(self.row)
     }
 
     pub fn message(&self) -> String {
@@ -424,6 +442,8 @@ pub(crate) struct LogEntry {
     pub event: &'static str,
     pub code: &'static str,
     pub idx: u32,
+    /// As [`Finding::row`].
+    pub row: (u64, u32),
     pub message: String,
 }
 
@@ -450,8 +470,8 @@ pub(crate) struct Auditor {
     seeded: bool,
     /// Sorted finding keys for this frame and the previous one, retained
     /// so the presence diff allocates nothing. See `record`.
-    now_keys: Vec<(&'static str, u32)>,
-    was_keys: Vec<(&'static str, u32)>,
+    now_keys: Vec<Key>,
+    was_keys: Vec<Key>,
     /// The findings buffer not currently held by `current`.
     spare: Vec<Finding>,
     /// Each node's nearest ancestor that clips its children
@@ -460,6 +480,10 @@ pub(crate) struct Auditor {
     /// what `W1002` compares a node with before the root (M55/T55.6).
     /// Kept across frames, like `scratch`.
     clip_of: Vec<u32>,
+    /// A row template's subtree sizes and liveness — M102/T102.3;
+    /// retained like `clip_of`.
+    row_sizes: Vec<u32>,
+    row_live: Vec<bool>,
     /// Whether each node is under a closed popup (`Node::content_absent`),
     /// retained between frames like `clip_of`.
     absent: Vec<bool>,
@@ -488,7 +512,72 @@ impl Default for Auditor {
             was_keys: Vec::new(),
             spare: Vec::new(),
             clip_of: Vec::new(),
+            row_sizes: Vec::new(),
+            row_live: Vec::new(),
             absent: Vec::new(),
+        }
+    }
+}
+
+impl Auditor {
+    /// **`W1013` and `W1014` inside every arena's materialized rows** —
+    /// M102/T102.3 (R-g-close-38, `docs/plan-cleanup-m102.md`).
+    ///
+    /// The walk above reads the main table, and a `Repeat`'s, `List`'s or
+    /// `Dyn`'s rows are off it: a row whose bind forgot a button's
+    /// handler, or a row chooser given more entries than it holds, was
+    /// never reported. Each finding here is keyed with its owner's index,
+    /// its data row and its template node, so a row that closes and
+    /// another that opens are two transitions, not none.
+    ///
+    /// Only the two findings a node answers for itself (`NodeStats`):
+    /// the geometric ones need the probe, which lays a node out in the
+    /// main state array, and a row's states are its owner's. The owner is
+    /// a main-table node of its own, so asking each one reaches every
+    /// arena once (`Node::arena_rows`: a wrapper does not forward it).
+    /// **Not walked: an arena inside a row** (a repeater in a repeater's
+    /// row), whose rows no main-table node can name.
+    fn rows(&mut self, tree: &TreeRef, out: &mut Vec<Finding>, live: &[bool]) {
+        for (i, &alive) in live.iter().enumerate().take(tree.table.len()) {
+            if !alive || !tree.styles[i].visible {
+                continue;
+            }
+            let node = tree.root.node(i);
+            let Some(rows) = node.arena_rows() else { continue };
+            crate::subtree_sizes(rows.table, &mut self.row_sizes);
+            for row in rows.first..rows.first.saturating_add(rows.len) {
+                self.row_live.clear();
+                for k in 0..rows.table.len() {
+                    let Some(n) = node.arena_row_node(row, k) else {
+                        self.row_live.push(false);
+                        continue;
+                    };
+                    // As `live_nodes_with` on the main table: a stand-in
+                    // answers with a larger subtree, and its liveness
+                    // carries down.
+                    let p = rows.table[k].parent;
+                    let alive = n.node_count() == self.row_sizes[k] as usize
+                        && (p == fulgurite::NO_PARENT || self.row_live[p as usize]);
+                    self.row_live.push(alive);
+                    if !alive || !rows.style.get(k).is_none_or(|s| s.visible) {
+                        continue;
+                    }
+                    let mut stats = NodeStats::default();
+                    n.stats(&mut stats);
+                    let at = (row, k as u32);
+                    if let Some(dropped) = stats.dropped.filter(|&d| d > 0) {
+                        out.push(Finding {
+                            code: codes::CAPACITY_EXCEEDED,
+                            idx: i as u32,
+                            row: at,
+                            what: What::Dropped { dropped, capacity: stats.capacity.unwrap_or(0) },
+                        });
+                    }
+                    if let Some(handler) = stats.unwired {
+                        out.push(Finding { code: codes::UNWIRED, idx: i as u32, row: at, what: What::Unwired { handler } });
+                    }
+                }
+            }
         }
     }
 }
@@ -585,6 +674,7 @@ impl Auditor {
                 event: "reset",
                 code: "",
                 idx: 0,
+                row: MAIN,
                 message: "tree structure changed; findings re-evaluated".into(),
             });
         }
@@ -616,6 +706,7 @@ impl Auditor {
                     event: "closed",
                     code: old.code,
                     idx: old.idx,
+                    row: old.row,
                     message: old.message(),
                 });
             }
@@ -627,6 +718,7 @@ impl Auditor {
                     event: "opened",
                     code: f.code,
                     idx: f.idx,
+                    row: f.row,
                     message: f.message(),
                 });
             }
@@ -818,7 +910,7 @@ impl Auditor {
                 if has_content && a <= 0.0 {
                     out.push(Finding {
                         code: codes::INVISIBLE,
-                        idx: i as u32,
+                        idx: i as u32, row: MAIN,
                         what: What::Invisible { natural: nat.size, size: st[i].size },
                     });
                 } else if has_content
@@ -826,7 +918,7 @@ impl Auditor {
                 {
                     out.push(Finding {
                         code: codes::TRUNCATED,
-                        idx: i as u32,
+                        idx: i as u32, row: MAIN,
                         what: What::Truncated { natural: nat.size, size: st[i].size },
                     });
                 }
@@ -836,7 +928,7 @@ impl Auditor {
             if let Some((rows, addressable, extent)) = unaddressable(&tree.as_ref(), i) {
                 out.push(Finding {
                     code: codes::UNADDRESSABLE_ROWS,
-                    idx: i as u32,
+                    idx: i as u32, row: MAIN,
                     what: What::UnaddressableRows { rows, addressable, extent },
                 });
             }
@@ -880,7 +972,7 @@ impl Auditor {
                         if over[2] - over[0] > EPS && over[3] - over[1] > EPS {
                             out.push(Finding {
                                 code: codes::OVERLAP,
-                                idx: i as u32,
+                                idx: i as u32, row: MAIN,
                                 what: What::Overlap { a: kids[x], b: kids[y], over },
                             });
                             // One finding per container: the pair is
@@ -900,7 +992,7 @@ impl Auditor {
                     tree.as_ref().root.node(i).stats(&mut s);
                     out.push(Finding {
                         code: codes::NESTED_VIRTUALIZER,
-                        idx: i as u32,
+                        idx: i as u32, row: MAIN,
                         what: What::NestedVirtualizer {
                             scroller: scroller as u32,
                             items: s.items.unwrap_or(0),
@@ -919,7 +1011,7 @@ impl Auditor {
             if let Some(dropped) = stats.dropped.filter(|&n| n > 0 && live[i]) {
                 out.push(Finding {
                     code: codes::CAPACITY_EXCEEDED,
-                    idx: i as u32,
+                    idx: i as u32, row: MAIN,
                     what: What::Dropped { dropped, capacity: stats.capacity.unwrap_or(0) },
                 });
             }
@@ -928,7 +1020,7 @@ impl Auditor {
             //    a node that answers for itself (`live`), and not one
             //    hidden with its subtree, which nobody can activate. --
             if let Some(handler) = stats.unwired.filter(|_| live[i] && tree.styles[i].visible) {
-                out.push(Finding { code: codes::UNWIRED, idx: i as u32, what: What::Unwired { handler } });
+                out.push(Finding { code: codes::UNWIRED, idx: i as u32, row: MAIN, what: What::Unwired { handler } });
             }
             if let Some(items) = stats.items {
                 let shown = stats.materialized.unwrap_or(0);
@@ -942,7 +1034,7 @@ impl Auditor {
                 if items > 0 && !absent[i] && (shown == 0 || a <= 0.0) {
                     out.push(Finding {
                         code: codes::COLLAPSED_COLLECTION,
-                        idx: i as u32,
+                        idx: i as u32, row: MAIN,
                         what: What::Collapsed { items, shown, size: st[i].size },
                     });
                 } else if items > 0 && a > 0.0 {
@@ -969,7 +1061,7 @@ impl Auditor {
                 {
                     out.push(Finding {
                         code: codes::OVERFLOW,
-                        idx: i as u32,
+                        idx: i as u32, row: MAIN,
                         what: What::Escape { parent: p as u32, bounds: r, parent_bounds: q },
                     });
                 }
@@ -991,17 +1083,19 @@ impl Auditor {
                 if outside(r, viewport) {
                     out.push(Finding {
                         code: codes::OFFSCREEN,
-                        idx: i as u32,
+                        idx: i as u32, row: MAIN,
                         what: What::Offscreen { bounds: r, viewport },
                     });
                 }
             }
         }
 
+        self.rows(&tree.as_ref(), out, live);
+
         if !anything_visible && !opaque_content {
             out.push(Finding {
                 code: codes::BLANK,
-                idx: 0,
+                idx: 0, row: MAIN,
                 what: What::Blank { nodes: tree.table.len() },
             });
         }

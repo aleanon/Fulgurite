@@ -721,6 +721,25 @@ impl<T: Widget + Default + 'static, S: 'static> Node for Repeat<T, S> {
         Some((self.window[self.slot(k)].node(node), self.slice(k)))
     }
 
+    #[cfg(feature = "observe")]
+    fn arena_rows(&self) -> Option<crate::arena::Rows<'_>> {
+        Some(crate::arena::Rows {
+            first: self.first as u64,
+            len: self.window.len() as u64,
+            table: T::SUB_TABLE,
+            style: self.arena.style(),
+        })
+    }
+
+    #[cfg(feature = "observe")]
+    fn arena_row_node(&self, row: u64, node: usize) -> Option<&dyn Node> {
+        let k = usize::try_from(row).ok()?.checked_sub(self.first)?;
+        if k >= self.window.len() || node >= T::NODE_COUNT {
+            return None;
+        }
+        Some(self.window[self.slot(k)].node(node))
+    }
+
     fn arena_node_mut(&mut self, row: u64, node: usize) -> Option<&mut dyn Node> {
         if !Self::DEFERS {
             return None;

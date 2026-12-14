@@ -118,6 +118,36 @@ pub trait Node {
         None
     }
 
+    /// **The rows this node's arena has materialized** — M102/T102.3
+    /// (R-g-close-38): what the agent's per-frame audit walks so a
+    /// finding inside a row template is reported, keyed with its row.
+    /// `None`, the default, for a node that owns no arena. Behind
+    /// `observe`, the only caller's feature, so a build without the agent
+    /// carries neither this nor [`arena_row_node`](Self::arena_row_node).
+    ///
+    /// **A wrapper must not forward either**, unlike
+    /// [`arena_count`](Self::arena_count), which `Select`, `ContextMenu`
+    /// and `DataGrid` forward for the sheet lint: the arena's owner is a
+    /// main-table node of its own, and the audit asks every one, so a
+    /// forwarding wrapper would report each row twice (the injection that
+    /// showed it: `fulgurite-agent`'s `tests/lint.rs`,
+    /// `a_row_nobody_wired_is_found_with_its_row`).
+    #[cfg(feature = "observe")]
+    fn arena_rows(&self) -> Option<crate::arena::Rows<'_>> {
+        None
+    }
+
+    /// Node `node` of materialized data row `row`, for the audit —
+    /// M102/T102.3. [`arena_node`](Self::arena_node) without its
+    /// restriction to row types that can defer: the audit asks every
+    /// row's nodes, and the overlay pass, which that restriction keeps
+    /// small, never calls this.
+    #[cfg(feature = "observe")]
+    fn arena_row_node(&self, row: u64, node: usize) -> Option<&dyn Node> {
+        let _ = (row, node);
+        None
+    }
+
     /// This kind's own style defaults, before any rule applies.
     ///
     /// **Must depend only on the type, never on `self`'s current

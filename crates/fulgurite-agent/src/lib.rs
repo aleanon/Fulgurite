@@ -2214,6 +2214,12 @@ impl Agent {
             .iter()
             .map(|f| {
                 let mut o = self.node_ident(tree, f.idx);
+                // Inside the owner's arena (M102/T102.3): the data row and
+                // the template node, so two rows' findings are two keys.
+                if let Some((row, inner)) = f.in_row() {
+                    o.insert("row".into(), row.into());
+                    o.insert("inner".into(), inner.into());
+                }
                 o.insert("code".into(), f.code.into());
                 o.insert("message".into(), f.message().into());
                 o.insert("detail".into(), f.detail());
@@ -2366,13 +2372,18 @@ impl Agent {
         let entries: Vec<Value> = entries
             .iter()
             .map(|e| {
-                json!({
+                let mut o = json!({
                     "frame": e.frame,
                     "event": e.event,
                     "code": e.code,
                     "index": e.idx,
                     "message": e.message,
-                })
+                });
+                if e.row != audit::MAIN {
+                    o["row"] = e.row.0.into();
+                    o["inner"] = e.row.1.into();
+                }
+                o
             })
             .collect();
         // `reset`: a cursor past this agent's frame, as `ui.lastChange`

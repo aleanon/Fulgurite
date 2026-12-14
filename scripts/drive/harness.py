@@ -345,6 +345,19 @@ def _region_name(region) -> str:
     return region or "the widget"
 
 
+def _lint_key(f):
+    """A `ui.lint` finding's identity (M102/T102.3): structural, as the
+    auditor keys it, never its message."""
+    return (f.get("code"), f.get("index"), f.get("rule"), f.get("row"), f.get("inner"))
+
+
+def new_lint_findings(before_keys, after, expected_codes=()):
+    """The findings in `after` whose key was not in `before_keys`, less
+    the codes an action expects -- the drive's lint verdict (M102/T102.3).
+    `run.py --selftest-lint` holds it to canned lists both ways."""
+    return [f for f in after if _lint_key(f) not in before_keys and f.get("code") not in expected_codes]
+
+
 def _region_rect(ctx, region):
     """The rect a `visible` action watches, in logical px: a selector,
     `"window"`, or a callable taking the ctx and answering a rect."""
@@ -740,9 +753,7 @@ def run_widget(c: AgentClient, widget: str, sel: str, actions: list[Action],
             c.rpc("ui.lastChange")
         if a.prep is not None:
             a.prep(ctx)
-        before_findings = c.lint().get("findings", [])
-        before_lint = len(before_findings)
-        before_keys = {(f.get("code"), f.get("index"), f.get("rule")) for f in before_findings}
+        before_keys = {_lint_key(f) for f in c.lint().get("findings", [])}
         readout_before = ctx.readout()
         # **Hover first, then the "before" frame** (D1): the action's own
         # pointer move would otherwise put a hover shade on the widget,
@@ -967,9 +978,11 @@ def run_widget(c: AgentClient, widget: str, sel: str, actions: list[Action],
         else:
             raise Failed(f"{widget}/{a.name}: ui.contrast is not supported by this window")
 
-        # lint stays clean
+        # lint stays clean: no finding by a key that was not there before
+        def fresh_of(after):
+            return new_lint_findings(before_keys, after, a.expects_lint)
         after = c.lint().get("findings", [])
-        if len(after) > before_lint and [f for f in after[before_lint:] if f.get("code") not in a.expects_lint]:
+        if fresh_of(after):
             # **Read again once the window has settled** (on the failing
             # path only). The auditor reads the frame as it stands, and on
             # a loaded machine the read landed mid-transition: a sheet
@@ -980,30 +993,26 @@ def run_widget(c: AgentClient, widget: str, sel: str, actions: list[Action],
             # (docs/results-load-independence.md).
             _settled_hash(c, _region_rect(ctx, "window"), HANG_S)
             after = c.lint().get("findings", [])
-        if len(after) > before_lint:
-            # **Name the findings that are new, by key** — M55. The list
-            # is ordered by node index, not by age, so `after[before:]`
-            # is whatever sorts last: when an open tooltip gained a W1003
-            # at node 102, this reported the W1005 at node 241 that had
-            # been there all along, and the regression was hunted in the
-            # wrong widget. The verdict is still the count-and-slice rule
-            # (`gained`), so what this gate accepts is unchanged — a
-            # stricter key diff turned four green actions red, each a
-            # popup closing and its content going W1001, and is not this
-            # task's to decide; only what it names is new.
-            gained = [f for f in after[before_lint:]
-                      if f.get("code") not in a.expects_lint]
-            fresh = [f for f in after
-                     if (f.get("code"), f.get("index"), f.get("rule")) not in before_keys
-                     and f.get("code") not in a.expects_lint]
-            new_ones = fresh or gained
-            if gained:
-                raise Failed(
-                    f"{widget}/{a.name}: ui.lint gained "
-                    + ", ".join(f"{f.get('code')} on #{f.get('wid') or f.get('kind')} (node {f.get('index')})"
-                                for f in new_ones)
-                    + f"; first: {new_ones[0]}")
-            out.append(f"      lint: {len(after) - before_lint} expected "
+        # **Judged by key, not by count** — M102/T102.3 (M55 §6). The
+        # verdict was the count-and-slice rule: a finding that opened while
+        # another closed left the count unchanged and passed, and the list
+        # is ordered by node index, so `after[before:]` named whatever
+        # sorted last. A key is the code, the node, the rule and, inside an
+        # arena, the row and template node (`_lint_key`). When M55 tried
+        # this, four actions went red on a closing popup's content going
+        # W1001; that content is exempt since the M56 merge
+        # (`Node::content_absent`).
+        fresh = fresh_of(after)
+        if fresh:
+            raise Failed(
+                f"{widget}/{a.name}: ui.lint gained "
+                + ", ".join(f"{f.get('code')} on #{f.get('wid') or f.get('kind')} (node {f.get('index')}"
+                            + (f", row {f['row']}" if "row" in f else "") + ")"
+                            for f in fresh)
+                + f"; first: {fresh[0]}")
+        expected = [f for f in after if _lint_key(f) not in before_keys]
+        if expected:
+            out.append(f"      lint: {len(expected)} expected "
                        f"{'/'.join(a.expects_lint)} finding(s)")
 
         # (2c) M90/T90.2: the same clicks with the right button press

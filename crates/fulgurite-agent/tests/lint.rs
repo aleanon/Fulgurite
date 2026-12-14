@@ -1123,3 +1123,90 @@ fn a_control_nobody_wired_is_found() {
     println!("all wired: W1014 on {found:?} (want none)");
     assert!(found.is_empty(), "W1014 fired on a wired tree: {found:?}");
 }
+
+// ---- M102/T102.3 (R-g-close-38): the audit walks a repeater's rows ----
+
+/// Whether [`bind_wired`] wires every row or only the even ones. A bind is
+/// a `fn` and cannot capture; only this test reads it.
+static WIRE_ALL: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+#[derive(StaticTree, Default)]
+#[widget(row, spacing = 0.0)]
+struct WiredRow {
+    name: Label,
+    #[widget_id("go")]
+    go: fulgurite_widgets::Button<Wires>,
+}
+
+fn bind_wired(row: &mut WiredRow, i: usize, _: &()) {
+    row.name.set("row");
+    let all = WIRE_ALL.load(std::sync::atomic::Ordering::Relaxed);
+    row.go.on_click = (all || i.is_multiple_of(2)).then_some(bump as fn(&mut Wires, &fulgurite::EventCtx));
+}
+
+#[derive(StaticTree, Default)]
+#[widget(column, spacing = 0.0)]
+struct RowsTree {
+    #[widget_id("rows")]
+    rows: Repeat<WiredRow, ()>,
+}
+
+/// The same rows under a wrapper that forwards `arena_count` for the sheet
+/// lint (`ContextMenu`): reported once, by the repeater. A wrapper that
+/// forwarded `arena_rows` too reported each row twice, which is why none
+/// does.
+#[derive(StaticTree, Default)]
+#[widget(column, spacing = 0.0)]
+struct MenuRows {
+    #[widget_id("menu")]
+    menu: fulgurite_widgets::ContextMenu<Repeat<WiredRow, ()>>,
+}
+
+/// `ui.lint`'s `W1014` findings as `(wid, row, inner)`.
+fn unwired_rows<W: fulgurite::widget::Node + Widget>(ui: &mut W) -> Vec<(String, u64, u64)> {
+    findings_of(ui, 400.0, 600.0, "W1014")
+        .iter()
+        .map(|f| {
+            (f["wid"].as_str().unwrap_or("").to_owned(), f["row"].as_u64().unwrap_or(u64::MAX), f["inner"].as_u64().unwrap_or(u64::MAX))
+        })
+        .collect()
+}
+
+/// **A row whose bind forgot a handler says so, with its row** —
+/// M102/T102.3 (R-g-close-38, `docs/plan-cleanup-m102.md`).
+///
+/// The audit walked the main table, and a repeater's rows are off it, so
+/// a bind that left a button unwired was never reported. Each finding now
+/// carries the data row and the template node; both directions are
+/// checked, and the setup is asserted: four rows are materialized.
+#[test]
+fn a_row_nobody_wired_is_found_with_its_row() {
+    WIRE_ALL.store(false, std::sync::atomic::Ordering::Relaxed);
+    let go = fulgurite::style::index_of_wid(<WiredRow as Widget>::SUB_TABLE, "go").expect("#go") as u64;
+    let mut ui = RowsTree { rows: Repeat::new(4, 30.0, bind_wired) };
+    let found = unwired_rows(&mut ui);
+    println!(
+        "rows 0..4, odd rows unwired: W1014 on {found:?} (want rows 1 and 3, inner {go}); {} rows materialized",
+        ui.rows.window_len()
+    );
+    assert_eq!(ui.rows.window_len(), 4, "the setup: four rows were not materialized");
+    let rows: Vec<_> = found.iter().map(|f| (f.0.as_str(), f.1, f.2)).collect();
+    assert_eq!(rows, [("rows", 1, go), ("rows", 3, go)], "a row whose bind forgot its handler was not reported with its row");
+
+    let mut menu = MenuRows::default();
+    menu.menu.content = Repeat::new(4, 30.0, bind_wired);
+    let found = unwired_rows(&mut menu);
+    println!(
+        "under a forwarding wrapper: W1014 on {found:?} (want rows 1 and 3 once each); {} rows materialized",
+        menu.menu.content.window_len()
+    );
+    assert_eq!(menu.menu.content.window_len(), 4, "the setup: four rows were not materialized under the wrapper");
+    let rows: Vec<_> = found.iter().map(|f| (f.1, f.2)).collect();
+    assert_eq!(rows, [(1, go), (3, go)], "a forwarded arena's rows were reported twice, or not at all");
+
+    WIRE_ALL.store(true, std::sync::atomic::Ordering::Relaxed);
+    let found = unwired_rows(&mut ui);
+    let under = unwired_rows(&mut menu);
+    println!("every row wired: W1014 on {found:?} and {under:?} (want none)");
+    assert!(found.is_empty() && under.is_empty(), "W1014 fired on wired rows: {found:?} {under:?}");
+}

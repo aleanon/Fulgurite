@@ -301,3 +301,29 @@ pub struct ArenaMut<'a> {
     /// whose rows have no such state.
     pub looks: Option<&'a mut RowLooks>,
 }
+
+/// **An arena's materialized rows, read-only, for the agent's audit** —
+/// M102/T102.3 (R-g-close-38, `docs/plan-cleanup-m102.md`).
+///
+/// The per-frame audit walked the main table only, so an unwired control
+/// or a dropped entry inside a row template was never reported:
+/// [`ArenaMut`] reaches the template's table and style but not the rows,
+/// and [`Node::arena_node`](crate::widget::Node::arena_node) answers only
+/// for a row type that can defer. This names the rows the owner holds —
+/// data rows `first .. first + len`, each addressed as
+/// [`Node::arena_row_node`](crate::widget::Node::arena_row_node) takes it
+/// — with the template's table and the style row every instance shares.
+#[cfg(feature = "observe")]
+#[derive(Clone, Copy)]
+pub struct Rows<'a> {
+    /// The first materialized data row: a `Repeat`'s window start, `0`
+    /// for a `List` and a `Dyn`.
+    pub first: u64,
+    /// How many rows are materialized.
+    pub len: u64,
+    /// The template's own table.
+    pub table: &'static [crate::desc::NodeDesc],
+    /// The style row every instance shares; shorter than `table` before
+    /// the owner's first cascade, when every node counts as visible.
+    pub style: &'a [Style],
+}

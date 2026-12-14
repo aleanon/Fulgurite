@@ -75,6 +75,7 @@ python3 scripts/renderer_seam.py --selftest
 python3 scripts/ci_verify.py --selftest
 ./scripts/check_static_plants.sh --selftest
 python3 scripts/check_retired_claims.py --selftest
+python3 scripts/drive/run.py --selftest-lint
 '
 
 # The recipes' commands: the body lines of `static:` (and of `scans:`,
