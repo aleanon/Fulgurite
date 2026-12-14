@@ -25,9 +25,11 @@ cd "$(cd "$(dirname "$0")/.." && pwd)"
 
 status=0
 out=""
-# The two under `foreign/` since M92/T92.1: they are the pin on every
-# competitor's version, and `competitors.sh` builds them `--locked`.
-for ws in . benches-competitive benches-competitive/foreign benches-competitive/foreign/apps; do
+# The two under `foreign/` since M92/T92.1, and GPUI's since M102/T102.17:
+# they are the pin on every competitor's version, and `competitors.sh`
+# builds them `--locked`. Resolving needs no compiler, so GPUI's own
+# toolchain (`foreign/gpui/rust-toolchain.toml`) does not matter here.
+for ws in . benches-competitive benches-competitive/foreign benches-competitive/foreign/apps benches-competitive/foreign/gpui; do
     if err=$(cargo metadata --locked --offline --format-version 1 --manifest-path "$ws/Cargo.toml" 2>&1 >/dev/null); then
         out="$out${out:+ ; }lock ok: $ws"
     elif err=$(cargo metadata --locked --format-version 1 --manifest-path "$ws/Cargo.toml" 2>&1 >/dev/null); then

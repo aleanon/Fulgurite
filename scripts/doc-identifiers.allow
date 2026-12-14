@@ -70,6 +70,8 @@ TypeId               # std::any
 TestHarness          # masonry_testing, named in results-competitive.md's caveat
 RenderRoot           # masonry's public driver, used by probes/masonry-raw
 EnableAccessTree     # masonry's WindowEvent variant; the caveat turns on it
+NoopTextSystem       # GPUI's test-platform text stub, which foreign/gpui/gpui-frame refuses (M102/T102.17)
+CosmicTextSystem     # GPUI's Linux text system, which foreign/gpui/gpui-frame shapes with (M102/T102.17)
 BENCH_SIZES          # env var on the sibling harness (M16/T16.0)
 BENCH_CHURN_SIZES    # ditto
 FULGURITE_TRACE          # env var named in a plan; nothing reads it yet

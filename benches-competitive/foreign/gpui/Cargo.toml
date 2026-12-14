@@ -1,0 +1,30 @@
+# GPUI's arms of the comparison in docs/results-competitive.md --
+# M102/T102.17 (the owner's request, 2026-12-15). Provenance and licences:
+# `../Cargo.toml`.
+#
+# Its OWN workspace and lock, one level below `foreign/` and beside
+# `apps/`, because GPUI 0.3.0 locks 631 packages (wgpu 31, cosmic-text
+# 0.19, taffy, x11rb, wayland) that must not move the iced, egui, masonry
+# or Slint locks, and because it needs a newer compiler than the rest
+# (`rust-toolchain.toml` here says why).
+#
+# - gpui-frame is the frame arm, `competitors.sh run gpui`: headless, on
+#   GPUI's test platform with its real Linux text system.
+# - gpui-app is the size and idle-RSS arm, `competitors.sh size gpui-app`:
+#   a counter window on GPUI's real Linux platform.
+#
+# Build ONE PACKAGE PER cargo invocation (`competitors.sh` does): one build
+# of the workspace unifies features across the members, and the frame arm
+# turns on `gpui/test-support`, which the app must not carry.
+[workspace]
+resolver = "2"
+members = ["gpui-frame", "gpui-app"]
+
+# `apps/`'s profile, line for line, so `gpui-app` is sized as `iced-app`
+# and `slint-app` are, and `gpui-frame` is compiled as `slint-frame` is.
+[profile.release]
+opt-level = 3
+lto = true
+codegen-units = 1
+strip = true
+panic = "abort"

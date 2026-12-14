@@ -21,9 +21,12 @@
 # the comparison could not be run from a clone of this one. Now:
 #
 #   - `foreign/` holds the harness sources for GTK, Qt, iced, masonry,
-#     egui, Xilem and Slint (provenance and licences: foreign/Cargo.toml).
-#     The toolkits themselves are pinned by its lock files or are the
-#     system's packages. These arms need nothing outside this repository.
+#     egui, Xilem, Slint and GPUI (provenance and licences:
+#     foreign/Cargo.toml). The toolkits themselves are pinned by its lock
+#     files or are the system's packages. These arms need nothing outside
+#     this repository. GPUI (M102/T102.17) is its own workspace,
+#     `foreign/gpui/`, with its own lock and its own compiler
+#     (`foreign/gpui/rust-toolchain.toml`: GPUI tracks the latest stable).
 #   - The Lumen arms (`lumen`, `lumen-memoized`, `lumen-semantics`,
 #     `lumen-app`) are Lumen itself and cannot be vendored. They are read
 #     from $SIB. With no Lumen checkout there, `build` records them
@@ -106,6 +109,7 @@ declare -A ARTIFACT=(
   [egui]="$FOREIGN/target/release/deps/.vs_egui.stamp"
   [masonry-raw]="$FOREIGN/target/release/masonry-raw-probe"
   [slint]="$FOREIGN/apps/target/release/slint-frame"
+  [gpui]="$FOREIGN/gpui/target/release/gpui-frame"
   [lumen]="$LUMEN_TARGET/release/deps/.vs_iced.stamp"
   [lumen-memoized]="$LUMEN_TARGET/release/deps/.vs_iced.stamp"
   [lumen-semantics]="$LUMEN_TARGET/release/deps/.vs_toolkits.stamp"
@@ -117,6 +121,7 @@ declare -A ARTIFACT=(
   [iced-app]="$FOREIGN/apps/target/release/iced-app"
   [xilem-app]="$FOREIGN/apps/target/release/xilem-app"
   [slint-app]="$FOREIGN/apps/target/release/slint-app"
+  [gpui-app]="$FOREIGN/gpui/target/release/gpui-app"
   [lumen-app]="$LUMEN_APPS_TARGET/release/lumen-counter-app"
 )
 
@@ -136,10 +141,11 @@ declare -A WORKLOADS=(
   [egui]="point"
   [masonry-raw]="point"               # diagnostic: prints no time
   [slint]="point churn"               # rasterises the damage: its own table
+  [gpui]="point churn"                # the matched point: Window::draw, no present
 )
 
-FRAME_ARMS="fulgurite fulgurite-observe gtk qt gtk-bench5 qt-bench5 iced lumen lumen-memoized masonry lumen-semantics egui masonry-raw slint"
-SIZE_ARMS="fulgurite-app fulgurite-lean gtk-app qt-app iced-app xilem-app slint-app lumen-app"
+FRAME_ARMS="fulgurite fulgurite-observe gtk qt gtk-bench5 qt-bench5 iced lumen lumen-memoized masonry lumen-semantics egui masonry-raw slint gpui"
+SIZE_ARMS="fulgurite-app fulgurite-lean gtk-app qt-app iced-app xilem-app slint-app gpui-app lumen-app"
 
 LUMEN_ARMS="lumen lumen-memoized lumen-semantics lumen-app"
 
@@ -286,6 +292,25 @@ build_foreign_apps() {
   return $ok
 }
 
+# GPUI (M102/T102.17): its own workspace and lock under foreign/gpui, one
+# package per invocation (trap 2: the frame arm turns on
+# `gpui/test-support`, which the app must not carry). The compiler is
+# that directory's `rust-toolchain.toml`; an inherited RUSTUP_TOOLCHAIN
+# would override it and build GPUI with a compiler it refuses, so it is
+# cleared for these two invocations only.
+build_gpui() {
+  local ok=0 pkg arm
+  for pkg in gpui-frame gpui-app; do
+    arm=${pkg/gpui-frame/gpui}
+    if ( cd "$FOREIGN/gpui" && env -u RUSTUP_TOOLCHAIN cargo build --locked --release -q -p "$pkg" ); then
+      record "$arm" ok
+    else
+      record "$arm" FAILED; ok=1
+    fi
+  done
+  return $ok
+}
+
 build_lumen_apps() {
   local ok=0 pkg
   if ! have_lumen; then
@@ -312,6 +337,7 @@ cmd_build() {
     build_c_arms       || rc=1
     build_foreign_benches || rc=1
     build_foreign_apps    || rc=1
+    build_gpui            || rc=1
     build_lumen_benches   || rc=1
     build_lumen_apps      || rc=1
   else
@@ -323,6 +349,7 @@ cmd_build() {
         iced|masonry|egui|masonry-raw) build_foreign_benches || rc=1 ;;
         lumen|lumen-memoized|lumen-semantics) build_lumen_benches || rc=1 ;;
         iced-app|xilem-app|slint-app|slint) build_foreign_apps || rc=1 ;;
+        gpui|gpui-app) build_gpui || rc=1 ;;
         lumen-app) build_lumen_apps || rc=1 ;;
         *) die "unknown arm: $a" ;;
       esac
@@ -460,6 +487,15 @@ cmd_run() {
           if (match($0,/[0-9.]+ us$/)) { v=substr($0,RSTART); sub(/ us$/,"",v);
             m=substr($0,1,RSTART-1); sub(/^slint\//,"",m); gsub(/[ \t]+$/,"",m); sub(/^ALL rows: /,"",m);
             printf "slint\t%s\t%s\t%s\t%s\tus\n", wl, n, m, v } }' ;;
+    gpui)
+      # No display: GPUI's test platform window, with the real cosmic-text
+      # system (foreign/gpui/gpui-frame says where it stops and what it
+      # asserts). Its stderr line is the assertions' evidence, kept.
+      "${ARTIFACT[gpui]}" "$n" "$ITERS" "$workload" \
+      | awk -v n="$n" -v wl="$workload" '{ sub(/[ \t]*\([0-9]+ rows\)[ \t]*$/,"");
+          if (match($0,/[0-9.]+ us$/)) { v=substr($0,RSTART); sub(/ us$/,"",v);
+            m=substr($0,1,RSTART-1); sub(/^gpui\//,"",m); gsub(/[ \t]+$/,"",m); sub(/^ALL rows: /,"",m);
+            printf "gpui\t%s\t%s\t%s\t%s\tus\n", wl, n, m, v } }' ;;
     gtk-bench5)
       need_display gtk-bench5
       "$BUILD/gtk_bench5" "$n" "$ITERS" "$workload" \

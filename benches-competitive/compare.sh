@@ -22,7 +22,7 @@
 #   frame   every frame arm at each N of $NS (100 1000 3000), both
 #           workloads where the arm has them. Each run is one invocation
 #           of `competitors.sh run`, which is itself a minimum of 200
-#           iterations (the C and fulgurite arms) or criterion's median
+#           iterations (the C, fulgurite, Slint and GPUI arms) or criterion's median
 #           of 20 samples (iced, masonry, egui, Lumen).
 #           fulgurite's two arms: $RUNS runs (8), interleaved.
 #           Every other arm: $RUNS_FOREIGN runs (default: the same 8).
@@ -32,7 +32,7 @@
 #   size    `foreign/measure.sh size` for every app arm.
 #   rss     `foreign/measure.sh rss` (median of 3 launches, 4 s) for the
 #           arms that draw on the CPU and load no GL: fulgurite's. GTK,
-#           iced, Xilem, Slint and Lumen render through GL or wgpu, and Qt
+#           iced, Xilem, Slint, GPUI and Lumen render through GL or wgpu, and Qt
 #           loads Mesa's GL integration at start on a nested X server (its
 #           app idled at 96.8 MB there on 2026-11-18; on the desktop's
 #           NVIDIA X server it maps no GL driver and draws its widgets on
@@ -77,8 +77,8 @@ QUIET_LOAD=${COMPARE_QUIET_LOAD:-1.0}
 QUIET_WAIT=${COMPARE_QUIET_WAIT:-900}
 
 FULGURITE_ARMS="fulgurite fulgurite-observe"
-FOREIGN_FRAME_ARMS="gtk qt gtk-bench5 qt-bench5 slint iced masonry egui lumen lumen-memoized lumen-semantics"
-APP_ARMS="fulgurite-app fulgurite-lean qt-app gtk-app slint-app iced-app xilem-app lumen-app"
+FOREIGN_FRAME_ARMS="gtk qt gtk-bench5 qt-bench5 slint gpui iced masonry egui lumen lumen-memoized lumen-semantics"
+APP_ARMS="fulgurite-app fulgurite-lean qt-app gtk-app slint-app iced-app xilem-app gpui-app lumen-app"
 # The app arms that draw on the CPU and load no GL, so whose idle RSS does
 # not depend on which GPU driver is loaded.
 CPU_APP_ARMS="fulgurite-app fulgurite-lean"

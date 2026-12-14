@@ -160,6 +160,16 @@ which stopping point it measures instead, and §8 prints it apart from the
 matched rows rather than beside them. `just compare-smoke` builds and runs
 it once, so it cannot rot as the vello arm did (R-o-close-15).
 
+*Built 2026-12-15.* GPUI reaches the matched point headlessly: its test
+platform draws a dirty window with the same `Window::draw` its Linux frame
+callback runs, and the arm stops before `present()`. Two things building
+it found, each recorded where it applies: the test platform shapes no text
+(`NoopTextSystem`), so the arm installs GPUI's Linux `CosmicTextSystem`
+and asserts the shaping is real; and GPUI 0.3.0 does not build on the
+repository's 1.94.0, so `foreign/gpui/` pins its own compiler. GPUI is in
+§8's matched table (`docs/results-competitive.md`, "What changed since
+§7"); `gpui-app` is in its size table.
+
 ### M102d — T49.12, reload latency on a real application (Q1)
 
 **T102.16.** `docs/plan-reload-hardening.md` T49.12 as written, with what
@@ -227,4 +237,4 @@ debug". Closes R4-F2.
 | T102.14 R-g-close-19 | M102c | open |
 | T102.15 the intermittent three | M102c | open (Q5: 40 runs) |
 | T102.16 T49.12 | M102d | open (Q1 (a)) |
-| T102.17 a GPUI arm | M102e | open |
+| T102.17 a GPUI arm | M102e | built, at the matched point (`foreign/gpui/`); its figures wait for the next `just compare` |

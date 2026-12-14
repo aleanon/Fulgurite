@@ -1,4 +1,4 @@
-# fulgurite against Qt, GTK, iced, Xilem, Slint and Lumen
+# fulgurite against Qt, GTK, iced, Xilem, Slint, GPUI and Lumen
 
 **First measured 2026-09-05.** Every number here was run on this machine
 on the day its section names. Nothing is estimated, and no number comes
@@ -73,7 +73,7 @@ changed"). A `docs/results-*.md` figure is the machine of its date.
 row's text replaced each iteration, **min of 200 iterations after 20
 warm-ups**. Row heights are natural, not squashed into the viewport.
 **No arm virtualizes**: `List` materializes every element, as `GtkBox`,
-`QVBoxLayout` and iced's `column` do.
+`QVBoxLayout`, iced's `column` and a GPUI `div` with N children do.
 
 **App workload.** A window with a label and a button, shown, then idle —
 byte-for-byte the same content in every arm, because a size comparison
@@ -787,10 +787,39 @@ T92.100 re-runs it at M92's close (`docs/plan-goal-fixes-d06e7bec.md`).
   fulgurite and Qt rows that also rasterise what changed, and it is not
   in the matched table. Nobody who knows Slint's internals has reviewed
   the harness.
+- **GPUI has a frame arm and a size arm** (`foreign/gpui/`, M102/T102.17,
+  the owner's request of 2026-12-15), GPUI 0.3.0 from crates.io, pinned
+  by its own `Cargo.lock` and built by the newer compiler its
+  `rust-toolchain.toml` names (GPUI has no MSRV and fails on 1.94). Its
+  row is **in the matched table**: the timed span is the state change and
+  `Window::draw` -- the view's `render` builds N row elements, taffy lays
+  them out, prepaint and paint walk every one and paint inserts each
+  glyph's sprite into the window's `Scene` -- and stops before
+  `present()`, so nothing is rasterised into a surface and nothing reaches
+  a GPU. It runs headless on GPUI's own test platform, which draws a dirty
+  window at the end of every update with the same `window.draw(cx)`
+  GPUI's Linux frame callback calls. **That platform's default text system
+  is a stub** (`NoopTextSystem`, equal advances, nothing shaped): the trap
+  `vs_iced.rs` names for iced's null renderer. The arm replaces it with
+  `CosmicTextSystem`, the cosmic-text/swash system GPUI's Linux platform
+  installs, over the system's face, and asserts it: row 1's line has as
+  many glyphs as characters and unequal advances, and its laid-out width
+  is that shaped line's (the stub fails it at 9.60..9.60 px). It also
+  asserts that each timed frame ran `render` exactly once and that a probe
+  frame laid out N rows with height. **Against GPUI**: the list is one
+  view with N children, where a GPUI application would use
+  `uniform_list` and lay out only the visible rows; no arm here
+  virtualises. **For GPUI**: its line-layout cache reuses the previous
+  frame's shaped lines, so in the one-row workload only the changed row is
+  shaped again (iced keeps paragraphs in its tree and fulgurite memoises
+  measurement, so this is every arm's case); paint resolves glyphs
+  through a sprite atlas the warm-ups already filled; and it drops a
+  primitive outside the 800 px window from the scene after resolving it.
+  Nobody who knows GPUI's internals has reviewed the harness.
 - **GTK's window opens on the display it is given.** The runner used to
   default to `:0`. It now refuses to pick one.
 - **Idle RSS is recorded only where this machine can give it.** GTK,
-  Slint, iced, Xilem and Lumen render through GL or wgpu, so their
+  Slint, iced, Xilem, GPUI and Lumen render through GL or wgpu, so their
   resident size is the GPU driver's as much as their own. The recipe
   measures them only when the reference GPU's driver is loaded, and
   since 2026-11-28 (R-g-close-81) puts a figure in the GPU's column

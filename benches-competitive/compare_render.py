@@ -125,7 +125,7 @@ def render(meta, skips, frame, vello, vello_mpx, apps):
     w(f"Each cell is microseconds: the lowest of the arm's runs, with the highest in "
       f"brackets. fulgurite's arms have {meta.get('runs', '?')} runs, interleaved; every other "
       f"arm has {meta.get('runs_foreign', '?')}. A run is a minimum of 200 iterations (fulgurite, "
-      f"GTK, Qt, Slint) or criterion's median of 20 samples (iced, masonry, egui, Lumen).")
+      f"GTK, Qt, Slint, GPUI) or criterion's median of 20 samples (iced, masonry, egui, Lumen).")
     w("")
 
     # --- point ---------------------------------------------------------------
@@ -138,6 +138,7 @@ def render(meta, skips, frame, vello, vello_mpx, apps):
     w(t.row("fulgurite, hand-assembled layout", "fulgurite", "point", r"layout"))
     w(t.row("GTK (measure only)", "gtk", "point", r"layout \(measure\)"))
     w(t.row("iced", "iced", "point", r"build_frame/iced/\d+_rows"))
+    w(t.row("GPUI (update + `Window::draw`, no present)", "gpui", "point", r"update\+draw \(no present\)"))
     w(t.row("Qt (natural update)", "qt", "point", r"natural update"))
     w(t.row("masonry (Xilem's widget layer)", "masonry", "point", r"frame/masonry/\d+_rows"))
     w(t.row("egui", "egui", "point", r"build_frame/egui/\d+_rows"))
@@ -155,6 +156,7 @@ def render(meta, skips, frame, vello, vello_mpx, apps):
     w("|---|---:|---:|")
     for label, arm, pat in [
         ("iced", "iced", r"build_frame/iced/\d+_rows"),
+        ("GPUI", "gpui", r"update\+draw \(no present\)"),
         ("Qt (natural update)", "qt", r"natural update"),
         ("masonry", "masonry", r"frame/masonry/\d+_rows"),
         ("egui", "egui", r"build_frame/egui/\d+_rows"),
@@ -183,6 +185,7 @@ def render(meta, skips, frame, vello, vello_mpx, apps):
     w(t.row("fulgurite, hand-assembled layout", "fulgurite", "churn", r"layout"))
     w(t.row("GTK (set + measure)", "gtk-bench5", "churn", r"stage\.set_measure"))
     w(t.row("iced", "iced", "churn", r"churn_frame/iced/\d+_rows"))
+    w(t.row("GPUI (update + `Window::draw`)", "gpui", "churn", r"update\+draw"))
     w(t.row("Qt (set + layout)", "qt-bench5", "churn", r"stage\.set_layout"))
     w(t.row("Qt (set + layout + paint)", "qt-bench5", "churn", r"stage\.set_layout_paint"))
     w(t.row("Lumen", "lumen", "churn", r"churn_frame/lumen/\d+_rows"))
@@ -191,6 +194,7 @@ def render(meta, skips, frame, vello, vello_mpx, apps):
     ch = t.lo("fulgurite", "churn", big, r"\+paint")
     parts = []
     for label, arm, pat in [("iced", "iced", r"churn_frame/iced/\d+_rows"),
+                            ("GPUI", "gpui", r"update\+draw"),
                             ("Qt (set + layout)", "qt-bench5", r"stage\.set_layout"),
                             ("GTK", "gtk-bench5", r"stage\.set_measure"),
                             ("Lumen", "lumen", r"churn_frame/lumen/\d+_rows")]:
@@ -295,7 +299,8 @@ def render(meta, skips, frame, vello, vello_mpx, apps):
     offcard = False
     for label, arm in [("**fulgurite**", "fulgurite-app"), ("fulgurite (lean)", "fulgurite-lean"),
                        ("Qt", "qt-app"), ("Slint", "slint-app"), ("GTK", "gtk-app"),
-                       ("iced", "iced-app"), ("Xilem", "xilem-app"), ("Lumen", "lumen-app")]:
+                       ("iced", "iced-app"), ("Xilem", "xilem-app"), ("GPUI", "gpui-app"),
+                       ("Lumen", "lumen-app")]:
         if arm in skips and ("size", arm) not in apps:
             w(f"| {label} | skipped | skipped |")
             continue
@@ -321,8 +326,8 @@ def render(meta, skips, frame, vello, vello_mpx, apps):
         w("")
     gpu = meta.get("reference_gpu", "unknown")
     if not gpu.startswith("loaded"):
-        w(f"**\"Not measured\" is the reference GPU: {gpu}.** Qt, GTK, Slint, iced, Xilem and "
-          "Lumen render through GL or wgpu, and Qt loads its GL integration at start, so "
+        w(f"**\"Not measured\" is the reference GPU: {gpu}.** Qt, GTK, Slint, iced, Xilem, "
+          "GPUI and Lumen render through GL or wgpu, and Qt loads its GL integration at start, so "
           "their resident size is the driver's as much as their own. A software adapter's "
           "figure is not recorded in the GPU's place. fulgurite's software canvas draws on "
           "the CPU and is measured.")

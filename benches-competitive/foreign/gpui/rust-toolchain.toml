@@ -1,0 +1,8 @@
+# GPUI 0.3.0 tracks the latest stable Rust and has no MSRV: on the
+# repository's pinned 1.94.0 it fails on `std::mem::DropGuard` (unstable
+# there). This directory alone takes a newer toolchain, which rustup reads
+# from the nearest `rust-toolchain.toml`, so neither the framework nor the
+# other comparison arms change compiler because GPUI joined (M102/T102.17).
+[toolchain]
+channel = "1.100.0"
+profile = "minimal"

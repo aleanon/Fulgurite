@@ -21,6 +21,11 @@
 # - `apps/` is the iced, Xilem and Slint members of `harnesses/apps`.
 #   `apps/slint-frame` is the one exception: it was written here, for
 #   this comparison, and has no counterpart in Lumen.
+# - `gpui/` (M102/T102.17, the owner's request of 2026-12-15) was written
+#   here too, and has no counterpart in Lumen: `gpui/gpui-frame`, the
+#   GPUI frame arm, and `gpui/gpui-app`, its size arm. It is its own
+#   workspace with its own lock and its own compiler; `gpui/Cargo.toml`
+#   and `gpui/rust-toolchain.toml` say why.
 #
 # LICENCES, checked 2026-11-18 before copying:
 #
@@ -36,6 +41,11 @@
 #     two Slint harnesses are source that names it as a dependency, and
 #     no binary of either leaves the machine that measured it.
 #     GTK 4: LGPL-2.1-or-later. Qt 6 Widgets: LGPL-3.0 or GPL or commercial.
+#     GPUI 0.3.0 (`gpui`, `gpui_platform`, `gpui_platform_linux`,
+#     `gpui_renderer_wgpu`, from crates.io, pinned by `gpui/Cargo.lock`):
+#     Apache-2.0, checked 2026-12-15 with `cargo info`. Its bundled fonts
+#     carry their own licences; the arms load none of them (the frame arm
+#     shapes with the system's face).
 #
 # The two lock files started as Lumen's, so the versions are the ones the
 # 2026-09-22 measurement used; cargo dropped the Lumen-only packages.
