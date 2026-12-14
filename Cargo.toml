@@ -45,6 +45,7 @@ members = [
     "fixtures/embedded",
     "fixtures/driver-gate",
     "fixtures/observe-tests",
+    "fixtures/reload-tests",
     "fixtures/widget-ext",
     "fixtures/renamed-dep",
     "fixtures/bake-font",

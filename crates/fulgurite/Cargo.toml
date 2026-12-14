@@ -160,10 +160,6 @@ serde = { workspace = true, features = ["derive"] }
 # of core, never a dependency; the tables are generated into core).
 unicode-segmentation = { workspace = true }
 
-[[test]]
-name = "reload"
-required-features = ["reload"]
-
 # M63/T63.2: margin is honoured only under `margin`; without it every case
 # would fail rather than skip. `dev-shape` runs it with the feature.
 [[test]]
@@ -188,10 +184,6 @@ required-features = ["transitions"]
 [[test]]
 name = "opacity"
 required-features = ["opacity"]
-
-[[test]]
-name = "text"
-required-features = ["reload"]
 
 [[test]]
 name = "display"

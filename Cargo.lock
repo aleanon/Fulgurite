@@ -2768,6 +2768,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "reload-tests"
+version = "0.1.0"
+dependencies = [
+ "fulgurite",
+ "fulgurite-widgets",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "renamed-dep"
 version = "0.1.0"
 dependencies = [

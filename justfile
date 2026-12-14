@@ -117,6 +117,13 @@ scans:
     cargo test -q -p fulgurite-source-index --test redraw_reasons # M100/T100.35: every `request_redraw` in the window crate, however it is spelled, is in `Slot::ask_redraw` (the window's own frame, which input reaches through `ask_input_redraw`) or has a `// redraw:` reason naming the platform request it answers (the behaviour: `just a11y-drive`'s `--input` leg)
     cargo test -q -p fulgurite-source-index --test stack_series # M100/T100.18: every hand-written `impl Widget` in the core and the widgets crate whose STACK names another type's STACK has a series! in fixtures/embedded/src/bin/fwq.rs (judged by `just stack`) or a `// stack series:` reason on its impl
 
+# Core with every feature and every target (M102/T102.2, R-g-close-79): a
+# test that needs a feature of a dev-dependency, which core's dev edge to
+# the widgets never carries (M43/T43.7), belongs in a fixture that states
+# it (fixtures/reload-tests, fixtures/observe-tests), or this fails.
+core-all-features:
+    cargo clippy -q -p fulgurite --all-targets --all-features -- -D warnings
+
 # Default features == the shipped shape. This is the ONLY build that compiles
 # what docs/verification-notes.md scopes its argument to; `--workspace` cannot
 # produce it, because fulgurite-agent, examples/counter and fixtures/hot-app
@@ -126,7 +133,8 @@ scans:
 # for the widgets' `observe`. scripts/release_shape.sh builds under
 # `--cfg fulgurite_release_shape`, where core refuses `observe`/`reload` (the
 # tripwire), prints core's resolved features and its test count, and fails
-# on zero tests. The `observe` tests live in fixtures/observe-tests.
+# on zero tests. The `observe` tests live in fixtures/observe-tests, and
+# the ones that need `reload` on core and the widgets in fixtures/reload-tests.
 #
 # The steady-state allocation gate runs with the dev-shape tests, as
 # `crates/fulgurite-shell/tests/alloc_gate.rs` — its own binary, since
@@ -640,7 +648,7 @@ bench-lock +cmd:
 # decision CI gets to make.
 
 # Release-shape rustdoc, binsize, and the exhaustive f32 check.
-check-extra: floats thumb wire32 index32 stack gpu simd threads book agent-symbols clipboard-image-symbols tray-symbols release-window-shape consumer-sizes backends cross-check mobile-clippy compare-smoke compare-embedded-smoke shell-debug-assertions
+check-extra: floats thumb wire32 index32 stack gpu simd threads book agent-symbols clipboard-image-symbols tray-symbols release-window-shape consumer-sizes backends cross-check mobile-clippy compare-smoke compare-embedded-smoke shell-debug-assertions core-all-features
     # Release-shape rustdoc: `--workspace` hides broken links that point at
     # items which only exist behind `observe`/`reload`.
     RUSTDOCFLAGS="-D warnings" cargo doc -p fulgurite --no-deps

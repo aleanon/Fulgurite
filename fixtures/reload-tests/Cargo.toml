@@ -1,0 +1,27 @@
+[package]
+name = "reload-tests"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish = false
+
+# Core's tests that need `reload` on both core and the widgets, kept apart
+# from core as fixtures/observe-tests keeps the `observe` ones (M102/T102.2,
+# R-g-close-79).
+#
+# They lived in crates/fulgurite/tests/ with `required-features =
+# ["reload"]`, which turns on core's `reload` and not the widgets': the
+# widgets' `Reloadable` impls are gated on their own feature, and core's
+# dev edge to the widgets carries none, on purpose (M43/T43.7: a
+# dev-dependency's features unify into the crate under test). So `cargo
+# test -p fulgurite --all-features` could not build them; only
+# `--workspace`, where another member turns the widgets' `reload` on,
+# could. Here the features are stated.
+[dependencies]
+
+[dev-dependencies]
+fulgurite = { path = "../../crates/fulgurite", features = ["reload"] }
+fulgurite-widgets = { path = "../../crates/fulgurite-widgets", features = ["reload"] }
+serde = { workspace = true, features = ["derive"] }
+serde_json = { workspace = true }
