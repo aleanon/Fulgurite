@@ -801,7 +801,10 @@ impl<A: App, I: Invalidation> Hooks<A, I> for HostHooks<'_, A> {
                     if let Some(fills) = self.fills_source.as_ref() {
                         let table = fills();
                         if table != *self.fill_table {
-                            *self.fill_table = table;
+                            // In place: the table is a kept buffer, and
+                            // the frame path replaces none.
+                            self.fill_table.clear();
+                            self.fill_table.extend_from_slice(&table);
                             self.refill = true;
                             cx.invalidation.mark_all();
                         }
