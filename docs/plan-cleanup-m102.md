@@ -1,0 +1,212 @@
+# M102: the cleanup -- what earlier milestones left open
+
+> Written 2026-12-14, after M101 closed and T101.12 measured it. Nothing
+> here is new: every item was recorded as open, carried forward or left
+> to the owner by an earlier milestone (M48, M49, M51, M55, M64, M92, M97),
+> and none was queued. Each was re-read at the base below before it was
+> written down; two had moved (§0). **Questions Q1–Q7 are open** (§4).
+> **Base: `00e49034`** (K2's milestone base, M95/T95.12).
+
+## 0. Where it stands
+
+Re-checked at `00e49034`, 2026-12-14:
+
+- **R-g-close-78 no longer reproduces.** `cargo clippy -p showcase
+  --features agent -- -D warnings` is clean; M92's ledger still says
+  `open`. Some commit since `c2db9281` fixed it and nobody updated the row.
+- **R-g-close-79 still reproduces, and in two targets now.** `cargo test
+  -p fulgurite --all-features --no-run` fails `tests/text.rs` (4 errors)
+  and `tests/reload.rs` (9: `Fixed`, `Label`, `TextInput` are not
+  `Reloadable`, because `reload` is not unified into the widgets
+  dev-dependency). M101 met it too and stepped around it.
+- **R-g-close-13 is not M101's.** M101 bisected from `6cbbc9eb`
+  (2026-11-21) forward. R-g-close-13 is the September-to-November loss
+  before that (`layout` 13.0 → 19.0 µs, `+paint` 29.4 → 38.3 since
+  `cb00b43e`), which T92.100 confirmed and could not bisect under load.
+  `just stage-bisect` and `perf_event_paranoid` 1 now exist for it.
+- **T49.12 is larger than its row.** The showcase's `Show` derives
+  `Default` and not `Reloadable`, its `program(entry, open)` takes
+  arguments, and it has no library target. T49.13 made a reloadable
+  application that implements `Default` a compile error.
+- **`ui_check.py`'s p50 line (M48 §6) cannot be fixed by making it
+  fail.** It is a wall-clock bound in a live leg, which the owner's rule
+  of 2026-11-21 forbids in `just ci`.
+
+## 1. The protocol every task follows
+
+M100's protocol (`docs/plan-review-fixes-fc924cb5.md` §1) and M101's
+additions (`docs/plan-measured-regressions.md` §1) apply unchanged: red
+before green with the injection in the commit body, `just static` before
+every commit, docs in the same commit, `just ci` before a half is called
+closed, and a kill rule written before any cost-bearing change. Added:
+
+1. **A finding's status moves in its own ledger.** Most items are M92's;
+   each fix updates `docs/plan-goal-fixes-d06e7bec.md`'s row, held by
+   `check_review_ledger.py m92`. A `fixed` row carries its commit.
+2. **An intermittent finding gets a budget, not a hunt** (Q5). It is run
+   under T101.12's synthetic load and quiet, up to the budget; red once
+   is a reproduction and gets a task, no red is `not-reproduced` with the
+   count in the note.
+3. **Timings use the recipes that exist**: `just frame-beside` for the
+   frame arm (pinned, the owner's ruling of 2026-12-14), `just
+   stage-bisect` for a step, `just firmware-delta` for K4.
+
+## 2. The tasks
+
+### M102a — ledger truth and reach (first)
+
+**T102.0 — the stale rows.** R-g-close-78 to `not-reproduced` with the
+command and base in the note. R-g-close-13's row names this plan's
+T102.1. No code.
+
+**T102.1 — R-g-close-13, the September loss.** `just stage-bisect
+cb00b43e 6cbbc9eb "layout"` and `"+paint"`. If the arm does not build at
+an old commit, the bisect stops and names the range (the recipe's own
+rule); the row is then `measured` with the range (Q6). A named commit is
+fixed only under a kill rule written after the bisect (K102.1: the fix
+must take back at least half the step on `just frame-beside cb00b43e`
+without moving any other judged row over its ceiling).
+
+**T102.2 — R-g-close-79, `--all-features` tests.** Unify `reload` into
+`fulgurite`'s widgets dev-dependency so `tests/reload.rs` and
+`tests/text.rs` build with every feature. Red: today's 13 errors. Gate:
+`cargo test -p fulgurite --all-features --no-run` in `check-extra`,
+planted by removing the unification.
+
+**T102.3 — R-g-close-38 and M55 §6, the audit's rows.** The audit keys
+findings by main-table index and cannot list an arena's materialized
+rows. A `Node` seam that enumerates them and a finding key carrying the
+row; the drive harness then judges lint findings by key. Red: a
+`Repeat` row with a lint defect the audit does not report today. Cost:
+the seam is provided-to-nothing for leaves, so firmware +0 under K4.
+
+**T102.4 — M64's reload gaps.** A live `.lss` reload re-reads `@fills`
+and `@media` (today it misses both). Red: a live reload changing an
+`@media` block leaves the old rule applied, shown under `Boundaries`.
+Run-time classes on containers (today leaves only) are Q7: they cost
+per-node bytes.
+
+**T102.5 — R-g-robust-5, allocations across the reload boundary.** The
+two-image harness the row asks for: `fixtures/hot-window` with a
+`#[global_allocator]` that records its pointers and refuses a foreign
+free. Red with today's `Hot::drop`; fixed by the handles' round trip
+(about thirty lines in `hot::Hot`).
+
+**T102.6 — R-g-close-23, a static face per swap.** The shared-face
+table releases a dead copy at once, not on the next lookup. Red: a count
+of live copies after N swaps in `fixtures/hot-window`, N held, not N.
+
+### M102b — costs, each with a kill rule (beside M102a)
+
+**T102.7 — R-g-gpu-8, the glass scratch.** One 240×60 frosted panel at
+4K holds 66,355,200 B of blur scratch, two whole targets
+(`docs/results-gpu.md`). A capture-sized scratch with a viewport offset
+per pass. Gate: `Gpu::scratch_bytes` for that panel under 4× its
+capture, red today. **K102.2:** GPU time per glass frame on the
+reference GPU (T92.82's arms) within +5% beside the base, else the
+scratch ships only above a target size the record names.
+
+**T102.8 — R-g-close-25, gesture steps on a device with no touch.** The
+frame driver's touch promotion and gesture clocks behind a capability
+the firmware can leave out: −1,052 B on the size profile, measured by
+T92.30. **K102.3:** no firmware grows (K4), and `firmware_interactive`
+shrinks by at least 800 B, else measured.
+
+**T102.9 — the shadow seam (M51 §6).** Every card with a shadow has a
+two-pixel page-coloured seam on both backends. The fix moves every
+golden with a shadow, so it is Q2. Red: a pixel probe under a card's
+edge reads the page colour.
+
+### M102c — gates and the S4 tail
+
+**T102.10 — `ui_check.py`'s p50 line.** Removed from the gate's verdict
+and printed as information, with the reason in the script's header; the
+latency figure lives in `just consumers latency`, a recipe. No red: a
+line that cannot fail is removed, not shown (Q3).
+
+**T102.11 — R-g-close-76, the window's drain.** A deterministic test
+that deleting the window's `transport::drain` call turns red (today only
+a live script's line catches it).
+
+**T102.12 — R-g-close-77, the fonts suite counter.** The test reads a
+per-stack counter, not the process-wide one. Red: the race made an
+order, a sibling's parse placed inside the window.
+
+**T102.13 — R-g-close-52, live scripts that build between legs.** Each
+of the seven builds before its first leg. Red: a source edit between
+legs fails a later leg today (R-g-close-28's shape).
+
+**T102.14 — R-g-close-19, the windows fixture.** The second window
+draws the same content, and `docs/results-windows.md` is re-read from
+it (software and the reference GPU).
+
+**T102.15 — the intermittent three.** R-g-close-58 (a sheet 12 px low
+once), R-g-close-71 (a tap lost after HOME on the emulator's Vulkan
+GPU), R-g-close-75 (a GPU downlevel SIGSEGV twice in about 40 runs), each
+under rule 2's budget.
+
+### M102d — T49.12, reload latency on a real application (Q1)
+
+**T102.16.** `docs/plan-reload-hardening.md` T49.12 as written, with what
+§0 found first: `Show` loses `Default` (its boot builds it), derives
+`Reloadable`, and the showcase gains a library target exporting a
+zero-argument wrapper of `program`. Then T49.12's own kill rule decides
+between a measured figure, a `[profile.hot]`, and "run a hot window in
+debug". Closes R4-F2.
+
+## 3. Order and closes
+
+- **M102a first**; T102.0 lands alone, before any fix.
+- **M102b beside it.** T102.1's bisect and T102.7's GPU arms need a
+  quiet machine, so neither runs beside a CI run.
+- **M102c after T102.2**, which unblocks the all-features build some of
+  its tests want.
+- **M102d last**, if Q1 keeps it: it changes the showcase every live
+  drive runs.
+- **Each half closes on its own `just ci-verify`**, its queue entry citing
+  the SHA, then `just compare` and `just frame-beside 6cbbc9eb` (AGENT.md's
+  close rule).
+
+## 4. Questions for the owner — Q1–Q7 OPEN
+
+| Q | question | recommendation |
+|---|---|---|
+| Q1 | Is T49.12 in this milestone? It drops `Default` from `Show` and gives the showcase a library target. | (a) yes, as M102d, last |
+| Q2 | T102.9 fixes the shadow seam and re-blesses every golden with a shadow. | (a) yes, in its own commit, the changed pixels counted per golden |
+| Q3 | `ui_check.py`'s p50 line: (a) remove it from the verdict, or (b) make it fail, against the load rule. | (a) |
+| Q4 | M97/T97.26's `showcase-shaped` +2.3% against the base binary alone (placement, by its controls). | accept as measured |
+| Q5 | The intermittent three's budget. | 40 runs each, half under synthetic load |
+| Q6 | R-g-close-13 if the arm does not build at September's commits. | `measured` with the range; no further hunt |
+| Q7 | Run-time classes on containers cost per-node bytes on every target. | (b) not built; record as decided against with the byte count |
+
+## 5. What this plan does not do
+
+- **R-g-close-55** (an Android relaunch hangs the window): the owner
+  decided on 2026-11-22 to leave it documented; winit#4755 is open.
+- **`fulgurite-video`** (K84b): the GStreamer development libraries are
+  not installed.
+- **R-h-platform-2**: no Mac to show it on.
+- **M86's transitions (T86.2–T86.4), T64.13 and T64.14**: stopped on K86b.
+- **R9 §5's unread list**: the next review round's, not a cleanup's.
+
+## Appendix — tasks and status
+
+| task | half | status |
+|---|---|---|
+| T102.0 the stale rows | M102a | open |
+| T102.1 R-g-close-13's bisect | M102a | open |
+| T102.2 R-g-close-79, `--all-features` tests | M102a | open |
+| T102.3 R-g-close-38, the audit's rows | M102a | open |
+| T102.4 M64's reload gaps | M102a | open |
+| T102.5 R-g-robust-5 | M102a | open |
+| T102.6 R-g-close-23 | M102a | open |
+| T102.7 R-g-gpu-8, the glass scratch | M102b | open |
+| T102.8 R-g-close-25, gesture steps | M102b | open |
+| T102.9 the shadow seam | M102b | open (Q2) |
+| T102.10 `ui_check.py`'s p50 line | M102c | open (Q3) |
+| T102.11 R-g-close-76 | M102c | open |
+| T102.12 R-g-close-77 | M102c | open |
+| T102.13 R-g-close-52 | M102c | open |
+| T102.14 R-g-close-19 | M102c | open |
+| T102.15 the intermittent three | M102c | open (Q5) |
+| T102.16 T49.12 | M102d | open (Q1) |

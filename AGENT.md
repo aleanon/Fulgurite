@@ -1732,6 +1732,17 @@ found" section rather than silently replacing itself.
     ceiling to +15%** (2026-12-13, `docs/results-consumers.md`, "The
     timing rule"). No other ceiling moved.
 
+- **M102 — `docs/plan-cleanup-m102.md`** (T102.0–T102.16): what
+  earlier milestones left open and nobody queued, re-checked at its base
+  `00e49034` (K2's milestone base) on 2026-12-14. M102a ledger truth and
+  reach (R-g-close-78 no longer reproduces; R-g-close-13, the September
+  loss M101 did not cover, is bisected; `--all-features` tests build; the
+  audit walks a repeater's rows; `.lss` reload re-reads `@fills` and
+  `@media`; the reload boundary's allocations); M102b costs under kill
+  rules (the 66 MB glass scratch, the gesture steps on a device with no
+  touch, the shadow seam); M102c gates and the S4 tail; M102d T49.12.
+  **Questions Q1–Q7 are open** (§4).
+
 Unsequenced: ~~`docs/plan-harness.md`.~~ — **M12 DONE 2026-09-20.**
 T12.3 and T12.4 landed 2026-09-04; T12.1 (a locator and expectation API,
 `fulgurite_agent::harness::TestApp`) and T12.2 (golden images with a
