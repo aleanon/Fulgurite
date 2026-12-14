@@ -1741,7 +1741,8 @@ found" section rather than silently replacing itself.
   `@media`; the reload boundary's allocations); M102b costs under kill
   rules (the 66 MB glass scratch, the gesture steps on a device with no
   touch, the shadow seam); M102c gates and the S4 tail; M102d T49.12.
-  **Questions Q1–Q7 are open** (§4).
+  **Q1–Q7 DECIDED 2026-12-15, all as recommended**; M102e adds GPUI
+  to `just compare` on the owner's request.
 
 Unsequenced: ~~`docs/plan-harness.md`.~~ — **M12 DONE 2026-09-20.**
 T12.3 and T12.4 landed 2026-09-04; T12.1 (a locator and expectation API,

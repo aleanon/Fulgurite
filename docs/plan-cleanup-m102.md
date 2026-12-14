@@ -4,7 +4,10 @@
 > here is new: every item was recorded as open, carried forward or left
 > to the owner by an earlier milestone (M48, M49, M51, M55, M64, M92, M97),
 > and none was queued. Each was re-read at the base below before it was
-> written down; two had moved (§0). **Questions Q1–Q7 are open** (§4).
+> written down; two had moved (§0). **Q1–Q7 DECIDED 2026-12-15, all as
+> recommended** (§4): the owner answered Q1, Q2, Q4 and Q7 and said to
+> execute the plan, which takes Q3, Q5 and Q6 as recommended. The owner
+> also asked for **GPUI as a comparison arm** (M102e, T102.17).
 > **Base: `00e49034`** (K2's milestone base, M95/T95.12).
 
 ## 0. Where it stands
@@ -145,6 +148,18 @@ once), R-g-close-71 (a tap lost after HOME on the emulator's Vulkan
 GPU), R-g-close-75 (a GPU downlevel SIGSEGV twice in about 40 runs), each
 under rule 2's budget.
 
+### M102e — GPUI in the comparison (the owner's request, 2026-12-15)
+
+**T102.17 — a GPUI arm.** Zed's GPUI joins `just compare`'s frame and
+size tables beside iced, Qt and GTK, built from this repository like the
+other foreign arms (pinned by version and checksum, never vendored), at
+the matched stopping point: a list of N text rows, one changing, laid
+out and painted into GPUI's scene with nothing rasterised or presented.
+If GPUI cannot reach that point without a window and a GPU, the arm says
+which stopping point it measures instead, and §8 prints it apart from the
+matched rows rather than beside them. `just compare-smoke` builds and runs
+it once, so it cannot rot as the vello arm did (R-o-close-15).
+
 ### M102d — T49.12, reload latency on a real application (Q1)
 
 **T102.16.** `docs/plan-reload-hardening.md` T49.12 as written, with what
@@ -161,13 +176,15 @@ debug". Closes R4-F2.
   quiet machine, so neither runs beside a CI run.
 - **M102c after T102.2**, which unblocks the all-features build some of
   its tests want.
-- **M102d last**, if Q1 keeps it: it changes the showcase every live
+- **M102e beside the rest**: the arm is built in the comparison's own
+  workspaces and measured only on a quiet machine.
+- **M102d last**, as Q1 keeps it: it changes the showcase every live
   drive runs.
 - **Each half closes on its own `just ci-verify`**, its queue entry citing
   the SHA, then `just compare` and `just frame-beside 6cbbc9eb` (AGENT.md's
   close rule).
 
-## 4. Questions for the owner — Q1–Q7 OPEN
+## 4. Questions for the owner — Q1–Q7 DECIDED 2026-12-15, all as recommended
 
 | Q | question | recommendation |
 |---|---|---|
@@ -202,11 +219,12 @@ debug". Closes R4-F2.
 | T102.6 R-g-close-23 | M102a | open |
 | T102.7 R-g-gpu-8, the glass scratch | M102b | open |
 | T102.8 R-g-close-25, gesture steps | M102b | open |
-| T102.9 the shadow seam | M102b | open (Q2) |
-| T102.10 `ui_check.py`'s p50 line | M102c | open (Q3) |
+| T102.9 the shadow seam | M102b | open (Q2 (a)) |
+| T102.10 `ui_check.py`'s p50 line | M102c | open (Q3 (a)) |
 | T102.11 R-g-close-76 | M102c | open |
 | T102.12 R-g-close-77 | M102c | open |
 | T102.13 R-g-close-52 | M102c | open |
 | T102.14 R-g-close-19 | M102c | open |
-| T102.15 the intermittent three | M102c | open (Q5) |
-| T102.16 T49.12 | M102d | open (Q1) |
+| T102.15 the intermittent three | M102c | open (Q5: 40 runs) |
+| T102.16 T49.12 | M102d | open (Q1 (a)) |
+| T102.17 a GPUI arm | M102e | open |
