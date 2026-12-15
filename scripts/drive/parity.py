@@ -31,7 +31,12 @@ import tempfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent.parent
-BIN = ROOT / "target/release/showcase"
+# The leg's own binary, as the launcher names it (M102/T102.13): since
+# every leg's binary is built before the first leg and kept apart under
+# target/leg-bins, target/release/showcase holds whichever leg was built
+# last, and a --demo render from it laid out Complex beside a Basic leg.
+# The default is for a run outside a leg.
+BIN = Path(os.environ.get("FULGURITE_LIVE_EXE") or ROOT / "target/release/showcase")
 
 
 def _entries() -> list[tuple[str, bool]]:

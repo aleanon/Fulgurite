@@ -553,6 +553,11 @@ def main() -> int:
         env["FULGURITE_LIVE_FEATURES"] = ",".join(features)
         env["FULGURITE_LIVE_EXPECT_FEATURES"] = ",".join(sorted(expect))
         env["FULGURITE_LIVE_LOG"] = str(log)
+        # The binary this leg launched (M102/T102.13): a drive that renders a
+        # reference with "the same build" must run this one, since a leg's
+        # binary is a copy under target/leg-bins and the shared cargo output
+        # holds whichever leg was built last.
+        env["FULGURITE_LIVE_EXE"] = str(Path(a.exe).resolve())
         if port:
             env["FULGURITE_LIVE_PORT"] = str(port)
 
