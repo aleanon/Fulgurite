@@ -57,6 +57,11 @@ std::thread_local! {
     /// This thread's net bytes, for a reading the harness's own threads
     /// must not move (M102/T102.6: libtest frees captured output while a
     /// test runs, which moved `LIVE` by kilobytes either way).
+    ///
+    /// The initializer is `const` already; clippy on `aarch64-linux-android`
+    /// reads the macro's expansion and asks for it anyway (`just
+    /// mobile-clippy`), so the lint is allowed here and nowhere else.
+    #[allow(clippy::missing_const_for_thread_local)]
     static MINE: core::cell::Cell<isize> = const { core::cell::Cell::new(0) };
 }
 
