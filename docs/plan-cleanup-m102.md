@@ -330,6 +330,14 @@ again a sibling of an M102 change that its own task's runs did not build:
   the shell is built alone, as its sibling `ellipsis_graphemes` does
   (`cfg(feature = "fonts")`), and is allowed with that reason.
 
+**`just ci-verify b0ce7b3a` is green** (41 steps, 0 failed, 0 skipped).
+`just compare` and `just frame-beside 6cbbc9eb` followed
+(`docs/results-competitive.md` §8, "M102's close"): every judged plain
+row holds, and `+paint +observe` (`agent` builds only) is over its +15%
+at 1,000 and 3,000 rows, bisected to T102.3 alone (+20.7 µs at 3,000;
++10.2 µs left after T102.20). The milestone's entry waits on the owner's
+ruling on that row.
+
 ## Appendix — tasks and status
 
 | task | half | status |

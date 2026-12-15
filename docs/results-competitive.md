@@ -839,54 +839,57 @@ was 858.
 <!-- Written by `just compare` (benches-competitive/compare_render.py) from one
      measurement. Do not edit between the markers: re-run the recipe. -->
 
-**Measured 2026-12-14 at `1b70adcf`**, by `just compare`. Intel(R) Core(TM) i9-14900K, governor `powersave`, GTK 4.14.5, Qt 6.4.2, display `:73`. One-minute load 0.99 at the start, 1.52 after the fulgurite arms and 1.10 at the end.
+**Measured 2026-12-15 at `b0ce7b3a`**, by `just compare`. Intel(R) Core(TM) i9-14900K, governor `powersave`, GTK 4.14.5, Qt 6.4.2, display `:73`. One-minute load 0.90 at the start, 0.96 after the fulgurite arms and 1.12 at the end.
 
-Each cell is microseconds: the lowest of the arm's runs, with the highest in brackets. fulgurite's arms have 8 runs, interleaved; every other arm has 8. A run is a minimum of 200 iterations (fulgurite, GTK, Qt, Slint) or criterion's median of 20 samples (iced, masonry, egui, Lumen).
+Each cell is microseconds: the lowest of the arm's runs, with the highest in brackets. fulgurite's arms have 8 runs, interleaved; every other arm has 8. A run is a minimum of 200 iterations (fulgurite, GTK, Qt, Slint, GPUI) or criterion's median of 20 samples (iced, masonry, egui, Lumen).
 
 ### One row of N changes: the matched stopping point, no raster
 
 | arm | 100 | 1 000 | 3 000 | runs |
 |---|---:|---:|---:|---:|
-| **fulgurite, `Host::pump_with` (what an application runs)** | **3.0 (3.3)** | **22.3 (23.8)** | **67.3 (70.3)** | 8 |
-| fulgurite, hand-assembled layout + display list | 1.7 (1.8) | 12.7 (13.6) | 37.2 (39.4) | 8 |
-| fulgurite, hand-assembled layout | 1.1 (1.2) | 5.9 (6.4) | 16.9 (18.0) | 8 |
-| GTK (measure only) | 8.0 (21.6) | 39.1 (43.7) | 106.3 (108.6) | 8 |
-| iced | 14.8 (15.0) | 91.3 (93.0) | 280.9 (294.3) | 8 |
-| Qt (natural update) | 22.4 (22.8) | 91.6 (98.5) | 276.2 (349.3) | 8 |
-| masonry (Xilem's widget layer) | 30.2 (30.9) | 257.4 (270.4) | 834.1 (878.8) | 8 |
-| egui | 34.7 (35.7) | 246.4 (252.9) | 740.8 (753.3) | 8 |
-| Lumen (memoized) | 62.9 (63.4) | 252.0 (262.4) | 677.7 (708.9) | 8 |
-| Lumen | 82.7 (84.1) | 485.7 (493.2) | 1 359.4 (1 384.9) | 8 |
-| Lumen + semantics | 94.0 (94.9) | 586.0 (615.5) | 1 652.4 (1 691.0) | 8 |
+| **fulgurite, `Host::pump_with` (what an application runs)** | **3.1 (3.3)** | **22.5 (23.9)** | **66.8 (69.6)** | 8 |
+| fulgurite, hand-assembled layout + display list | 1.7 (1.8) | 12.7 (14.5) | 37.3 (40.2) | 8 |
+| fulgurite, hand-assembled layout | 1.1 (1.2) | 5.9 (6.5) | 16.9 (18.1) | 8 |
+| GTK (measure only) | 8.0 (19.4) | 38.9 (57.4) | 107.0 (108.9) | 8 |
+| iced | 14.8 (15.8) | 91.2 (93.3) | 279.5 (288.7) | 8 |
+| GPUI (update + `Window::draw`, no present) | 79.2 (80.9) | 623.8 (718.5) | 1 936.8 (2 367.5) | 8 |
+| Qt (natural update) | 21.4 (21.8) | 90.9 (96.8) | 274.8 (279.7) | 8 |
+| masonry (Xilem's widget layer) | 30.4 (31.1) | 256.9 (273.6) | 837.7 (855.0) | 8 |
+| egui | 35.0 (35.7) | 248.5 (252.7) | 739.0 (758.6) | 8 |
+| Lumen (memoized) | 62.9 (63.8) | 251.4 (255.1) | 672.8 (696.0) | 8 |
+| Lumen | 82.5 (83.4) | 485.0 (493.7) | 1 354.3 (1 386.2) | 8 |
+| Lumen + semantics | 93.5 (95.1) | 589.2 (603.3) | 1 645.0 (1 690.1) | 8 |
 
 At 3 000 rows, each arm's lowest over fulgurite's lowest:
 
 | arm | against `Host::pump_with` | against the hand-assembled loop |
 |---|---:|---:|
-| iced | **4.2×** | 7.6× |
+| iced | **4.2×** | 7.5× |
+| GPUI | **29.0×** | 51.9× |
 | Qt (natural update) | **4.1×** | 7.4× |
-| masonry | **12.4×** | 22.4× |
-| egui | **11.0×** | 19.9× |
-| Lumen (memoized) | **10.1×** | 18.2× |
-| Lumen | **20.2×** | 36.5× |
+| masonry | **12.5×** | 22.5× |
+| egui | **11.1×** | 19.8× |
+| Lumen (memoized) | **10.1×** | 18.0× |
+| Lumen | **20.3×** | 36.3× |
 
 GTK's arm measures and never paints, so it belongs against fulgurite's `layout` alone: 6.3× at 3 000 rows.
-`Host::pump_with` is 1.81× the hand-assembled loop on the same tree.
+`Host::pump_with` is 1.79× the hand-assembled loop on the same tree.
 
 ### Full frame: every row of N changes
 
 | arm | 100 | 1 000 | 3 000 | runs |
 |---|---:|---:|---:|---:|
-| **fulgurite, `Host::pump_with`** | **37.9 (39.4)** | **388.0 (419.8)** | **1 239.2 (1 313.0)** | 8 |
-| fulgurite, hand-assembled layout + display list | 36.5 (40.2) | 392.4 (398.3) | 1 201.0 (1 278.2) | 8 |
-| fulgurite, hand-assembled layout | 32.6 (36.6) | 354.1 (359.1) | 1 098.1 (1 158.0) | 8 |
-| GTK (set + measure) | 374.5 (396.8) | 3 794.4 (4 036.0) | 11 620.3 (11 901.5) | 8 |
-| iced | 555.5 (563.5) | 5 561.8 (5 637.9) | 16 721.0 (16 866.0) | 8 |
-| Qt (set + layout) | 622.5 (660.0) | 6 316.4 (6 525.2) | 19 015.7 (19 346.9) | 8 |
-| Qt (set + layout + paint) | 871.1 (921.3) | 6 622.7 (6 810.4) | 19 354.9 (19 661.6) | 8 |
-| Lumen | 1 499.9 (1 517.5) | 5 515.9 (5 707.2) | 14 967.0 (15 547.0) | 8 |
+| **fulgurite, `Host::pump_with`** | **36.5 (38.3)** | **386.5 (409.7)** | **1 233.7 (1 292.7)** | 8 |
+| fulgurite, hand-assembled layout + display list | 36.7 (39.7) | 394.7 (401.6) | 1 200.6 (1 263.2) | 8 |
+| fulgurite, hand-assembled layout | 32.8 (36.1) | 356.8 (364.1) | 1 086.9 (1 149.7) | 8 |
+| GTK (set + measure) | 373.2 (392.7) | 3 795.7 (3 941.4) | 11 608.2 (11 792.9) | 8 |
+| iced | 551.1 (562.0) | 5 584.2 (5 639.5) | 16 763.0 (16 913.0) | 8 |
+| GPUI (update + `Window::draw`) | 578.4 (592.8) | 5 682.5 (5 768.6) | 18 376.4 (18 690.9) | 8 |
+| Qt (set + layout) | 622.0 (661.5) | 6 313.6 (6 462.0) | 19 098.1 (19 346.6) | 8 |
+| Qt (set + layout + paint) | 870.7 (914.0) | 6 633.5 (6 770.5) | 19 468.1 (19 680.7) | 8 |
+| Lumen | 1 495.3 (1 519.4) | 5 551.8 (5 622.0) | 15 213.0 (15 651.0) | 8 |
 
-At 3 000 rows against `Host::pump_with`: iced 13.5× (13.9× the hand-assembled loop); Qt (set + layout) 15.3× (15.8× the hand-assembled loop); GTK 9.4× (9.7× the hand-assembled loop); Lumen 12.1× (12.5× the hand-assembled loop).
+At 3 000 rows against `Host::pump_with`: iced 13.6× (14.0× the hand-assembled loop); GPUI 14.9× (15.3× the hand-assembled loop); Qt (set + layout) 15.5× (15.9× the hand-assembled loop); GTK 9.4× (9.7× the hand-assembled loop); Lumen 12.3× (12.7× the hand-assembled loop).
 
 ### The control: the same arms on 2026-09-22
 
@@ -894,16 +897,16 @@ At 3 000 rows against `Host::pump_with`: iced 13.5× (13.9× the hand-assembled 
 
 | arm | 2026-09-22 (§7) | this run | this run / §7 |
 |---|---:|---:|---:|
-| fulgurite, hand-assembled layout + display list | 32.3 | 37.2 | 1.15 |
+| fulgurite, hand-assembled layout + display list | 32.3 | 37.3 | 1.15 |
 | fulgurite, hand-assembled layout | 14.5 | 16.9 | 1.17 |
-| GTK (measure only) | 112.2 | 106.3 | 0.95 |
-| iced | 290.1 | 280.9 | 0.97 |
-| Qt (natural update) | 304.8 | 276.2 | 0.91 |
-| masonry | 896.3 | 834.1 | 0.93 |
-| egui | 812.3 | 740.8 | 0.91 |
-| Lumen | 1 447.4 | 1 359.4 | 0.94 |
+| GTK (measure only) | 112.2 | 107.0 | 0.95 |
+| iced | 290.1 | 279.5 | 0.96 |
+| Qt (natural update) | 304.8 | 274.8 | 0.90 |
+| masonry | 896.3 | 837.7 | 0.93 |
+| egui | 812.3 | 739.0 | 0.91 |
+| Lumen | 1 447.4 | 1 354.3 | 0.94 |
 
-The foreign arms run at 0.91 to 0.97 of their §7 figures.
+The foreign arms run at 0.90 to 0.96 of their §7 figures.
 
 ### One row of N changes, with the changed pixels rasterised
 
@@ -911,22 +914,22 @@ A different stopping point from the tables above, and the only one Slint has.
 
 | arm | 100 | 1 000 | 3 000 | runs |
 |---|---:|---:|---:|---:|
-| **fulgurite, `+render (damage)`** | **5.7 (6.3)** | **26.3 (28.2)** | **73.5 (77.8)** | 8 |
-| fulgurite, `+render (full)` | 61.5 (65.8) | 79.1 (86.1) | 117.3 (125.9) | 8 |
-| Qt (natural update + paint) | 201.6 (207.5) | 285.3 (307.3) | 544.3 (609.3) | 8 |
-| Slint (update + render of the damage) | 1 025.7 (1 420.7) | 11 902.9 (12 044.4) | 40 075.4 (40 912.6) | 8 |
-| Slint, every row changes (update + render) | 2 777.1 (3 678.7) | 20 557.4 (20 750.5) | 64 217.7 (64 927.3) | 8 |
+| **fulgurite, `+render (damage)`** | **6.0 (6.3)** | **26.2 (29.9)** | **72.7 (78.2)** | 8 |
+| fulgurite, `+render (full)` | 63.9 (67.1) | 80.3 (85.0) | 118.4 (125.5) | 8 |
+| Qt (natural update + paint) | 194.6 (202.5) | 282.4 (301.5) | 512.0 (517.0) | 8 |
+| Slint (update + render of the damage) | 1 024.8 (1 409.1) | 11 921.9 (12 003.9) | 39 964.5 (40 393.8) | 8 |
+| Slint, every row changes (update + render) | 2 774.1 (2 927.5) | 20 551.4 (20 809.1) | 64 112.8 (64 627.0) | 8 |
 
-At 3 000 rows against fulgurite's `+render (damage)`: Qt 7.4×, Slint 545.2×.
+At 3 000 rows against fulgurite's `+render (damage)`: Qt 7.0×, Slint 549.7×.
 
 ### fulgurite's own rows
 
 | arm | 100 | 1 000 | 3 000 | runs |
 |---|---:|---:|---:|---:|
-| `pump: idle` (`Host::pump_with`, nothing changed) | 0.2 (0.2) | 1.3 (1.5) | 4.3 (4.8) | 8 |
-| `idle (floor)` (the hand-assembled loop, nothing changed) | 1.7 (2.4) | 18.2 (24.2) | 52.1 (59.9) | 8 |
-| `+paint` with `observe` compiled in | 1.7 (1.9) | 13.0 (14.7) | 37.8 (40.5) | 8 |
-| `+paint +observe` (the journal running) | 3.0 (3.2) | 28.2 (31.6) | 84.6 (89.8) | 8 |
+| `pump: idle` (`Host::pump_with`, nothing changed) | 0.2 (0.2) | 1.4 (1.6) | 4.3 (4.8) | 8 |
+| `idle (floor)` (the hand-assembled loop, nothing changed) | 1.7 (3.5) | 18.0 (19.8) | 54.6 (59.4) | 8 |
+| `+paint` with `observe` compiled in | 1.8 (1.8) | 12.8 (14.6) | 37.5 (40.5) | 8 |
+| `+paint +observe` (the journal running) | 3.3 (3.6) | 31.1 (35.0) | 94.7 (100.0) | 8 |
 
 ### The rasteriser against `vello_cpu`
 
@@ -934,23 +937,24 @@ At 3 000 rows against fulgurite's `+render (damage)`: Qt 7.4×, Slint 545.2×.
 
 | canvas | Mpx | fulgurite | vello_cpu | vello / fulgurite | runs |
 |---|---:|---:|---:|---:|---:|
-| tally window | 0.23 | 0.49 (0.50) | 0.29 (0.37) | 0.59× | 8 |
-| 720p | 0.92 | 0.97 (1.14) | 0.88 (1.23) | 0.91× | 8 |
-| 1080p | 2.07 | 1.07 (1.15) | 2.03 (2.64) | 1.90× | 8 |
-| 1440p | 3.69 | 1.17 (1.20) | 3.78 (7.32) | 3.23× | 8 |
-| 4K | 8.29 | 2.02 (2.14) | 8.36 (12.88) | 4.14× | 8 |
+| tally window | 0.23 | 0.37 (0.39) | 0.29 (0.33) | 0.78× | 8 |
+| 720p | 0.92 | 0.71 (0.91) | 0.88 (1.11) | 1.24× | 8 |
+| 1080p | 2.07 | 0.86 (0.95) | 2.03 (2.19) | 2.36× | 8 |
+| 1440p | 3.69 | 1.13 (1.15) | 3.95 (7.42) | 3.50× | 8 |
+| 4K | 8.29 | 1.71 (1.97) | 8.43 (12.21) | 4.93× | 8 |
 
 ### Idle RSS and distributable size
 
 | arm | idle RSS | size |
 |---|---:|---|
-| **fulgurite** | 17.3 MB | 3.1 MB exe + 0.2 MB in 1 shared libs |
-| fulgurite (lean) | 17.0 MB | 2.5 MB exe + 0.2 MB in 1 shared libs |
-| Qt | not on the card (96.8 MB; listed on 0 of 3 launches) | 0.0 MB exe + 70.1 MB in 45 shared libs |
+| **fulgurite** | 17.4 MB | 3.1 MB exe + 0.2 MB in 1 shared libs |
+| fulgurite (lean) | 16.9 MB | 2.5 MB exe + 0.2 MB in 1 shared libs |
+| Qt | not on the card (97.7 MB; listed on 0 of 3 launches) | 0.0 MB exe + 70.1 MB in 45 shared libs |
 | Slint | not on the card (120.4 MB; listed on 0 of 3 launches) | 14.8 MB exe + 2.0 MB in 9 shared libs |
-| GTK | not on the card (207.7 MB; listed on 0 of 3 launches) | 0.0 MB exe + 32.1 MB in 65 shared libs |
-| iced | 212.8 MB | 10.7 MB exe + 0.2 MB in 1 shared libs |
-| Xilem | 334.7 MB | 10.8 MB exe + 0.2 MB in 1 shared libs |
+| GTK | not on the card (207.8 MB; listed on 0 of 3 launches) | 0.0 MB exe + 32.2 MB in 65 shared libs |
+| iced | 213.0 MB | 10.7 MB exe + 0.2 MB in 1 shared libs |
+| Xilem | 335.1 MB | 10.8 MB exe + 0.2 MB in 1 shared libs |
+| GPUI | not on the card (6.2 MB; listed on 0 of 3 launches) | 8.0 MB exe + 0.2 MB in 1 shared libs |
 | Lumen | 168.4 MB | 16.7 MB exe + 28.1 MB in 66 shared libs |
 
 **"Not on the card"**: the reference GPU's driver was loaded, but the arm's process was not in its process list on every launch, so it drew with something else: another GL (a nested X server gives Mesa's software GL whatever the card) or the CPU (Qt's widgets on the desktop's X server). The figure beside it is that renderer's, not the GPU's.
@@ -1163,6 +1167,33 @@ The unpinned sessions are kept as the evidence for the ruling.
 **§9, the embedded arm**, against T100.41's run (`71bfd436`): unchanged,
 byte for byte (`.text` 39,188 B, first-frame stack 2,424 B; LVGL's image
 2.06× fulgurite's).
+
+### M102's close: the 2026-12-15 run, and fulgurite beside `6cbbc9eb`
+
+M102 (`docs/plan-cleanup-m102.md`) ran both recipes after its close
+(`just ci-verify b0ce7b3a`): the block above is `just compare` at
+`b0ce7b3a` on `:73`, and **it is the first block with GPUI** (T102.17).
+GPUI's update and `Window::draw` cost 1,936.8 µs at 3,000 rows, one row
+changing: 29.0× `Host::pump_with`, beside iced's 4.2× and Qt's 4.1×. A
+first run of the block was taken on the desktop's `:0` against the
+owner's rule and discarded unread into this document.
+
+**fulgurite beside `6cbbc9eb`** (`just frame-beside 6cbbc9eb`, pinned to
+P-core 2 as the owner ruled, eight runs a side): **every judged plain row
+holds**. `layout` reads −7.4% and −6.0% at 1,000 and 3,000 rows,
+`+paint` +3.1% and +3.2%, `+render (damage)` +5.9% and +5.8%, `pump
+(Host)` +2.2% and +2.6%.
+
+**`+paint +observe` is over its +15% ceiling** at 1,000 rows (+26.1%) and
+3,000 (+24.8%), an `agent`-only row (`observe`). `just stage-bisect
+00e49034 b0ce7b3a "+paint +observe" 3000` names one commit: **T102.3**
+(`92ad0b58`), +20.7 µs (+23%) beside its own good build, every commit
+before it within 0.5 µs. T102.3 made the per-frame audit read every
+materialized arena row's stats (W1013, W1014). Its first form also kept
+the rows out of line, which T102.20 (`0c9118c5`) fixed; what is left at
+the close is +10.2 µs (+11.5%) beside M102's base, about 3.4 ns a row on
+the 3,000 rows this arm's `List` materializes. **Open on the owner's
+ruling**: the row's ceiling, or a change-gated row audit.
 
 ### Idle RSS on the reference GPU — 2026-11-27
 
