@@ -266,8 +266,9 @@ dev-shape:
     # under `hot`, which no other run builds. M99/T99.17 (R-n-reload-2):
     # the watcher follows what a build reads, on a temporary crate.
     # M100/T100.34 (R-o-platform-3): the bar's header comes from the swap
-    # that wrote it, not from a later install.
-    ./scripts/tests_ran.sh --passed 4 cargo test -q -p fulgurite-winit --features hot --lib hot_tests
+    # that wrote it, not from a later install. M102/T102.16: a window
+    # rebuilds its library in the profile it was built in.
+    ./scripts/tests_ran.sh --passed 5 cargo test -q -p fulgurite-winit --features hot --lib hot_tests
     # M102/T102.11 (R-g-close-76): the window's exit waits for a reply in
     # flight -- `ended`, `run`'s tail, under `agent`, which no other lib run
     # names.
