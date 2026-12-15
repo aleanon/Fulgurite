@@ -1506,6 +1506,15 @@ window-reload-demo:
 hot-window-drive:
     ./scripts/hot_window_drive.sh
 
+# M102/T102.16 (docs/plan-reload-hardening.md T49.12, R4-F2): reload latency
+# on a real application -- a hot window of examples/showcase's copy, eight
+# edits of one visible string, each edit->swap printed with the profile, the
+# library's size and the load average; fails when the median exceeds 2.0 s.
+# A measurement recipe, not a gate: a wall-clock bound, so `just ci` does
+# not run it. Needs a display.
+hot-latency:
+    HOT_WINDOW_LEGS=showcase ./scripts/hot_window_drive.sh
+
 # M49/T49.0 (R5-F8): an application deriving `Reloadable` builds without
 # hot reload and carries none of it; with `hot`, it does.
 reload-gating:

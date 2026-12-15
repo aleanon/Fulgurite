@@ -51,6 +51,10 @@
 #               edited and the idle window, sent nothing, must redraw
 #               `#value` from it -- the hot library's session reads its
 #               sheet live and polls it (scripts/hot_window_lss.py).
+#   showcase    M102/T102.16: examples/showcase built `hot`; eight edits of
+#               one visible string, the median edit->swap against 2.0 s.
+#               Opt-in (`just hot-latency`), never a default leg: it is a
+#               wall-clock bound.
 # The GPU legs skip with exit 77 without `xwd` or an adapter -- and a skip
 # is not a pass (M43): `just live` refuses it unless FULGURITE_ALLOW_SKIP=1.
 # `HOT_WINDOW_LEGS` picks legs (default "lss hot static everything gpu
@@ -81,6 +85,7 @@ SNAP="$WS/src"
 mkdir -p "$SNAP"
 rsync -a --delete --exclude target crates/ "$SNAP/crates/"
 rsync -a --delete fixtures/hot-window/ "$SNAP/hot-window/"
+[[ " $LEGS " == *" showcase "* ]] && rsync -a --delete --exclude target examples/showcase/ "$SNAP/showcase/"
 fresh_copy() {
     rm -rf "$WS/app"
     cp -r "$SNAP/hot-window" "$WS/app"
@@ -103,7 +108,8 @@ TOML
 # from them (rust-version since M92/T92.97, and the shared versions), and
 # the retyped table lacked rust-version, so neither member loaded
 # (`just ci 43b19152`, hot-window-drive).
-python3 - Cargo.toml >> "$WS/Cargo.toml" <<'PY'
+workspace_tables() { # MANIFEST -- append the root's two inherited tables
+    python3 - Cargo.toml >> "$1" <<'PY'
 import re, sys
 s = open(sys.argv[1]).read()
 for name in ("workspace.package", "workspace.dependencies"):
@@ -112,6 +118,8 @@ for name in ("workspace.package", "workspace.dependencies"):
         sys.exit("hot_window_drive: no [%s] in the root manifest" % name)
     print("\n[%s]\n%s" % (name, m.group(1).rstrip()))
 PY
+}
+workspace_tables "$WS/Cargo.toml"
 [ -f "$WS/Cargo.lock" ] || cp Cargo.lock "$WS/Cargo.lock"
 
 build_hot() { # [FEATURES]
@@ -230,4 +238,37 @@ if [[ " $LEGS " == *" daemon "* ]]; then
     $LAUNCH --leg daemon --exe "$WS/target/release/daemon" --arg=--still --env FULGURITE_HOT_FEATURES=hot,agent \
         --expect-strategy Boundaries --expect-features reload \
         -- python3 scripts/hot_window_drive.py {port} --daemon "$WS/daemon/src/lib.rs"
+fi
+
+# M102/T102.16 (docs/plan-reload-hardening.md T49.12, R4-F2): T49.0's
+# latency step on a real application. examples/showcase, from the snapshot,
+# in a workspace of its own (its dependencies are not the fixture's, and a
+# lock pruned by the other legs would send cargo to the registry), built in
+# the release profile the window's library follows (`hot::crate_at`). The
+# drive edits one visible string eight times and fails when the median
+# edit->swap exceeds 2.0 s. **Not a default leg**: a wall-clock bound, which
+# `just ci` may not hold (AGENT.md, 2026-11-21); `just hot-latency` runs it
+# alone. `HOT_WINDOW_LATENCY_ENV="K=V ..."` reaches the window, and so the cargo its
+# builder runs: T49.12's injection is
+# `CARGO_PROFILE_RELEASE_LTO=fat CARGO_PROFILE_RELEASE_CODEGEN_UNITS=1`.
+if [[ " $LEGS " == *" showcase "* ]]; then
+    SWS="$ROOT/target/hot-live/showcase-ws"
+    mkdir -p "$SWS"
+    rm -rf "$SWS/showcase"
+    cp -r "$SNAP/showcase" "$SWS/showcase"
+    sed -i "s|\.\./\.\./crates|$SNAP/crates|g" "$SWS/showcase/Cargo.toml"
+    printf '[workspace]\nresolver = "2"\nmembers = ["showcase"]\n' > "$SWS/Cargo.toml"
+    workspace_tables "$SWS/Cargo.toml"
+    cp Cargo.lock "$SWS/Cargo.lock"
+    SFEATURES="hot agent"
+    echo "== building the showcase's copy with hot, and the library it will first swap to =="
+    (cd "$SWS" && cargo build --release -q -p showcase --features "$SFEATURES")
+    (cd "$SWS" && cargo rustc --release -q -p showcase --lib --crate-type cdylib --features "$SFEATURES" \
+        --target-dir "$SWS/target/reload")
+    EXTRA=()
+    for kv in ${HOT_WINDOW_LATENCY_ENV:-}; do EXTRA+=(--env "$kv"); done
+    $LAUNCH --leg showcase --exe "$SWS/target/release/showcase" --env "FULGURITE_HOT_FEATURES=$SFEATURES" "${EXTRA[@]}" \
+        --expect-strategy Boundaries --expect-features reload \
+        -- python3 scripts/hot_window_drive.py {port} --latency "$SWS/showcase/src/lib.rs" \
+        "$SWS/target/reload/release/libshowcase.so" release
 fi

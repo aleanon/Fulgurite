@@ -45,6 +45,10 @@ Prints reload latency (edit -> swapped) and resident memory per reload.
 
 Usage: hot_window_drive.py PORT SRC PID HASH_EXE [--only-shaping] [--save F] [--gpu]
        hot_window_drive.py PORT --static HASH_EXE SAVED
+       hot_window_drive.py PORT --latency SRC LIB PROFILE
+`--latency` (M102/T102.16) is T49.0's latency step against a copy of
+examples/showcase (`latency_step`): eight reloads, median edit->swap
+against 2.0 s, printed with PROFILE and LIB's size.
 `--only-shaping` waits for the first hot build and runs step 9 alone (the
 `Everything` leg); `--save F` writes step 9's post-swap hash to F.
 `--gpu` (M83/T83.8) is the GPU leg, built with `shader` and read back with
@@ -76,8 +80,12 @@ import base64, json, os, re, socket, struct, subprocess, sys, time, zlib
 port = int(sys.argv[1])
 static = sys.argv[2] == "--static"
 daemon = sys.argv[2] == "--daemon"
+latency = sys.argv[2] == "--latency"
 windows = False
-if daemon:
+if latency:
+    src, lib, profile, pid, hash_exe = sys.argv[3], sys.argv[4], sys.argv[5], None, None
+    only_shaping, save, gpu = False, None, False
+elif daemon:
     src, pid, hash_exe = sys.argv[3], None, None
     only_shaping, save, gpu = False, None, False
 elif static:
@@ -691,6 +699,68 @@ def daemon_reloads(want, what):
                  f"{last['reloads']}: nothing scheduled the windowless step the swap is taken at")
     assert last["error"] is None and last["reloads"] >= want, f"the daemon's swap: {last}"
 
+
+LATENCY_RELOADS = 8
+LATENCY_BOUND = 2.0
+
+
+def loadavg():
+    return open("/proc/loadavg").read().split()[:3]
+
+
+def latency_step():
+    """T49.0's latency step on a real application -- M102/T102.16
+    (`docs/plan-reload-hardening.md` T49.12, R4-F2), against a copy of
+    examples/showcase. Eight reloads, each an edit of one visible string
+    (`EDIT latency`, the sidebar's subtitle): the clock starts before the
+    write and stops when `app.reloads` counts the swap, polled every 50 ms,
+    so up to 50 ms of each figure is the poll. Each reload must land -- the
+    subtitle reads the new build's text -- or its time measured nothing.
+    Printed per reload with the profile, the library's size and the load
+    average beside it (a timing taken on a loaded machine says so); fails
+    when the median exceeds the bound."""
+    # Stops on a refused first build too, which would otherwise read as a
+    # ten-minute timeout (an ABI stamp naming two compilers, say).
+    r, took = wait(lambda r: r["supported"] and not r["building"] and (r["reloads"] >= 1 or r["error"] is not None),
+                   "the first hot build")
+    assert r["error"] is None, f"the first hot build did not take: {r['error']}"
+    print(f"hot-window-drive [latency]: first hot build swapped in after {took:.1f}s; load {' '.join(loadavg())}")
+    base = r["reloads"]
+    times = []
+    for k in range(1, LATENCY_RELOADS + 1):
+        text = f"Widgets r{k}"
+        time.sleep(0.5)  # outside the clock: the last swap's frame has landed
+        t0 = time.time()
+        edit("latency", f'app.ui.side.sub.set("{text}");')
+        while True:
+            r = reloads()
+            if r["reloads"] >= base + k and not r["building"]:
+                break
+            if not r["building"] and r["error"] is not None:
+                sys.exit(f"hot-window-drive [latency]: reload {k} did not build: {r['error'][:400]}")
+            if time.time() - t0 > 600:
+                sys.exit(f"hot-window-drive [latency]: reload {k} timed out: {r!r}")
+            time.sleep(0.05)
+        dt = time.time() - t0
+        seen = call("ui.resolve", {"selector": "#brand_sub"}).get("value", "")
+        size = os.path.getsize(lib) if os.path.exists(lib) else -1
+        print(f"hot-window-drive [latency]: reload {k}/{LATENCY_RELOADS}: edit->swap {dt:.2f} s / {LATENCY_BOUND} s "
+              f"(profile {profile}, library {size} B); #brand_sub `{seen}`; load {' '.join(loadavg())}")
+        assert seen == text, f"reload {k}: #brand_sub reads `{seen}`, not the new build's `{text}`: the swap did not land"
+        times.append(dt)
+    times.sort()
+    median = (times[3] + times[4]) / 2
+    print(f"hot-window-drive [latency]: median edit->swap {median:.2f} s / {LATENCY_BOUND} s over {LATENCY_RELOADS} "
+          f"reloads (min {times[0]:.2f}, max {times[-1]:.2f}; profile {profile}, library {size} B)")
+    if median > LATENCY_BOUND:
+        sys.exit(f"hot-window-drive [latency]: FAIL edit->swap median {median:.2f} s exceeds {LATENCY_BOUND} s "
+                 f"(profile {profile})")
+
+
+if latency:
+    latency_step()
+    print("hot-window-drive: PASS")
+    sys.exit(0)
 
 if daemon:
     keys = [w["key"] for w in call("app.windows")["windows"]]

@@ -820,7 +820,9 @@ fn choose(s: &mut Store, i: usize) {
 fn build(entry: usize, open: bool) -> Show {
     let mut app = Show { ui: Screen::default(), store: Store::default() };
     app.ui.side.brand.set("fulgurite");
-    app.ui.side.sub.set("Widgets");
+    // `just hot-latency` edits the next line in a COPY of this crate, one
+    // visible string per reload, and times each swap (M102/T102.16).
+    app.ui.side.sub.set("Widgets"); // EDIT latency
     // **The whole wiring of the sidebar.** One `fn` for the rows, the
     // count as data.
     app.ui.side.nav = Repeat::new(catalog::nav_len(), NAV_ROW_H, bind_nav);
