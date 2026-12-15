@@ -109,14 +109,23 @@ pub struct ListUi {
 
 /// The list's state. Unsplit (`State = Self`), so an answer's `apply`
 /// writes the labels itself and `ui.resolve` reads them with no frame.
-#[derive(Default)]
+///
+/// `Reloadable` for `Detail`'s reason: since M102/T102.14 the list is
+/// also an entry in the window table (`SAME`), and a window program is
+/// one in a `reload` build. Nothing is kept.
+#[derive(Default, fulgurite::Reloadable)]
 pub struct List {
+    #[reload(fresh)]
     pub ui: ListUi,
+    #[reload(fresh)]
     requests: Requests<8>,
+    #[reload(fresh)]
     count: u32,
     /// The last window a row opened: where `#send` posts.
+    #[reload(fresh)]
     last: u32,
     /// Posts `#send` has made, so each carries a new item.
+    #[reload(fresh)]
     sent: u64,
 }
 
