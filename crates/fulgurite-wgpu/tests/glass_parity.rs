@@ -241,7 +241,8 @@ fn the_backdrop_filter_agrees_on_both_backends() {
 /// M51 (R9-F9): the blur scratch is paid for only by a frame with glass.
 ///
 /// Two full-surface textures, created by `build` and again by every
-/// `resize` whether or not a `Cmd::Glass` is ever drawn. The image atlas
+/// `resize` whether or not a `Cmd::Glass` is ever drawn. (Two of the
+/// capture's size since M102/T102.7.) The image atlas
 /// beside them has been made on first use since T15.12 and says so as a
 /// principle; this holds the scratch to the same one. Each check prints
 /// the scratch bytes beside what it expects.
@@ -260,13 +261,47 @@ fn the_blur_scratch_is_made_on_the_first_glass_command() {
     eprintln!("no glass, after a resize: scratch {resized} B (want 0)");
     g.render_scene(Scene::whole(&frame(255), W + 40, H + 20));
     let first = g.scratch_bytes();
-    let want = 2 * (W as u64 + 40) * (H as u64 + 20) * 4;
+    // Two of the capture's size since M102/T102.7, not two surfaces.
+    let c = g.last_blur_passes()[0].0;
+    let want = 2 * ((c[2] - c[0]) as u64) * ((c[3] - c[1]) as u64) * 4;
     eprintln!("one glass panel: scratch {first} B (want {want})");
     g.render_scene(Scene::whole(&frame(255), W + 40, H + 20));
     let again = g.scratch_bytes();
     eprintln!("a second glass frame: scratch {again} B (want {want}, unchanged)");
     assert_eq!((built, resized), (0, 0), "a frame with no glass paid for the blur scratch");
-    assert_eq!((first, again), (want, want), "the scratch is not two surface-sized targets");
+    assert_eq!((first, again), (want, want), "the scratch is not two capture-sized targets");
+}
+
+/// **The blur scratch is the capture's size, not the target's** —
+/// M102/T102.7 (R-g-gpu-8). One 240×60 frosted panel on a 4K target held
+/// two whole targets of scratch, 66,355,200 B (`docs/results-gpu.md`),
+/// where the blur reads only the panel's capture. The scratch is sized to
+/// the largest capture drawn and the blur passes write it at an offset.
+/// Bound: under four captures (two scratch targets, and room for the
+/// largest-capture rule to keep one it grew to).
+#[test]
+fn the_blur_scratch_is_the_capture_s_size_at_4k() {
+    let Some(mut g) = gpu() else { return };
+    let (w, h) = (3840, 2160);
+    let mut l = DisplayList::new();
+    l.rect([0.0, 0.0, w as f32, h as f32], Color(0x20, 0x60, 0xc0, 0xff));
+    l.rect([1900.0, 0.0, w as f32, h as f32], Color(0xf0, 0xe0, 0x40, 0xff));
+    l.glass([1800.0, 1000.0, 2040.0, 1060.0], 12.0, Material::FROSTED);
+    g.clear(PAGE);
+    g.render_scene(Scene::whole(&l, w, h));
+    let passes = g.last_blur_passes();
+    assert!(!passes.is_empty(), "setup: the frame drew no blur pass");
+    let c = passes[0].0;
+    let capture = ((c[2] - c[0]) as u64) * ((c[3] - c[1]) as u64) * 4;
+    let scratch = g.scratch_bytes();
+    println!(
+        "a 240x60 frosted panel at {w}x{h}: capture {}x{} = {capture} B, scratch {scratch} B (bound {} B, 4 captures)",
+        c[2] - c[0],
+        c[3] - c[1],
+        4 * capture
+    );
+    assert!(capture > 0 && capture < 240 * 60 * 4 * 64, "setup: the capture is not the panel's ({capture} B)");
+    assert!(scratch < 4 * capture, "the blur scratch is {scratch} B for a {capture} B capture");
 }
 
 /// The panel over a hard black/white edge, on both backends: `(canvas,

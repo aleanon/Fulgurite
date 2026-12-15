@@ -227,7 +227,7 @@ debug". Closes R4-F2.
 | T102.4 M64's reload gaps | M102a | done 2026-12-15 (container classes: Q7, not built) |
 | T102.5 R-g-robust-5 | M102a | done 2026-12-15 (handle round trip; shown in one image by a side-tagged allocator, not two) |
 | T102.6 R-g-close-23 | M102a | done 2026-12-15 (shown in one image: the dead entry's state a swapped-out image keeps) |
-| T102.7 R-g-gpu-8, the glass scratch | M102b | open |
+| T102.7 R-g-gpu-8, the glass scratch | M102b | done 2026-12-15 (358,400 B for the 4K panel; K102.2 +0.65%) |
 | T102.8 R-g-close-25, gesture steps | M102b | measured 2026-12-15: K102.3 fired; every firmware +0 B (none runs on the driver), the driver twin −976 B; not shipped (`docs/results-embedded.md`) |
 | T102.9 the shadow seam | M102b | open (Q2 (a)) |
 | T102.10 `ui_check.py`'s p50 line | M102c | done 2026-12-15 (information only) |

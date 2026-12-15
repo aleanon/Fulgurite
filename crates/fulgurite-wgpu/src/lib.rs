@@ -334,7 +334,9 @@ struct Grad {
 #[derive(Clone, Copy, bytemuck::Pod, bytemuck::Zeroable)]
 struct Globals {
     viewport: [f32; 2],
-    _pad: [f32; 2],
+    /// The blur scratch's size, `shader.wgsl`'s `globals.scratch`
+    /// (M102/T102.7).
+    scratch: [f32; 2],
 }
 
 /// Straight (non-premultiplied) source over, and an alpha channel that
@@ -454,8 +456,11 @@ pub struct Gpu {
     /// command splits the frame: the target is blurred into these and
     /// read back out.
     ///
-    /// **Made on the first frame with a `Cmd::Glass` in it** (M51/T51.5,
-    /// R9-F9), and resized only once it exists — the image atlas's rule,
+    /// **The largest capture's size, not the target's** (M102/T102.7,
+    /// R-g-gpu-8): one 240×60 panel on a 4K target held two whole targets,
+    /// 66,355,200 B (`docs/results-gpu.md`); the blur passes write it at
+    /// the capture's offset. **Made on the first frame with a `Cmd::Glass`
+    /// in it** (M51/T51.5, R9-F9), and dropped by a resize — the image atlas's rule,
     /// for the same reason: an application with no glass pays nothing
     /// for the capability. Until M51 `build` and every `resize` made two
     /// surface-sized targets whether or not a backdrop filter was ever
@@ -2008,7 +2013,8 @@ impl Gpu {
 
     /// Bytes held by the backdrop filter's two scratch targets —
     /// M51/T51.0's probe (R9-F9). Arithmetic on their descriptors, four
-    /// bytes a texel, not a driver query.
+    /// bytes a texel, not a driver query. Two of the largest capture drawn
+    /// since the last resize, not two targets (M102/T102.7, R-g-gpu-8).
     #[doc(hidden)]
     pub fn scratch_bytes(&self) -> u64 {
         self.scratch
@@ -2016,6 +2022,11 @@ impl Gpu {
             .flat_map(|(t, _)| t.iter())
             .map(|t| t.width() as u64 * t.height() as u64 * 4)
             .sum()
+    }
+
+    /// The scratch targets' size, if they exist.
+    fn scratch_size(&self) -> Option<(u32, u32)> {
+        self.scratch.as_ref().map(|(t, _)| (t[0].width(), t[0].height()))
     }
 
     /// Draw text through a painter of `fonts`
@@ -2172,14 +2183,12 @@ impl Gpu {
         self.target_view = v;
         self.blit_bind =
             make_blit_bind(&self.device, &self.blit_layout, &self.target_view, &self.sampler);
-        // The scratch targets are the target's size, and group 1 names
-        // all three views — a resize that rebuilt one and not the others
-        // would blur last frame's dimensions into this one's. **Only if
-        // they exist**: a window with no glass resizes no scratch
-        // (M51/T51.5), but group 1 still names the new target.
-        if self.scratch.is_some() {
-            self.scratch = Some(make_scratch(&self.device, width, height));
-        }
+        // Group 1 names the target and both scratch views, so it is made
+        // again. **The scratch is dropped** (M102/T102.7): it is the
+        // largest capture's size, a capture is clamped to the target, and
+        // the next frame with glass makes one for the captures it draws. A
+        // window with no glass never had one (M51/T51.5).
+        self.scratch = None;
         self.rebuild_src_binds();
         if let Some(s) = &self.surface {
             self.config.width = width;
@@ -2753,7 +2762,10 @@ impl Gpu {
                             out.push(Quad {
                                 rect: src,
                                 clip: src,
-                                color: [0.0; 4],
+                                // Pass 0 reads the target; the rest read
+                                // the scratch (`shader.wgsl`'s `tap`,
+                                // M102/T102.7).
+                                color: [(i > 0) as u32 as f32, 0.0, 0.0, 0.0],
                                 params: [
                                     dir[0],
                                     dir[1],
@@ -2774,7 +2786,7 @@ impl Gpu {
                             out.push(Quad {
                                 rect: src,
                                 clip: src,
-                                color: [0.0; 4],
+                                color: [(i > 0) as u32 as f32, 0.0, 0.0, 0.0],
                                 params: [
                                     if i % 2 == 0 { 1.0 } else { 0.0 },
                                     if i % 2 == 0 { 0.0 } else { 1.0 },
@@ -3395,11 +3407,29 @@ impl Gpu {
         if quads.is_empty() && !shading {
             return;
         }
-        let glassy = splits.iter().any(|s| matches!(s, Split::Glass { .. }));
-        if glassy && self.scratch.is_none() {
-            // The first backdrop filter this renderer has drawn.
-            self.scratch = Some(make_scratch(&self.device, self.size.0, self.size.1));
-            self.rebuild_src_binds();
+        // **The scratch is the largest capture's size** (M102/T102.7,
+        // R-g-gpu-8): the blur passes write it at the capture's offset
+        // (`shader.wgsl`), so it needs the capture's extent, not the
+        // target's. It grows to the largest capture drawn and is made
+        // again only when a capture outgrows it; a resize drops it.
+        let need = splits
+            .iter()
+            .filter_map(|s| match s {
+                Split::Glass { blur, .. } => quads.get(blur[0] as usize).map(|q| q.uv),
+                #[cfg(feature = "shader")]
+                _ => None,
+            })
+            .fold(None, |a: Option<(u32, u32)>, c| {
+                let (w, h) = ((c[2] - c[0]) as u32, (c[3] - c[1]) as u32);
+                Some(a.map_or((w, h), |(aw, ah)| (aw.max(w), ah.max(h))))
+            });
+        if let Some((w, h)) = need {
+            let have = self.scratch_size();
+            if have.is_none_or(|(hw, hh)| hw < w || hh < h) {
+                let (w, h) = have.map_or((w, h), |(hw, hh)| (hw.max(w), hh.max(h)));
+                self.scratch = Some(make_scratch(&self.device, w, h));
+                self.rebuild_src_binds();
+            }
         }
         if quads.len() > self.quad_cap {
             self.quad_cap = quads.len().next_power_of_two();
@@ -3435,7 +3465,7 @@ impl Gpu {
             0,
             bytemuck::bytes_of(&Globals {
                 viewport: [self.size.0 as f32, self.size.1 as f32],
-                _pad: [0.0; 2],
+                scratch: self.scratch_size().map_or([1.0; 2], |(w, h)| [w as f32, h as f32]),
             }),
         );
         if !quads.is_empty() {

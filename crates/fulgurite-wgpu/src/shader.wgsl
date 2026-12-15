@@ -16,7 +16,10 @@
 
 struct Globals {
     viewport: vec2<f32>,
-    _pad: vec2<f32>,
+    // The blur scratch's size (M102/T102.7, R-g-gpu-8): it is the largest
+    // capture's, not the target's, and a blur pass writes and reads it with
+    // the capture's top-left corner at its origin.
+    scratch: vec2<f32>,
 };
 
 // Four colour stops, out of line: they are 96 bytes and almost no frame
@@ -166,6 +169,13 @@ fn vs(@builtin(vertex_index) vi: u32, inst: Instance) -> VsOut {
     var out: VsOut;
     // Pixels to clip space: y down to y up.
     out.pos = vec4(p / globals.viewport * vec2(2.0, -2.0) + vec2(-1.0, 1.0), 0.0, 1.0);
+    // **A blur pass writes the scratch, at the capture's offset**
+    // (M102/T102.7): the scratch is the capture's size, its corner at the
+    // capture's (`uv.xy`, whole pixels). `fs` adds the corner back, so
+    // every test below is in the target's pixels.
+    if (inst.kind == KIND_BLUR) {
+        out.pos = vec4((p - inst.uv.xy) / globals.scratch * vec2(2.0, -2.0) + vec2(-1.0, 1.0), 0.0, 1.0);
+    }
     out.rect = inst.rect;
     out.clip = inst.clip;
     out.color = inst.color;
@@ -182,7 +192,7 @@ fn vs(@builtin(vertex_index) vi: u32, inst: Instance) -> VsOut {
         for (var gy = 0u; gy < 6u; gy = gy + 1u) {
             for (var gx = 0u; gx < 6u; gx = gx + 1u) {
                 let f = (vec2(f32(gx), f32(gy)) + vec2(0.5)) / 6.0;
-                acc = acc + tap(mix(inst.color.xy, inst.color.zw, f), inst.uv);
+                acc = acc + tap(mix(inst.color.xy, inst.color.zw, f), inst.uv, true);
             }
         }
         out.mean = acc / 36.0;
@@ -256,14 +266,17 @@ fn saturate_c(c: vec3<f32>, s: f32) -> vec3<f32> {
 
 /// One backdrop tap, clamped to the captured rect the way the CPU's
 /// sampler clamps to its capture — clamp-to-edge is the same rule the
-/// box passes use at their own boundary.
-fn tap(p: vec2<f32>, src: vec4<f32>) -> vec3<f32> {
+/// box passes use at their own boundary. `p` is in the target's pixels;
+/// `from_scratch` reads the blur scratch, whose origin is the capture's
+/// corner (M102/T102.7), and otherwise the target.
+fn tap(p: vec2<f32>, src: vec4<f32>, from_scratch: bool) -> vec3<f32> {
     let q = clamp(p, src.xy + vec2(0.5), src.zw - vec2(0.5));
-    return textureSampleLevel(src_tex, src_samp, q / globals.viewport, 0.0).rgb;
+    let at = select(q / globals.viewport, (q - src.xy) / globals.scratch, from_scratch);
+    return textureSampleLevel(src_tex, src_samp, at, 0.0).rgb;
 }
 
 fn tap_ch(p: vec2<f32>, src: vec4<f32>, ch: u32) -> f32 {
-    return tap(p, src)[ch];
+    return tap(p, src, true)[ch];
 }
 
 /// `Stops::sample`, in the shader. Kept literal rather than clever so a
@@ -292,8 +305,12 @@ fn grad_sample(g: u32, t_in: f32) -> vec4<f32> {
 
 @fragment
 fn fs(in: VsOut) -> @location(0) vec4<f32> {
-    // The pixel centre, exact (see `pos` in VsOut).
-    let p = in.pos.xy;
+    // The pixel centre, exact (see `pos` in VsOut); a blur pass's is the
+    // scratch's, so its capture's corner is added back (M102/T102.7).
+    var p = in.pos.xy;
+    if (in.kind == KIND_BLUR) {
+        p = p + in.uv.xy;
+    }
 
     // The clip is a **hard** test, never antialiased. That is what makes
     // a partial redraw pixel-identical to a full one: a pixel on the
@@ -439,7 +456,9 @@ fn fs(in: VsOut) -> @location(0) vec4<f32> {
             for (var i = -l; i <= r; i = i + 1) {
                 let q = p + dir * f32(i);
                 if (q.x > in.uv.x && q.x < in.uv.z && q.y > in.uv.y && q.y < in.uv.w) {
-                    acc = acc + tap(q, in.uv);
+                    // `color.x` is 1 on every pass but the first, which
+                    // reads the target itself (M102/T102.7).
+                    acc = acc + tap(q, in.uv, in.color.x > 0.5);
                     n = n + 1.0;
                 }
             }
@@ -553,7 +572,7 @@ fn fs(in: VsOut) -> @location(0) vec4<f32> {
                 let edge = lo.x <= src.x + 0.5 || hi.x >= src.z - 0.5
                     || lo.y <= src.y + 0.5 || hi.y >= src.w - 0.5;
                 if (edge) {
-                    back = tap(at, src);
+                    back = tap(at, src, true);
                 } else {
                     back = vec3(
                         tap_ch(at - split, src, 0u),
@@ -562,7 +581,7 @@ fn fs(in: VsOut) -> @location(0) vec4<f32> {
                     );
                 }
             } else {
-                back = tap(at, src);
+                back = tap(at, src, true);
             }
             back = saturate_c(back, m.p1.w);
 

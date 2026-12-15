@@ -1033,6 +1033,20 @@ Read on lavapipe; it is arithmetic on the descriptors, so any adapter
 reads the same. A capture-sized scratch was not built (R-g-gpu-8, open):
 `docs/plan-goal-fixes-d06e7bec.md` T92.82 says what it needs.
 
+**Built by M102/T102.7, 2026-12-15.** The scratch is the largest
+capture's size, and the blur passes write and read it with the capture's
+corner at its origin (`shader.wgsl`'s `tap` and blur arm). The same panel
+reads **358,400 B**, two of its 320×140 capture (179,200 B), on the RTX
+4070 (`glass_parity.rs`, `the_blur_scratch_is_the_capture_s_size_at_4k`;
+bound four captures, 716,800 B). A resize drops the scratch.
+
+**K102.2 holds.** The `precision` arm of `examples/gpu_costs.rs` (GPU
+timestamps around a 1080p frame with one LIQUID panel), on the RTX 4070,
+one run at a time, 20 runs a side interleaved with the base build
+(`a370f400`): median 549.38 → 552.96 µs (+0.65%), p90 593.92 → 595.97 µs
+(+0.3%), against a bound of +5%. The runs spread 372–624 µs on both
+sides.
+
 ### The GPU-time arms on the reference GPU — M92/T92.82, 2026-11-27
 
 R-g-gpu-9, R-g-gpu-10 and R-g-gpu-13 were left `open` because each arm is
