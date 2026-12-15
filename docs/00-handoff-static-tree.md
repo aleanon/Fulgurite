@@ -1392,7 +1392,10 @@ A component boundary is simultaneously:
    This is the direct fix for the §4 compile-time cost. Without it, "extremely
    large" is unbuildable regardless of runtime performance.
 2. **Hot-reload unit** — one dylib, one `save`/boot/`restore` cycle,
-   sub-second because the rebuild is one crate.
+   bounded because the rebuild is one crate. *Not* sub-second, as this
+   said until M102/T102.16 measured a real application: the showcase's
+   edit-to-swap is 1.89 s in `[profile.hot]` and 6.33 s in `release`
+   (`docs/step4-hot-reload.md`, "On a real application").
 3. **Erasure boundary** — inside, `#[fuse]` monomorphizes freely; at the seam,
    kind dispatch. This is the overhead dial, and it is *local* rather than
    global, which is exactly what a feature flag cannot be (§8).

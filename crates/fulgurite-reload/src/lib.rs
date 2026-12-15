@@ -763,8 +763,26 @@ pub mod hot {
         /// (M94/T94.24, R-h-close-45).
         pub lib: String,
         pub features: String,
-        pub release: bool,
+        /// The cargo profile the library builds in, by its `--profile`
+        /// name: `dev`, `release`, or one of the workspace's own, such as
+        /// `hot` (M102/T102.16). It was a `release: bool` until the
+        /// showcase's latency step, which a release build missed by three
+        /// times (`docs/plan-reload-hardening.md` T49.12): a window built
+        /// in `[profile.hot]` must rebuild its library in it too, since
+        /// the ABI stamp refuses a library whose debug assertions differ.
+        pub profile: String,
         pub target_dir: PathBuf,
+    }
+
+    /// The directory under a target directory that cargo writes profile
+    /// `profile`'s artifacts to: `debug` for `dev` and `test`, `release`
+    /// for `release` and `bench`, and a custom profile's own name.
+    pub fn profile_dir(profile: &str) -> &str {
+        match profile {
+            "dev" | "test" => "debug",
+            "release" | "bench" => "release",
+            other => other,
+        }
     }
 
     /// `[package] name` and `[lib] name` from a manifest's text — the
@@ -848,19 +866,20 @@ pub mod hot {
         /// both kinds of string, escapes and comments; it is not a whole
         /// TOML parser, because the `toml` crate as a dependency of this
         /// crate moved its ABI stamp's lock hash (plan §6, R-h-close-45).
-        pub fn at(dir: &Path, features: &str, release: bool, target_dir: PathBuf) -> Result<Crate, String> {
+        pub fn at(dir: &Path, features: &str, profile: &str, target_dir: PathBuf) -> Result<Crate, String> {
             let manifest = dir.join("Cargo.toml");
             let text = std::fs::read_to_string(&manifest).map_err(|e| format!("{}: {e}", manifest.display()))?;
             let (name, lib) = manifest_names(&text).map_err(|e| format!("{}: {e}", manifest.display()))?;
             let name = name.ok_or_else(|| format!("{}: no [package] name", manifest.display()))?;
             let lib = lib.unwrap_or_else(|| name.replace('-', "_"));
-            Ok(Crate { manifest, name, lib, features: features.to_string(), release, target_dir })
+            Ok(Crate { manifest, name, lib, features: features.to_string(), profile: profile.to_string(), target_dir })
         }
 
-        /// Where cargo writes the library.
+        /// Where cargo writes the library: under [`profile_dir`] of the
+        /// crate's profile.
         pub fn output(&self) -> PathBuf {
             let lib = format!("{}{}{}", std::env::consts::DLL_PREFIX, self.lib, std::env::consts::DLL_SUFFIX);
-            self.target_dir.join(if self.release { "release" } else { "debug" }).join(lib)
+            self.target_dir.join(profile_dir(&self.profile)).join(lib)
         }
 
         /// Build it once, synchronously. The diagnostics are cargo's
@@ -872,10 +891,8 @@ pub mod hot {
                 .arg(&self.manifest)
                 .args(["-p", &self.name, "--lib", "--crate-type", "cdylib", "--message-format", "short"])
                 .arg("--target-dir")
-                .arg(&self.target_dir);
-            if self.release {
-                cmd.arg("--release");
-            }
+                .arg(&self.target_dir)
+                .args(["--profile", &self.profile]);
             if !self.features.is_empty() {
                 cmd.args(["--features", &self.features]);
             }

@@ -50,7 +50,12 @@ and prints the measured quantity beside its bound.*
 3. **The swap happens between frames, never inside one.**
 4. **Measured before it is called usable:** reload latency (save to
    first new frame) and memory per reload, because v1 unloads nothing
-   (§2.5).
+   (§2.5). *Latency on a real application, M102/T102.16:* the 2 s
+   criterion holds for a showcase-sized crate only when the window and
+   its library are built in `[profile.hot]` (1.89 s median, against
+   6.33 s in `release`), which a window now rebuilds in when it was built
+   in it (`docs/step4-hot-reload.md`, "On a real application";
+   `just hot-latency`).
 
 ## 1. Where this framework differs from iced, and why that decides the architecture
 

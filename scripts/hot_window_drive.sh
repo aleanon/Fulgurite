@@ -108,11 +108,12 @@ TOML
 # from them (rust-version since M92/T92.97, and the shared versions), and
 # the retyped table lacked rust-version, so neither member loaded
 # (`just ci 43b19152`, hot-window-drive).
-workspace_tables() { # MANIFEST -- append the root's two inherited tables
-    python3 - Cargo.toml >> "$1" <<'PY'
+workspace_tables() { # MANIFEST [TABLE...] -- append the root's two inherited tables, and any named
+    local out=$1; shift
+    python3 - Cargo.toml "$@" >> "$out" <<'PY'
 import re, sys
 s = open(sys.argv[1]).read()
-for name in ("workspace.package", "workspace.dependencies"):
+for name in ("workspace.package", "workspace.dependencies", *sys.argv[2:]):
     m = re.search(r"^\[" + re.escape(name) + r"\]\n(.*?)(?=^\[)", s, re.M | re.S)
     if not m:
         sys.exit("hot_window_drive: no [%s] in the root manifest" % name)
@@ -244,13 +245,14 @@ fi
 # latency step on a real application. examples/showcase, from the snapshot,
 # in a workspace of its own (its dependencies are not the fixture's, and a
 # lock pruned by the other legs would send cargo to the registry), built in
-# the release profile the window's library follows (`hot::crate_at`). The
-# drive edits one visible string eight times and fails when the median
-# edit->swap exceeds 2.0 s. **Not a default leg**: a wall-clock bound, which
-# `just ci` may not hold (AGENT.md, 2026-11-21); `just hot-latency` runs it
-# alone. `HOT_WINDOW_LATENCY_ENV="K=V ..."` reaches the window, and so the cargo its
-# builder runs: T49.12's injection is
-# `CARGO_PROFILE_RELEASE_LTO=fat CARGO_PROFILE_RELEASE_CODEGEN_UNITS=1`.
+# the root's `[profile.hot]` (`HOT_WINDOW_LATENCY_PROFILE`, default `hot`;
+# `release` was §5's first branch), which the window's library follows
+# (`hot::profile_of`). The drive edits one visible string eight times and
+# fails when the median edit->swap exceeds 2.0 s. **Not a default leg**: a
+# wall-clock bound, which `just ci` may not hold (AGENT.md, 2026-11-21);
+# `just hot-latency` runs it alone. `HOT_WINDOW_LATENCY_ENV="K=V ..."`
+# reaches the window, and so the cargo its builder runs: T49.12's injection
+# is `CARGO_PROFILE_HOT_LTO=fat CARGO_PROFILE_HOT_CODEGEN_UNITS=1`.
 if [[ " $LEGS " == *" showcase "* ]]; then
     SWS="$ROOT/target/hot-live/showcase-ws"
     mkdir -p "$SWS"
@@ -258,17 +260,19 @@ if [[ " $LEGS " == *" showcase "* ]]; then
     cp -r "$SNAP/showcase" "$SWS/showcase"
     sed -i "s|\.\./\.\./crates|$SNAP/crates|g" "$SWS/showcase/Cargo.toml"
     printf '[workspace]\nresolver = "2"\nmembers = ["showcase"]\n' > "$SWS/Cargo.toml"
-    workspace_tables "$SWS/Cargo.toml"
+    workspace_tables "$SWS/Cargo.toml" profile.hot
     cp Cargo.lock "$SWS/Cargo.lock"
     SFEATURES="hot agent"
-    echo "== building the showcase's copy with hot, and the library it will first swap to =="
-    (cd "$SWS" && cargo build --release -q -p showcase --features "$SFEATURES")
-    (cd "$SWS" && cargo rustc --release -q -p showcase --lib --crate-type cdylib --features "$SFEATURES" \
+    SPROFILE="${HOT_WINDOW_LATENCY_PROFILE:-hot}"
+    case "$SPROFILE" in dev) SDIR=debug ;; release) SDIR=release ;; *) SDIR="$SPROFILE" ;; esac
+    echo "== building the showcase's copy with hot in profile $SPROFILE, and the library it will first swap to =="
+    (cd "$SWS" && cargo build --profile "$SPROFILE" -q -p showcase --features "$SFEATURES")
+    (cd "$SWS" && cargo rustc --profile "$SPROFILE" -q -p showcase --lib --crate-type cdylib --features "$SFEATURES" \
         --target-dir "$SWS/target/reload")
     EXTRA=()
     for kv in ${HOT_WINDOW_LATENCY_ENV:-}; do EXTRA+=(--env "$kv"); done
-    $LAUNCH --leg showcase --exe "$SWS/target/release/showcase" --env "FULGURITE_HOT_FEATURES=$SFEATURES" "${EXTRA[@]}" \
+    $LAUNCH --leg showcase --exe "$SWS/target/$SDIR/showcase" --env "FULGURITE_HOT_FEATURES=$SFEATURES" "${EXTRA[@]}" \
         --expect-strategy Boundaries --expect-features reload \
         -- python3 scripts/hot_window_drive.py {port} --latency "$SWS/showcase/src/lib.rs" \
-        "$SWS/target/reload/release/libshowcase.so" release
+        "$SWS/target/reload/$SDIR/libshowcase.so" "$SPROFILE"
 fi

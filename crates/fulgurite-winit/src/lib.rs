@@ -4068,16 +4068,42 @@ pub mod hot {
     }
 
     /// The crate to rebuild: features from `FULGURITE_HOT_FEATURES` (default
-    /// `hot`), the profile this binary was built with, and a target
-    /// directory of its own beside the binary's (`target/reload`), so a
-    /// library build never invalidates the running binary's artifacts.
+    /// `hot`), the profile this binary was built with ([`profile_of`]),
+    /// and a target directory of its own beside the binary's
+    /// (`target/reload`), so a library build never invalidates the running
+    /// binary's artifacts.
     pub fn crate_at(dir: &Path) -> Result<Crate, String> {
         let features = std::env::var("FULGURITE_HOT_FEATURES").unwrap_or_else(|_| "hot".into());
-        let target = std::env::current_exe()
-            .ok()
+        let exe = std::env::current_exe().ok();
+        let target = exe
+            .as_deref()
             .and_then(|e| e.parent().and_then(Path::parent).map(|t| t.join("reload")))
             .unwrap_or_else(|| dir.join("target").join("reload"));
-        Crate::at(dir, &features, !cfg!(debug_assertions), target)
+        let profile = profile_of(exe.as_deref(), cfg!(debug_assertions));
+        Crate::at(dir, &features, &profile, target)
+    }
+
+    /// **The cargo profile a binary at `exe` was built in** — M102/T102.16
+    /// (`docs/plan-reload-hardening.md` T49.12): the directory cargo wrote
+    /// it to, `debug` for `dev` and `release` for `release`, and a custom
+    /// profile's own name when that directory sits in a cargo target
+    /// directory (its parent holds `CACHEDIR.TAG`) — so a window built
+    /// `--profile hot` rebuilds its library in `[profile.hot]`. Anywhere
+    /// else (a binary copied out of `target/`), `dev` or `release` by
+    /// `debug_assertions`, which is what this answered for every binary
+    /// before T102.16, and a custom profile's window rebuilt its library
+    /// in plain `release`.
+    pub fn profile_of(exe: Option<&Path>, debug_assertions: bool) -> String {
+        let fallback = if debug_assertions { "dev" } else { "release" };
+        let Some(dir) = exe.and_then(Path::parent) else { return fallback.into() };
+        // `cargo build --example` writes to `<profile>/examples/`.
+        let dir = if dir.file_name().is_some_and(|n| n == "examples") { dir.parent().unwrap_or(dir) } else { dir };
+        match dir.file_name().and_then(|n| n.to_str()) {
+            Some("debug") => "dev".into(),
+            Some("release") => "release".into(),
+            Some(name) if dir.parent().is_some_and(|t| t.join("CACHEDIR.TAG").is_file()) => name.into(),
+            _ => fallback.into(),
+        }
     }
 
     /// Start the builder thread. Each message on the returned sender asks
@@ -5690,6 +5716,46 @@ mod hot_tests {
 
     fn taken(log: &Arc<Mutex<Vec<String>>>) -> Vec<String> {
         std::mem::take(&mut *log.lock().unwrap())
+    }
+
+    /// **A window rebuilds its library in the profile it was built in**
+    /// (M102/T102.16, `hot::profile_of`): `debug` is `dev`, `release` is
+    /// `release`, `examples/` is its profile's, a custom profile's
+    /// directory in a cargo target directory is that profile, and a binary
+    /// outside one falls back on its debug assertions. The crate `crate_at`
+    /// would build for `hot` writes to `<target>/hot/`.
+    #[test]
+    fn a_window_rebuilds_its_library_in_the_profile_it_was_built_in() {
+        let root = std::env::temp_dir().join(format!("fulgurite-profile-of-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        let target = root.join("target");
+        for d in ["debug", "release/examples", "hot"] {
+            std::fs::create_dir_all(target.join(d)).unwrap();
+        }
+        std::fs::write(target.join("CACHEDIR.TAG"), "Signature: 8a477f597d28d172789f06886806bc55\n").unwrap();
+        std::fs::create_dir_all(root.join("elsewhere")).unwrap();
+        let cases: [(&str, bool, &str); 6] = [
+            ("target/debug/app", true, "dev"),
+            ("target/release/app", false, "release"),
+            ("target/release/examples/app", false, "release"),
+            ("target/hot/app", false, "hot"),
+            // Not a target directory: the debug assertions decide.
+            ("elsewhere/app", false, "release"),
+            ("elsewhere/app", true, "dev"),
+        ];
+        let mut wrong = Vec::new();
+        for (exe, da, want) in cases {
+            let got = hot::profile_of(Some(root.join(exe).as_path()), da);
+            println!("profile_of({exe}, debug_assertions {da}) = {got} (want {want})");
+            wrong.extend((got != want).then(|| format!("{exe}: {got}, not {want}")));
+        }
+        std::fs::create_dir_all(root.join("app")).unwrap();
+        std::fs::write(root.join("app/Cargo.toml"), "[package]\nname = \"app\"\n").unwrap();
+        let k = fulgurite_reload::hot::Crate::at(&root.join("app"), "", "hot", target.join("reload")).unwrap();
+        println!("the `hot` crate's library: {}", k.output().display());
+        let _ = std::fs::remove_dir_all(&root);
+        assert!(wrong.is_empty(), "profiles read wrong: {wrong:?}");
+        assert!(k.output().starts_with(target.join("reload").join("hot")), "the library is not under reload/hot: {}", k.output().display());
     }
 
     /// **A swapped-in session is told what an opened one is**: the same

@@ -1510,6 +1510,8 @@ hot-window-drive:
 # on a real application -- a hot window of examples/showcase's copy, eight
 # edits of one visible string, each edit->swap printed with the profile, the
 # library's size and the load average; fails when the median exceeds 2.0 s.
+# Built in the root's `[profile.hot]` (HOT_WINDOW_LATENCY_PROFILE=release
+# measures plain release; docs/step4-hot-reload.md, "On a real application").
 # A measurement recipe, not a gate: a wall-clock bound, so `just ci` does
 # not run it. Needs a display.
 hot-latency:

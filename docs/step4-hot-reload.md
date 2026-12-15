@@ -147,6 +147,12 @@ Reload latency budget: the swap itself is milliseconds; the wall-clock
 cost is the leaf-crate rebuild, which Step 1 measured at ~90–250 ms —
 comfortably inside the 2 s criterion end to end.
 
+> **Corrected 2026-12-15 (M102/T102.16, R4-F2).** That was a synthetic
+> crate's rebuild, and the window's own figure below is a 64-line
+> fixture's. On a real application, `examples/showcase` (about 7,000
+> lines in one crate), plain `release` misses 2 s by three times and
+> `[profile.hot]` meets it: "On a real application" below.
+
 ## Honesty list
 
 1. **An ABI stamp, and what it misses** (M37/T37.0, M49/T49.1). The
@@ -411,6 +417,45 @@ reload: the libraries are never unloaded (§2.5), and each new session
 loads the system face for its own text measurement. Neither has been
 measured apart from the other, and splitting the figure is the first
 step if it ever matters.
+
+### On a real application (M102/T102.16)
+
+`just hot-latency` (`scripts/hot_window_drive.sh`'s `showcase` leg) is
+T49.0's latency step on `examples/showcase`, whose library exports
+`hot_program` (`docs/plan-reload-hardening.md` T49.12). A copy of the
+crate runs as a hot window built `--features "hot agent"`; the drive
+edits one visible string (`// EDIT latency`, the sidebar's subtitle)
+eight times and times each edit from the file write to `app.reloads`
+counting the swap, polled every 50 ms, and asserts the subtitle then
+reads the new build's text. Both rows were taken on 2026-12-15 on a
+machine other sessions were loading, with the load average printed
+beside every reload; a quiet re-measurement may read lower.
+
+| profile | median edit→swap (bound 2.0 s) | range over 8 | library | load average (1 min) |
+|---|---|---|---|---|
+| `release` (cargo's: 16 codegen units, not incremental) | **6.33 s** — fails | 6.05–7.11 s | 6,523,200 B | 5.3–7.8 |
+| `hot` (`[profile.hot]`: release, 256 codegen units, incremental) | **1.89 s** — passes | 1.67–4.55 s | 6,610,368 B | 15.0–17.4 |
+
+**§5's kill rule took its second branch**
+(`docs/plan-reload-hardening.md` §5): `release` was over 2.0 s, so
+`[profile.hot]` was added to the workspace manifest and measured, and it
+was under. A window built `--profile hot` rebuilds its library in `hot`
+(`hot::profile_of` in the window crate reads the profile from the
+directory cargo wrote the binary to), so the two agree on debug
+assertions, which the ABI stamp requires. A window built in plain
+`release` still rebuilds in `release`, at the first row's cost. The
+first reload in `hot` is the slowest (4.55 s): it is the first
+incremental session of the library's own target directory.
+
+The library is 1.3% larger in `hot`, a profile no release ships.
+
+**The step's injection** (T49.12): the same leg with the library built
+in one codegen unit and fat LTO (`HOT_WINDOW_LATENCY_ENV=
+"CARGO_PROFILE_HOT_LTO=fat CARGO_PROFILE_HOT_CODEGEN_UNITS=1"`) must fail
+by name, and did: median **72.83 s** (64.01–81.08 s, library 4,245,520 B),
+"edit->swap median 72.83 s exceeds 2.0 s (profile hot)". That run's load
+average was 59–77, so the figure is the step firing, not a measurement of
+LTO; every one of its eight reloads landed.
 
 ## How a descriptor crosses (M28/T28.7)
 

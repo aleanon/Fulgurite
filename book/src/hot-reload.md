@@ -180,6 +180,19 @@ window which features to build the library with; the default is `hot`):
 {{#include ../../fixtures/hot-window/Cargo.toml:features}}
 ```
 
+**Build the window in `[profile.hot]`.** The window rebuilds its library
+in the profile it was itself built in, and cargo's `release` recompiles
+the whole crate on every save: on the showcase, about 7,000 lines, that
+is 6.33 s from save to swap, and 1.89 s in this profile, which is release
+code split into many codegen units and compiled incrementally
+(`docs/step4-hot-reload.md`, "On a real application"). Cargo reads
+profiles only from the top-level workspace, so copy it into your own
+`Cargo.toml` and run `cargo run --profile hot --features hot`:
+
+```toml
+{{#include ../../Cargo.toml:hot_profile}}
+```
+
 `hot` is the only thing that turns the reload surface on. Without it,
 `#[derive(Reloadable)]` expands to nothing and the `#[reload(..)]`
 attributes are inert, so a release build carries none of it — no serde_json,
@@ -190,7 +203,7 @@ build starts, so there is no wait. After that, every save follows the
 same path:
 
 1. The window runs `cargo rustc --lib --crate-type cdylib` into
-   `target/reload`, with "Reloading…" in the title.
+   `target/reload`, in its own profile, with "Reloading…" in the title.
 2. It opens the library only if its ABI stamp matches: the same
    compiler, features and layouts. The window **borrows** the library's
    display list rather than copying it, and a stamp is what makes that

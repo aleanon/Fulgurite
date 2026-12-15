@@ -897,6 +897,21 @@ because the rebuild is one crate"); `docs/plan-window-reload.md` rule 4.
 **Effort:** M. **Depends on:** T49.5 and T49.8 (showcase's tree must
 derive `Reloadable`); T49.4 (showcase's boot takes arguments).
 
+> **Built 2026-12-15, as M102/T102.16** (`docs/plan-cleanup-m102.md`).
+> The showcase's application moved into its library (`lib.rs`, with
+> `main.rs` one call), `Show` derives `Reloadable` with both fields
+> `fresh` (a swap re-boots on the entry the window opened on; keeping the
+> tree would need the derive on every demo), and `hot_program` is the
+> zero-argument wrapper, reading the entry from the window's own argv.
+> The latency step is `just hot-latency`, a measurement recipe and not a
+> `just ci` leg, because its bound is wall-clock time. §5's kill rule
+> took its **second branch**: `release` 6.33 s, `[profile.hot]` 1.89 s
+> (`docs/step4-hot-reload.md`, "On a real application"). What the rule
+> did not foresee: `Crate` could name only `dev` or `release`
+> (`release: bool`), so a window built in a custom profile would have
+> rebuilt its library in plain `release`. It takes a profile name now,
+> and the window reads its own from the directory cargo wrote it to.
+
 ### T49.13 — the prose that follows
 
 **Closes:** R5-F9.
@@ -971,7 +986,7 @@ Risks, and what would reveal each:
 
 | ID | sev now | status | task |
 |---|---|---|---|
-| R4-F2 | S2 | PARTIAL | T49.12 |
+| R4-F2 | S2 | PARTIAL → fixed 2026-12-15 (M102/T102.16: §5's second branch, `[profile.hot]`; `docs/step4-hot-reload.md`, "On a real application") | T49.12 |
 | R4-F3 | S2 | OPEN → fixed 2026-09-27 | T49.10 |
 | R4-F5 | S3 | PARTIAL | T49.1 |
 | R4-F6 | S4 | PARTIAL | T49.2 |

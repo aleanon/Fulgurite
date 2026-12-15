@@ -277,5 +277,5 @@ debug". Closes R4-F2.
 | T102.14 R-g-close-19 | M102c | done 2026-12-15 (a same-content second window: +1.3 MB software, +5.4 MB GPU) |
 | T102.15 the intermittent three | M102c | in progress: -75 0/40, -58 reproduced (T102.18), -71 re-running |
 | T102.18 R-g-close-58, a veil's bleed | M102c | done 2026-12-15 (`Veil::clips_children`) |
-| T102.16 T49.12 | M102d | open (Q1 (a)) |
+| T102.16 T49.12 | M102d | done 2026-12-15 (§5's second branch: `release` 6.33 s, `[profile.hot]` 1.89 s, both on a loaded machine; `docs/step4-hot-reload.md`) |
 | T102.17 a GPUI arm | M102e | built, at the matched point (`foreign/gpui/`); its figures wait for the next `just compare` |

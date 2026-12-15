@@ -174,6 +174,25 @@ panic = "abort"
 strip = true
 # ANCHOR_END: ship_profiles
 
+# M102/T102.16 (docs/plan-reload-hardening.md §5's kill rule, T49.12): **the
+# profile a hot window and its library build in.** Release code, but split
+# into many codegen units and compiled incrementally, so an edit to one
+# function recompiles a few units of one crate rather than the whole crate:
+# the showcase's edit-to-swap in plain `release` missed 2.0 s by three times
+# (`docs/step4-hot-reload.md`, "On a real application"). A window built
+# `--profile hot` rebuilds its library in `hot` too (`hot::profile_of` in
+# the window crate), so the two agree on debug assertions, which the ABI
+# stamp checks. Cargo reads profiles from the top-level workspace only, so
+# an application copies these lines into its own Cargo.toml, as the book
+# says (`book/src/component-boundary.md`).
+# ANCHOR: hot_profile
+[profile.hot]
+inherits = "release"
+codegen-units = 256
+incremental = true
+debug-assertions = false
+# ANCHOR_END: hot_profile
+
 # The software rasteriser and the glyph rasteriser run optimised even in
 # dev builds. Unoptimised, a frame of the tally was 190 ms (clearing the
 # canvas alone was 3.4 ms); at opt-level 3 it was still 2 ms, because

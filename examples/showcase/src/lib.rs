@@ -15,8 +15,10 @@
 //!
 //! **The application is this library; `main.rs` calls [`main`]** —
 //! M102/T102.16 (`docs/plan-reload-hardening.md` T49.12). Built with
-//! `--features hot`, the window rebuilds this crate's library on every
-//! save and swaps to [`hot_program`], which `export_program!` exports: a
+//! `--features hot` (and `--profile hot`, the workspace's, for a swap
+//! under 2 s: `docs/step4-hot-reload.md`, "On a real application"), the
+//! window rebuilds this crate's library on every save, in its own
+//! profile, and swaps to [`hot_program`], which `export_program!` exports: a
 //! zero-argument wrapper of the window's own [`window_program`], reading
 //! the entry from the same argv. The tests are the library's unit tests,
 //! and the binary has none (`test = false`). The rustdoc was written for

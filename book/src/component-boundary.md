@@ -16,8 +16,12 @@ whole interface. This is the direct fix for the compile-time cost that
 [What it costs](./costs.md) lists — and without it, a very large
 application is unbuildable regardless of how fast it runs.
 
-**The hot-reload unit.** One dylib, one save/boot/restore cycle, and it
-is fast because the rebuild is one crate rather than the world.
+**The hot-reload unit.** One dylib, one save/boot/restore cycle, and the
+rebuild is one crate rather than the world. That bounds it; it does not
+make it fast. A reload costs what one crate's rebuild costs, which grows
+with the crate: the showcase, about 7,000 lines in one crate, swaps 1.89 s
+after a save in [`[profile.hot]`](./hot-reload.md) and 6.33 s in plain
+`release` (`docs/step4-hot-reload.md`, "On a real application").
 
 **The erasure boundary.** Inside a component, `#[widget(fuse)]`
 monomorphizes freely — static calls, no `&dyn`. At the seam, dispatch is
@@ -40,8 +44,11 @@ other.*
 You choose a boundary once, and you get compile isolation, reload
 granularity, dispatch cost and observability naming from the same
 decision. Splitting a growing interface into components is therefore not
-a stylistic tidy-up — it is the operation that keeps compile times
-bounded and reload times sub-second as the tree grows.
+a stylistic tidy-up — it is the operation that keeps compile and reload
+times bounded as the tree grows, at what the largest crate's rebuild
+costs: under 2 s for a showcase-sized crate in `[profile.hot]`, and three
+times that in `release` (`docs/step4-hot-reload.md`, "On a real
+application").
 
 ## Retention lives at the same granularity
 

@@ -47,7 +47,7 @@ fn a_literal_string_and_a_trailing_comment_name_the_package() {
         ("escaped", "[package]\nname = \"app\\\"e\" # a quote, escaped\n", "app\"e"),
     ] {
         let d = package(tag, manifest);
-        let c = Crate::at(&d, "", false, d.join("target")).unwrap();
+        let c = Crate::at(&d, "", "dev", d.join("target")).unwrap();
         println!("{tag}: name {:?} (want {want:?})", c.name);
         wrong.extend((c.name != want).then(|| format!("{tag}: {:?}", c.name)));
     }
@@ -57,7 +57,7 @@ fn a_literal_string_and_a_trailing_comment_name_the_package() {
 #[test]
 fn a_manifest_that_is_not_toml_is_refused_by_name() {
     let d = package("broken", "[package\nname = \"x\"\n");
-    let e = Crate::at(&d, "", false, d.join("target")).unwrap_err();
+    let e = Crate::at(&d, "", "dev", d.join("target")).unwrap_err();
     println!("broken: {e}");
     assert!(e.contains("Cargo.toml"), "the refusal names the manifest: {e}");
 }
@@ -68,7 +68,7 @@ fn a_renamed_lib_is_the_file_cargo_writes() {
         "lib-renamed",
         "[package]\nname = \"appr\"\nversion = \"0.0.0\"\nedition = \"2021\"\n[workspace]\n[lib]\nname = \"appr_core\"\n",
     );
-    let c = Crate::at(&d, "", false, d.join("target")).unwrap();
+    let c = Crate::at(&d, "", "dev", d.join("target")).unwrap();
     let want = format!("{}appr_core{}", LIB.0, LIB.1);
     println!("lib-renamed: output {} (want {want})", file_name(&c.output()));
     assert_eq!(file_name(&c.output()), want, "the output was named after the package, not the [lib]");
@@ -81,6 +81,31 @@ fn a_renamed_lib_is_the_file_cargo_writes() {
     }
 }
 
+/// **A library builds in the crate's profile** (M102/T102.16,
+/// `docs/plan-reload-hardening.md` T49.12): a custom `[profile.hot]` is
+/// passed to cargo as `--profile hot` and its library looked for under
+/// `hot/`, where cargo writes it. A `release: bool` could name only `dev`
+/// or `release`, so a window built in `hot` would have rebuilt its library
+/// in `release`.
+#[test]
+fn a_custom_profile_builds_where_cargo_writes_it() {
+    let d = package(
+        "profile-hot",
+        "[package]\nname = \"apph2\"\nversion = \"0.0.0\"\nedition = \"2021\"\n[workspace]\n\
+         [profile.hot]\ninherits = \"release\"\ncodegen-units = 256\nincremental = true\n",
+    );
+    let c = Crate::at(&d, "", "hot", d.join("target")).unwrap();
+    println!("profile-hot: output {}", c.output().display());
+    assert_eq!(c.output().parent().unwrap().file_name().unwrap(), "hot", "the output is not under the profile's directory");
+    match c.build() {
+        Outcome::Built(p) => {
+            println!("profile-hot: Built({}) exists={}", p.display(), p.exists());
+            assert!(p.exists(), "Built names a file cargo did not write: {}", p.display());
+        }
+        Outcome::Failed { log, .. } => panic!("the crate did not build in `hot`: {log}"),
+    }
+}
+
 /// **`Built` names a file that exists** (R-h-close-45's sibling): a
 /// successful cargo run whose library is not where the crate says is a
 /// failure the error bar can explain, not a `Built` the swap then fails
@@ -88,7 +113,7 @@ fn a_renamed_lib_is_the_file_cargo_writes() {
 #[test]
 fn a_build_whose_library_is_missing_is_a_failure() {
     let d = package("missing", "[package]\nname = \"appm\"\nversion = \"0.0.0\"\nedition = \"2021\"\n[workspace]\n");
-    let mut c = Crate::at(&d, "", false, d.join("target")).unwrap();
+    let mut c = Crate::at(&d, "", "dev", d.join("target")).unwrap();
     c.lib = "not_the_lib".into();
     match c.build() {
         Outcome::Failed { log, output } => {
