@@ -667,6 +667,12 @@ impl<R: Retention, I: Invalidation, O: OverlaySink, Q: AsRef<[Event]> + AsMut<[E
         self.invalidation.mark_all();
     }
 
+    /// The touch that drives the pointer, while one is down: the id a
+    /// `Cancel` must carry to end it (M102/T102.19).
+    pub fn primary_touch(&self) -> Option<u32> {
+        self.primary_touch
+    }
+
     /// Forget the touch that drives the pointer and its long press. A
     /// host that swallowed the touch's lift calls this, or every later
     /// finger is a second one.

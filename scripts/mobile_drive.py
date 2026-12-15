@@ -251,14 +251,52 @@ def main() -> None:
     # ("Dropping untrusted touch event" in its log) before the window ever
     # sees it, so a tap the log says was dropped is sent again; one the
     # log does not name must count.
+    #
+    # **Waited for, not slept on** (M102/T102.19, R-g-close-71). This read
+    # the count once, 1.0 s after the tap, and failed if it had not moved:
+    # a wall-clock bound in a `just live` leg. Each attempt now waits until
+    # the count moves or the log names the drop, under a hang ceiling, and
+    # prints how long the answer took. On the emulator's Vulkan GPU 15 of
+    # 40 runs failed here, and waiting showed the tap lost, not late: it
+    # counts in 0.01 to 0.15 s or not in 60 s. On a loss the drive prints
+    # the window's frames, its diagnostics and Android's input dispatch,
+    # which is how the loss was placed below fulgurite (T102.19).
+    HANG_S = 60.0
     for attempt in range(1, 6):
         adb("logcat", "-c")
+        f0 = c.rpc("app.perf")["frame"]
         adb("shell", "input", "tap", str(px_x), str(px_y))
-        time.sleep(1.0)
-        if nodes(c)["value"].get("value") == "tapped 3 times":
+        t0 = time.time()
+        counted = dropped = False
+        while time.time() - t0 < HANG_S:
+            if nodes(c)["value"].get("value") == "tapped 3 times":
+                counted = True
+                break
+            if "Dropping untrusted touch event" in adb("logcat", "-d"):
+                dropped = True
+                break
+            time.sleep(0.1)
+        took = time.time() - t0
+        if counted:
+            print(f"mobile-drive: tap {attempt} after the round trip counted {took:.2f} s after it was sent "
+                  f"(ceiling {HANG_S:.0f} s, a hang bound, not judged)")
             break
-        if "Dropping untrusted touch event" not in adb("logcat", "-d"):
-            fail(f"a tap after the round trip reached the window and did not count (attempt {attempt})")
+        if not dropped:
+            # Where it died: a window still running frames got the tap and
+            # ignored it; one whose frame count stood still never ran the
+            # frame that would have dispatched it.
+            f1 = c.rpc("app.perf")["frame"]
+            touch = [l for l in adb("logcat", "-d").splitlines() if "fulgurite" in l.lower()][-8:]
+            print(f"mobile-drive: frame {f0} at the tap, {f1} after {took:.0f} s; the window's last log lines: {touch}")
+            diag = c.rpc("app.diagnostics")
+            print(f"mobile-drive: diagnostics after the lost tap: {json.dumps(diag)[:1500]}")
+            logs = c.rpc("app.logs")
+            print(f"mobile-drive: app.logs tail: {json.dumps(logs)[-1500:]}")
+            inp = adb("shell", "dumpsys", "input")
+            keep = [l for l in inp.splitlines() if any(k in l for k in ("RecentQueue", "MotionEvent", "focusedWindow", "FocusedWindow", "touchedWindows", "TouchStates", "Dropping", "deviceId", "mobile"))][:40]
+            print("mobile-drive: dumpsys input (filtered):\n  " + "\n  ".join(keep))
+            fail(f"a tap after the round trip reached the window and did not count in {took:.0f} s "
+                 f"(attempt {attempt}; the log names no dropped touch; frames {f0} -> {f1})")
         print(f"mobile-drive: tap {attempt} after the round trip dropped by the system during the transition; again")
     settle(c, "tapped 3 times", lambda: nodes(c)["value"].get("value"), "a tap after the round trip")
     perf = c.rpc("app.perf")

@@ -855,7 +855,9 @@ impl<A: App, R: Retention, I: Invalidation> Host<A, R, I> {
     /// M92/T92.54 (R-g-mob-9). Counted ([`Host::lifecycle_seen`]), then
     /// handed to the program's hook, now, with the state. Whether to draw
     /// again: the hook answered `Handled` or `Quit`, and everything is
-    /// marked, because a hook may write any state; `false` with no hook.
+    /// marked, because a hook may write any state; `false` with no hook,
+    /// unless a suspend cancelled a touch that was down (its cancel is
+    /// queued for the next frame).
     pub fn lifecycle(&mut self, l: program::Lifecycle) -> bool {
         let k = match l {
             program::Lifecycle::Suspended => 0,
@@ -863,9 +865,23 @@ impl<A: App, R: Retention, I: Invalidation> Host<A, R, I> {
             program::Lifecycle::LowMemory => 2,
         };
         self.lifecycle_seen[k] = self.lifecycle_seen[k].saturating_add(1);
-        let Some(hook) = self.on_lifecycle else { return false };
+        // **A touch does not outlive its surface** (M102/T102.19). A
+        // suspend takes the window away, and a lift that
+        // arrives around it reaches no window, so the touch stayed primary
+        // and every later tap was a second finger, dropped. The touch is
+        // cancelled through the ordinary path, so the press, the capture,
+        // the hover and the long press end as any cancelled touch's do.
+        // The panic screen's recovery forgets it for the same reason
+        // (M91/T91.37).
+        let cancelled = if let (program::Lifecycle::Suspended, Some(id)) = (l, self.driver.primary_touch()) {
+            self.post(Event::Touch { id, x: -1.0, y: -1.0, phase: fulgurite::event::TouchPhase::Cancel });
+            true
+        } else {
+            false
+        };
+        let Some(hook) = self.on_lifecycle else { return cancelled };
         match hook(self.app.state_mut(), l) {
-            program::KeyOutcome::Ignored => false,
+            program::KeyOutcome::Ignored => cancelled,
             program::KeyOutcome::Handled => {
                 self.invalidate_all();
                 true

@@ -174,8 +174,39 @@ under rule 2's budget.
   a task, T102.18. A second loaded red, run 20, was four legs exiting 101
   with empty logs in the same second the -71 budget's builds failed with
   no output: a machine event, not attributed, not this finding.
-- **R-g-close-71:** its first 40 failed in that same second at the APK
-  build with no log, so they proved nothing and the budget is run again.
+- **R-g-close-71: reproduced, 15 of 40** on the second budget (7 quiet,
+  8 loaded; 2 more reds were R-g-close-55's relaunch, 1 a first tap). Its
+  first 40 had failed in that same second at the APK build with no log,
+  so they proved nothing and were run again. It got a task, T102.19.
+
+**T102.19 — R-g-close-71, a tap lost after HOME on the emulator's Vulkan
+GPU. Placed below fulgurite; not fixed.** What was established:
+- **Lost, not late.** The drive's step slept a fixed 1.0 s and judged, a
+  wall-clock bound in a `just live` leg; it now waits under a 60 s hang
+  ceiling. A tap that counts does so in 0.01 to 0.15 s; a lost one does
+  not in 60 s (8 of 10 runs then).
+- **The window is alive** (47 → 512 frames in the 60 s), focused and
+  responsive, and Android dispatched both halves of the tap to it
+  (`dumpsys input`'s recent queue), with no drop logged and
+  `dropped_inputs` 0.
+- **The tap never arrives as a winit `Touch`.** Temporary counters in the
+  window (not committed): touches reaching `window_event` went 4 → 6 on
+  every passing run and **4 → 4** on the failing one; none fell to an
+  unknown window id and no `Begin` was refused.
+- So the loss is in winit 0.30.13's Android backend or `android-activity`
+  0.6.1's input queue, which is detached from the looper on every input
+  and reattached only when the app next reads input; the HOME round trip
+  swaps the queue. Not attributed further: that needs instrumenting a
+  vendored dependency. **For the owner:** report it upstream with this
+  reproduction, try winit's GameActivity backend, or record it as a known
+  limit of NativeActivity on this emulator.
+- **Found on the way, fixed** (its own defect, not this one's cause): a
+  lift that a suspend swallowed latched the primary touch, so every later
+  tap was a second finger. A suspend now cancels a latched touch through
+  the ordinary path (`Host::lifecycle`; `tests/touch_across_suspend.rs`,
+  1 click where 2 were due before, 2 after). The panic screen's recovery
+  already forgot the touch for this reason (M91/T91.37). On the emulator
+  it changed nothing: 11 of 20 still lost.
 
 **T102.18 — R-g-close-58, an open veil's bleed.** Not a layout fault and
 not a transition: a sheet's or a drawer's panel runs `radius` px past its
@@ -275,7 +306,8 @@ debug". Closes R4-F2.
 | T102.12 R-g-close-77 | M102c | done 2026-12-15: already fixed at `ff2c00bc` (M97a serialised the tests, the review's second remedy) |
 | T102.13 R-g-close-52 | M102c | done 2026-12-15 (13 scripts, not 7; a static check holds every script with legs) |
 | T102.14 R-g-close-19 | M102c | done 2026-12-15 (a same-content second window: +1.3 MB software, +5.4 MB GPU) |
-| T102.15 the intermittent three | M102c | in progress: -75 0/40, -58 reproduced (T102.18), -71 re-running |
+| T102.15 the intermittent three | M102c | done 2026-12-15: -75 0/40 (not reproduced), -58 1/40 (T102.18), -71 15/40 (T102.19) |
+| T102.19 R-g-close-71, a tap lost after HOME | M102c | placed below fulgurite (winit/android-activity), open on an owner decision; a latched-touch defect found on the way is fixed |
 | T102.18 R-g-close-58, a veil's bleed | M102c | done 2026-12-15 (`Veil::clips_children`) |
 | T102.16 T49.12 | M102d | done 2026-12-15 (§5's second branch: `release` 6.33 s, `[profile.hot]` 1.89 s, both on a loaded machine; `docs/step4-hot-reload.md`) |
 | T102.17 a GPUI arm | M102e | built, at the matched point (`foreign/gpui/`); its figures wait for the next `just compare` |
