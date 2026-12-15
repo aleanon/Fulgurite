@@ -292,7 +292,7 @@ debug". Closes R4-F2.
 | task | half | status |
 |---|---|---|
 | T102.0 the stale rows | M102a | done 2026-12-15 |
-| T102.1 R-g-close-13's bisect | M102a | open |
+| T102.1 R-g-close-13's bisect | M102a | measured 2026-12-15: spread across M80-M82's text and paint (each 1-3 µs), K102.1 cannot be met; bisectable from `d1e17a39` (`docs/results-measured-regressions.md`) |
 | T102.2 R-g-close-79, `--all-features` tests | M102a | done 2026-12-15 (`a77ca33c`) |
 | T102.3 R-g-close-38, the audit's rows | M102a | done 2026-12-15 (W1013 and W1014 per row; the drive judges by key) |
 | T102.4 M64's reload gaps | M102a | done 2026-12-15 (container classes: Q7, not built) |

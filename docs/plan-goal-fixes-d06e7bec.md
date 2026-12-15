@@ -4459,7 +4459,7 @@ Statuses are M91's: `open`, `fixed`, `fixed-unshown`, `not-reproduced`,
 | R-g-close-10 | S4 | T92.49 | measured | `3b470a9a`; T92.3 probe, clean: fwq runs under qemu |
 | R-g-close-11 | S4 | T92.50 | measured | `3b470a9a`; T92.3 probe, clean: KVM usable, SDK complete, not on PATH |
 | R-g-close-12 | S4 | T92.24 | measured | `3b470a9a`; T92.3 probe, clean: mdbook and lavapipe present |
-| R-g-close-13 | S3 | T92.100 | open | T92.100 confirmed it at `2d64e727`: layout 13.00 to 19.00 us and paint 29.40 to 38.25 since cb00b43e, spreads apart; the bisect (about 10 steps) needs a machine without synthetic load; M101's bisects began at `6cbbc9eb`, after this loss, so it is M102/T102.1's |
+| R-g-close-13 | S3 | T92.100 | measured | M102/T102.1, 2026-12-15: bisected from `d1e17a39` (the first commit whose locks match): layout +5.15 µs and +paint +7.10 µs at 3,000 rows are spread across M80 to M82's line height, ellipsis, shaper and fill table, 1 to 3 µs each, so no commit carries half the step and K102.1 cannot be met (`docs/results-measured-regressions.md`, T102.1) |
 | R-g-close-14 | S4 | T92.101 | fixed | `e31243a2`; every M92 verdict names the machine its figures were taken on (an i9-14900K); the owner has not confirmed when it changed. *(Note, M100/T100.40: the owner confirmed on 2026-11-22 that the CPU was replaced a few days before 2026-11-18; figures from 2026-11-18 on are the i9-14900K's, `docs/results-competitive.md` §8.)* |
 | R-g-close-15 | S3 | T92.30 | fixed | `b4802955`; a wrapper that did not forward read 1842 px differing; the hook is required, the wrapper no longer compiles |
 | R-g-close-16 | S3 | T92.43 | fixed | `74c17130`; both walks paint under the scale wrapper and the stream goes through recording |

@@ -72,17 +72,24 @@ arm() {
         git worktree add -q --detach "$wt" "$sha" >/dev/null 2>&1 \
             || { echo "stage-bisect: could not add a worktree for $sha" >&2; return 1; }
     fi
+    # **The arm's name at that commit** (M102/T102.1): the project was
+    # `lumen-static` until 2026-10-12, so before the rename the arm is
+    # `lumen-static-frame`, and a recipe that named `fulgurite-frame`
+    # could not build any commit before it.
+    local pkg
+    pkg=$(awk -F'"' '/^name *=/ { print $2; exit }' "$wt/benches-competitive/arms/frame/Cargo.toml" 2>/dev/null)
+    [ -n "$pkg" ] || { echo "stage-bisect: no frame arm manifest at ${sha:0:8}" >&2; return 1; }
     ( cd "$wt/benches-competitive" && CARGO_TARGET_DIR=$W/stage-target-${sha:0:8} \
-        cargo build --locked --release -q -p fulgurite-frame --features observe ) >"$log" 2>&1 \
-        || { tail -12 "$log" >&2; echo "stage-bisect: the frame arm does not build at ${sha:0:8} (see $log)" >&2; return 1; }
-    cp "$W/stage-target-${sha:0:8}/release/fulgurite-frame" "$out" || return 1
+        cargo build --locked --release -q -p "$pkg" --features observe ) >"$log" 2>&1 \
+        || { tail -12 "$log" >&2; echo "stage-bisect: the frame arm ($pkg) does not build at ${sha:0:8} (see $log)" >&2; return 1; }
+    cp "$W/stage-target-${sha:0:8}/release/$pkg" "$out" || return 1
     echo "$out"
 }
 
 # value BIN -> the row's figure from one run
 value() {
     taskset -c "$CPU" "$1" "$n" "$ITERS" 2>/dev/null | awk -v r="$row" '
-        { line=$0; sub(/^fulgurite\//, "", line); sub(/[ \t]*\([0-9]+ rows\)[ \t]*$/, "", line)
+        { line=$0; sub(/^(fulgurite|lumen-static)\//, "", line); sub(/[ \t]*\([0-9]+ rows\)[ \t]*$/, "", line)
           if (match(line, /[0-9.]+ us$/)) { v=substr(line, RSTART); sub(/ us$/, "", v)
             m=substr(line, 1, RSTART-1); gsub(/[ \t]+$/, "", m); if (m == r) { print v; found=1 } } }
         END { if (!found) exit 1 }'

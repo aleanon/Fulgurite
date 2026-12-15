@@ -333,3 +333,50 @@ judged at its baseline's median plus 15% (p90 plus 25%, unchanged),
 stated in `docs/results-consumers.md`'s "The timing rule". The worst
 reading above, +12.6% at 1,000 rows, leaves 2.4 points, the margin Q2
 (a) gave the size ceilings. No other row's ceiling moved.
+
+## T102.1 — R-g-close-13, the September loss: spread across M80 to M82 (2026-12-15)
+
+M102/T102.1 (`docs/plan-cleanup-m102.md`). `just stage-bisect` at 3,000
+rows, pinned to P-core 2, eight runs a side, load 0.8 to 2.3.
+
+**The range that can be bisected starts at `d1e17a39`, not `cb00b43e`.**
+The recipe first named the arm `fulgurite-frame`, a package that did not
+exist under that name before the 2026-10-12 rename (it was
+`lumen-static-frame`). It now reads the name from each commit's manifest.
+At `cb00b43e` the arm's lockfile did not match its manifest, so a
+`--locked` build is refused there; T43.12 (`d1e17a39`, 2026-09-26) made
+the locks match. Between the two ends, four days of commits cannot be
+counted under the same lockfile rule, and none of the loss is placed there:
+`d1e17a39` already reads the good figures below.
+
+| row | good `d1e17a39` | bad `6cbbc9eb` | step |
+|---|---:|---:|---:|
+| `layout` | 13.85 µs | 19.0 µs | +5.15 µs, +37.2% |
+| `+paint` | 31.2 µs | 38.3 µs | +7.10 µs, +22.8% |
+
+**Neither step is one commit.** Each probe's figure beside its own good
+build (the bisect's log, `target/m101/stage-bisect-1797300945.log` and
+`-1797301160.log`):
+
+- `layout`: `076ae16b` (T80.1) +0.60; `3b995859` (T80.2, line height)
+  +1.15; `1cd123e0` (T80.3, clip and ellipsis) +2.90; `4ccde3b4`
+  (T81.2, the shaper) +2.80; `a10ecec7` (T82.5) +2.90; `48aed789` (M91)
+  +4.20. The bisect names `1cd123e0` because the curve crosses half the
+  step there, and that commit's own share is about +1.75 µs.
+- `+paint`: `4ccde3b4` (T81.2) +3.05; `b873ab09` (T81.8) +3.35;
+  `dfb72c50` and `22ce8f8b` (T82.1, T82.2) +2.95 and +3.50; `535a584f`
+  (T82.3, the fill table) +5.10; `48aed789` +6.25. Named: `535a584f`,
+  with a share of about +1.6 µs.
+
+So R-g-close-13 is what M80 to M82's text and paint capabilities cost a
+frame: line height, overflow and ellipsis, the shaper and the fill
+table, each 1 to 3 µs. **K102.1 cannot be met**: it asks a fix to take
+back at least half the step, and no single commit carries half. The row
+is `measured`, which is Q6's outcome; the capabilities ship.
+
+**The instruction counts do not follow the timings and are not
+explained.** Whole-arm instructions per frame read 85.1 M at the good end,
+72 to 75 M at every probe between, and 114.0 M at the bad end (`1e849ff4`
+read 91.0 M). The timings rise monotonically. The count is the whole
+arm's process, setup included, so it is not the row's work; it is printed
+beside each probe and judged nowhere.
