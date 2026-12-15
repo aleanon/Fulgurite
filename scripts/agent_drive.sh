@@ -45,11 +45,10 @@ $LAUNCH --display-only || exit $?
 # that declares `shadow-oracle` asserts `supported`, then `compared > 0`,
 # then `skipped > 0` (M53/T53.3: the idle fast path was judged too),
 # then no divergence; any other leg asserts `supported: false`.
-run_one() {
-cargo build --release -p showcase --features "$2"
+run_one() { # LEG (its binary is `leg_bin`'s, below) EXPECTED-FEATURES
 echo "== $1 =="
-$LAUNCH --leg "$1" --exe target/release/showcase \
-    --expect-strategy "${1%%+*}" --expect-features "$3" \
+$LAUNCH --leg "$1" --exe "$LEG_BINS/$1" \
+    --expect-strategy "${1%%+*}" --expect-features "$2" \
     -- bash -c 'python3 - "$1"; r=$?; python3 scripts/live/shadow.py agent-drive || exit 1; exit $r' \
        _ "{port}" <<'PY'
 import socket, json, sys, base64, hashlib
@@ -248,7 +247,13 @@ PY
 # no drive judged `Boundaries` as it ships. The plain leg is that build;
 # the oracle leg is a separate binary, which the launcher's feature check
 # proves (a plain leg that reports `shadow-oracle` is refused).
-run_one Everything agent,everything ""
-run_one Boundaries agent ""
-run_one Boundaries+oracle agent,shadow-oracle shadow-oracle
+# Every leg's binary first (M102/T102.13, R-g-close-52): a build between
+# legs compiled whatever the tree held by then.
+LEG_SCRIPT=agent-drive . scripts/live/leg_bins.sh
+leg_bin Everything target/release/showcase -- --release -p showcase --features agent,everything
+leg_bin Boundaries target/release/showcase -- --release -p showcase --features agent
+leg_bin Boundaries+oracle target/release/showcase -- --release -p showcase --features agent,shadow-oracle
+run_one Everything ""
+run_one Boundaries ""
+run_one Boundaries+oracle shadow-oracle
 echo "agent-drive: both strategies, and Boundaries with and without the shadow oracle"

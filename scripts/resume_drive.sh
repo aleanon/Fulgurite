@@ -32,13 +32,19 @@ cd "$(cd "$(dirname "$0")/.." && pwd)"
 LAUNCH="python3 scripts/live/launch.py --script resume-drive"
 $LAUNCH --display-only || exit $?
 
-cargo build -q -p glasswall --features agent
+# Every leg's binary first (M102/T102.13, R-g-close-52): a build between
+# legs compiled whatever the tree held by then.
+LEG_SCRIPT=resume-drive . scripts/live/leg_bins.sh
+leg_bin glasswall target/debug/glasswall -- -q -p glasswall --features agent
+leg_bin glasswall-custom target/debug/glasswall -- -q -p glasswall --features agent,custom-backend
+leg_bin glasswall-gpu target/debug/glasswall -- -q -p glasswall --features agent,gpu
+cargo build -q -p two-windows --features gpu,agent
 for leg in software-resume software-still; do
     echo "== $leg =="
     env=(--env FULGURITE_BACKEND=software)
     mode=still
     if [ "$leg" = software-resume ]; then env+=(--env FULGURITE_TEST_RESUME=4000); mode=resume; fi
-    $LAUNCH --leg "$leg" --exe target/debug/glasswall "${env[@]}" \
+    $LAUNCH --leg "$leg" --exe "$LEG_BINS/glasswall" "${env[@]}" \
         --expect-strategy Boundaries --expect-features "" \
         -- python3 scripts/resume_drive.py {port} "$leg" "$mode"
 done
@@ -49,15 +55,13 @@ done
 # One leg, not one per strategy: the factory runs in `resumed` before the
 # session's first frame, where the host's strategy cannot reach.
 echo "== custom-resume =="
-cargo build -q -p glasswall --features agent,custom-backend
-$LAUNCH --leg custom-resume --exe target/debug/glasswall \
+$LAUNCH --leg custom-resume --exe "$LEG_BINS/glasswall-custom" \
     --env FULGURITE_BACKEND=auto --env FULGURITE_TEST_RESUME=4000 \
     --expect-strategy Boundaries --expect-features "" \
     -- python3 scripts/resume_drive.py {port} custom-resume resume
 
 echo "== gpu-resume =="
-cargo build -q -p glasswall --features agent,gpu
-$LAUNCH --leg gpu-resume --exe target/debug/glasswall \
+$LAUNCH --leg gpu-resume --exe "$LEG_BINS/glasswall-gpu" \
     --env FULGURITE_BACKEND=gpu --env FULGURITE_TEST_RESUME=4000 \
     --expect-strategy Boundaries --expect-features "" \
     -- python3 scripts/resume_drive.py {port} gpu-resume resume xwd
@@ -67,7 +71,6 @@ $LAUNCH --leg gpu-resume --exe target/debug/glasswall \
 # multi-window drives are (scripts/drive_window.sh), in a subshell so the
 # glasswall legs keep their placement.
 echo "== two-windows-gpu =="
-cargo build -q -p two-windows --features gpu,agent
 (
     . scripts/drive_window.sh
     $LAUNCH --leg two-windows-gpu --exe target/debug/two-windows \

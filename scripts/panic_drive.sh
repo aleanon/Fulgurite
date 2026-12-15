@@ -19,34 +19,36 @@ $LAUNCH --display-only || exit $?
 # M97/T97.8's leg moves the real pointer through XTEST (python-xlib): a
 # prerequisite, so its absence is a skip and never a silent pass.
 python3 -c "import Xlib.ext.xtest" 2>/dev/null || { echo "panic-drive: python-xlib (XTEST) is missing -- skipped (77)"; exit 77; }
+# Every leg's binary first (M102/T102.13, R-g-close-52): a build between
+# legs compiled whatever the tree held by then.
+LEG_SCRIPT=panic-drive . scripts/live/leg_bins.sh
+leg_bin everything target/release/panic-app -- --release -q -p panic-app --features agent,reload,everything
+leg_bin boundaries target/release/panic-app -- --release -q -p panic-app --features agent,reload
+leg_bin norecover target/release/panic-app -- --release -q -p panic-app --features agent
 for strategy in everything boundaries; do
     echo "== $strategy =="
-    feats="agent,reload"
     expect=(--expect-strategy Boundaries --expect-features reload)
     if [ "$strategy" = everything ]; then
-        feats="$feats,everything"
         expect=(--expect-strategy Everything --expect-features reload)
     fi
-    cargo build --release -q -p panic-app --features "$feats"
     # Fourteen panics, all provoked: the thirteen sites (site 8 since M80/T80.5,
     # site 9 -- App::wake_in_ms -- since M84/T84.3, site 10 -- App::images
     # -- since M84/T84.6, site 11 -- App::answered -- since M88/T88.3, site
     # 12 -- a tray's enabled fn -- since M90/T90.6, site 13 -- a widget's
     # cursor_at -- since M98/T98.4), and site 1 again for the timer step.
     # Exact, so a fifteenth is a failure (M42/T42.3).
-    $LAUNCH --leg "$strategy" --exe target/release/panic-app --arg=--window "${expect[@]}" --expect-panics 14 \
+    $LAUNCH --leg "$strategy" --exe "$LEG_BINS/$strategy" --arg=--window "${expect[@]}" --expect-panics 14 \
         -- python3 scripts/panic_drive.py {port} "$strategy"
     # M97/T97.8 (R-k-platform-1): a pointer moved under the screen is where
     # the click after R lands. One panic, provoked by a real click; and
     # M98/T98.4's second, site 13 by the real pointer, its screen read from
     # the window's own pixels.
-    $LAUNCH --leg "$strategy-cursor" --exe target/release/panic-app --arg=--window "${expect[@]}" --expect-panics 2 \
+    $LAUNCH --leg "$strategy-cursor" --exe "$LEG_BINS/$strategy" --arg=--window "${expect[@]}" --expect-panics 2 \
         -- python3 scripts/panic_cursor.py {port} "$strategy"
 done
 
 echo "== release without reload: must still die =="
-cargo build --release -q -p panic-app --features agent
-$LAUNCH --leg norecover --exe target/release/panic-app --arg=--window \
+$LAUNCH --leg norecover --exe "$LEG_BINS/norecover" --arg=--window \
     --expect-strategy Boundaries --expect-features "" --expect-exit nonzero \
     -- python3 - {port} <<'PY'
 import json, socket, sys

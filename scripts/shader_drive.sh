@@ -43,14 +43,21 @@ build() {
     cp target/debug/shader "$OUT/$2"
 }
 
+# Every leg's binary first (M102/T102.13, R-g-close-52): a build between
+# legs compiled whatever the tree held by then.
+if want software-boundaries; then build shader,agent sw; fi
+if want software-everything; then build shader,agent,everything sw-everything; fi
+if want gpu-boundaries || want gpu-everything || want gpu-bad; then
+    build gpu,agent gpu
+    build gpu,agent,everything gpu-everything
+fi
+
 if want software-boundaries; then
-    build shader,agent sw
     $LAUNCH --leg software-boundaries --exe "$OUT/sw" "${SCALE[@]}" --env FULGURITE_BACKEND=software \
         --expect-strategy Boundaries --expect-features "" \
         -- python3 scripts/shader_drive.py {port} software-boundaries-perf software
 fi
 if want software-everything; then
-    build shader,agent,everything sw-everything
     $LAUNCH --leg software-everything --exe "$OUT/sw-everything" "${SCALE[@]}" --env FULGURITE_BACKEND=software \
         --expect-strategy Everything --expect-features "" \
         -- python3 scripts/shader_drive.py {port} software-everything software
@@ -61,8 +68,6 @@ if want gpu-boundaries || want gpu-everything || want gpu-bad; then
         echo "shader-drive: no xwd -- the GPU legs skipped (77)"
         exit 77
     fi
-    build gpu,agent gpu
-    build gpu,agent,everything gpu-everything
 fi
 # The round trip fires this long after the window starts; the drive reads
 # the plasma before it and again 3 s after it.

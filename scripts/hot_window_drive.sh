@@ -69,10 +69,22 @@ FEATURES="hot agent shaping"
 # The live hashes are compared with headless renders at scale 1.
 SCALE=(--env WINIT_X11_SCALE_FACTOR=1)
 mkdir -p "$WS"
+# **A snapshot of every source this drive builds, taken before its first
+# leg** (M102/T102.13, R-g-close-52). Each leg edits and rebuilds a copy of
+# the fixture, as the live window does, so its builds between legs are the
+# test; but the copies built against the real `crates/` and were re-copied
+# from the real fixture per leg, so a source edit made during the run
+# reached every later leg. `scripts/check_builds_before_legs.py` exempts
+# this script on that condition. `rsync -a` keeps mtimes, so a second run
+# builds incrementally.
+SNAP="$WS/src"
+mkdir -p "$SNAP"
+rsync -a --delete --exclude target crates/ "$SNAP/crates/"
+rsync -a --delete fixtures/hot-window/ "$SNAP/hot-window/"
 fresh_copy() {
     rm -rf "$WS/app"
-    cp -r fixtures/hot-window "$WS/app"
-    sed -i "s|\.\./\.\./crates|$ROOT/crates|g" "$WS/app/Cargo.toml"
+    cp -r "$SNAP/hot-window" "$WS/app"
+    sed -i "s|\.\./\.\./crates|$SNAP/crates|g" "$WS/app/Cargo.toml"
 }
 # The static leg alone runs on the copy a hot leg left edited.
 [ -d "$WS/app" ] || fresh_copy
@@ -80,7 +92,7 @@ fresh_copy() {
 # the copy to make a build land with nothing else happening).
 rm -rf "$WS/daemon"
 cp -r examples/daemon "$WS/daemon"
-sed -i "s|\.\./\.\./crates|$ROOT/crates|g" "$WS/daemon/Cargo.toml"
+sed -i "s|\.\./\.\./crates|$SNAP/crates|g" "$WS/daemon/Cargo.toml"
 cat > "$WS/Cargo.toml" <<TOML
 [workspace]
 resolver = "2"

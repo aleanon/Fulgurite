@@ -78,19 +78,20 @@ if [ "$has" != "(true,)" ]; then
     exit 77
 fi
 
+# Every leg's binary first (M102/T102.13, R-g-close-52): a build between
+# legs compiled whatever the tree held by then.
+LEG_SCRIPT=tray-drive . scripts/live/leg_bins.sh
+leg_bin everything target/release/tray -- --release -q -p tray --features tray,agent,everything
+leg_bin boundaries target/release/tray -- --release -q -p tray --features tray,agent
 for leg in everything boundaries; do
     echo "== tray-drive: examples/tray, $leg =="
     case "$leg" in
-    everything)
-        cargo build --release -q -p tray --features tray,agent,everything
-        strategy=Everything ;;
-    boundaries)
-        cargo build --release -q -p tray --features tray,agent
-        strategy=Boundaries ;;
+    everything) strategy=Everything ;;
+    boundaries) strategy=Boundaries ;;
     esac
     # The drive's last step chooses Quit from the tray, so the process
     # ends by itself (`--expect-exit 0`).
-    $LAUNCH --leg "$leg" --exe target/release/tray \
+    $LAUNCH --leg "$leg" --exe "$LEG_BINS/$leg" \
         --expect-strategy "$strategy" --expect-features "" --expect-exit 0 \
         -- python3 scripts/tray_drive.py {port}
 done

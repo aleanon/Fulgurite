@@ -107,22 +107,27 @@ elif ! grep -q 'sudo apt install xclip' <<<"$pre_out"; then
 fi
 echo "  ok  refuse direction: xclip off PATH -> exit $pre_rc (non-zero, non-77) with the install line"
 
+# Every leg's binary first (M102/T102.13, R-g-close-52): a build between
+# legs compiled whatever the tree held by then.
+LEG_SCRIPT=tasks-drive . scripts/live/leg_bins.sh
+leg_bin everything target/release/tasks-demo -- --release -q -p tasks-demo --features agent,everything
+leg_bin boundaries target/release/tasks-demo -- --release -q -p tasks-demo --features agent
+leg_bin boundaries+oracle target/release/tasks-demo -- --release -q -p tasks-demo --features agent,fulgurite-winit/shadow-oracle
+leg_bin clipboard-image target/release/tasks-demo -- --release -q -p tasks-demo --features agent,clipboard-image
+leg_bin gpu target/release/tasks-demo -- --release -q -p tasks-demo --features agent,gpu
 for leg in everything boundaries boundaries+oracle; do
     echo "== $leg =="
     # `Boundaries` is the default since M34/T34.2; `everything` is the
     # diagnostic feature that selects the whole-tree walk.
     case "$leg" in
     everything)
-        cargo build --release -q -p tasks-demo --features agent,everything
         expect=(--expect-strategy Everything --expect-features "") ;;
     boundaries)
-        cargo build --release -q -p tasks-demo --features agent
         expect=(--expect-strategy Boundaries --expect-features "") ;;
     boundaries+oracle)
-        cargo build --release -q -p tasks-demo --features agent,fulgurite-winit/shadow-oracle
         expect=(--expect-strategy Boundaries --expect-features shadow-oracle) ;;
     esac
-    $LAUNCH --leg "$leg" --exe target/release/tasks-demo "${expect[@]}" --env FULGURITE_AGENT_CLIPBOARD=1 \
+    $LAUNCH --leg "$leg" --exe "$LEG_BINS/$leg" "${expect[@]}" --env FULGURITE_AGENT_CLIPBOARD=1 \
         -- env FULGURITE_TASKS_PID={pid} bash -c \
            'python3 scripts/tasks_drive.py "$1" "$2"; r=$?
             python3 scripts/live/shadow.py tasks-drive || exit 1; exit $r' \
@@ -131,17 +136,15 @@ done
 
 # M88/T88.5: the image round trip, on a build with `clipboard-image`.
 echo "== clipboard-image =="
-cargo build --release -q -p tasks-demo --features agent,clipboard-image
-$LAUNCH --leg clipboard-image --exe target/release/tasks-demo --env FULGURITE_AGENT_CLIPBOARD=1 \
+$LAUNCH --leg clipboard-image --exe "$LEG_BINS/clipboard-image" --env FULGURITE_AGENT_CLIPBOARD=1 \
     --expect-strategy Boundaries --expect-features "" \
     -- python3 scripts/tasks_drive.py {port} boundaries image
 
 # M88/T88.2: the pixel phases on wgpu. One strategy: what is checked is
 # the backend's readback, which the strategy does not reach.
 echo "== gpu =="
-cargo build --release -q -p tasks-demo --features agent,gpu
 rc=0
-$LAUNCH --leg gpu --exe target/release/tasks-demo --env FULGURITE_BACKEND=gpu --env FULGURITE_AGENT_CLIPBOARD=1 \
+$LAUNCH --leg gpu --exe "$LEG_BINS/gpu" --env FULGURITE_BACKEND=gpu --env FULGURITE_AGENT_CLIPBOARD=1 \
     --expect-strategy Boundaries --expect-features "" \
     -- python3 scripts/tasks_drive.py {port} boundaries gpu || rc=$?
 if [ "$rc" = 77 ]; then

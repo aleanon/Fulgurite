@@ -29,8 +29,14 @@ cd "$(cd "$(dirname "$0")/.." && pwd)"
 LAUNCH="python3 scripts/live/launch.py --script device-lost"
 $LAUNCH --display-only || exit $?
 
-echo "== two-windows =="
+# Every leg's binary first (M102/T102.13, R-g-close-52): a build between
+# legs compiled whatever the tree held by then.
 cargo build -q -p two-windows --features gpu,agent
+cargo build -q -p showcase --no-default-features --features agent,gpu
+mkdir -p target/live
+cp target/debug/showcase target/live/showcase-gpu-only-debug
+
+echo "== two-windows =="
 (
     . scripts/drive_window.sh
     $LAUNCH --leg two-windows --exe target/debug/two-windows \
@@ -40,9 +46,6 @@ cargo build -q -p two-windows --features gpu,agent
 )
 
 echo "== no-software =="
-cargo build -q -p showcase --no-default-features --features agent,gpu
-mkdir -p target/live
-cp target/debug/showcase target/live/showcase-gpu-only-debug
 # The Spinner entry, by name, from the binary (as the drives do, M83b): it
 # animates, so the window presents on its own and the switch's count runs.
 entry=$(target/live/showcase-gpu-only-debug --entries | awk -F'\t' '$1 == "Spinner" { print NR - 1; exit }')

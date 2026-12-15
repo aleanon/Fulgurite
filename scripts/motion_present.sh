@@ -49,10 +49,14 @@ if command -v Xephyr >/dev/null; then
     echo "motion-present: on a private Xephyr display :$n"
 fi
 
-run_one() { # LEG CARGO-FEATURES EXPECTED-FEATURES
-    cargo build --release -q -p showcase --features "$2"
+# Every leg's binary first (M102/T102.13, R-g-close-52): a build between
+# legs compiled whatever the tree held by then.
+LEG_SCRIPT=motion-present . scripts/live/leg_bins.sh
+leg_bin Everything target/release/showcase -- --release -q -p showcase --features agent,everything
+leg_bin Boundaries target/release/showcase -- --release -q -p showcase --features agent
+run_one() { # LEG CARGO-FEATURES (built above) EXPECTED-FEATURES
     echo "== $1 =="
-    $LAUNCH --leg "$1" --exe target/release/showcase \
+    $LAUNCH --leg "$1" --exe "$LEG_BINS/$1" \
         --expect-strategy "$1" --expect-features "$3" \
         -- python3 scripts/motion_present.py {port} "$1"
 }

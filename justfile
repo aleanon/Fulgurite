@@ -66,6 +66,8 @@ static:
     ./scripts/check_backend_sets.sh     # M92/T92.20, T92.21: an X11-only build lists no Wayland crate (bound 0), a Vulkan-only one no GLES crate; each family's pattern shown matching elsewhere
     python3 scripts/drive/run.py --selftest-scale # M91/T91.59: widget-drive's scale-2 leg refuses a window at another scale
     python3 scripts/drive/run.py --selftest-lint # M102/T102.3: widget-drive judges lint findings by key, not by count
+    python3 scripts/check_builds_before_legs.py # M102/T102.13: every live script builds every leg's binary before its first leg
+    python3 scripts/check_builds_before_legs.py --selftest # M102/T102.13: the build-order reader, on canned scripts
     ./scripts/gpu_parity.sh --selftest  # M91/T91.59: gpu-parity's legs name their backend; drop20 has a floor
     ./scripts/windows_rss.sh --selftest # M91, R-l-34: windows-rss fails when K89b fires on the GPU share, and when window 2 never presented
     python3 scripts/renderer_seam.py --selftest # M92/T92.46: renderer-seam's drive refuses the framework's canvas, a whole-window redraw and a stale partial frame

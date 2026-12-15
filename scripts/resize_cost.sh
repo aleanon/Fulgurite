@@ -44,7 +44,10 @@ for _ in $(seq 100); do [ -S "$ctrl" ] && break; sleep 0.05; done
 [ -S "$ctrl" ] || { echo "resize-cost: the proxy did not start"; cat target/live/resize-cost-proxy.log; exit 1; }
 # The window's own placement means nothing on a private display.
 export FULGURITE_WINDOW_POS=
+# Every leg's binary first (M102/T102.13, R-g-close-52): a build between
+# legs compiled whatever the tree held by then.
 cargo build --release -q -p two-windows --features agent
+cargo build --release -q -p panic-app --features agent,reload
 # Two legs: scale 1, and scale 2 forced with the window's own
 # FULGURITE_SCALE (M57/D6's leg forces it the same way, since winit
 # ignores WINIT_X11_SCALE_FACTOR under Xephyr), so a size kept from
@@ -68,7 +71,6 @@ FULGURITE_REAL_DISPLAY="$DISPLAY" $LAUNCH --leg direct --exe target/release/two-
 # R-i-close-17: a resize under M36's panic screen keeps the new size, on
 # the screen and after a retry (examples' panic fixture, `reload` so a
 # release build recovers).
-cargo build --release -q -p panic-app --features agent,reload
 $LAUNCH --leg panic --exe target/release/panic-app --arg=--window \
     --env FULGURITE_BACKEND=software \
     --expect-strategy Boundaries --expect-features reload --expect-panics 1 --stop quit \

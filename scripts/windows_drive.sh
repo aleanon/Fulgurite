@@ -45,17 +45,25 @@ cd "$(cd "$(dirname "$0")/.." && pwd)"
 LAUNCH="python3 scripts/live/launch.py --script windows-drive"
 $LAUNCH --display-only || exit $?
 
+# Every leg's binary first (M102/T102.13, R-g-close-52): a build between
+# legs compiled whatever the tree held by then.
+LEG_SCRIPT=windows-drive . scripts/live/leg_bins.sh
+leg_bin counter-everything target/release/counter-window -- --release -q -p counter-window --features agent,everything
+leg_bin counter-boundaries target/release/counter-window -- --release -q -p counter-window --features agent
+leg_bin two-everything target/release/two-windows -- --release -q -p two-windows --features agent,reload,everything
+leg_bin two-boundaries target/release/two-windows -- --release -q -p two-windows --features agent,reload
+leg_bin daemon-everything target/release/daemon -- --release -q -p daemon --features agent,everything
+leg_bin daemon-boundaries target/release/daemon -- --release -q -p daemon --features agent
+
 for leg in everything boundaries; do
     echo "== phase 1: counter-window, one window, $leg =="
     case "$leg" in
     everything)
-        cargo build --release -q -p counter-window --features agent,everything
         strategy=Everything ;;
     boundaries)
-        cargo build --release -q -p counter-window --features agent
         strategy=Boundaries ;;
     esac
-    $LAUNCH --leg "phase1-$leg" --exe target/release/counter-window \
+    $LAUNCH --leg "phase1-$leg" --exe "$LEG_BINS/counter-$leg" \
         --expect-strategy "$strategy" --expect-features "" --stop quit \
         -- python3 scripts/windows_drive.py {port} 1
 done
@@ -64,15 +72,13 @@ for leg in everything boundaries; do
     echo "== phase 2: two-windows, $leg =="
     case "$leg" in
     everything)
-        cargo build --release -q -p two-windows --features agent,reload,everything
         strategy=Everything ;;
     boundaries)
-        cargo build --release -q -p two-windows --features agent,reload
         strategy=Boundaries ;;
     esac
     # The drive's last step closes the primary, so the process exits by
     # itself (`--expect-exit 0`); its one panic is the detail's, on purpose.
-    $LAUNCH --leg "phase2-$leg" --exe target/release/two-windows \
+    $LAUNCH --leg "phase2-$leg" --exe "$LEG_BINS/two-$leg" \
         --expect-strategy "$strategy" --expect-features shaping,reload \
         --expect-exit 0 --expect-panics 1 \
         -- python3 scripts/windows_drive.py {port} 2
@@ -82,13 +88,11 @@ for leg in everything boundaries; do
     echo "== phase 3: two-windows, posts, $leg =="
     case "$leg" in
     everything)
-        cargo build --release -q -p two-windows --features agent,reload,everything
         strategy=Everything ;;
     boundaries)
-        cargo build --release -q -p two-windows --features agent,reload
         strategy=Boundaries ;;
     esac
-    $LAUNCH --leg "phase3-$leg" --exe target/release/two-windows \
+    $LAUNCH --leg "phase3-$leg" --exe "$LEG_BINS/two-$leg" \
         --expect-strategy "$strategy" --expect-features shaping,reload --stop quit \
         -- python3 scripts/windows_drive.py {port} 3
 done
@@ -97,13 +101,11 @@ for leg in everything boundaries; do
     echo "== phase 4: two-windows, per-window answers, $leg =="
     case "$leg" in
     everything)
-        cargo build --release -q -p two-windows --features agent,reload,everything
         strategy=Everything ;;
     boundaries)
-        cargo build --release -q -p two-windows --features agent,reload
         strategy=Boundaries ;;
     esac
-    $LAUNCH --leg "phase4-$leg" --exe target/release/two-windows \
+    $LAUNCH --leg "phase4-$leg" --exe "$LEG_BINS/two-$leg" \
         --expect-strategy "$strategy" --expect-features shaping,reload --stop quit \
         -- python3 scripts/windows_drive.py {port} 4
 done
@@ -112,14 +114,12 @@ for leg in everything boundaries; do
     echo "== phase 5: daemon, no window, $leg =="
     case "$leg" in
     everything)
-        cargo build --release -q -p daemon --features agent,everything
         strategy=Everything ;;
     boundaries)
-        cargo build --release -q -p daemon --features agent
         strategy=Boundaries ;;
     esac
     # The daemon ends itself at tick 40 (`Request::Quit`): `--expect-exit 0`.
-    $LAUNCH --leg "phase5-$leg" --exe target/release/daemon \
+    $LAUNCH --leg "phase5-$leg" --exe "$LEG_BINS/daemon-$leg" \
         --expect-strategy "$strategy" --expect-features "" --expect-exit 0 \
         -- python3 scripts/windows_drive.py {port} 5
 done
@@ -142,7 +142,7 @@ LC_ALL=C awk -v f="$floor" 'BEGIN { exit !(f >= 1.0) }' || {
     echo "windows-drive: FAIL -- setup: the daemon's quit time read as $floor s (QUIT_AT '$quit_at', PERIOD_MS '$period_ms'), so the floor bounds nothing"
     exit 1
 }
-$LAUNCH --leg "phase5-noagent" --exe target/release/daemon --no-agent \
+$LAUNCH --leg "phase5-noagent" --exe "$LEG_BINS/daemon-boundaries" --no-agent \
     --stop wait --timeout 10 --expect-exit 0 --min-run "$floor"
 
 echo "windows-drive: phase 1 passed under both strategies (app.windows [1], \"window\": 7 refused, \"window\": 1 clicks, app.quit exits 0); phase 2 passed under both (open, route, shape, one port, panic, close); phase 3 passed under both (posts: the clicked row, an idle target, a closed target); phase 4 passed under both (a screenshot and an IME area answered by their own window); phase 5 passed under both (a daemon: ticks unobserved, opens and closes its panel, ignores a windowless Quit key, ends on Request::Quit, with or without an endpoint)"

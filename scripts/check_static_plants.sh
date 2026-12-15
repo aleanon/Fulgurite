@@ -76,6 +76,7 @@ python3 scripts/ci_verify.py --selftest
 ./scripts/check_static_plants.sh --selftest
 python3 scripts/check_retired_claims.py --selftest
 python3 scripts/drive/run.py --selftest-lint
+python3 scripts/check_builds_before_legs.py --selftest
 '
 
 # The recipes' commands: the body lines of `static:` (and of `scans:`,

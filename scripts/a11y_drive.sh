@@ -39,7 +39,11 @@ if Atspi.get_desktop(0).get_child_count() == 0:
     print("a11y-drive: skip -- the AT-SPI desktop lists no applications"); sys.exit(77)
 EOF
 
+# Every leg's binary first (M102/T102.13, R-g-close-52): a build between
+# legs compiled whatever the tree held by then.
 cargo build --release -q -p counter-window --features a11y,agent
+cargo build --release -q -p showcase --features agent
+cargo build --release -q -p two-windows --features a11y,agent
 $LAUNCH --leg counter-window --exe target/release/counter-window \
     -- python3 scripts/a11y_drive.py {port} --expect present --button "+1"
 
@@ -51,7 +55,6 @@ $LAUNCH --leg counter-window --exe target/release/counter-window \
 # an entry behind `#[cfg(feature = ..)]` that this build lacks, which opened
 # the window one entry past Button, on a demo with no buttons (M83/T83.6).
 # awk reads to the end: an early `exit` would break the binary's pipe.
-cargo build --release -q -p showcase --features agent
 entry=$(target/release/showcase --entries | awk -F'\t' '$1 == "Button" && !f {print NR - 1; f = 1}')
 [ -n "$entry" ] || { echo "a11y-drive: FAIL -- no Button entry in the showcase catalogue" >&2; exit 1; }
 $LAUNCH --leg showcase --exe target/release/showcase --arg "$entry" \
@@ -59,7 +62,6 @@ $LAUNCH --leg showcase --exe target/release/showcase --arg "$entry" \
 
 # M89/T89.3 gate 6: two windows of one process, each with its own adapter
 # -- a frame per window on the bus, each with its own window's buttons.
-cargo build --release -q -p two-windows --features a11y,agent
 $LAUNCH --leg two-windows --exe target/release/two-windows --expect-features shaping \
     -- python3 scripts/a11y_drive.py {port} --expect present --open "#row2"
 

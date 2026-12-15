@@ -55,13 +55,25 @@ if [ -n "${FULGURITE_DRIVE_LEGS:-}" ]; then
         case " $ALL_LEGS " in *" $l "*) ;; *) echo "widget-drive: FULGURITE_DRIVE_LEGS: '$l' is not a leg ($ALL_LEGS)" >&2; exit 2 ;; esac
     done
 fi
+wanted() { # LEG: whether FULGURITE_DRIVE_LEGS names it (or is unset)
+    [ -z "${FULGURITE_DRIVE_LEGS:-}" ] || [[ ",$FULGURITE_DRIVE_LEGS," == *",$1,"* ]]
+}
+# Every leg's binary first (M102/T102.13, R-g-close-52): a build between
+# legs compiled whatever the tree held by then.
+LEG_SCRIPT=widget-drive . scripts/live/leg_bins.sh
+build_one() { # LEG CARGO-FEATURES
+    if wanted "$1"; then leg_bin "$1" target/release/showcase -- --release -p showcase --features "$2" >/dev/null; fi
+}
+build_one Everything         agent,everything
+build_one Boundaries         agent
+build_one Boundaries+oracle  agent,shadow-oracle
+build_one Boundaries+scale2  agent
+build_one Everything+shaping agent,everything,shaping
+build_one Boundaries+shaping agent,shaping
 run_one() {
-    local leg="$1" features="$2" expect="$3"
-    if [ -n "${FULGURITE_DRIVE_LEGS:-}" ] && [[ ",$FULGURITE_DRIVE_LEGS," != *",$leg,"* ]]; then
-        return 0
-    fi
-    cargo build --release -p showcase --features "$features" >/dev/null
-    $LAUNCH --leg "$leg" --exe target/release/showcase \
+    local leg="$1" expect="$3"
+    wanted "$leg" || return 0
+    $LAUNCH --leg "$leg" --exe "$LEG_BINS/$leg" \
         --expect-strategy "${leg%%+*}" --expect-features "$expect" \
         -- bash -c 'python3 scripts/drive/run.py "$1"; r=$?
                    python3 scripts/live/shadow.py widget-drive || exit 1; exit $r' \
