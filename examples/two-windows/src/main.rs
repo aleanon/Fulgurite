@@ -437,10 +437,12 @@ pub fn program() -> Program<List> {
 
 /// Each program under the build's strategy: `Everything` with the
 /// `everything` feature, so the drive runs both.
-fn boxed<A: App + 'static>(p: Program<A>) -> Box<dyn OpenProgram>
-where
-    Program<A>: OpenProgram,
-{
+///
+/// Bound on `WindowApp`, what makes `Program<A, I>` an `OpenProgram` for
+/// every strategy `I`: a bound on `Program<A>: OpenProgram` names only
+/// the default strategy, and the `everything` branch below builds
+/// another (M102's close found the `everything` build refused).
+fn boxed<A: fulgurite_shell::program::WindowApp + 'static>(p: Program<A>) -> Box<dyn OpenProgram> {
     #[cfg(feature = "everything")]
     return Box::new(p.invalidation::<fulgurite::Everything>());
     #[cfg(not(feature = "everything"))]
