@@ -62,8 +62,10 @@ print(f"windows-rss: median of 3 -- software {mb(sw[0]):.1f} -> {mb(sw[1]):.1f} 
 print(f"windows-rss: first GPU window over software {mb(g[0] - sw[0]):.1f} MB; "
       f"second window: gpu +{mb(g[2]):.1f} MB, software +{mb(sw[2]):.1f} MB")
 # The second window's delta holds what its own program costs on either
-# backend -- two-windows' detail lays Arabic out, which loads fallback
-# faces -- so the GPU's share of it is the difference of the two medians.
+# backend, so the GPU's share of it is the difference of the two medians.
+# Since M102/T102.14 the second window is the list again
+# (TWO_WINDOWS_SAME), not the detail, whose Arabic label loaded fallback
+# faces the list never needs.
 share = g[2] - sw[2]
 print(f"windows-rss: the second window's GPU share (gpu delta - software delta) {mb(share):.1f} MB")
 # K89b: against T89.9's separate-context arm (docs/results-windows.md
@@ -148,7 +150,7 @@ for backend in gpu software; do
     for run in 1 2 3; do
         echo "== $backend, launch $run =="
         $LAUNCH --leg "$backend-$run" --exe target/release/two-windows \
-            --env FULGURITE_BACKEND="$backend" \
+            --env FULGURITE_BACKEND="$backend" --env TWO_WINDOWS_SAME=1 \
             --expect-strategy Boundaries --expect-features shaping --stop quit \
             -- python3 scripts/windows_rss.py {port} {pid} "$backend" | tee -a "$out"
         # Setup: the leg ran on the backend it names.

@@ -132,11 +132,19 @@ pub enum ListMsg {
 /// The detail's index in the window table.
 pub const DETAIL: u16 = 1;
 
+/// **A second list**, the first window's content again — M102/T102.14
+/// (R-g-close-19). `just windows-rss` asks what a second window costs, and
+/// the detail lays an Arabic label out the list never does, so its delta
+/// counted the fallback faces that loads (`docs/results-windows.md`). With
+/// `TWO_WINDOWS_SAME` set, a row opens this instead of the detail.
+pub const SAME: u16 = 2;
+
 /// A post's `kind`: "show this item"; its `payload` is the item's number.
 pub const ITEM: u64 = 1;
 
 fn open(l: &mut List, row: u64) {
-    l.requests.push(Request::OpenWindow { program: DETAIL, tag: row });
+    let program = if std::env::var_os("TWO_WINDOWS_SAME").is_some() { SAME } else { DETAIL };
+    l.requests.push(Request::OpenWindow { program, tag: row });
 }
 
 impl App for List {
@@ -401,6 +409,7 @@ pub fn detail() -> Program<Detail> {
 pub fn windows(index: u16) -> Option<Box<dyn OpenProgram>> {
     match index {
         DETAIL => Some(boxed(detail())),
+        SAME => Some(boxed(application(list).title("two-windows — list again").size(340, 440).page(PAGE).images(Swatch::new(LIST_SWATCH)))),
         _ => None,
     }
 }
@@ -419,7 +428,10 @@ pub fn program() -> Program<List> {
 
 /// Each program under the build's strategy: `Everything` with the
 /// `everything` feature, so the drive runs both.
-fn boxed(p: Program<Detail>) -> Box<dyn OpenProgram> {
+fn boxed<A: App + 'static>(p: Program<A>) -> Box<dyn OpenProgram>
+where
+    Program<A>: OpenProgram,
+{
     #[cfg(feature = "everything")]
     return Box::new(p.invalidation::<fulgurite::Everything>());
     #[cfg(not(feature = "everything"))]

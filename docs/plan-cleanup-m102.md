@@ -234,7 +234,7 @@ debug". Closes R4-F2.
 | T102.11 R-g-close-76 | M102c | done 2026-12-15 (`run`'s tail is `ended`, held in flight by a unit test) |
 | T102.12 R-g-close-77 | M102c | done 2026-12-15: already fixed at `ff2c00bc` (M97a serialised the tests, the review's second remedy) |
 | T102.13 R-g-close-52 | M102c | done 2026-12-15 (13 scripts, not 7; a static check holds every script with legs) |
-| T102.14 R-g-close-19 | M102c | open |
+| T102.14 R-g-close-19 | M102c | done 2026-12-15 (a same-content second window: +1.3 MB software, +5.4 MB GPU) |
 | T102.15 the intermittent three | M102c | open (Q5: 40 runs) |
 | T102.16 T49.12 | M102d | open (Q1 (a)) |
 | T102.17 a GPUI arm | M102e | built, at the matched point (`foreign/gpui/`); its figures wait for the next `just compare` |

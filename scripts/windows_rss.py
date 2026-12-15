@@ -8,6 +8,10 @@ with one window, then 4 s after a click on `#row2` opened the second --
 `rss: <leg> <kB with one window> <kB with two>`, which the shell script
 takes the median of over three launches.
 
+The second window is the list's content again (`TWO_WINDOWS_SAME`,
+M102/T102.14), so its delta is a window's cost and not the fallback faces
+the detail's Arabic label loads; the drive checks its title.
+
 The second window must have **presented** before its 4 s are counted
 (M91, R-l-34): the poll for its first present used to time out in
 silence, and a window with no surface yet reads a low `VmRSS`, which is
@@ -71,9 +75,18 @@ if presents < 1:
              f"(bound >= 1) -- its VmRSS would be read before its surface exists")
 print(f"  ..  {leg}: window 2 first presented {time.time() - t:.2f} s after the click ({presents} presents, bound >= 1)")
 time.sleep(max(0.0, SETTLE - (time.time() - t)))
-keys = [w["key"] for w in call("app.windows")["result"]["windows"]]
+wins = call("app.windows")["result"]["windows"]
+keys = [w["key"] for w in wins]
 if keys != [1, 2]:
     sys.exit(f"windows-rss[{leg}]: setup: app.windows {keys} after the click (want [1, 2])")
+# The second window is the first's content again (M102/T102.14,
+# R-g-close-19): the detail lays Arabic out, which loads fallback faces the
+# list never needs, so its delta was not what a second window costs. The
+# stub agent of `--selftest` answers no title, and is not asked.
+title = next((w.get("title") for w in wins if w["key"] == 2), None)
+if leg != "stub" and title != "two-windows — list again":
+    sys.exit(f"windows-rss[{leg}]: setup: window 2 is {title!r}, not the list again "
+             f"(TWO_WINDOWS_SAME did not reach the process?)")
 two = rss_kb()
 print(f"  ..  {leg}: VmRSS {one} kB with one window ({at:.1f} s in), "
       f"{two} kB with two (4 s after the open); delta {two - one} kB")

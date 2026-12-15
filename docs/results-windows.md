@@ -23,6 +23,11 @@ i9-13900KF. Created by T89.0 (2026-10-06).*
   quantity sharing took the second window from 17.5 MB to 1.0 MB (6%,
   bound 50%), so it ships, re-measured on the ported build (T89.10's
   section).
+- **Re-read on a same-content fixture, M102/T102.14** (R-g-close-19):
+  every figure above was read with a second window that lays Arabic out,
+  which the first never does. With the list opened again, a second window
+  costs **+1.3 MB** on the software canvas and **+5.4 MB** on the GPU, and
+  K89b's share reads 4.1 MB (the "M102" section below).
 - **Closing CI.** Three runs failed before `1faf792`, none on a defect in
   M89's code: `a796eb7` on a rustc SIGILL in LLVM (not re-run);
   `6cd1e0d` on two script defects, fixed in `cce0f65` (`windows_rss.sh`
@@ -414,6 +419,35 @@ Raw launches, kB (one → two): GPU 221,484 → 253,144, 193,540 → 226,020,
 too, since T92.11's one font stack per process shrank what both backends
 pay for the second window. The first GPU window's +168.2 MB over the
 software canvas is what M89 read on another commit.
+
+### What a second window costs, the same content again — M102/T102.14, 2026-12-15
+
+R-g-close-19: the rows above measure a second window that is not the
+first's content. The detail lays an Arabic label out, so each delta
+carried the fallback faces it loads, and the 2026-11-18 prose rested on a
+software delta T92.11 had changed. `two-windows` now opens the list again
+as its window-table entry `SAME` when `TWO_WINDOWS_SAME` is set, which
+`just windows-rss` sets; the drive refuses a window 2 whose title is not
+"two-windows — list again" (with the variable left off, one launch reads
+`setup: window 2 is 'two-windows — detail'`).
+
+`DISPLAY=:73 just windows-rss` at `5286621f` plus this change, on the RTX
+4070 (Vulkan, `DiscreteGpu`, one context shared) and softbuffer, three
+launches each, load average 5 to 11:
+
+| backend | one window | two windows | second window's delta |
+|---|---:|---:|---:|
+| software | 21.1 MB | 22.5 MB | **+1.3 MB** |
+| GPU, one context shared | 187.4 MB | 192.8 MB | **+5.4 MB** |
+| GPU over software | +166.2 MB | | **+4.1 MB** |
+
+Raw launches, kB (one → two): GPU 219,596 → 224,488, 191,860 → 197,452,
+191,612 → 197,168; software 21,544 → 22,916, 21,632 → 23,004, 21,736 →
+23,176. **K89b holds** on its share, 4.1 / 17.5 MB = 23% (bound < 50%);
+the raw ratio, 5.4 / 91.9 MB = 6%, is no longer bounded below by fonts.
+The share reads 4.1 MB where 2026-11-27 read 2.2 MB on the old fixture;
+that reading subtracted two deltas of about 30 MB each, and the move is
+not attributed. A second window's own cost is what this table says.
 
 - **The first GPU window's +168.2 MB** is §5's context cost (174 MB on
   `examples/minimal`, `docs/results-gpu.md` §5), re-read on this example.
