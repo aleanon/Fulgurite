@@ -470,6 +470,30 @@ did, and `just firmware-delta c2db6a91` reads `firmware` +4,
 more functions in the fixture's unit. `firmware_timer` is 20,756 B, as
 it was.
 
+**R-g-close-25, the gesture steps behind a capability: measured, not
+shipped — M102/T102.8 (2026-12-15).** The lever above was built as a
+prototype and priced under K102.3 (`docs/plan-cleanup-m102.md`): no
+firmware may grow, and `firmware_interactive` must shrink by at least
+800 B. The prototype was a `gestures` cargo feature on the core that
+`std` implies, so every host keeps the steps, with the driver's touch
+promotion, long-press feed and tick, wheel-end and hover-intent arming,
+their two clocks and their three deadline folds under
+`cfg!(feature = "gestures")`; the fixture builds the core without `std`,
+so every firmware went without them. Measured at `a370f400`, on `size`:
+
+| | before | with the steps left out | |
+|---|---:|---:|---|
+| `firmware`, `_interactive`, `_bind`, `_cascade`, `_timer`, `_partial`, `firmware_data` | | | **+0 B** each, `.text` and `.rodata` (`just firmware-delta a370f400 print`) |
+| `firmware_interactive` | 36,940 | 36,940 | **+0 B; K102.3 wants −800** |
+| `firmware_twin_driver` | 48,080 | 47,104 | −976 B (`just driver-twins`; T92.30 read 1,052 at its own commit) |
+
+**K102.3 fired, and could not have held**: no gated firmware runs on the
+driver (the decision above), so no gated binary links a gesture step to
+leave out. The capability works where the driver is, −976 B on the
+twin, and the twin is still 4,626 B over hand assembly against K4's 550,
+so it reopens nothing. Nothing shipped; R-g-close-25 is `measured`. It
+is the lever again only if a firmware moves onto the driver.
+
 ### The device canvas — M92/T92.41 (2026-11-19)
 
 `fulgurite-device` is a painter into rows a firmware lends
