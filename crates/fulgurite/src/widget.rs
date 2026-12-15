@@ -123,7 +123,7 @@ pub trait Node {
     /// finding inside a row template is reported, keyed with its row.
     /// `None`, the default, for a node that owns no arena. Behind
     /// `observe`, the only caller's feature, so a build without the agent
-    /// carries neither this nor [`arena_row_node`](Self::arena_row_node).
+    /// carries neither this nor [`arena_row_stats`](Self::arena_row_stats).
     ///
     /// **A wrapper must not forward either**, unlike
     /// [`arena_count`](Self::arena_count), which `Select`, `ContextMenu`
@@ -137,15 +137,47 @@ pub trait Node {
         None
     }
 
-    /// Node `node` of materialized data row `row`, for the audit —
-    /// M102/T102.3. [`arena_node`](Self::arena_node) without its
-    /// restriction to row types that can defer: the audit asks every
-    /// row's nodes, and the overlay pass, which that restriction keeps
-    /// small, never calls this.
+    /// **Materialized data row `row`'s nodes, for the audit** —
+    /// M102/T102.3: [`stats_walk`](Self::stats_walk) over the row, so `f`
+    /// is called once per row node in table order with its index, its
+    /// object's node count and its [`stats`](Self::stats). `false` when
+    /// `row` is not materialized.
+    ///
+    /// **Not a `&dyn Node` per row node** (M102/T102.20). T102.3 first
+    /// answered [`arena_node`](Self::arena_node)'s shape without its
+    /// `DEFERS` guard, and coercing a row to `&dyn Node` in a reachable
+    /// branch built the row widget's vtable: `List::paint` then called
+    /// `Label::paint` out of line in every `observe` build, which is
+    /// exactly what `just observe-inlining` (M35) refuses. The walk
+    /// reaches the row statically, as [`observe_walk`](Self::observe_walk)
+    /// does.
     #[cfg(feature = "observe")]
-    fn arena_row_node(&self, row: u64, node: usize) -> Option<&dyn Node> {
-        let _ = (row, node);
-        None
+    fn arena_row_stats(&self, row: u64, f: &mut dyn FnMut(usize, usize, &crate::desc::NodeStats)) -> bool {
+        let _ = (row, f);
+        false
+    }
+
+    /// **This subtree's [`stats`](Self::stats), node by node** —
+    /// M102/T102.20, `observe` only: `f(k, count, stats)` for each of
+    /// the subtree's `len` nodes in table order, `count` being the
+    /// object's [`node_count`](Self::node_count) that answers `k` (a
+    /// stand-in for a branch that is not laid out answers with a larger
+    /// subtree, as [`node`](Self::node) does).
+    ///
+    /// **Provided, with the fallback in the default body**, for
+    /// [`observe_walk`](Self::observe_walk)'s reason: the default reaches
+    /// each node as `&dyn Node`, and a default body is compiled only for
+    /// the types that use it. The leaf macro and the struct derive
+    /// override it and call their fields statically, so a derived row in
+    /// a `List` or `Repeat` is never coerced for the audit's sake.
+    #[cfg(feature = "observe")]
+    fn stats_walk(&self, len: usize, f: &mut dyn FnMut(usize, usize, &crate::desc::NodeStats)) {
+        for k in 0..len {
+            let n = self.node(k);
+            let mut s = crate::desc::NodeStats::default();
+            n.stats(&mut s);
+            f(k, n.node_count(), &s);
+        }
     }
 
     /// This kind's own style defaults, before any rule applies.

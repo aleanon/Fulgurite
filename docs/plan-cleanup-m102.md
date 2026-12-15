@@ -287,6 +287,29 @@ debug". Closes R4-F2.
 - **M86's transitions (T86.2–T86.4), T64.13 and T64.14**: stopped on K86b.
 - **R9 §5's unread list**: the next review round's, not a cleanup's.
 
+## 6. What the close found
+
+The first `just ci` at the close (`c53bc419`, 2026-12-15) failed 11 of
+41 steps. Seven were a full disk (0 B free when the steps ran: the
+debug and CI incremental caches and the bisect's builds, 128 GB once
+cleared), not code. Three were defects M102's own commits made and none
+of its tasks' runs reached, each a step only `just ci` builds:
+
+- **T102.20, `observe-inlining`.** T102.3's `Node::arena_row_node`
+  coerced each row node to `&dyn Node` with no `DEFERS` guard, which
+  built the row widget's vtable: in every `observe` build `List::paint`
+  then called `Label::paint` out of line (3 calls, and 1 to `layout`),
+  the cost M35 removed. The hook is `arena_row_stats` now, over a new
+  `Node::stats_walk` that the leaf macro and the struct derive answer
+  statically, as `observe_walk` is.
+- **`dev-shape`.** T102.14's `SAME` window opens the `List` program,
+  and a window program must be `Reloadable` once workspace unification
+  turns on `fulgurite-shell/reload`; `List` derives it, every field
+  `fresh`, as `Detail` does.
+- **`mobile-clippy`.** T102.6's `thread_local!` in `font_heap.rs` has a
+  `const` initializer, and clippy on `aarch64-linux-android` asks for
+  one anyway; allowed on that item, with the reason.
+
 ## Appendix — tasks and status
 
 | task | half | status |
@@ -308,6 +331,7 @@ debug". Closes R4-F2.
 | T102.14 R-g-close-19 | M102c | done 2026-12-15 (a same-content second window: +1.3 MB software, +5.4 MB GPU) |
 | T102.15 the intermittent three | M102c | done 2026-12-15: -75 0/40 (not reproduced), -58 1/40 (T102.18), -71 15/40 (T102.19) |
 | T102.19 R-g-close-71, a tap lost after HOME | M102c | placed below fulgurite (winit/android-activity), open on an owner decision; a latched-touch defect found on the way is fixed |
+| T102.20 the audit's row walk kept rows out of line | close | fixed 2026-12-15: found by the close's `just ci c53bc419` |
 | T102.18 R-g-close-58, a veil's bleed | M102c | done 2026-12-15 (`Veil::clips_children`) |
 | T102.16 T49.12 | M102d | done 2026-12-15 (§5's second branch: `release` 6.33 s, `[profile.hot]` 1.89 s, both on a loaded machine; `docs/step4-hot-reload.md`) |
 | T102.17 a GPUI arm | M102e | built, at the matched point (`foreign/gpui/`); its figures wait for the next `just compare` |

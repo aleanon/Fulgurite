@@ -286,7 +286,7 @@ pub(crate) struct Finding {
     pub idx: u32,
     /// Where inside `idx`'s arena, or [`MAIN`] — M102/T102.3
     /// (R-g-close-38): the data row and the template node, as
-    /// `Node::arena_row_node` addresses them.
+    /// `Node::arena_row_stats` hands them over.
     pub row: (u64, u32),
     pub what: What,
 }
@@ -547,23 +547,23 @@ impl Auditor {
             crate::subtree_sizes(rows.table, &mut self.row_sizes);
             for row in rows.first..rows.first.saturating_add(rows.len) {
                 self.row_live.clear();
-                for k in 0..rows.table.len() {
-                    let Some(n) = node.arena_row_node(row, k) else {
-                        self.row_live.push(false);
-                        continue;
-                    };
+                self.row_live.resize(rows.table.len(), false);
+                let (sizes, live) = (&self.row_sizes, &mut self.row_live);
+                // Table order, so a parent's liveness is known before its
+                // children's (M102/T102.20: a walk, not `&dyn Node` per
+                // index, which cost every `observe` build its row
+                // inlining).
+                node.arena_row_stats(row, &mut |k, count, stats: &NodeStats| {
+                    let Some(desc) = rows.table.get(k) else { return };
                     // As `live_nodes_with` on the main table: a stand-in
                     // answers with a larger subtree, and its liveness
                     // carries down.
-                    let p = rows.table[k].parent;
-                    let alive = n.node_count() == self.row_sizes[k] as usize
-                        && (p == fulgurite::NO_PARENT || self.row_live[p as usize]);
-                    self.row_live.push(alive);
+                    let p = desc.parent;
+                    let alive = count == sizes[k] as usize && (p == fulgurite::NO_PARENT || live[p as usize]);
+                    live[k] = alive;
                     if !alive || !rows.style.get(k).is_none_or(|s| s.visible) {
-                        continue;
+                        return;
                     }
-                    let mut stats = NodeStats::default();
-                    n.stats(&mut stats);
                     let at = (row, k as u32);
                     if let Some(dropped) = stats.dropped.filter(|&d| d > 0) {
                         out.push(Finding {
@@ -576,7 +576,7 @@ impl Auditor {
                     if let Some(handler) = stats.unwired {
                         out.push(Finding { code: codes::UNWIRED, idx: i as u32, row: at, what: What::Unwired { handler } });
                     }
-                }
+                });
             }
         }
     }

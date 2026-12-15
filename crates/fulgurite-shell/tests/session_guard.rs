@@ -276,9 +276,9 @@ impl Node for Hostile {
         None
     }
     #[cfg(fulgurite_observe)]
-    fn arena_row_node(&self, _row: u64, _node: usize) -> Option<&dyn Node> {
-        fire("arena_row_node");
-        None
+    fn arena_row_stats(&self, _row: u64, _f: &mut dyn FnMut(usize, usize, &fulgurite::desc::NodeStats)) -> bool {
+        fire("arena_row_stats");
+        false
     }
     fulgurite::leaf_common!(Hostile, 0);
 }

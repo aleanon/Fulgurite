@@ -311,7 +311,7 @@ pub struct ArenaMut<'a> {
 /// and [`Node::arena_node`](crate::widget::Node::arena_node) answers only
 /// for a row type that can defer. This names the rows the owner holds —
 /// data rows `first .. first + len`, each addressed as
-/// [`Node::arena_row_node`](crate::widget::Node::arena_row_node) takes it
+/// [`Node::arena_row_stats`](crate::widget::Node::arena_row_stats) takes it
 /// — with the template's table and the style row every instance shares.
 #[cfg(feature = "observe")]
 #[derive(Clone, Copy)]

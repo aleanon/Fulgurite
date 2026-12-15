@@ -732,12 +732,14 @@ impl<T: Widget + Default + 'static, S: 'static> Node for Repeat<T, S> {
     }
 
     #[cfg(feature = "observe")]
-    fn arena_row_node(&self, row: u64, node: usize) -> Option<&dyn Node> {
-        let k = usize::try_from(row).ok()?.checked_sub(self.first)?;
-        if k >= self.window.len() || node >= T::NODE_COUNT {
-            return None;
+    fn arena_row_stats(&self, row: u64, f: &mut dyn FnMut(usize, usize, &crate::desc::NodeStats)) -> bool {
+        let Some(k) = usize::try_from(row).ok().and_then(|r| r.checked_sub(self.first)) else { return false };
+        if k >= self.window.len() {
+            return false;
         }
-        Some(self.window[self.slot(k)].node(node))
+        // Statically: `T`'s own walk, never `.node(k)` (T102.20).
+        Node::stats_walk(&self.window[self.slot(k)], T::NODE_COUNT, f);
+        true
     }
 
     fn arena_node_mut(&mut self, row: u64, node: usize) -> Option<&mut dyn Node> {

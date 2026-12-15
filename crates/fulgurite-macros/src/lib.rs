@@ -2158,6 +2158,33 @@ fn expand(input: DeriveInput) -> syn::Result<Ts2> {
                     ::core::unreachable!("node index out of range")
                 }
 
+                // **The static stats walk** — M102/T102.20, the audit's
+                // row walk (`Node::arena_row_stats`): this node, then each
+                // field's subtree through the field's own walk, so a derived
+                // row is never coerced to `&dyn Node` for the audit, as
+                // `observe_walk` below is not for the agent.
+                ::fulgurite::observe_items! {
+                    fn stats_walk(
+                        &self,
+                        _len: usize,
+                        f: &mut dyn FnMut(usize, usize, &::fulgurite::desc::NodeStats),
+                    ) {
+                        let mut s = ::fulgurite::desc::NodeStats::default();
+                        ::fulgurite::widget::Node::stats(self, &mut s);
+                        f(0, <Self as ::fulgurite::widget::Widget>::NODE_COUNT, &s);
+                        let mut at: usize = 1;
+                        #(
+                            {
+                                let c = <#field_ty as ::fulgurite::widget::Widget>::NODE_COUNT;
+                                let base = at;
+                                ::fulgurite::widget::Node::stats_walk(&self.#field_ident, c, &mut |k, n, st| f(base + k, n, st));
+                                at += c;
+                            }
+                        )*
+                        let _ = at;
+                    }
+                }
+
                 // **The static observe walk** — M35/T35.1. This node's
                 // entry, then each field's subtree through
                 // `emit_subtree`, which walks a field statically when it

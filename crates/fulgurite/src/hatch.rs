@@ -691,9 +691,11 @@ impl<W: Widget> Node for List<W> {
     }
 
     #[cfg(feature = "observe")]
-    fn arena_row_node(&self, row: u64, node: usize) -> Option<&dyn Node> {
-        let k = usize::try_from(row).ok()?;
-        self.items.get(k).filter(|_| node < W::NODE_COUNT).map(|item| item.node(node))
+    fn arena_row_stats(&self, row: u64, f: &mut dyn FnMut(usize, usize, &crate::desc::NodeStats)) -> bool {
+        let Some(item) = usize::try_from(row).ok().and_then(|k| self.items.get(k)) else { return false };
+        // Statically: `W`'s own walk, never `item.node(k)` (T102.20).
+        Node::stats_walk(item, W::NODE_COUNT, f);
+        true
     }
 
     fn arena_node_mut(&mut self, row: u64, node: usize) -> Option<&mut dyn Node> {
@@ -1291,8 +1293,13 @@ impl<S> Node for Dyn<S> {
     }
 
     #[cfg(feature = "observe")]
-    fn arena_row_node(&self, row: u64, node: usize) -> Option<&dyn Node> {
-        (row == 0 && node < self.table.len()).then(|| self.inner.node(node))
+    fn arena_row_stats(&self, row: u64, f: &mut dyn FnMut(usize, usize, &crate::desc::NodeStats)) -> bool {
+        if row != 0 {
+            return false;
+        }
+        // The island is a `dyn Node` already; nothing here is coerced.
+        self.inner.stats_walk(self.table.len(), f);
+        true
     }
 
     fn arena_node_mut(&mut self, row: u64, node: usize) -> Option<&mut dyn Node> {

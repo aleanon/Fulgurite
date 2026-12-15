@@ -1666,6 +1666,14 @@ macro_rules! leaf_common {
             self
         }
         $crate::node_count!();
+        // The audit's row walk, statically for a leaf (M102/T102.20).
+        $crate::observe_items! {
+            fn stats_walk(&self, _len: usize, f: &mut dyn FnMut(usize, usize, &$crate::desc::NodeStats)) {
+                let mut s = $crate::desc::NodeStats::default();
+                $crate::widget::Node::stats(self, &mut s);
+                f(0, 1, &s);
+            }
+        }
         $crate::a11y_items! {
             fn observe_walk(
                 &self,
@@ -1721,6 +1729,14 @@ macro_rules! leaf_common {
             self
         }
         $crate::node_count!();
+        // The audit's row walk, statically for a leaf (M102/T102.20).
+        $crate::observe_items! {
+            fn stats_walk(&self, _len: usize, f: &mut dyn FnMut(usize, usize, &$crate::desc::NodeStats)) {
+                let mut s = $crate::desc::NodeStats::default();
+                $crate::widget::Node::stats(self, &mut s);
+                f(0, 1, &s);
+            }
+        }
         $crate::a11y_items! {
             fn observe_walk(
                 &self,
