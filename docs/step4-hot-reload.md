@@ -429,12 +429,15 @@ eight times and times each edit from the file write to `app.reloads`
 counting the swap, polled every 50 ms, and asserts the subtitle then
 reads the new build's text. Both rows were taken on 2026-12-15 on a
 machine other sessions were loading, with the load average printed
-beside every reload; a quiet re-measurement may read lower.
+beside every reload. The `hot` row was re-read with no other session
+loading the machine (the third row): 1.67 s, where the load during it is
+the reloads' own rebuilds.
 
 | profile | median edit→swap (bound 2.0 s) | range over 8 | library | load average (1 min) |
 |---|---|---|---|---|
 | `release` (cargo's: 16 codegen units, not incremental) | **6.33 s** — fails | 6.05–7.11 s | 6,523,200 B | 5.3–7.8 |
 | `hot` (`[profile.hot]`: release, 256 codegen units, incremental) | **1.89 s** — passes | 1.67–4.55 s | 6,610,368 B | 15.0–17.4 |
+| `hot`, re-read on a quiet machine at `d4591254` (the library's target directory warm) | **1.67 s** — passes | 1.62–1.67 s | 6,226,472 B | 7.0–8.8, the reloads' own builds |
 
 **§5's kill rule took its second branch**
 (`docs/plan-reload-hardening.md` §5): `release` was over 2.0 s, so
