@@ -166,6 +166,28 @@ once), R-g-close-71 (a tap lost after HOME on the emulator's Vulkan
 GPU), R-g-close-75 (a GPU downlevel SIGSEGV twice in about 40 runs), each
 under rule 2's budget.
 
+*Run 2026-12-15, 20 quiet and 20 under 64 busy loops each:*
+- **R-g-close-75: 0 red of 40** (`downlevel` alone, core dumps on), so
+  `not-reproduced`.
+- **R-g-close-58: reproduced, 1 of 40** (loaded run 8: `#SheetBody` at
+  583.5 to 708 against its parent's 696, the recorded bounds), so it got
+  a task, T102.18. A second loaded red, run 20, was four legs exiting 101
+  with empty logs in the same second the -71 budget's builds failed with
+  no output: a machine event, not attributed, not this finding.
+- **R-g-close-71:** its first 40 failed in that same second at the APK
+  build with no log, so they proved nothing and the budget is run again.
+
+**T102.18 — R-g-close-58, an open veil's bleed.** Not a layout fault and
+not a transition: a sheet's or a drawer's panel runs `radius` px past its
+veil by design and `paint` clips it, but the veil never answered
+`Node::clips_children`, so the audit filed `W1003` on **every** frame an
+open sheet was up (a quiet window reads it at 0.5 s and 2 s). The drive
+judges what an action *gains*, and the baseline held it; under load the
+baseline was once read before the sheet was laid out open. Fixed by
+`Veil::clips_children`; `crates/fulgurite-agent/tests/veil_clips.rs`
+holds a sheet and a drawer with real boxes and the whole catalogue with
+every veil open (red: 2 and 1 findings; green: 0 and 0).
+
 ### M102e — GPUI in the comparison (the owner's request, 2026-12-15)
 
 **T102.17 — a GPUI arm.** Zed's GPUI joins `just compare`'s frame and
@@ -253,6 +275,7 @@ debug". Closes R4-F2.
 | T102.12 R-g-close-77 | M102c | done 2026-12-15: already fixed at `ff2c00bc` (M97a serialised the tests, the review's second remedy) |
 | T102.13 R-g-close-52 | M102c | done 2026-12-15 (13 scripts, not 7; a static check holds every script with legs) |
 | T102.14 R-g-close-19 | M102c | done 2026-12-15 (a same-content second window: +1.3 MB software, +5.4 MB GPU) |
-| T102.15 the intermittent three | M102c | open (Q5: 40 runs) |
+| T102.15 the intermittent three | M102c | in progress: -75 0/40, -58 reproduced (T102.18), -71 re-running |
+| T102.18 R-g-close-58, a veil's bleed | M102c | done 2026-12-15 (`Veil::clips_children`) |
 | T102.16 T49.12 | M102d | open (Q1 (a)) |
 | T102.17 a GPUI arm | M102e | built, at the matched point (`foreign/gpui/`); its figures wait for the next `just compare` |

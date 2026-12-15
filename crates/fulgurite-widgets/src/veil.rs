@@ -395,6 +395,16 @@ impl<W: Widget, const KIND: u8> Node for Veil<W, KIND> {
         true
     }
 
+    /// **It clips its panel to its own rect, and says so** — M102/T102.18
+    /// (R-g-close-58). A sheet's or a drawer's panel runs `radius` px past
+    /// the veil (`panel_rect`'s bleed) and `paint` cuts it with
+    /// `push_clip` of the veil's rect, which the audit cannot see; without
+    /// this it filed `W1003` on every frame an open sheet or drawer was
+    /// up (`crates/fulgurite-agent/tests/veil_clips.rs`).
+    fn clips_children(&self) -> bool {
+        true
+    }
+
     fn hit(&self, st: &[NodeState], i: usize, x: f32, y: f32) -> Option<fulgurite::Hit> {
         if !self.open || !fulgurite::hit::contains(&st[i], x, y) {
             return None;

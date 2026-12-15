@@ -985,12 +985,14 @@ def run_widget(c: AgentClient, widget: str, sel: str, actions: list[Action],
         if fresh_of(after):
             # **Read again once the window has settled** (on the failing
             # path only). The auditor reads the frame as it stands, and on
-            # a loaded machine the read landed mid-transition: a sheet
-            # sliding in outside its parent (W1003), a field mid-resize
-            # (W1005), a menu's trigger mid-close (W1001) -- three actions
-            # of 185 under 64 busy loops, none in a quiet run. A finding
-            # the settled frame still has is the action's
-            # (docs/results-load-independence.md).
+            # a loaded machine the read landed mid-transition: a field
+            # mid-resize (W1005), a menu's trigger mid-close (W1001) -- of
+            # 185 actions under 64 busy loops, none in a quiet run. A
+            # finding the settled frame still has is the action's
+            # (docs/results-load-independence.md). The sheet's W1003 once
+            # listed here was no transition: it stood on every frame an
+            # open sheet was up, and a baseline read before the sheet was
+            # laid out open made it look gained (M102/T102.18).
             _settled_hash(c, _region_rect(ctx, "window"), HANG_S)
             after = c.lint().get("findings", [])
         # **Judged by key, not by count** — M102/T102.3 (M55 §6). The
