@@ -4465,7 +4465,7 @@ Statuses are M91's: `open`, `fixed`, `fixed-unshown`, `not-reproduced`,
 | R-g-close-16 | S3 | T92.43 | fixed | `74c17130`; both walks paint under the scale wrapper and the stream goes through recording |
 | R-g-close-17 | S3 | T92.16 | fixed | `ad9e66e7`; a backend told nothing kept its face (320 px against 298); the setter takes an option |
 | R-g-close-18 | S3 | T92.13 | fixed | `781947a3`; four sources over one static face held 4.00 copies, now 1.00 per process (owned by decision, not zero) |
-| R-g-close-19 | S4 | T92.100 | open | T92.11: the windows fixture is not same-content, and its recorded prose rests on the old software delta |
+| R-g-close-19 | S4 | T92.100 | fixed | `c774e464` (M102/T102.14): windows-rss opens the list again; a second window +1.3 MB software, +5.4 MB GPU, K89b's share 23% (`docs/results-windows.md`) |
 | R-g-close-20 | S3 | T92.91 | fixed | `605b5ca1`, `a84cf264`; the request queue and the std host input queue are the program's: a burst of 200 lost 136 at the fixed 64, 0 at 256 |
 | R-g-close-21 | S3 | T92.99 | fixed | `d23711b0`; the derive refused a timer key; a derived application applies a 120 ms timer 25 times in 3000 ms |
 | R-g-close-22 | S4 | T92.69 | measured | `d5221a27`; a missing codepoint costs 1,008 ns to re-measure against 348, and a still frame measures neither; no memo built |
@@ -4498,7 +4498,7 @@ Statuses are M91's: `open`, `fixed`, `fixed-unshown`, `not-reproduced`,
 | R-g-close-49 | S4 | T92.96 | fixed | `c52d8e95`, `f84a3cd4`; one node of 129 answered another kind than its seed; every node answers its seed's kind, and a test holds the crate to it |
 | R-g-close-50 | S4 | T92.45 | fixed | `927973ca`; a leaf text area took the desktop keys; behind the editing feature, 3,094 B of text and 2,188 B of read-only data off a one-area firmware |
 | R-g-close-51 | S4 | T92.100 | fixed | `c354df9a`; the core rustdoc on the leaf tier had 30 unresolved links; 0, and check-extra builds it |
-| R-g-close-52 | S4 | T92.100 | open | T92.96: seven more live scripts build between their legs, the shape of R-g-close-28 |
+| R-g-close-52 | S4 | T92.100 | fixed | `5286621f` (M102/T102.13): 13 scripts, not 7; every leg's binary is built first (`scripts/live/leg_bins.sh`), hot-window-drive builds from a snapshot, and `check_builds_before_legs.py` in `just static` read 13 of 18 red, 0 after |
 | R-g-close-53 | S3 | T92.100 | fixed | `61d44a5a` (M93/T93.3): the consumer caps the window (`Repeat::with_window_cap`) and reads its exact worst case (`Repeat::heap_bound`); 4,096 rows aborted, capped at 170 rows the frame completes at 31,364 B, the bound to the byte; uncapped still aborts, the policy |
 | R-g-close-54 | S4 | T92.50 | fixed | `73b80c28`; clippy with warnings denied failed on every Android target inside std's thread-local expansion; allowed on Android only, with the reason |
 | R-g-close-55 | S2 | T92.54 | open | T92.50, T92.54: an Android activity relaunch hangs the window; winit 0.30 and its master drop the destroy event; the owner decided on 2026-11-22 to leave it documented for now, neither a patched winit nor GameActivity |
