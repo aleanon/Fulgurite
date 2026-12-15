@@ -92,14 +92,14 @@ presents nothing at all. The showcase's Image entry is the whole shape —
 the tick:
 
 ```text
-{{#include ../../examples/showcase/src/main.rs:image_tick}}
+{{#include ../../examples/showcase/src/lib.rs:image_tick}}
 ```
 
 and the wake, which a derived application supplies with
 `#[app(wake = f)]`:
 
 ```text
-{{#include ../../examples/showcase/src/main.rs:image_wake}}
+{{#include ../../examples/showcase/src/lib.rs:image_wake}}
 ```
 
 The same wake answers the Toast entry's countdown: `Toast::remaining_ms`

@@ -311,6 +311,9 @@ dev-shape:
     # M83/T83.8: fixtures/hot-window's default-off `shader` (`#swatch` and the
     # program's table), which no line above turns on.
     cargo clippy -q -p hot-window --all-targets --features hot,agent,shader -- -D warnings
+    # M102/T102.16: the showcase's default-off `hot` (its library's export,
+    # `hot_program`), which no line above turns on.
+    cargo clippy -q -p showcase --features hot,agent -- -D warnings
     # M84/T84.1 (docs/plan-iced-roadmap.md §3.1): the shell's default-off
     # `image` -- the PNG and GIF decoders and their gates, linted and
     # documented with the feature on, since the workspace lines build the

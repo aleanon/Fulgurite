@@ -6,6 +6,20 @@ rust-version.workspace = true
 license.workspace = true
 publish = false
 
+# M102/T102.16 (docs/plan-reload-hardening.md T49.12): the application is
+# the library, so a window built `--features hot` can rebuild it as a
+# `cdylib` and swap to it, as fixtures/hot-window's does. Its unit tests are
+# the library's; the binary is `main.rs`'s one call and has none, so it
+# lists no zero-test harness. No doctests: the rustdoc was a binary's, and
+# its blocks were never compiled as examples.
+[lib]
+doctest = false
+
+[[bin]]
+name = "showcase"
+path = "src/main.rs"
+test = false
+
 [dependencies]
 fulgurite = { path = "../../crates/fulgurite" }
 fulgurite-widgets = { path = "../../crates/fulgurite-widgets" }
@@ -29,6 +43,8 @@ fulgurite-winit = { path = "../../crates/fulgurite-winit", default-features = fa
 # (`catalog::spin`). Default-off in the shell, so this asks for it; the
 # window crate's default count does not move (docs/results-images.md T84.1).
 fulgurite-shell = { path = "../../crates/fulgurite-shell", features = ["fonts", "image"] }
+# The hot window's library loader, with `hot` only (below).
+fulgurite-reload = { path = "../../crates/fulgurite-reload", features = ["window"], optional = true }
 
 [features]
 # The screen-reader adapter, on by default (above). Off only for K90c's
@@ -54,6 +70,18 @@ agent = ["fulgurite-winit/agent", "fulgurite-widgets/observe"]
 # M55/T55.4 it forwards nothing: `main` selects the type under it
 # (`Program::invalidation`), which changes only this application.
 everything = []
+# M102/T102.16: a window that rebuilds this crate's library on every save
+# and swaps to it (`hot_program`, exported by `export_program!`), as
+# fixtures/hot-window's `hot`. Default-off, and nothing else turns the
+# core's `reload` on for this crate: the derive on `Show` expands to
+# nothing without it.
+hot = [
+    "fulgurite-winit/hot",
+    "fulgurite/reload",
+    "fulgurite-widgets/reload",
+    "fulgurite-shell/reload",
+    "dep:fulgurite-reload",
+]
 shadow-oracle = ["fulgurite-winit/shadow-oracle"]
 # M81/T81.4: the showcase laid out `Shaping::Complex` -- the window, `--shot`
 # and `--demo` alike (`program()` sets it, `stack_of` follows it). Forwards

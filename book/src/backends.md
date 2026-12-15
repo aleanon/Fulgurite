@@ -91,7 +91,7 @@ application that wants a screen reader says so in its manifest, as the
 showcase does, and `.accessible` turns it off at run time:
 
 ```text
-{{#include ../../examples/showcase/src/main.rs:accessible}}
+{{#include ../../examples/showcase/src/lib.rs:accessible}}
 ```
 
 ## GPU: a feature on the windowing crate

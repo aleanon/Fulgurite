@@ -181,7 +181,7 @@ The table goes on the program — `application(boot).fills(&FILLS)` — and
 the showcase's Card demo is drawn this way:
 
 ```text
-{{#include ../../examples/showcase/src/main.rs:card_fill}}
+{{#include ../../examples/showcase/src/lib.rs:card_fill}}
 ```
 
 **It paints under the background**, so a node with an opaque background

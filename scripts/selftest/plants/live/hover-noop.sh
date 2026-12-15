@@ -11,7 +11,7 @@ CHECK='./scripts/widget_drive.sh Button'
 # one action earlier. Either name is this plant's mechanism.
 EXPECT='Button/(hovering is visible.*changed in subtree 0|a click reaches the application: FAIL no damage)'
 plant() {
-    sub examples/showcase/src/main.rs \
+    sub examples/showcase/src/lib.rs \
         '(Selector::Id\("d_button_a"\),\n\s*btn\(\)\.background_role\(Role::Accent\)\.color_role\(Role::OnAccent\))' \
         '\1.hover_dim(0.0)'
 }

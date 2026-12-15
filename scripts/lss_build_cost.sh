@@ -7,7 +7,7 @@
 #
 # and recorded in docs/results-lss.md. Two crates, the tally's three
 # `include_lss!` (examples/counter-window/src/app.rs, `cargo build`) and
-# the showcase's 49-rule mirror (examples/showcase/src/main.rs, `cargo
+# the showcase's 49-rule mirror (examples/showcase/src/lib.rs, `cargo
 # build --tests`), each built `runs` times (8 by default) per arm after a
 # `touch`, the arms interleaved so drift lands on all of them:
 #
@@ -34,7 +34,7 @@ export LC_ALL=C
 RUNS=${1:-8}
 
 tmp=$(mktemp -d)
-FILES=(examples/counter-window/src/app.rs examples/showcase/src/main.rs)
+FILES=(examples/counter-window/src/app.rs examples/showcase/src/lib.rs)
 for f in "${FILES[@]}"; do mkdir -p "$tmp/orig/$(dirname "$f")"; cp "$f" "$tmp/orig/$f"; done
 restore() { for f in "${FILES[@]}"; do cp "$tmp/orig/$f" "$f"; done; }
 trap 'restore; rm -rf "$tmp"' EXIT
@@ -86,7 +86,7 @@ PY
 }
 
 write_arms counter-window examples/counter-window/src/app.rs --bin counter-window || exit 1
-write_arms showcase examples/showcase/src/main.rs --profile test --bin showcase || exit 1
+write_arms showcase examples/showcase/src/lib.rs --profile test --lib || exit 1
 
 # time_build FILE CMD... -- touch FILE, build, print milliseconds.
 time_build() {
@@ -110,7 +110,7 @@ for crate in counter-window showcase; do
     if [ "$crate" = counter-window ]; then
         file=examples/counter-window/src/app.rs; cmd=(cargo build -q -p counter-window)
     else
-        file=examples/showcase/src/main.rs; cmd=(cargo build -q --tests -p showcase)
+        file=examples/showcase/src/lib.rs; cmd=(cargo build -q --tests -p showcase)
     fi
     declare -A runs=([hand]="" [const]="" [macro]="")
     # One unmeasured build of each arm, so every arm starts warm.

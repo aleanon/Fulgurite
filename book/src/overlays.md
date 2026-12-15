@@ -381,7 +381,7 @@ stage, so no other demo's Ctrl+C is the menu's:
 ```
 
 ```text
-{{#include ../../examples/showcase/src/main.rs:menu_enabled}}
+{{#include ../../examples/showcase/src/lib.rs:menu_enabled}}
 ```
 
 The gates (`docs/results-desktop-integration.md`, T90.5) press Ctrl+S

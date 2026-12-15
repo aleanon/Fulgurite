@@ -138,7 +138,7 @@ The showcase's `Label` demo restyles its paragraph from a switch, by making
 the program's sheet a function of the switch:
 
 ```text
-{{#include ../../examples/showcase/src/main.rs:line_height}}
+{{#include ../../examples/showcase/src/lib.rs:line_height}}
 ```
 
 What it measures and costs is in `docs/results-text.md` (M80/T80.2).
@@ -160,7 +160,7 @@ allocator a `Label` reads every mode as `Wrap`, because the cut did not fit the
 firmware's budget. The same demo's second switch:
 
 ```text
-{{#include ../../examples/showcase/src/main.rs:text_overflow}}
+{{#include ../../examples/showcase/src/lib.rs:text_overflow}}
 ```
 
 What the cut costs, in shaping and in flash, is in `docs/results-text.md`

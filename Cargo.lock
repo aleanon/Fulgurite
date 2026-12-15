@@ -3033,6 +3033,7 @@ name = "showcase"
 version = "0.1.0"
 dependencies = [
  "fulgurite",
+ "fulgurite-reload",
  "fulgurite-shell",
  "fulgurite-widgets",
  "fulgurite-winit",
