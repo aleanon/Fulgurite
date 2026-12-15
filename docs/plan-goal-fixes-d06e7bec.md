@@ -4471,7 +4471,7 @@ Statuses are M91's: `open`, `fixed`, `fixed-unshown`, `not-reproduced`,
 | R-g-close-22 | S4 | T92.69 | measured | `d5221a27`; a missing codepoint costs 1,008 ns to re-measure against 348, and a still frame measures neither; no memo built |
 | R-g-close-23 | S4 | T92.100 | fixed | `281e4b0c` (M102/T102.6): `FaceBuffer` boxes the bytes, so the table's weak reference keeps two words and the copy goes with its last user; `font_heap.rs` reads 1,048,720 B -> 128 B after a dropped 1 MiB face, no lookup since |
 | R-g-close-24 | S3 | T92.43 | decided-against | `74c17130`; the one firmware that paints through the wrapper retains with streaming and needs every observation; the others link none |
-| R-g-close-25 | S3 | T92.45 | open | T92.30: the driver cannot leave out its gesture steps, 1,052 B on a device with no touch |
+| R-g-close-25 | S3 | T92.45 | measured | `589a8548`; M102/T102.8 built the steps behind a feature: every firmware +0 B, since none runs on the driver, and the driver twin -976 B; K102.3 fired, nothing shipped |
 | R-g-close-26 | S3 | T92.94 | fixed | `05036c93`; the page colour follows the state, and the desktop theme is an event |
 | R-g-close-27 | S4 | T92.96 | fixed | `d5e657a5`; with a 23 ms host delay the wall-clock gaps failed; the video job takes a clock, and on the stepped clock every gap is 100.000 ms |
 | R-g-close-28 | S4 | T92.96 | fixed | `4f5fe0fd`; two builds ran after the first leg; 0, every leg built first |
