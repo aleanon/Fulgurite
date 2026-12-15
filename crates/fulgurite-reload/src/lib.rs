@@ -1721,6 +1721,9 @@ pub(crate) mod sided {
     use std::cell::Cell;
 
     pub const OFF: u8 = 0;
+    // `LOADER` and `set` are the stand-ins' (`hot`, behind `window`); the
+    // crate's test binary without `window` keeps only the allocator.
+    #[cfg(feature = "window")]
     pub const LOADER: u8 = 1;
     pub const LIBRARY: u8 = 2;
 
@@ -1734,6 +1737,7 @@ pub(crate) mod sided {
     pub static LIBRARY_ALLOCS: AtomicUsize = AtomicUsize::new(0);
 
     /// This thread's side, and the previous one.
+    #[cfg(feature = "window")]
     pub fn set(side: u8) -> u8 {
         SIDE.try_with(|c| c.replace(side)).unwrap_or(OFF)
     }
