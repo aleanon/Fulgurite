@@ -185,12 +185,36 @@ pub fn corner_cov<M: Math>(dx: f32, dy: f32, rad: f32) -> f32 {
 }
 
 /// A drop shadow's alpha at one pixel: `qx` and `qy` are the pixel
-/// centre's distances past the shape's inset-by-`rad` rect on each axis,
-/// `base` the shadow colour's alpha. Zero deeper than one unit inside the
-/// shape, where the shape itself covers it, and falling off as the square
-/// of the distance across `spread` outside.
+/// centre's distances past the shadow's inset-by-`rad` rect on each axis,
+/// `cqx` and `cqy` the same past its **caster's** (the shadow's rect moved
+/// back by [`crate::display::Cmd::Shadow`]'s `offset`), `base` the shadow
+/// colour's alpha. Full alpha inside the shadow's box and falling off as
+/// the square of the distance across `spread` outside it; zero only where
+/// the pixel lies more than one unit inside **both** boxes, where the
+/// caster covers it and is painted over it next.
+///
+/// **Both, since M102/T102.9.** The skip asked the shadow's box alone, so
+/// the band of a dropped shadow below its caster -- inside the shadow,
+/// outside the card -- was painted by nothing: a two-pixel page-coloured
+/// seam under every card (`docs/plan-gpu-fidelity.md`, M51 §6). The
+/// caster's distance is computed only for a pixel the shadow's own would
+/// have skipped, so a shadow's ring costs what it did.
 #[inline]
-pub fn shadow_alpha<M: Math>(qx: f32, qy: f32, rad: f32, spread: f32, base: u8) -> u8 {
+#[allow(clippy::too_many_arguments)]
+pub fn shadow_alpha<M: Math>(qx: f32, qy: f32, cqx: f32, cqy: f32, rad: f32, spread: f32, base: u8) -> u8 {
+    let d = shadow_dist::<M>(qx, qy, rad);
+    if d >= -1.0 || shadow_dist::<M>(cqx, cqy, rad) >= -1.0 {
+        let t = 1.0 - (d / spread).clamp(0.0, 1.0);
+        (base as f32 * t * t) as u8
+    } else {
+        0
+    }
+}
+
+/// The signed distance [`shadow_alpha`] tests, from a pixel's distances
+/// past a rounded rect's inset-by-`rad` rect.
+#[inline]
+pub fn shadow_dist<M: Math>(qx: f32, qy: f32, rad: f32) -> f32 {
     let (ax, ay) = (qx.max(0.0), qy.max(0.0));
     // Signed distance to a rounded rect (Quilez), through the root rounded
     // as IEEE rounds it (M94d, R-h-close-51). Past one unit inside the
@@ -204,13 +228,7 @@ pub fn shadow_alpha<M: Math>(qx: f32, qy: f32, rad: f32, spread: f32, base: u8) 
     // `sqrt_rounded` is `f32::sqrt`, the code it ran before; every
     // root-free form of the test cost the desktop 3.6% to 5.6% of a
     // shadowed frame's instructions (`benches --bin raster_rows cards`).
-    let d = M::sqrt_rounded(ax * ax + ay * ay) + qx.max(qy).min(0.0) - rad;
-    if d >= -1.0 {
-        let t = 1.0 - (d / spread).clamp(0.0, 1.0);
-        (base as f32 * t * t) as u8
-    } else {
-        0
-    }
+    M::sqrt_rounded(ax * ax + ay * ay) + qx.max(qy).min(0.0) - rad
 }
 
 /// **The box a stroked segment inks** (M94d, R-h-close-52): its

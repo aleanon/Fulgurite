@@ -253,7 +253,11 @@ two-pixel page-coloured seam along its bottom edge, and at some positions
 a third row on the GPU. Not fixed here: it changes every shadow on both
 rasterisers and every golden that holds one, so it is reported to the
 index rather than folded into a parity task
-(`docs/plan-gpu-fidelity.md` T51.1, "What building found").
+(`docs/plan-gpu-fidelity.md` T51.1, "What building found"). **Fixed by
+M102/T102.9:** the command carries its offset from the caster and the
+skip is deep inside both boxes, so the same column reads 171, 171 under
+the card on the canvas and 172, 172 on the RTX 4070
+(`fulgurite-wgpu/tests/parity.rs`, `the_shadow_has_no_seam_under_its_card`).
 
 ### 2c. Live, by row — M91/T91.63, 2026-10-15
 

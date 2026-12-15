@@ -2837,7 +2837,7 @@ impl Gpu {
                     });
                     splits.push(Split::Glass { glass, blur });
                 }
-                Cmd::Shadow { rect, color, radius, spread } => {
+                Cmd::Shadow { rect, color, radius, spread, offset } => {
                     let reach =
                         [rect[0] - spread, rect[1] - spread, rect[2] + spread, rect[3] + spread];
                     if let Some(r) = clipped(reach, clip) {
@@ -2854,7 +2854,14 @@ impl Gpu {
                             rect: [s[0] - spread, s[1] - spread, s[2] + spread, s[3] + spread],
                             clip: r,
                             color: linear(*color),
-                            params: [rad, *spread, 0.0, 0.0],
+                            // The offset from the caster (M102/T102.9): the
+                            // shader skips only what is deep in both boxes.
+                            // A non-finite one is no caster, as the canvas's.
+                            params: if offset.x.is_finite() && offset.y.is_finite() {
+                                [rad, *spread, offset.x, offset.y]
+                            } else {
+                                [rad, *spread, 0.0, 0.0]
+                            },
                             uv: s,
                             kind: KIND_SHADOW,
                             tile: [0; 3],

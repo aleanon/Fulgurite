@@ -2064,8 +2064,14 @@ remains** — which is why §10 Step 1 is the kill criterion.
    what every shadow did before), copied to `NodeState` for paint and
    handed to `Painter::shadow`, which now takes both and is required; the
    display list's hard-coded 30% black is `display::SHADOW_COLOR`, the
-   default. `Cmd::Shadow` did not change: it always carried a colour and
-   the dropped rect. A `None` offset reaches the list, which drops from the
+   default. `Cmd::Shadow` did not change then: it always carried a colour
+   and the dropped rect. **It carries its offset from the caster since
+   M102/T102.9**, because a renderer skipped every pixel deep inside the
+   dropped rect as the caster's, and the band below the card was neither:
+   a two-pixel page-coloured seam under every card. The skip is now deep
+   inside *both* boxes, on every rasteriser (`raster::shadow_alpha`,
+   `shader.wgsl`; `wire::VERSION` 9;
+   `crates/fulgurite-shell/tests/shadow_seam.rs`). A `None` offset reaches the list, which drops from the
    spread it was handed, so a scaled tree drops as it did to the bit.
    `display::shadow_ink` takes the offset, so paint and retention's damage
    still agree, and retention signs the colour and offset. `.lss` spells it

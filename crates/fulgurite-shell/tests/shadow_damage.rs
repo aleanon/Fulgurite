@@ -141,13 +141,25 @@ fn shrink_and_compare(what: &str, sheet: Vec<Rule>) {
     assert!(narrow, "setup: every partial repaint covered the whole window, so the shadow's own damage was never tested");
 }
 
-/// The darkness-weighted centroid of everything a render inked over the
-/// page, and how much ink that was: each pixel weighs by how far it is
-/// from `BG`, summed over the three channels.
+/// The darkness-weighted centroid of the shadow's **falloff** a render
+/// inked over the page, and how much ink that was: each pixel weighs by
+/// how far it is from `BG`, summed over the three channels, and a pixel at
+/// the shadow's full strength weighs nothing.
+///
+/// **Why not every inked pixel** (M102/T102.9): the shadow is full
+/// strength inside its rect wherever its caster does not cover it, and the
+/// caster stays where the box is while the offset moves the shadow, so the
+/// full-strength band grows with the offset and is not a translation of
+/// the one at (0, 0). Outside the shadow's rect, the falloff depends on
+/// the shadow's rect alone, so it moves exactly by the offset; it is every
+/// pixel lighter than the darkest.
 fn ink_centroid(c: &Canvas) -> ((f64, f64), f64) {
+    let ink = |px: &[u8]| -> f64 { (0..3).map(|j| (px[j] as f64 - [BG.0, BG.1, BG.2][j] as f64).abs()).sum() };
+    let full = c.pixels.chunks(4).map(ink).fold(0.0f64, f64::max);
     let (mut sx, mut sy, mut sw) = (0.0f64, 0.0f64, 0.0f64);
     for (k, px) in c.pixels.chunks(4).enumerate() {
-        let w: f64 = (0..3).map(|j| (px[j] as f64 - [BG.0, BG.1, BG.2][j] as f64).abs()).sum();
+        let w = ink(px);
+        let w = if w >= full { 0.0 } else { w };
         let (x, y) = ((k as u32 % W) as f64 + 0.5, (k as u32 / W) as f64 + 0.5);
         sx += w * x;
         sy += w * y;
@@ -159,8 +171,9 @@ fn ink_centroid(c: &Canvas) -> ((f64, f64), f64) {
 /// One frame of the box with `more` on its rule and **no fill of its
 /// own**, its `Fixed` (which fills its box in its text colour) made
 /// transparent too, so what it inks is the shadow alone. The renderer
-/// skips a shadow's interior, which the box would cover, so the ink is a
-/// ring around the shadow's rect and a move of the rect moves all of it.
+/// skips the shadow's interior where the box would cover it, and since
+/// M102/T102.9 fills the rest at full strength ([`ink_centroid`] reads the
+/// falloff outside it, which a move of the rect moves all of).
 fn shadow_alone(more: Patch) -> Canvas {
     let mut host: Host<App> = Host::new(App::default(), W, H);
     host.app.ui.panel.f = Fixed { w: 100.0, h: 80.0 };

@@ -28,11 +28,15 @@ use fulgurite::display::{Color, DisplayList};
 use fulgurite_shell::software::Canvas;
 
 /// `shadow_within`'s loop as it stood before T17.1: per-pixel signed
-/// distance, per-pixel `blend` with its own bounds check.
+/// distance, per-pixel `blend` with its own bounds check. With M102/T102.9's
+/// skip: a pixel is left alone only deep inside both the shape and its
+/// caster, the shape moved back by `off`.
+#[allow(clippy::too_many_arguments)]
 fn reference_shadow(
     w: u32,
     h: u32,
     shape: [f32; 4],
+    off: (f32, f32),
     c: Color,
     radius: f32,
     spread: f32,
@@ -49,9 +53,12 @@ fn reference_shadow(
     let (iw, ih) = (w as i64, h as i64);
     let (x0, y0) = ((bounds[0].floor() as i64).max(0), (bounds[1].floor() as i64).max(0));
     let (x1, y1) = ((bounds[2].ceil() as i64).min(iw), (bounds[3].ceil() as i64).min(ih));
+    let cast = [shape[0] - off.0, shape[1] - off.1, shape[2] - off.0, shape[3] - off.1];
+    let (ccx, ccy) = ((cast[0] + cast[2]) / 2.0, (cast[1] + cast[3]) / 2.0);
+    let (chx, chy) = ((cast[2] - cast[0]) / 2.0 - rad, (cast[3] - cast[1]) / 2.0 - rad);
     let skip = rad >= 1.0;
-    let (ix0, iy0) = ((shape[0] + rad).ceil() as i64, (shape[1] + rad).ceil() as i64);
-    let (ix1, iy1) = ((shape[2] - rad).floor() as i64, (shape[3] - rad).floor() as i64);
+    let (ix0, iy0) = ((shape[0].max(cast[0]) + rad).ceil() as i64, (shape[1].max(cast[1]) + rad).ceil() as i64);
+    let (ix1, iy1) = ((shape[2].min(cast[2]) - rad).floor() as i64, (shape[3].min(cast[3]) - rad).floor() as i64);
 
     let blend = |px: &mut Vec<u8>, x: i64, y: i64, c: Color| {
         if x < 0 || y < 0 || x >= iw || y >= ih || c.3 == 0 {
@@ -78,7 +85,9 @@ fn reference_shadow(
             let qx = (x as f32 + 0.5 - cx).abs() - hx;
             let (ax, ay) = (qx.max(0.0), qy.max(0.0));
             let d = (ax * ax + ay * ay).sqrt() + qx.max(qy).min(0.0) - rad;
-            if d >= -1.0 {
+            let (cqx, cqy) = ((x as f32 + 0.5 - ccx).abs() - chx, (y as f32 + 0.5 - ccy).abs() - chy);
+            let cd = (cqx.max(0.0) * cqx.max(0.0) + cqy.max(0.0) * cqy.max(0.0)).sqrt() + cqx.max(cqy).min(0.0) - rad;
+            if d >= -1.0 || cd >= -1.0 {
                 let t = 1.0 - (d / spread).clamp(0.0, 1.0);
                 let a = (c.3 as f32 * t * t) as u8;
                 if a > 0 {
@@ -93,9 +102,9 @@ fn reference_shadow(
 
 /// `DisplayList::shadow` offsets and colours the shadow itself, so the
 /// reference has to be fed what the command actually carries.
-fn shadow_cmd(rect: [f32; 4], spread: f32) -> ([f32; 4], Color) {
+fn shadow_cmd(rect: [f32; 4], spread: f32) -> ([f32; 4], (f32, f32), Color) {
     let r = [rect[0], rect[1] + spread * 0.35, rect[2], rect[3] + spread * 0.35];
-    (r, Color(0, 0, 0, 80))
+    (r, (0.0, r[1] - rect[1]), Color(0, 0, 0, 80))
 }
 
 const GROUND: Color = Color(250, 250, 250, 255);
@@ -137,8 +146,8 @@ fn every_shape_matches_the_reference_pixel_for_pixel() {
         got.clear(GROUND);
         fulgurite::Renderer::render_scene(&mut got, fulgurite::Scene::whole(&list, w, h));
 
-        let (r, c) = shadow_cmd(rect, spread);
-        let want = reference_shadow(w, h, r, c, radius, spread, GROUND);
+        let (r, off, c) = shadow_cmd(rect, spread);
+        let want = reference_shadow(w, h, r, off, c, radius, spread, GROUND);
 
         let diff = got.pixels.iter().zip(&want).filter(|(a, b)| a != b).count();
         assert_eq!(

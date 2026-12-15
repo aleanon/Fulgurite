@@ -1203,8 +1203,11 @@ impl Surface<'_> {
     /// A soft shadow: `c` at the edge of the rounded rect `shape`,
     /// falling off to nothing `spread` px out, drawn in one pass from
     /// the signed distance to the shape. The falloff is quadratic — the
-    /// cheap curve that reads as a blur. Pixels well inside the shape
-    /// are skipped: whatever cast the shadow is painted over them next.
+    /// cheap curve that reads as a blur. Pixels well inside both the
+    /// shape and its caster (`shape` moved back by `offset`) are skipped:
+    /// the caster is painted over them next. Inside the shape and not the
+    /// caster is the shadow at full strength, which is the band under a
+    /// card's bottom edge (M102/T102.9, `raster::shadow_alpha`).
     fn shadow_within(
         &mut self,
         shape: [f32; 4],
@@ -1212,6 +1215,7 @@ impl Surface<'_> {
         c: Color,
         radius: f32,
         spread: f32,
+        offset: fulgurite::Point,
     ) {
         if !shape.iter().all(|v| v.is_finite()) || !bounds.iter().all(|v| v.is_finite()) {
             return;
@@ -1226,28 +1230,49 @@ impl Surface<'_> {
         let shape = fulgurite::raster::near(shape, bounds, rad + spread.max(0.0));
         let (cx, cy) = ((shape[0] + shape[2]) / 2.0, (shape[1] + shape[3]) / 2.0);
         let (hx, hy) = ((shape[2] - shape[0]) / 2.0 - rad, (shape[3] - shape[1]) / 2.0 - rad);
+        // The caster: the same box, moved back by the offset, and its
+        // axes computed from its own rect exactly as the shadow's are, so
+        // a pixel's caster distance is the one `shader.wgsl` and the device
+        // canvas compute. A non-finite offset (a raw list) is no offset.
+        let (ox, oy) = if offset.x.is_finite() && offset.y.is_finite() { (offset.x, offset.y) } else { (0.0, 0.0) };
+        let cast = [shape[0] - ox, shape[1] - oy, shape[2] - ox, shape[3] - oy];
+        let (ccx, ccy) = ((cast[0] + cast[2]) / 2.0, (cast[1] + cast[3]) / 2.0);
+        let (chx, chy) = ((cast[2] - cast[0]) / 2.0 - rad, (cast[3] - cast[1]) / 2.0 - rad);
         let (w, h) = (self.width as i64, self.y_hi());
         let (x0, y0) = ((bounds[0].floor() as i64).max(0), (bounds[1].floor() as i64).max(self.y0));
         let (x1, y1) = ((bounds[2].ceil() as i64).min(w), (bounds[3].ceil() as i64).min(h));
 
-        // The shape's inset-by-`rad` rect is entirely inside it — the
-        // rounded rect *is* that rect dilated by `rad` — so every pixel
-        // in it is at distance <= -rad and contributes nothing. Skipping
-        // it structurally rather than computing a distance and throwing
-        // it away is most of this function: for the tally's card that is
-        // 131k of 158k pixels, and it took a full render from 811 to
-        // 478 us (`docs/results-frame-cost.md`).
+        // **The columns where a row's alpha does not depend on x.** Inside
+        // both boxes' inset-by-`rad` column ranges (a pixel centre there
+        // has `qx < 0` and `cqx < 0`), every case is one value a row:
+        // above or below both insets, each distance is `qy - rad`
+        // whatever the column; inside one inset and not the other, the
+        // one is deeper than `rad >= 1` and the other is `qy - rad`; inside
+        // both, both are deeper than one unit, so nothing. The value is
+        // computed at the run's first pixel by `raster::shadow_alpha`
+        // itself, so the run is that pixel's bytes repeated, and blended
+        // as one span or skipped.
         //
-        // **This comment used to say the shadow went "to a tenth" of a
-        // frame's render. It did not** (corrected 2026-09-09,
-        // `docs/results-simd.md`). A tenth is true of the *damaged*
-        // path, where the shadow costs 0-1 us. On a full redraw it is
-        // still the largest single command by a wide margin: after the
-        // skip, after T17.0's wide stores and after T17.1's vector
-        // distance field, 180 us of a 270 us render -- 67%.
-        let skip = rad >= 1.0;
-        let (ix0, iy0) = ((shape[0] + rad).ceil() as i64, (shape[1] + rad).ceil() as i64);
-        let (ix1, iy1) = ((shape[2] - rad).floor() as i64, (shape[3] - rad).floor() as i64);
+        // The old form of this was a hole: the shape's inset rect skipped,
+        // since the pixels there are at distance <= -rad. Skipping
+        // structurally rather than computing a distance and throwing it
+        // away is most of this function: for the tally's card that is 131k
+        // of 158k pixels, and it took a full render from 811 to 478 us
+        // (`docs/results-frame-cost.md`). **This comment used to say the
+        // shadow went "to a tenth" of a frame's render. It did not**
+        // (corrected 2026-09-09, `docs/results-simd.md`): on a full redraw
+        // it is still the largest single command, 180 us of a 270 us
+        // render after T17.0 and T17.1.
+        //
+        // **The hole was the shape's alone until M102/T102.9**, and a
+        // dropped shadow's lowest rows are inside the shape and outside its
+        // caster: they were skipped, and nothing painted them, a
+        // page-coloured seam under every card. They are a flat run now
+        // (full strength), as are the rows above and below both insets,
+        // which were computed pixel by pixel before.
+        let flat = rad >= 1.0;
+        let fx0 = ((shape[0].max(cast[0]) + rad).ceil() as i64).max(x0);
+        let fx1 = ((shape[2].min(cast[2]) - rad).floor() as i64).min(x1);
 
         // Row-oriented since T17.1: the inner loop hands a whole run of
         // one row to `shadow_run`, which is where the signed-distance
@@ -1259,22 +1284,25 @@ impl Surface<'_> {
         // This is 74% of a full redraw of the tally: 255 us of 346, for
         // *one* command (`docs/results-simd.md`).
         let stride = (self.width * 4) as usize;
+        let axes = ShadowAxes { cx, hx, ccx, chx, rad, spread };
         for y in y0..y1 {
             let qy = (y as f32 + 0.5 - cy).abs() - hy;
-            let inner_row = skip && y >= iy0 && y < iy1;
+            let cqy = (y as f32 + 0.5 - ccy).abs() - chy;
             let row = &mut self.px[(y - self.y0) as usize * stride..((y - self.y0) as usize + 1) * stride];
-            if inner_row {
-                // The interior contributes nothing, so the row is two
-                // runs with a hole between them. **The second starts no
-                // earlier than the first ends** (M92/T92.72,
-                // R-g-close-42): a pill whose centre is fractional has
-                // `ix1 < ix0`, and the column between them was blended
-                // by both runs.
-                let a_end = x1.min(ix0);
-                shadow_run(row, x0, a_end, qy, cx, hx, rad, spread, c);
-                shadow_run(row, x0.max(ix1).max(a_end), x1, qy, cx, hx, rad, spread, c);
+            if flat && fx0 < fx1 {
+                // Three runs, the middle one flat. A pill whose centre is
+                // fractional has its inset's edges crossed (M92/T92.72,
+                // R-g-close-42), and then `fx0 < fx1` fails and the row is
+                // one run: no column is blended twice.
+                shadow_run(row, x0, fx0, (qy, cqy), &axes, c);
+                let px = fx0 as f32 + 0.5;
+                let a = raster::shadow_alpha::<Std>((px - cx).abs() - hx, qy, (px - ccx).abs() - chx, cqy, rad, spread, c.3);
+                if a > 0 {
+                    blend_run(&mut row[fx0 as usize * 4..fx1 as usize * 4], Color(c.0, c.1, c.2, a));
+                }
+                shadow_run(row, fx1, x1, (qy, cqy), &axes, c);
             } else {
-                shadow_run(row, x0, x1, qy, cx, hx, rad, spread, c);
+                shadow_run(row, x0, x1, (qy, cqy), &axes, c);
             }
         }
     }
@@ -1680,11 +1708,11 @@ impl Surface<'_> {
                         self.glass_within(*rect, r, *radius, *material);
                     }
                 }
-                Cmd::Shadow { rect, color, radius, spread } => {
+                Cmd::Shadow { rect, color, radius, spread, offset } => {
                     let reach =
                         [rect[0] - spread, rect[1] - spread, rect[2] + spread, rect[3] + spread];
                     if let Some(r) = clipped(reach, clip.as_slice()) {
-                        self.shadow_within(*rect, r, *color, *radius, *spread);
+                        self.shadow_within(*rect, r, *color, *radius, *spread, *offset);
                     }
                 }
                 // `line_height` reaches the glyphs through `prepare`, which
@@ -3203,18 +3231,7 @@ fn blit_run_scalar(pixels: &[u8], dst: &mut [u32], base: usize, x0: usize, x1: u
 /// four arithmetic ops are all exactly specified for `f32`.
 /// `tests/simd_shadow.rs` asserts it anyway, because "by construction"
 /// is an argument and not a measurement.
-#[allow(clippy::too_many_arguments)]
-fn shadow_run(
-    row: &mut [u8],
-    xa: i64,
-    xb: i64,
-    qy: f32,
-    cx: f32,
-    hx: f32,
-    rad: f32,
-    spread: f32,
-    c: Color,
-) {
+fn shadow_run(row: &mut [u8], xa: i64, xb: i64, (qy, cqy): (f32, f32), ax: &ShadowAxes, c: Color) {
     if xa >= xb {
         return;
     }
@@ -3225,24 +3242,35 @@ fn shadow_run(
         VECTOR[2].fetch_add(1, core::sync::atomic::Ordering::Relaxed);
         use wide::{f32x8, CmpGe};
         let base = c.3 as f32;
-        let (vhx, vrad, vsp) = (f32x8::splat(hx), f32x8::splat(rad), f32x8::splat(spread));
-        let (vcx, vqy, vbase) = (f32x8::splat(cx), f32x8::splat(qy), f32x8::splat(base));
+        let (vhx, vrad, vsp) = (f32x8::splat(ax.hx), f32x8::splat(ax.rad), f32x8::splat(ax.spread));
+        let (vcx, vqy, vbase) = (f32x8::splat(ax.cx), f32x8::splat(qy), f32x8::splat(base));
+        let (vccx, vchx, vcqy) = (f32x8::splat(ax.ccx), f32x8::splat(ax.chx), f32x8::splat(cqy));
         let (zero, one, neg1) = (f32x8::splat(0.0), f32x8::splat(1.0), f32x8::splat(-1.0));
         let ay = vqy.max(zero);
+        let cay = vcqy.max(zero);
         let mut x = xa;
         while x + 8 <= xb {
             let mut xs = [0.0f32; 8];
             for (k, v) in xs.iter_mut().enumerate() {
                 *v = (x + k as i64) as f32 + 0.5;
             }
-            let qx = (f32x8::from(xs) - vcx).abs() - vhx;
-            let ax = qx.max(zero);
-            let d = (ax * ax + ay * ay).sqrt() + qx.max(vqy).min(zero) - vrad;
+            let px = f32x8::from(xs);
+            let qx = (px - vcx).abs() - vhx;
+            let axx = qx.max(zero);
+            let d = (axx * axx + ay * ay).sqrt() + qx.max(vqy).min(zero) - vrad;
             let t = one - (d / vsp).max(zero).min(one);
-            // Pixels deeper than one unit inside the shape contribute
-            // nothing; masking them to zero alpha is what the scalar
-            // form's `if d >= -1.0` does.
-            let a = (vbase * t * t) & d.cmp_ge(neg1);
+            // Pixels deeper than one unit inside the shape *and* its
+            // caster contribute nothing; masking them to zero alpha is
+            // what the scalar form's test does. The caster's distance is
+            // asked only when some lane is that deep in the shape.
+            let mut keep = d.cmp_ge(neg1);
+            if !keep.all() {
+                let cqx = (px - vccx).abs() - vchx;
+                let cax = cqx.max(zero);
+                let cd = (cax * cax + cay * cay).sqrt() + cqx.max(vcqy).min(zero) - vrad;
+                keep |= cd.cmp_ge(neg1);
+            }
+            let a = (vbase * t * t) & keep;
             for (k, av) in a.to_array().iter().enumerate() {
                 let a8 = *av as u8;
                 if a8 > 0 {
@@ -3252,32 +3280,35 @@ fn shadow_run(
             x += 8;
         }
         // The tail: fewer than eight pixels left over.
-        shadow_run_scalar(row, x, xb, qy, cx, hx, rad, spread, c);
+        shadow_run_scalar(row, x, xb, (qy, cqy), ax, c);
     }
     #[cfg(not(feature = "simd"))]
-    shadow_run_scalar(row, xa, xb, qy, cx, hx, rad, spread, c);
+    shadow_run_scalar(row, xa, xb, (qy, cqy), ax, c);
 }
 
 /// The scalar form, and the tail of the vector one.
-#[allow(clippy::too_many_arguments)]
-fn shadow_run_scalar(
-    row: &mut [u8],
-    xa: i64,
-    xb: i64,
-    qy: f32,
-    cx: f32,
-    hx: f32,
-    rad: f32,
-    spread: f32,
-    c: Color,
-) {
+fn shadow_run_scalar(row: &mut [u8], xa: i64, xb: i64, (qy, cqy): (f32, f32), ax: &ShadowAxes, c: Color) {
     for x in xa..xb {
-        let qx = (x as f32 + 0.5 - cx).abs() - hx;
-        let a = raster::shadow_alpha::<Std>(qx, qy, rad, spread, c.3);
+        let px = x as f32 + 0.5;
+        let qx = (px - ax.cx).abs() - ax.hx;
+        let cqx = (px - ax.ccx).abs() - ax.chx;
+        let a = raster::shadow_alpha::<Std>(qx, qy, cqx, cqy, ax.rad, ax.spread, c.3);
         if a > 0 {
             blend_px(row, x as usize, Color(c.0, c.1, c.2, a));
         }
     }
+}
+
+/// One shadow's horizontal axes, for [`shadow_run`]: the shape's centre
+/// and inset half-width, its caster's (M102/T102.9), the corner radius
+/// and the spread.
+struct ShadowAxes {
+    cx: f32,
+    hx: f32,
+    ccx: f32,
+    chx: f32,
+    rad: f32,
+    spread: f32,
 }
 
 /// The columns of `[x0, x1)` where a rounded box's coverage on the row

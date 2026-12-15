@@ -81,7 +81,12 @@ use crate::desc::Point;
 /// bits 6–7, refuses the buffer). The layout is version 7's, and a run
 /// with no direction has the same byte, but a byte a version-7 reader
 /// refused now means something.
-pub const VERSION: u8 = 8;
+///
+/// 9 since M102/T102.9: tag 4 (`Cmd::Shadow`) carries its offset from
+/// the caster, two `f32`s after its spread ([`Cmd::Shadow`]'s `offset`).
+/// A version-8 shadow is 8 B shorter, and a version-8 buffer with no
+/// shadow has the same layout, so only this byte refuses it.
+pub const VERSION: u8 = 9;
 
 /// Append `list`'s encoding to `out`.
 pub fn encode(list: &DisplayList, out: &mut Vec<u8>) {
@@ -126,12 +131,14 @@ pub fn encode(list: &DisplayList, out: &mut Vec<u8>) {
                 w.f32(radius);
                 w.f32(width);
             }
-            Cmd::Shadow { rect, color, radius, spread } => {
+            Cmd::Shadow { rect, color, radius, spread, offset } => {
                 w.u8(4);
                 w.rect(rect);
                 w.color(color);
                 w.f32(radius);
                 w.f32(spread);
+                w.f32(offset.x);
+                w.f32(offset.y);
             }
             Cmd::Line { a, b, width, color } => {
                 w.u8(5);
@@ -284,7 +291,13 @@ pub fn decode_into(bytes: &[u8], list: &mut DisplayList) -> Option<()> {
             },
             2 => Cmd::RoundedRect { rect: r.rect()?, color: r.color()?, radius: r.f32()? },
             3 => Cmd::StrokedRect { rect: r.rect()?, color: r.color()?, radius: r.f32()?, width: r.f32()? },
-            4 => Cmd::Shadow { rect: r.rect()?, color: r.color()?, radius: r.f32()?, spread: r.f32()? },
+            4 => Cmd::Shadow {
+                rect: r.rect()?,
+                color: r.color()?,
+                radius: r.f32()?,
+                spread: r.f32()?,
+                offset: r.point()?,
+            },
             5 => Cmd::Line {
                 a: Point { x: r.f32()?, y: r.f32()? },
                 b: Point { x: r.f32()?, y: r.f32()? },
@@ -512,7 +525,7 @@ mod tests {
         l.text_spaced([5.0, 6.0, 70.0, 20.0], "héllo", 15.0, 700.0, 24, crate::style::TextAlign::End, Color(9, 8, 7, 6));
         l.cmds.push(Cmd::RoundedRect { rect: [0.0; 4], color: Color::BLACK, radius: 3.5 });
         l.cmds.push(Cmd::StrokedRect { rect: [1.0; 4], color: Color::BLACK, radius: 2.0, width: 1.5 });
-        l.cmds.push(Cmd::Shadow { rect: [2.0; 4], color: Color::BLACK, radius: 4.0, spread: 8.0 });
+        l.cmds.push(Cmd::Shadow { rect: [2.0; 4], color: Color::BLACK, radius: 4.0, spread: 8.0, offset: Point { x: 1.5, y: -2.5 } });
         l.cmds.push(Cmd::Line { a: Point { x: 1.0, y: 2.0 }, b: Point { x: 3.0, y: 4.0 }, width: 1.0, color: Color::BLACK });
         let mut stops = Stops { at: [0, 128, 255, 0], color: [Color(1, 1, 1, 1); MAX_STOPS], len: 3 };
         stops.color[2] = Color(200, 100, 50, 255);

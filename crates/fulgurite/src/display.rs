@@ -239,7 +239,18 @@ pub enum Cmd {
     /// cannot draw one skips it. One command, not a stack: the first
     /// version emitted 18 translucent rounded rects per shadow and that
     /// was 97% of a frame (`docs/results-frame-cost.md`).
-    Shadow { rect: Rect, color: Color, radius: f32, spread: f32 },
+    ///
+    /// `rect` is the shadow's own box, already dropped or moved
+    /// ([`shadow_drop`]); **`offset` is how far it lies from what cast
+    /// it**, so the caster is `rect` moved back by `offset` (M102/T102.9).
+    /// A renderer skips a pixel only where it lies more than one unit
+    /// inside *both* boxes, since only there is it under the caster and
+    /// painted over next. Until T102.9 the skip asked the shadow's box
+    /// alone, and the rows between a card's bottom edge and its dropped
+    /// box were painted by nothing: a two-pixel page-coloured seam under
+    /// every card, on both backends (`docs/plan-gpu-fidelity.md`, M51 §6).
+    /// A zero offset is a shadow centred on its caster.
+    Shadow { rect: Rect, color: Color, radius: f32, spread: f32, offset: Point },
     /// A straight line from `a` to `b`, `width` px thick — T15.3.
     ///
     /// **Always present, in every profile.** A line needs no buffer and
@@ -1089,7 +1100,9 @@ impl Cmd {
             Cmd::Text { rect, text: _, size, weight, line_height: _, look: _, color: _ } => all(rect) && all(&[*size, *weight]),
             Cmd::RoundedRect { rect, color: _, radius } => all(rect) && radius.is_finite(),
             Cmd::StrokedRect { rect, color: _, radius, width } => all(rect) && all(&[*radius, *width]),
-            Cmd::Shadow { rect, color: _, radius, spread } => all(rect) && all(&[*radius, *spread]),
+            Cmd::Shadow { rect, color: _, radius, spread, offset } => {
+                all(rect) && all(&[*radius, *spread, offset.x, offset.y])
+            }
             Cmd::Line { a, b, width, color: _ } => all(&[a.x, a.y, b.x, b.y, *width]),
             Cmd::Gradient { rect, stops: _, kind: _, geom, corner } => all(rect) && all(geom) && corner.is_finite(),
             Cmd::Image { rect, id: _, tint: _, frame: _ } => all(rect),
@@ -1168,7 +1181,7 @@ impl Cmd {
                 f(h, u32::from_be_bytes([color.0, color.1, color.2, color.3]) as u64);
                 f(h, radius.to_bits() as u64);
             }
-            Cmd::Shadow { rect, color, radius, spread } => {
+            Cmd::Shadow { rect, color, radius, spread, offset } => {
                 f(h, 6);
                 for v in rect {
                     f(h, v.to_bits() as u64);
@@ -1176,6 +1189,10 @@ impl Cmd {
                 f(h, u32::from_be_bytes([color.0, color.1, color.2, color.3]) as u64);
                 f(h, radius.to_bits() as u64);
                 f(h, spread.to_bits() as u64);
+                // Where the caster is decides which pixels the shadow
+                // fills (T102.9), so a moved caster is a changed command.
+                f(h, offset.x.to_bits() as u64);
+                f(h, offset.y.to_bits() as u64);
             }
             Cmd::Text { rect, text, size, weight, line_height, look, color } => {
                 f(h, 2);
@@ -1960,7 +1977,8 @@ impl DisplayList {
             return;
         }
         let r = shadow_drop(rect, spread, offset);
-        self.cmds.push(Cmd::Shadow { rect: unpacked(r), color, radius, spread });
+        let offset = Point { x: r[0] - rect[0], y: r[1] - rect[1] };
+        self.cmds.push(Cmd::Shadow { rect: unpacked(r), color, radius, spread, offset });
     }
 
     /// A backdrop filter, dropped only when it has **no area**.

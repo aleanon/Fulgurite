@@ -270,7 +270,7 @@ fn every_command() -> Vec<(&'static str, fulgurite::Cmd, f32, bool)> {
             // inks only *around* its rect, so the rect sits inside the
             // clip and the ring crosses it on every side.
             "Shadow",
-            Cmd::Shadow { rect: [55.0, 50.0, 105.0, 70.0], color: Color(0, 0, 0, 80), radius: 8.0, spread: 30.0 },
+            Cmd::Shadow { rect: [55.0, 50.0, 105.0, 70.0], color: Color(0, 0, 0, 80), radius: 8.0, spread: 30.0, offset: Default::default() },
             area([25.0, 20.0, 135.0, 100.0]),
             false,
         ),
@@ -490,7 +490,7 @@ fn inverted(c: fulgurite::Cmd) -> Option<fulgurite::Cmd> {
         Cmd::StrokedRect { rect, color, radius, width } => {
             Cmd::StrokedRect { rect: flip(rect), color, radius, width }
         }
-        Cmd::Shadow { rect, color, radius, spread } => Cmd::Shadow { rect: flip(rect), color, radius, spread },
+        Cmd::Shadow { rect, color, radius, spread, offset } => Cmd::Shadow { rect: flip(rect), color, radius, spread, offset },
         Cmd::Text { rect, text, size, weight, line_height, look, color } => {
             Cmd::Text { rect: flip(rect), text, size, weight, line_height, look, color }
         }

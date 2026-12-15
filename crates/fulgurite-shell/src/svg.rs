@@ -275,7 +275,9 @@ impl Renderer for Svg {
                         Self::colour(*color)
                     );
                 }
-                Cmd::Shadow { rect, color, radius, spread } => {
+                // `offset` is the caster's place; an outset rect has no
+                // skipped interior for it to decide (M102/T102.9).
+                Cmd::Shadow { rect, color, radius, spread, offset: _ } => {
                     // No blur filter: a filter per shadow is expensive
                     // to render and the canvas's own shadow is one SDF
                     // pass. A soft edge as a translucent outset rect is

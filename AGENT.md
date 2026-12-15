@@ -606,7 +606,8 @@ found" section rather than silently replacing itself.
     - dark palettes fail contrast, because widget defaults are
       light-theme values (M54 §6; shared with M56);
     - a 2 px seam under every card shadow (M51 §6), which changes every
-      golden when fixed;
+      golden when fixed (fixed by M102/T102.9; no stored golden held a
+      shadow, so none moved);
     - `ui_check.py`'s p50 line cannot fail (M48 §6; information only
       since M102/T102.10);
     - the drive harness could judge lint findings by key rather than by

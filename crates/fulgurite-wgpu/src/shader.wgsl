@@ -108,7 +108,8 @@ struct Instance {
     @location(1) clip: vec4<f32>,
     @location(2) color: vec4<f32>,
     // (corner radius -- a gradient's too, M82/T82.2 --, shadow spread / line
-    // half-width, unused, gradient index)
+    // half-width, then a shadow's offset from its caster (M102/T102.9) or a
+    // gradient's index in w)
     @location(3) params: vec4<f32>,
     // Atlas uv rect for a glyph or an image; the shadow's box; the
     // line's two endpoints; the gradient's axis and span, or its centre
@@ -362,10 +363,16 @@ fn fs(in: VsOut) -> @location(0) vec4<f32> {
         }
         case KIND_SHADOW: {
             let d = sd_round_box(p, in.uv, in.params.x);
-            // Pixels well inside the shape are skipped: whatever cast
-            // the shadow paints over them next.
+            // Pixels well inside the shape *and* its caster (the shape
+            // moved back by `params.zw`) are skipped: the caster paints
+            // over them next. The shape's box alone left the band under a
+            // card's bottom edge to nothing, a page-coloured seam
+            // (M102/T102.9, `raster::shadow_alpha`).
             if (d < -1.0) {
-                discard;
+                let caster = in.uv - vec4(in.params.zw, in.params.zw);
+                if (sd_round_box(p, caster, in.params.x) < -1.0) {
+                    discard;
+                }
             }
             let t = 1.0 - clamp(d / in.params.y, 0.0, 1.0);
             cov = t * t;

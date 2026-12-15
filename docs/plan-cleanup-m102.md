@@ -120,6 +120,24 @@ two-pixel page-coloured seam on both backends. The fix moves every
 golden with a shadow, so it is Q2. Red: a pixel probe under a card's
 edge reads the page colour.
 
+*Built 2026-12-15.* The cause was the command, not a rasteriser:
+`Cmd::Shadow` carried only the dropped rect, so every rasteriser skipped
+what lay deep inside *it* as the caster's, and the rows between the
+card's bottom edge and that rect's `d = -1` line belonged to neither.
+The command now carries its offset from the caster (`wire::VERSION` 9),
+and the canvas, the device canvas and the shader skip only what is deep
+inside both boxes. The probe read 250 (the page) under the card at the
+base and reads 171 on the canvas and 172 on the RTX 4070 and on
+lavapipe. **No golden moved**: the four stored goldens
+(`crates/fulgurite-shell/tests/golden/`) draw no shadow, and nothing
+else in the repository stores pixels (the root's `counter.ppm` is a
+stale artefact with no shadow, byte-identical before and after this
+fix). The software canvas now blends the run where a row's alpha does
+not depend on the column as one span, which the old skip only did for
+zero alpha: `benches --bin raster_rows cards`, pinned to one P-core,
+six runs a side, 3,760-3,847 us at the base against 2,793-2,880 us, the
+pixels the per-pixel form gives (its checksum).
+
 ### M102c — gates and the S4 tail
 
 **T102.10 — `ui_check.py`'s p50 line.** Removed from the gate's verdict
@@ -229,7 +247,7 @@ debug". Closes R4-F2.
 | T102.6 R-g-close-23 | M102a | done 2026-12-15 (shown in one image: the dead entry's state a swapped-out image keeps) |
 | T102.7 R-g-gpu-8, the glass scratch | M102b | done 2026-12-15 (358,400 B for the 4K panel; K102.2 +0.65%) |
 | T102.8 R-g-close-25, gesture steps | M102b | measured 2026-12-15: K102.3 fired; every firmware +0 B (none runs on the driver), the driver twin −976 B; not shipped (`docs/results-embedded.md`) |
-| T102.9 the shadow seam | M102b | open (Q2 (a)) |
+| T102.9 the shadow seam | M102b | done 2026-12-15 (the command carries its caster; no stored golden holds a shadow, so none moved) |
 | T102.10 `ui_check.py`'s p50 line | M102c | done 2026-12-15 (information only) |
 | T102.11 R-g-close-76 | M102c | done 2026-12-15 (`run`'s tail is `ended`, held in flight by a unit test) |
 | T102.12 R-g-close-77 | M102c | done 2026-12-15: already fixed at `ff2c00bc` (M97a serialised the tests, the review's second remedy) |

@@ -440,7 +440,12 @@ R17-F6.
   rendering defect outside R9's findings and M51's scope — fixing it
   changes every shadow on both rasterisers and every golden holding one
   — so it is reported for the index, not fixed here. The shadow region's
-  bound follows the larger baseline (110), as §2.2 says.
+  bound follows the larger baseline (110), as §2.2 says. **Fixed by
+  M102/T102.9** (`docs/plan-cleanup-m102.md`): `Cmd::Shadow` carries its
+  offset from the caster, and every rasteriser skips only what lies deep
+  inside both boxes (`crates/fulgurite-shell/tests/shadow_seam.rs`,
+  `fulgurite-wgpu/tests/parity.rs`
+  `the_shadow_has_no_seam_under_its_card`).
 - **The atlas grew once and the kill rule did not fire:** 1024 → 2048
   removed the give-up (scale 2: `(1,1,0)` then `(0,0,0)`, 297,133 dark
   px both sides). Device limits: 32,768 on the RTX, 16,384 on llvmpipe.

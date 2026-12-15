@@ -613,7 +613,7 @@ fn random_single_commands_are_the_desktops_bytes() {
             0 => Cmd::Rect { rect: r.rect(wf, hf), color: c },
             1 => Cmd::RoundedRect { rect: r.rect(wf, hf), color: c, radius: r.f(0.0, 30.0) },
             2 => Cmd::StrokedRect { rect: r.rect(wf, hf), color: c, radius: r.f(0.0, 30.0), width: r.f(0.1, 10.0) },
-            3 => Cmd::Shadow { rect: r.rect(wf, hf), color: c, radius: r.f(0.0, 20.0), spread: r.f(0.5, 20.0) },
+            3 => Cmd::Shadow { rect: r.rect(wf, hf), color: c, radius: r.f(0.0, 20.0), spread: r.f(0.5, 20.0), offset: Point { x: r.f(-8.0, 8.0), y: r.f(-8.0, 8.0) } },
             4 => Cmd::Line {
                 a: Point { x: r.q(-10.0, 70.0), y: r.q(-10.0, 50.0) },
                 b: Point { x: r.q(-10.0, 70.0), y: r.q(-10.0, 50.0) },

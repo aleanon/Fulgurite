@@ -460,7 +460,7 @@ fn the_frame_uses_every_command() {
         Cmd::Rect { rect: r, color: PAGE },
         Cmd::RoundedRect { rect: r, color: PAGE, radius: 0.0 },
         Cmd::StrokedRect { rect: r, color: PAGE, radius: 0.0, width: 1.0 },
-        Cmd::Shadow { rect: r, color: PAGE, radius: 0.0, spread: 1.0 },
+        Cmd::Shadow { rect: r, color: PAGE, radius: 0.0, spread: 1.0, offset: Point::default() },
         Cmd::Text { rect: r, text: (0, 0), size: 1.0, weight: 400.0, line_height: 0, look: fulgurite::style::TextLook::START, color: PAGE },
         Cmd::Line { a: Point { x: 0.0, y: 0.0 }, b: Point { x: 1.0, y: 1.0 }, width: 1.0, color: PAGE },
         Cmd::Gradient { rect: r, stops: Stops::two(PAGE, PAGE), kind: GradKind::Linear, geom: [0.0; 3], corner: 0.0 },
@@ -1017,8 +1017,9 @@ fn a_decoration_reaches_both_backends() {
 
 /// **An offset, coloured shadow agrees across the backends** — M63/T63.6.
 ///
-/// `Cmd::Shadow` did not change: the offset moves its rect in the display
-/// list and the colour was always the command's, so this sees a backend
+/// The offset moves its rect in the display list (and, since M102/T102.9,
+/// travels in the command so a renderer knows where the caster is) and the
+/// colour was always the command's, so this sees a backend
 /// that ignores the command's colour (the 30% black every shadow had
 /// before T63.6) or draws at a rect of its own. The shadow region's own
 /// bound applies, and the GPU's ink is read as red over green at the
@@ -1056,6 +1057,42 @@ fn an_offset_coloured_shadow_agrees_across_backends() {
     assert!(hue(&c.pixels) > 10, "setup: the canvas did not ink the shadow red where the offset puts it");
     assert!(hue(&gp) > 10, "the GPU did not ink the shadow in its colour where the offset puts it");
     assert!(over <= bound(shadow), "the backends disagree on an offset, coloured shadow: {over} px over 8");
+}
+
+/// **No seam between a card and its shadow, on the GPU** — M102/T102.9
+/// (`docs/plan-gpu-fidelity.md`, M51 §6).
+///
+/// The shader skipped every pixel deeper than one unit inside the
+/// *dropped* shadow box, so the rows between the card's bottom edge and
+/// that line were painted by nothing: the page showed through. The probe
+/// reads the column under the card's centre, from its bottom edge down,
+/// on both backends, and prints each reading beside the page. The
+/// software half is `fulgurite-shell/tests/shadow_seam.rs`.
+#[test]
+fn the_shadow_has_no_seam_under_its_card() {
+    let Some(mut g) = gpu() else { return };
+    let card = [40.0, 40.0, 160.0, 100.0];
+    let mut l = DisplayList::new();
+    l.shadow(card, 8.0, 8.0, None, Color(0, 0, 0, 80));
+    l.rounded_rect(card, Color(255, 255, 255, 255), 8.0);
+    let drop = fulgurite::display::shadow_drop(card, 8.0, None);
+    let mut c = canvas();
+    c.clear(PAGE);
+    c.render_scene(Scene::whole(&l, W, H));
+    g.clear(PAGE);
+    g.render_scene(Scene::whole(&l, W, H));
+    let gp = g.read_rgba();
+    let x = 100u32;
+    let at = |px: &[u8], y: u32| px[((y * W + x) * 4) as usize];
+    let (y0, y1) = (card[3] as u32, drop[3].floor() as u32);
+    assert!(y1 > y0 + 1, "setup: the drop leaves rows to probe ({y0}..{y1})");
+    for y in y0..y1 {
+        let (cpu, gpu) = (at(&c.pixels, y), at(&gp, y));
+        println!("under the card at ({x}, {y}): cpu {cpu}, gpu {gpu}, page {}", PAGE.0);
+        assert!(cpu + 20 < PAGE.0, "the canvas leaves a seam at ({x}, {y}): {cpu}, the page is {}", PAGE.0);
+        assert!(gpu + 20 < PAGE.0, "the GPU leaves a seam at ({x}, {y}): {gpu}, the page is {}", PAGE.0);
+        assert!((cpu as i32 - gpu as i32).abs() <= 2, "the backends disagree under the card at ({x}, {y}): {cpu} vs {gpu}");
+    }
 }
 
 /// **Both backends paint shaped** — M81/T81.3 (`docs/plan-shaped-paint.md`).
@@ -1681,7 +1718,7 @@ fn an_inverted_rect_panics_neither_backend() {
         // (`rect` grown by `spread`) is a real rect and the quad is built:
         // at 20 the reach is inverted too, is clipped away first, and the
         // clamp is never reached (asserted below).
-        ("Shadow", Cmd::Shadow { rect: r, color: Color(0, 0, 0, 80), radius: 8.0, spread: SPREAD }),
+        ("Shadow", Cmd::Shadow { rect: r, color: Color(0, 0, 0, 80), radius: 8.0, spread: SPREAD, offset: Point::default() }),
         (
             "Gradient",
             Cmd::Gradient {
@@ -2262,7 +2299,7 @@ fn a_shadow_at_its_inner_step_agrees_across_backends() {
     const SH: u32 = 48;
     let Some(mut g) = gpu_sized(SW, SH) else { return };
     let mut l = DisplayList::new();
-    l.cmds.push(Cmd::Shadow { rect: [5.8, 24.5, 69.1, 60.75], color: Color(104, 8, 98, 128), radius: 13.374, spread: 10.01288 });
+    l.cmds.push(Cmd::Shadow { rect: [5.8, 24.5, 69.1, 60.75], color: Color(104, 8, 98, 128), radius: 13.374, spread: 10.01288, offset: Point::default() });
     let white = Color(255, 255, 255, 255);
     let mut c = Canvas::new(SW, SH);
     c.clear(white);
@@ -2424,7 +2461,7 @@ fn images_and_shadows_at_fractional_rects_agree_across_the_backends() {
     ramp.image([10.5005, 4.0, 26.5005, 12.0], ImageId(1), Color(255, 255, 255, 255), 0);
     let mut shadow = DisplayList::new();
     let y0 = 40.49924f32;
-    shadow.cmds.push(Cmd::Shadow { rect: [22.0, y0, 40.0, y0 + 5.0], color: Color(153, 174, 225, 100), radius: 2.5, spread: 1.4264 });
+    shadow.cmds.push(Cmd::Shadow { rect: [22.0, y0, 40.0, y0 + 5.0], color: Color(153, 174, 225, 100), radius: 2.5, spread: 1.4264, offset: Point::default() });
     let cases: [(&str, u32, u32, &DisplayList); 4] = [
         ("an image's edge column in its second slot", 96, 64, &s39),
         ("a quarter-size image at x 70.99 in its second slot", 96, 64, &quarter),

@@ -563,10 +563,12 @@ impl<'a, P: Pixel, T: TextPaint> Band<'a, P, T> {
         });
     }
 
-    /// A drop shadow's falloff around `shape` (already dropped), written
-    /// inside `bounds`: the shell canvas's `shadow_within`, scalar.
+    /// A drop shadow's falloff around `shape` (already dropped, `offset`
+    /// from its caster), written inside `bounds`: the shell canvas's
+    /// `shadow_within`, scalar, with its skip -- deep inside both the
+    /// shape and the caster (M102/T102.9).
     #[cfg(feature = "shadow")]
-    fn shadow_within(&mut self, shape: Rect, bounds: Rect, c: Color, radius: f32, spread: f32) {
+    fn shadow_within(&mut self, shape: Rect, bounds: Rect, c: Color, radius: f32, spread: f32, offset: Point) {
         if !shape.iter().all(|v| v.is_finite()) || !bounds.iter().all(|v| v.is_finite()) {
             return;
         }
@@ -575,14 +577,22 @@ impl<'a, P: Pixel, T: TextPaint> Band<'a, P, T> {
         let shape = fulgurite::raster::near(shape, bounds, rad + spread.max(0.0));
         let (cx, cy) = ((shape[0] + shape[2]) / 2.0, (shape[1] + shape[3]) / 2.0);
         let (hx, hy) = ((shape[2] - shape[0]) / 2.0 - rad, (shape[3] - shape[1]) / 2.0 - rad);
+        let (ox, oy) = if offset.x.is_finite() && offset.y.is_finite() { (offset.x, offset.y) } else { (0.0, 0.0) };
+        // The caster's axes from its own rect, as the desktop's and the
+        // shader's are computed.
+        let cast = [shape[0] - ox, shape[1] - oy, shape[2] - ox, shape[3] - oy];
+        let (ccx, ccy) = ((cast[0] + cast[2]) / 2.0, (cast[1] + cast[3]) / 2.0);
+        let (chx, chy) = ((cast[2] - cast[0]) / 2.0 - rad, (cast[3] - cast[1]) / 2.0 - rad);
         let (x0, y0, x1, y1) = self.span_of(bounds);
-        // The shape inset by `rad` is wholly inside it and contributes
-        // nothing: skipped, not computed and thrown away.
+        // The shape inset by `rad`, where it lies inside the caster inset
+        // by `rad` too, contributes nothing: skipped, not computed and
+        // thrown away.
         let skip = rad >= 1.0;
-        let (ix0, iy0) = (ce(shape[0] + rad), ce(shape[1] + rad));
-        let (ix1, iy1) = (fl(shape[2] - rad), fl(shape[3] - rad));
+        let (ix0, iy0) = (ce(shape[0].max(cast[0]) + rad), ce(shape[1].max(cast[1]) + rad));
+        let (ix1, iy1) = (fl(shape[2].min(cast[2]) - rad), fl(shape[3].min(cast[3]) - rad));
         for y in y0..y1 {
             let qy = (y as f32 + 0.5 - cy).abs() - hy;
+            let cqy = (y as f32 + 0.5 - ccy).abs() - chy;
             // An inner row is two runs with a hole between them, exactly
             // as the shell's canvas cuts them.
             // The second run starts no earlier than the first ends: a
@@ -591,7 +601,8 @@ impl<'a, P: Pixel, T: TextPaint> Band<'a, P, T> {
             let (a_end, b_start) = if skip && y >= iy0 && y < iy1 { (x1.min(ix0), x0.max(ix1).max(x1.min(ix0))) } else { (x1, x1) };
             for x in (x0..a_end).chain(b_start..x1) {
                 let qx = (x as f32 + 0.5 - cx).abs() - hx;
-                let a = raster::shadow_alpha::<Soft>(qx, qy, rad, spread, c.3);
+                let cqx = (x as f32 + 0.5 - ccx).abs() - chx;
+                let a = raster::shadow_alpha::<Soft>(qx, qy, cqx, cqy, rad, spread, c.3);
                 if a > 0 {
                     self.at(x, y).blend(Color(c.0, c.1, c.2, a), 255);
                 }
@@ -721,7 +732,8 @@ impl<P: Pixel, T: TextPaint> Painter for Band<'_, P, T> {
             let shape = fulgurite::display::shadow_drop(rect, spread, offset);
             let reach = [shape[0] - spread, shape[1] - spread, shape[2] + spread, shape[3] + spread];
             if let Some(r) = clipped(reach, self.clip.as_slice()) {
-                self.shadow_within(shape, r, color, radius, spread);
+                let moved = Point { x: shape[0] - rect[0], y: shape[1] - rect[1] };
+                self.shadow_within(shape, r, color, radius, spread, moved);
             }
         }
         #[cfg(not(feature = "shadow"))]
@@ -946,10 +958,10 @@ impl<P: Pixel, T: TextPaint> fulgurite::display::Renderer for Band<'_, P, T> {
                     // the streaming `pop_clip` cannot, and keeps the limit.
                     Cmd::PopClip => self.clip.pop_in(&list.cmds, at),
                     #[cfg(feature = "shadow")]
-                    Cmd::Shadow { rect, color, radius, spread } => {
+                    Cmd::Shadow { rect, color, radius, spread, offset } => {
                         let reach = [rect[0] - spread, rect[1] - spread, rect[2] + spread, rect[3] + spread];
                         if let Some(r) = clipped(reach, self.clip.as_slice()) {
-                            self.shadow_within(*rect, r, *color, *radius, *spread);
+                            self.shadow_within(*rect, r, *color, *radius, *spread, *offset);
                         }
                     }
                     #[cfg(feature = "line")]

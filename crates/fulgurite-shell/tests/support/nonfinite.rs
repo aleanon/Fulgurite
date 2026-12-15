@@ -58,7 +58,7 @@ pub fn bases(image: ImageId, kinds: &[&str]) -> Vec<Base> {
     one("Rect", Cmd::Rect { rect: r, color: INK });
     one("RoundedRect", Cmd::RoundedRect { rect: r, color: INK, radius: 12.0 });
     one("StrokedRect", Cmd::StrokedRect { rect: r, color: INK, radius: 6.0, width: 4.0 });
-    one("Shadow", Cmd::Shadow { rect: r, color: Color(0, 0, 0, 120), radius: 8.0, spread: 10.0 });
+    one("Shadow", Cmd::Shadow { rect: r, color: Color(0, 0, 0, 120), radius: 8.0, spread: 10.0, offset: Default::default() });
     one("Line", Cmd::Line { a: Point { x: 20.0, y: 100.0 }, b: Point { x: 210.0, y: 160.0 }, width: 3.0, color: INK });
     one(
         "Gradient",
@@ -139,12 +139,14 @@ pub fn each_float(c: Cmd, v: f32) -> Vec<(String, Cmd)> {
             put("StrokedRect.radius".into(), Cmd::StrokedRect { rect, color, radius: v, width });
             put("StrokedRect.width".into(), Cmd::StrokedRect { rect, color, radius, width: v });
         }
-        Cmd::Shadow { rect, color, radius, spread } => {
+        Cmd::Shadow { rect, color, radius, spread, offset } => {
             for (i, r) in rects(rect) {
-                put(format!("Shadow.rect[{i}]"), Cmd::Shadow { rect: r, color, radius, spread });
+                put(format!("Shadow.rect[{i}]"), Cmd::Shadow { rect: r, color, radius, spread, offset });
             }
-            put("Shadow.radius".into(), Cmd::Shadow { rect, color, radius: v, spread });
-            put("Shadow.spread".into(), Cmd::Shadow { rect, color, radius, spread: v });
+            put("Shadow.radius".into(), Cmd::Shadow { rect, color, radius: v, spread, offset });
+            put("Shadow.spread".into(), Cmd::Shadow { rect, color, radius, spread: v, offset });
+            put("Shadow.offset.x".into(), Cmd::Shadow { rect, color, radius, spread, offset: Point { x: v, y: offset.y } });
+            put("Shadow.offset.y".into(), Cmd::Shadow { rect, color, radius, spread, offset: Point { x: offset.x, y: v } });
         }
         Cmd::Line { a, b, width, color } => {
             put("Line.a.x".into(), Cmd::Line { a: Point { x: v, y: a.y }, b, width, color });
