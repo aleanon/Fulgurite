@@ -5,5 +5,6 @@
 CHECK='./scripts/agent_drive.sh'
 EXPECT='expected the shadow oracle in this build'
 plant() {
-    replace scripts/agent_drive.sh 'run_one Boundaries+oracle agent,shadow-oracle' 'run_one Boundaries+oracle agent'
+    # The `leg_bin` line, which builds the leg since M102/T102.13.
+    replace scripts/agent_drive.sh 'leg_bin Boundaries+oracle target/release/showcase -- --release -p showcase --features agent,shadow-oracle' 'leg_bin Boundaries+oracle target/release/showcase -- --release -p showcase --features agent'
 }

@@ -3,5 +3,6 @@
 CHECK='./scripts/agent_drive.sh'
 EXPECT='shadow oracle present in a leg that does not expect it'
 plant() {
-    replace scripts/agent_drive.sh 'run_one Everything agent,everything' 'run_one Everything agent,everything,shadow-oracle'
+    # The `leg_bin` line, which builds the leg since M102/T102.13.
+    replace scripts/agent_drive.sh 'leg_bin Everything target/release/showcase -- --release -p showcase --features agent,everything' 'leg_bin Everything target/release/showcase -- --release -p showcase --features agent,everything,shadow-oracle'
 }

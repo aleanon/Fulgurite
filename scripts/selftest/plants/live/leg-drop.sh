@@ -5,5 +5,7 @@
 CHECK='./scripts/widget_drive.sh Switch'
 EXPECT='expected Everything, got .*Boundaries<256>'
 plant() {
-    replace scripts/widget_drive.sh 'run_one Everything         agent,everything ' 'run_one Everything         agent '
+    # The build line, not the run line: since M102/T102.13 every leg's
+    # binary is built before any leg runs, and `run_one` only declares.
+    replace scripts/widget_drive.sh 'build_one Everything         agent,everything' 'build_one Everything         agent'
 }
