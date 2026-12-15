@@ -310,6 +310,26 @@ of its tasks' runs reached, each a step only `just ci` builds:
   `const` initializer, and clippy on `aarch64-linux-android` asks for
   one anyway; allowed on that item, with the reason.
 
+The second run (`0c9118c5`) failed 5 of 41, none on the disk, and each
+again a sibling of an M102 change that its own task's runs did not build:
+
+- **T102.14's `boxed`** was bound on `Program<A>: OpenProgram`, which
+  names the default strategy only; the drive's `everything` leg builds
+  `Program<A, Everything>` and did not compile. It is bound on
+  `WindowApp` now, what makes every strategy's program an `OpenProgram`.
+- **T102.16 moved the showcase's tests into its library**, so
+  `fonts_masked.sh`'s pin on `--bin showcase` listed 0 (it reads `--lib`
+  now: 3 listed), and the window crate's `hot_tests` count is 5, not 4
+  (`profile_of`'s test).
+- **T102.13 moved each leg's build to a line before the legs**, and
+  three live plants still edited the run lines: `leg-drop` stayed green
+  (its edit landed on a line that only declares), and `shadow-absent`
+  and `shadow-unexpected` did not apply. They edit the build lines now;
+  `just selftest-live` reads 8 of 8 red.
+- `ellipsis_gap.rs` (`1b4d8a59`, before M102's base) lists no tests when
+  the shell is built alone, as its sibling `ellipsis_graphemes` does
+  (`cfg(feature = "fonts")`), and is allowed with that reason.
+
 ## Appendix — tasks and status
 
 | task | half | status |

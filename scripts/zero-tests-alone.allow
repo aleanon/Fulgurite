@@ -15,6 +15,7 @@ fulgurite-shell/area_selection_paint: `cfg(feature = "fonts")`, off in the crate
 fulgurite-shell/avatar_centre: `cfg(feature = "fonts")`, off in the crate's default build
 fulgurite-shell/basic_placements: `cfg(feature = "fonts")`, off in the crate's default build
 fulgurite-shell/boot_jobs_wake: `cfg(feature = "fonts")`, off in the crate's default build
+fulgurite-shell/ellipsis_gap: `cfg(feature = "fonts")`, off in the crate's default build
 fulgurite-shell/ellipsis_graphemes: `cfg(feature = "fonts")`, off in the crate's default build
 fulgurite-shell/fit_cost: `cfg(feature = "fonts")`, off in the crate's default build
 fulgurite-shell/font_discovery: `cfg(feature = "fonts")`, off in the crate's default build
