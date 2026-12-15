@@ -4504,7 +4504,7 @@ Statuses are M91's: `open`, `fixed`, `fixed-unshown`, `not-reproduced`,
 | R-g-close-55 | S2 | T92.54 | open | T92.50, T92.54: an Android activity relaunch hangs the window; winit 0.30 and its master drop the destroy event; the owner decided on 2026-11-22 to leave it documented for now, neither a patched winit nor GameActivity |
 | R-g-close-56 | S2 | T92.50 | fixed | `4a087d52`; one device-wide property switched on the endpoint of every fulgurite app; one property per package, cleared by the drive |
 | R-g-close-57 | S2 | T92.95 | fixed | `50ff01f3`; under load a journal read queued behind a click answered from the frame before it (12 of 40 reads empty); reads draw the owed frame first, 0 of 40 |
-| R-g-close-58 | S4 | T92.100 | open | a sheet body was laid out 12 px below its parent once, in a loaded drive; not recurred, not shown red |
+| R-g-close-58 | S4 | T92.100 | fixed | `d0305c17` (M102/T102.18): reproduced 1 of 40 (loaded); a standing W1003 on every open sheet, because the veil clipped its bleed without answering `clips_children`; `veil_clips.rs` red 2 and 1, green 0 and 0 |
 | R-g-close-59 | S4 | T92.53 | fixed | `38119288`; the content rect began under an invisible action bar (275 px against 128); the example names a theme without one |
 | R-g-close-61 | S4 | T92.82 | fixed | `bac37f04`; the cause was ours: a debug flag put the WGSL source language into SPIR-V; dropped on Android, and the GPU draws on the emulator |
 | R-g-close-62 | S4 | T92.100 | fixed | `7aca0df5`; clippy on the Android test targets read 10 errors; 0, and a recipe holds it |
@@ -4520,7 +4520,7 @@ Statuses are M91's: `open`, `fixed`, `fixed-unshown`, `not-reproduced`,
 | R-g-close-72 | S4 | T92.100 | fixed | `3cc32716`; a reply handed over as the window ended reached the wire as 0 B; the transport is drained, the full reply arrives |
 | R-g-close-73 | S4 | T92.100 | fixed | `6cbbc9eb`; the consumers record launched a build that size no longer made; it reads the build that exists |
 | R-g-close-74 | S3 | T92.100 | fixed | `a0df46bb` (M93/T93.0): nothing was deferred; the click presented inside its own agent request, which `app.presents` did not count; red: "in the request 0 (want 1)" on a quiet machine; it counts `in_requests` now |
-| R-g-close-75 | S4 | T92.100 | open | load work: the GPU downlevel test died on SIGSEGV twice in about 40 runs; not shown to be ours |
+| R-g-close-75 | S4 | T92.100 | not-reproduced | M102/T102.15, 2026-12-15: 0 SIGSEGV in 40 runs of `downlevel` alone (20 quiet, 20 under 64 busy loops, core dumps on) |
 | R-g-close-76 | S4 | T93.1 | fixed | `06cb46e0` (M102/T102.11): `run`'s tail is `ended`, and a unit test holds a reply in flight |
 | R-g-close-77 | S4 | T62.0 | fixed | `ff2c00bc` (M97a, R-k-close-12): every test in `font_coverage.rs` holds one lock, shown red there as an order (13 maps looked for against 3, 3 faces parsed against 0); found already fixed by M102/T102.12 |
 | R-g-close-78 | S4 | T62.6 | not-reproduced | M62/T62.6: showcase with agent failed clippy since c2db9281; M102/T102.0 re-ran `cargo clippy -p showcase --features agent -- -D warnings` at `00e49034`, clean; the fixing commit was not looked for |
