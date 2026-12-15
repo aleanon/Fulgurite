@@ -272,13 +272,27 @@ pub struct Screen {
     main: Main,
 }
 
-#[derive(DeriveApp, Default)]
+/// **Reloadable, and so not `Default`** — M102/T102.16 (T49.12). A hot
+/// window (`--features hot`) swaps to a rebuilt library of this crate, and
+/// the swap boots the new build's [`program`]; T49.13 made a reloadable
+/// application that also implements `Default` a compile error, because it
+/// would be a second construction path beside the boot. [`build`] is the
+/// one.
+///
+/// **A swap keeps nothing**: both fields are `fresh`, so the new build
+/// boots on the entry the window was opened on (its program reads the
+/// same argv). Keeping the tree would mean deriving `Reloadable` on every
+/// demo in `stage.rs` and on the store's playback and image state, and a
+/// kept tree without a kept store would show one entry's demo under
+/// another's header; neither is what a reload of a gallery needs.
+#[derive(DeriveApp, fulgurite::Reloadable)]
 #[app(tick = advance, after_update = refresh, wake = wake, images = app_images)]
 // M84/T84.8: the Video demo's frames arrive as messages from a subscription.
 #[app(msg = fulgurite_shell::video::VideoFrame, apply = catalog::apply_clip)]
 #[app(subscriptions = subscriptions, jobs = catalog::clip_jobs)]
 pub struct Show {
     #[tree]
+    #[reload(fresh)]
     ui: Screen,
     /// **What a handler may touch** — M33/T33.4. Every handler in this
     /// example — the demos' buttons and toggles, the sidebar's rows, the
@@ -291,6 +305,7 @@ pub struct Show {
     /// design, and that whole-tree mark is also what re-binds the sidebar
     /// when the selection moves (`nav.rs`).
     #[state]
+    #[reload(fresh)]
     store: Store,
 }
 
@@ -788,7 +803,7 @@ fn choose(s: &mut Store, i: usize) {
 /// Build the app, already on `entry`, with the `Select` demo's menu
 /// `open` or not (it only shows on the `Select` entry).
 fn build(entry: usize, open: bool) -> Show {
-    let mut app = Show::default();
+    let mut app = Show { ui: Screen::default(), store: Store::default() };
     app.ui.side.brand.set("fulgurite");
     app.ui.side.sub.set("Widgets");
     // **The whole wiring of the sidebar.** One `fn` for the rows, the
