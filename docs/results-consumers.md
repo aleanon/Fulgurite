@@ -258,10 +258,13 @@ baseline's median **plus 10%**, the p90 at the baseline's p90 **plus
 25%**. The maximum is printed beside them and **never judged**. A judged
 figure over its ceiling fails the recipe by name, with the amount.
 
-**One row has its own median ceiling** (the owner's ruling,
-2026-12-13): the frame arm's `+paint +observe` stage row is judged at
-the baseline's median **plus 15%**, its p90 at plus 25% as every row's.
-It is the agent journal's cost (M99/T99.3's union of each node's ink),
+**One row has its own ceilings**: the frame arm's `+paint +observe`
+stage row is judged at the baseline's median **plus 30%** and its p90 at
+**plus 35%** (the owner's ruling of 2026-12-16, accepting M102/T102.3's
+per-row audit: +26.1% and +24.8% median at 1,000 and 3,000 rows beside
+`6cbbc9eb`, `docs/results-competitive.md` §8, "M102's close"). Until then
+it was plus 15% median and plus 25% p90 (the ruling of 2026-12-13).
+The row is the agent journal's cost (M99/T99.3's union of each node's ink),
 paid only by builds with the `agent` feature, and it reads +11.9% at
 3,000 rows and +12.6% at 1,000 beside `6cbbc9eb` after M101's fixes
 (`docs/results-measured-regressions.md`, T101.10). At 100 rows it reads

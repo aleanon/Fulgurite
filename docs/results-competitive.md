@@ -1192,8 +1192,10 @@ before it within 0.5 µs. T102.3 made the per-frame audit read every
 materialized arena row's stats (W1013, W1014). Its first form also kept
 the rows out of line, which T102.20 (`0c9118c5`) fixed; what is left at
 the close is +10.2 µs (+11.5%) beside M102's base, about 3.4 ns a row on
-the 3,000 rows this arm's `List` materializes. **Open on the owner's
-ruling**: the row's ceiling, or a change-gated row audit.
+the 3,000 rows this arm's `List` materializes. **The owner accepted the
+cost (2026-12-16)**: the row is judged at plus 30% median and plus 35%
+p90 now (`docs/results-consumers.md`, "The timing rule"), and these
+samples hold under it.
 
 ### Idle RSS on the reference GPU — 2026-11-27
 

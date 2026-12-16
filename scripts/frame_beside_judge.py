@@ -4,10 +4,12 @@
 Reads the samples scripts/frame_beside.sh writes (side, build, rows, row,
 run, microseconds; one line per figure) and applies the rule
 docs/results-consumers.md states ("The timing rule"): each judged row's
-median within the baseline's median plus 10% (plus 15% for
-`+paint +observe`, the owner's ruling of 2026-12-13, its 100-row reading
-covered by that ruling of 2026-12-14), and its p90 (nearest rank) within
-the baseline's plus 25%. The maximum is printed, never judged.
+median within the baseline's median plus 10%, and its p90 (nearest rank)
+within the baseline's plus 25%. **`+paint +observe`** (`agent` builds
+only) has its own: plus 30% and plus 35%, the owner's ruling of
+2026-12-16 accepting M102/T102.3's per-row audit (it was plus 15% and
+plus 25% from the rulings of 2026-12-13 and 2026-12-14). The maximum is
+printed, never judged.
 
 Judged: the rows T100.41 judged (docs/results-competitive.md §8), at
 1 000 and 3 000 rows. The 100-row figures are printed, not judged: the arm
@@ -27,9 +29,13 @@ JUDGED = {
     ("plain", "+paint"): 0.10,
     ("plain", "+render (damage)"): 0.10,
     ("plain", "ALL rows: pump (Host)"): 0.10,
-    ("observe", "+paint +observe"): 0.15,
+    ("observe", "+paint +observe"): 0.30,
 }
 P90 = 0.25
+# (build, row) -> a p90 ceiling of its own, where one was ruled
+P90_OF = {
+    ("observe", "+paint +observe"): 0.35,
+}
 JUDGED_ROWS = (1000, 3000)
 
 
@@ -69,17 +75,18 @@ def judge(lines, out=print):
             mb, mh, pb, ph = median(b), median(h), p90(b), p90(h)
             dm, dp = mh / mb - 1, ph / pb - 1
             judged = n in JUDGED_ROWS
-            ok_m, ok_p = dm <= ceil + 1e-9, dp <= P90 + 1e-9
+            pceil = P90_OF.get((build, row), P90)
+            ok_m, ok_p = dm <= ceil + 1e-9, dp <= pceil + 1e-9
             verdict = ("holds" if ok_m and ok_p else "OVER") if judged else "not judged"
             out(f"  {row:<22} {build:<7} {n:>5} rows: median {mb:9.2f} -> {mh:9.2f} {dm:+6.1%} "
-                f"(ceiling {ceil:+.0%}), p90 {pb:9.2f} -> {ph:9.2f} {dp:+6.1%} (ceiling {P90:+.0%}), "
+                f"(ceiling {ceil:+.0%}), p90 {pb:9.2f} -> {ph:9.2f} {dp:+6.1%} (ceiling {pceil:+.0%}), "
                 f"max {max(h):.2f} (not judged), {len(h)} runs: {verdict}")
             if judged:
                 seen += 1
                 if not ok_m:
                     failures.append(f"{row} ({build}) at {n} rows: median {dm:+.1%} over its {ceil:+.0%}")
                 if not ok_p:
-                    failures.append(f"{row} ({build}) at {n} rows: p90 {dp:+.1%} over its {P90:+.0%}")
+                    failures.append(f"{row} ({build}) at {n} rows: p90 {dp:+.1%} over its {pceil:+.0%}")
     out(f"frame-beside: {seen} judged rows, {len(failures)} over their ceilings")
     for f in failures:
         out(f"frame-beside: OVER: {f}")

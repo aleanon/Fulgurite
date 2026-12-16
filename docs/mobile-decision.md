@@ -59,6 +59,19 @@ What it found that is not fixed: an activity relaunch hangs the window
 (R-g-close-55, `docs/results-review-d06e7bec.md`); every frame damages the whole
 surface (R-g-mob-6).
 
+**A known limit (R-g-close-71, the owner's ruling of 2026-12-16): on the
+emulator's Vulkan GPU (`MOBILE_GPU=vulkan just mobile-drive`), a tap after
+the HOME round trip is sometimes lost** -- 15 of 40 runs under M102's
+budget, at the same rate quiet and loaded. It is lost, not late: a tap
+that counts does so in 0.01 to 0.15 s, a lost one not in 60 s. The window
+keeps drawing, Android dispatches both halves of the tap to it, and the
+tap never reaches the window as a winit `Touch`, so the loss is below
+fulgurite, in winit 0.30.13's NativeActivity backend or
+`android-activity` 0.6.1's input queue (`docs/plan-cleanup-m102.md`,
+T102.19). The default software path does not show it, so `just live`
+does not flake on it. The finding is being checked again before it is
+reported upstream.
+
 ## What existed before it (2026-09-08)
 
 Nothing.

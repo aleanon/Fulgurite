@@ -335,8 +335,10 @@ again a sibling of an M102 change that its own task's runs did not build:
 (`docs/results-competitive.md` §8, "M102's close"): every judged plain
 row holds, and `+paint +observe` (`agent` builds only) is over its +15%
 at 1,000 and 3,000 rows, bisected to T102.3 alone (+20.7 µs at 3,000;
-+10.2 µs left after T102.20). The milestone's entry waits on the owner's
-ruling on that row.
++10.2 µs left after T102.20). **The owner accepted the cost
+(2026-12-16)**: the row is judged at plus 30% median and plus 35% p90
+(`scripts/frame_beside_judge.py`), and the close's samples hold. R-g-close-71
+is a known limit on the same day's ruling.
 
 ## Appendix — tasks and status
 
@@ -358,7 +360,7 @@ ruling on that row.
 | T102.13 R-g-close-52 | M102c | done 2026-12-15 (13 scripts, not 7; a static check holds every script with legs) |
 | T102.14 R-g-close-19 | M102c | done 2026-12-15 (a same-content second window: +1.3 MB software, +5.4 MB GPU) |
 | T102.15 the intermittent three | M102c | done 2026-12-15: -75 0/40 (not reproduced), -58 1/40 (T102.18), -71 15/40 (T102.19) |
-| T102.19 R-g-close-71, a tap lost after HOME | M102c | placed below fulgurite (winit/android-activity), open on an owner decision; a latched-touch defect found on the way is fixed |
+| T102.19 R-g-close-71, a tap lost after HOME | M102c | a known limit (the owner's ruling, 2026-12-16), placed below fulgurite (winit/android-activity); re-checked before an upstream report; a latched-touch defect found on the way is fixed |
 | T102.20 the audit's row walk kept rows out of line | close | fixed 2026-12-15: found by the close's `just ci c53bc419` |
 | T102.18 R-g-close-58, a veil's bleed | M102c | done 2026-12-15 (`Veil::clips_children`) |
 | T102.16 T49.12 | M102d | done 2026-12-15 (§5's second branch: `release` 6.33 s, `[profile.hot]` 1.89 s, both on a loaded machine; `docs/step4-hot-reload.md`) |
