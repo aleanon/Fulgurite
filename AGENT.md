@@ -1745,6 +1745,28 @@ found" section rather than silently replacing itself.
   touch, the shadow seam); M102c gates and the S4 tail; M102d T49.12.
   **Q1–Q7 DECIDED 2026-12-15, all as recommended**; M102e adds GPUI
   to `just compare` on the owner's request.
+  **M102 DONE 2026-12-16: `just ci-verify b0ce7b3a` green** (41
+  steps, 0 failed, 0 skipped), after three runs that failed: one on a
+  full disk, and every code failure a sibling an M102 change left that
+  only `just ci` builds (§6 lists each, with its fix).
+  - **T102.20** is the one worth carrying forward. T102.3's row audit
+    handed rows out as `&dyn Node`, and that vtable stopped the row
+    widget inlining into `List::paint` in every `observe` build. The
+    audit now walks rows statically (`Node::stats_walk`), as M35's
+    `observe_walk` does.
+  - **`just compare` now has GPUI** (T102.17): 29.0× `Host::pump_with`
+    at 3,000 rows, beside iced's 4.2×.
+  - **`frame-beside 6cbbc9eb` holds every plain row.** `+paint +observe`
+    read +26.1%, bisected to T102.3's per-row audit. The owner accepted
+    the cost (2026-12-16), so the row is judged at plus 30% median and
+    plus 35% p90.
+  - **R-g-close-13** (the September loss) is `measured`: it is spread
+    over M80 to M82's text and paint, 1 to 3 µs a commit.
+  - **R-g-close-71** (a tap lost after HOME on the emulator's Vulkan
+    GPU) is a known limit, below fulgurite, in winit/android-activity.
+    It is being checked again before an upstream report.
+  - **Run every window-opening recipe with `DISPLAY=:73`**: the first
+    close `just compare` took the shell's `:0`.
 
 Unsequenced: ~~`docs/plan-harness.md`.~~ — **M12 DONE 2026-09-20.**
 T12.3 and T12.4 landed 2026-09-04; T12.1 (a locator and expectation API,
