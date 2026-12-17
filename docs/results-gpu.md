@@ -1503,7 +1503,8 @@ wgpu's uncaptured-error handler, which panics.
   `gpu` stays GLES alone until that is understood. *(Understood
   2026-12-17, M102/T102.19: the drive's, not the GPU path's. Android
   drops a tap during the opening transition, and Vulkan's slow first
-  frame lengthens it. Whether `gpu` gains Vulkan is the owner's call.)*
+  frame lengthens it. On the owner's word `gpu` carries Vulkan since,
+  and `gpu-vulkan` is gone.)*
 
 ### Readback — `ui.screenshot` on the GPU, M88/T88.2, 2026-10-06
 

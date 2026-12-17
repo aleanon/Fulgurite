@@ -231,9 +231,18 @@ the first was wrong in a way worth knowing:
   failed there with no reason logged.
 - **Why only the Vulkan build** is not measured: SwiftShader's slow first
   frame after a resume plausibly lengthens the transition past focus. And
-  examples/mobile's `gpu` feature stays GLES alone "until R-g-close-71 is
-  understood" (`docs/results-gpu.md`); it is understood now, and the
-  choice is the owner's.
+  examples/mobile's `gpu` feature stayed GLES alone "until R-g-close-71
+  was understood" (`docs/results-gpu.md`); on the owner's word
+  (2026-12-17) `gpu` now carries Vulkan and GLES, and `gpu-vulkan` and
+  `MOBILE_GPU=vulkan` are gone. Its budget (`MOBILE_GPU=1`, the same
+  features `gpu-vulkan` had): 0 of 20 quiet; 2 of 20 at load 56 to 77,
+  one R-g-close-55 relaunch and one **first tap lost with no reason
+  logged** (frames 12 → 364 in 60 s, the dispatcher silent, no app log
+  line, `dropped_inputs` 0). Before `tap_until`, 4 of 40 loaded first
+  taps failed with nothing captured; the claim that they were the same
+  transition drops was never shown and is withdrawn. **Open, unattributed**:
+  only under load, about 1 in 20; the next step is the dispatcher's
+  verbose log on a first tap.
 - **Found on the way, fixed** (its own defect, not this one's cause): a
   lift that a suspend swallowed latched the primary touch, so every later
   tap was a second finger. A suspend now cancels a latched touch through

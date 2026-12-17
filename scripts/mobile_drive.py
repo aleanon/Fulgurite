@@ -245,8 +245,11 @@ def main() -> None:
                  f"(attempt {attempt}; {why}; frames {f0} -> {f1})")
 
     # The first launch runs the same opening transition as the start after
-    # HOME, and under load its tap is dropped the same ways (4 of 40 loaded
-    # runs, before this went through `tap_until`).
+    # HOME, so a drop there is sent again too. No first tap has been seen
+    # dropped with a logged reason: 4 of 40 loaded runs failed here before
+    # this went through `tap_until` with nothing captured, and 1 of 20
+    # after it with the dispatcher silent and the window running frames
+    # (open, M102/T102.19).
     tap_until("tapped 1 times", "the first tap on #tap")
     print("mobile-drive: #value reads 'tapped 1 times' after the tap")
     # The finger lifted: nothing is hovered (M92/T92.51, R-g-mob-8). A tap

@@ -81,12 +81,17 @@ echo "mobile-drive: SDK $SDK, NDK $(basename "$NDK"), image $IMAGE, AVD $AVD"
 
 # --- build first, so a later edit cannot fail a later step (R-g-close-52)
 apk=target/debug/apk/mobile.apk
-# MOBILE_GPU=1 packages the GPU renderer, preferred on any adapter
-# (M92/T92.55): the emulator's is its own software GPU. MOBILE_GPU=vulkan
-# packages it with Vulkan as well (M92/T92.82, R-g-close-61).
+# MOBILE_GPU=1 packages the GPU renderer, Vulkan and GLES, preferred on
+# any adapter (M92/T92.55): the emulator's is its own software GPU, and
+# wgpu takes its Vulkan adapter (M92/T92.82). `vulkan` was a separate
+# value until M102 folded `gpu-vulkan` into `gpu`; any other value fails
+# rather than silently packaging the software canvas.
 features=agent
-[ "${MOBILE_GPU:-}" = 1 ] && features=agent,gpu
-[ "${MOBILE_GPU:-}" = vulkan ] && features=agent,gpu-vulkan
+case "${MOBILE_GPU:-}" in
+    "") ;;
+    1) features=agent,gpu ;;
+    *) fail "MOBILE_GPU=${MOBILE_GPU}: want unset or 1 (\`vulkan\` is in \`gpu\` since M102)" ;;
+esac
 timeout "$STEP_TIMEOUT" cargo apk build -q -p mobile --lib --features "$features" --target "$TARGET" >target/mobile-drive-build.log 2>&1 \
     || { tail -20 target/mobile-drive-build.log >&2; fail "cargo apk build"; }
 [ -f "$apk" ] || fail "cargo apk build wrote no $apk"

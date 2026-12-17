@@ -37,17 +37,15 @@ fulgurite-winit = { path = "../../crates/fulgurite-winit", default-features = fa
 agent = ["fulgurite-winit/agent"]
 # The GPU renderer, preferred over the software canvas on any adapter
 # (M92/T92.55): what the backends chapter recommends for a phone.
-# `MOBILE_GPU=1 just mobile-drive` packages with it. GLES alone: the
-# emulator's GLES translator has no fragment storage buffers, so it is
-# refused and the software canvas draws (R-g-mob-10).
-gpu = ["fulgurite-winit/gpu-gles"]
-# Vulkan as well (M92/T92.82): wgpu takes the emulator's SwiftShader
-# Vulkan adapter and the GPU renderer draws. Until T92.82 the emulator's
-# own process crashed on the first shader, on the shader source a debug
-# build embedded in its SPIR-V (R-g-close-61). `MOBILE_GPU=vulkan just
-# mobile-drive` packages with it; a tap after the HOME round trip does
-# not count there yet (R-g-close-71).
-gpu-vulkan = ["gpu", "fulgurite-winit/gpu-vulkan"]
+# `MOBILE_GPU=1 just mobile-drive` packages with it. Vulkan and GLES:
+# Vulkan is tried first, and on the emulator wgpu takes its SwiftShader
+# Vulkan adapter, so the GPU renderer draws (M92/T92.82). GLES is the
+# fallback for a device without Vulkan; the emulator's GLES translator
+# has no fragment storage buffers, so there it is refused and the
+# software canvas draws (R-g-mob-10). Vulkan was a separate `gpu-vulkan`
+# until M102: a tap after HOME seemed lost on it (R-g-close-71), which
+# was the drive's, not this path's (`docs/plan-cleanup-m102.md`, T102.19).
+gpu = ["fulgurite-winit/gpu-gles", "fulgurite-winit/gpu-vulkan"]
 
 # What `cargo apk` packages. INTERNET is the agent's: a socket needs it on
 # Android even on loopback.
