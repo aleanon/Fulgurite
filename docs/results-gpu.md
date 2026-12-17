@@ -1500,7 +1500,10 @@ wgpu's uncaptured-error handler, which panics.
   the lifecycle round trip.
 - In two of three runs a tap after the HOME round trip did not count
   within the drive's 1 s (R-g-close-71). The third run passed whole.
-  `gpu` stays GLES alone until that is understood.
+  `gpu` stays GLES alone until that is understood. *(Understood
+  2026-12-17, M102/T102.19: the drive's, not the GPU path's. Android
+  drops a tap during the opening transition, and Vulkan's slow first
+  frame lengthens it. Whether `gpu` gains Vulkan is the owner's call.)*
 
 ### Readback — `ui.screenshot` on the GPU, M88/T88.2, 2026-10-06
 

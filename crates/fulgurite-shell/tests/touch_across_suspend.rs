@@ -10,8 +10,10 @@
 //! lifecycle path did not.
 //!
 //! R-g-close-71 (a tap lost after the emulator's HOME round trip) looked
-//! like this, and is not: with counters in the window, the lost tap never
-//! arrived as a winit `Touch` at all (`docs/plan-cleanup-m102.md`, T102.19).
+//! like this, and is not: the lost tap never reached the app at all.
+//! Android drops a touch during the activity's opening transition, and the
+//! drive did not recognise every way it says so (`docs/plan-cleanup-m102.md`,
+//! T102.19).
 //!
 //! Here: a touch begins on the button, the activity suspends before its
 //! lift, and resumes; a fresh tap must click.

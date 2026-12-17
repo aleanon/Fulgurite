@@ -1763,8 +1763,13 @@ found" section rather than silently replacing itself.
   - **R-g-close-13** (the September loss) is `measured`: it is spread
     over M80 to M82's text and paint, 1 to 3 µs a commit.
   - **R-g-close-71** (a tap lost after HOME on the emulator's Vulkan
-    GPU) is a known limit, below fulgurite, in winit/android-activity.
-    It is being checked again before an upstream report.
+    GPU) was recorded as a known limit in winit/android-activity, then
+    **overturned by the re-check before an upstream report**. Android
+    drops a tap during the activity's opening transition and names the
+    drop three ways; the drive knew one. `tap_until` retries all three:
+    0 of 40 failed after the fix, against 15 of 40 before. The first
+    attribution rested on `dumpsys input`'s recent queue, which lists
+    what the dispatcher *received*, not where it went.
   - **Run every window-opening recipe with `DISPLAY=:73`**: the first
     close `just compare` took the shell's `:0`.
 

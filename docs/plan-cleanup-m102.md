@@ -180,26 +180,60 @@ under rule 2's budget.
   so they proved nothing and were run again. It got a task, T102.19.
 
 **T102.19 — R-g-close-71, a tap lost after HOME on the emulator's Vulkan
-GPU. Placed below fulgurite; not fixed.** What was established:
-- **Lost, not late.** The drive's step slept a fixed 1.0 s and judged, a
-  wall-clock bound in a `just live` leg; it now waits under a 60 s hang
-  ceiling. A tap that counts does so in 0.01 to 0.15 s; a lost one does
-  not in 60 s (8 of 10 runs then).
-- **The window is alive** (47 → 512 frames in the 60 s), focused and
-  responsive, and Android dispatched both halves of the tap to it
-  (`dumpsys input`'s recent queue), with no drop logged and
-  `dropped_inputs` 0.
-- **The tap never arrives as a winit `Touch`.** Temporary counters in the
-  window (not committed): touches reaching `window_event` went 4 → 6 on
-  every passing run and **4 → 4** on the failing one; none fell to an
-  unknown window id and no `Begin` was refused.
-- So the loss is in winit 0.30.13's Android backend or `android-activity`
-  0.6.1's input queue, which is detached from the looper on every input
-  and reattached only when the app next reads input; the HOME round trip
-  swaps the queue. Not attributed further: that needs instrumenting a
-  vendored dependency. **For the owner:** report it upstream with this
-  reproduction, try winit's GameActivity backend, or record it as a known
-  limit of NativeActivity on this emulator.
+GPU. The drive's, and fixed.** It was first placed below fulgurite, in
+winit or android-activity, and recorded as a known limit on the owner's
+ruling of 2026-12-16. The re-check the owner asked for before an upstream
+report overturned that the same day. Both stages are recorded, because
+the first was wrong in a way worth knowing:
+- **Lost, not late** (still true). The drive's step slept a fixed 1.0 s
+  and judged, a wall-clock bound in a `just live` leg; it waits under a
+  60 s hang ceiling now. A tap that counts does so in 0.01 to 0.15 s; a
+  lost one does not in 60 s.
+- **The first attribution, and why it was wrong.** Counters in the window
+  showed the tap never reached winit as a `Touch` (4 → 4 on a loss, 4 → 6
+  on a pass), and `dumpsys input` seemed to show both halves dispatched to
+  the app, so the loss was placed between Android and winit, with "HOME
+  swaps the input queue" as the mechanism. **`dumpsys input`'s recent
+  queue lists what the dispatcher received, not where it delivered it**,
+  and the queue swap was a reading of android-activity's source that no
+  run had shown.
+- **Where the tap died, by instrumentation.** Probes in patched copies of
+  android-activity 0.6.1 and winit 0.30.13 (scratch only, never in the
+  tree) covered the queue's creation and destruction, every looper wake,
+  every event read and every motion event winit converted. Over 14 runs
+  (9 lost): HOME never replaced the queue (no `onInputQueueDestroyed` in
+  any of 17 streams, the same queue pointer before and after), and after a
+  lost tap there were no wakes, no reads and no errors, while the window
+  kept asking for input every frame. **The tap never reached the app's
+  queue.** Android's dispatcher dropped it during the activity's opening
+  transition, which ends 100 to 300 ms after focus is granted, and named
+  each drop in its log: "No new touched window" in 9 of 9 lost runs and 0
+  of 5 passing ones.
+- **The drive knew one of the three ways the dispatcher names that drop**
+  ("Dropping untrusted touch event"; it retried those) and read the others
+  as a tap the window lost. The third, "Not sending touch gesture to ...
+  ActivityRecordInputSink ... because it has config NO_INPUT_CHANNEL",
+  appeared only under load, where the transition runs longest: a first fix
+  that knew two of the three read 0 of 20 quiet and 15 of 20 loaded, 10 of
+  them that third message.
+- **The fix** (`scripts/mobile_drive.py`, `tap_until`): a tap the log names
+  as dropped in any of the three ways is sent again until it counts, under
+  one 60 s hang ceiling instead of five attempts; a tap the log does not
+  name still fails at once, with the dispatcher's and the transitions' log
+  lines printed. All three of the drive's taps use it, the first launch's
+  included, since it runs the same opening transition.
+- **Budget after the fix** (M102's rule 2, `MOBILE_GPU=vulkan`): **0 of 40**
+  (20 quiet; 20 under 64 busy loops at load 54 to 75), against 15 of 40
+  before. The drive sent 72 dropped taps again, all after the round trip:
+  36 "No new touched window", 5 "Dropping untrusted touch event", 31 the
+  sink (all loaded). No first tap was dropped in those 40, so the first
+  tap's retry is in place and unshown; before it, 4 of 40 loaded runs
+  failed there with no reason logged.
+- **Why only the Vulkan build** is not measured: SwiftShader's slow first
+  frame after a resume plausibly lengthens the transition past focus. And
+  examples/mobile's `gpu` feature stays GLES alone "until R-g-close-71 is
+  understood" (`docs/results-gpu.md`); it is understood now, and the
+  choice is the owner's.
 - **Found on the way, fixed** (its own defect, not this one's cause): a
   lift that a suspend swallowed latched the primary touch, so every later
   tap was a second finger. A suspend now cancels a latched touch through
@@ -337,8 +371,10 @@ row holds, and `+paint +observe` (`agent` builds only) is over its +15%
 at 1,000 and 3,000 rows, bisected to T102.3 alone (+20.7 µs at 3,000;
 +10.2 µs left after T102.20). **The owner accepted the cost
 (2026-12-16)**: the row is judged at plus 30% median and plus 35% p90
-(`scripts/frame_beside_judge.py`), and the close's samples hold. R-g-close-71
-is a known limit on the same day's ruling.
+(`scripts/frame_beside_judge.py`), and the close's samples hold.
+R-g-close-71 was recorded as a known limit on the same day's ruling; the
+re-check before an upstream report found it the drive's, and it is fixed
+(T102.19).
 
 ## Appendix — tasks and status
 
@@ -360,7 +396,7 @@ is a known limit on the same day's ruling.
 | T102.13 R-g-close-52 | M102c | done 2026-12-15 (13 scripts, not 7; a static check holds every script with legs) |
 | T102.14 R-g-close-19 | M102c | done 2026-12-15 (a same-content second window: +1.3 MB software, +5.4 MB GPU) |
 | T102.15 the intermittent three | M102c | done 2026-12-15: -75 0/40 (not reproduced), -58 1/40 (T102.18), -71 15/40 (T102.19) |
-| T102.19 R-g-close-71, a tap lost after HOME | M102c | a known limit (the owner's ruling, 2026-12-16), placed below fulgurite (winit/android-activity); re-checked before an upstream report; a latched-touch defect found on the way is fixed |
+| T102.19 R-g-close-71, a tap lost after HOME | M102c | fixed 2026-12-17: the drive's, not upstream's (the re-check before an upstream report overturned the known limit); 0 of 40 after, 15 of 40 before; a latched-touch defect found on the way is fixed |
 | T102.20 the audit's row walk kept rows out of line | close | fixed 2026-12-15: found by the close's `just ci c53bc419` |
 | T102.18 R-g-close-58, a veil's bleed | M102c | done 2026-12-15 (`Veil::clips_children`) |
 | T102.16 T49.12 | M102d | done 2026-12-15 (§5's second branch: `release` 6.33 s, `[profile.hot]` 1.89 s, both on a loaded machine; `docs/step4-hot-reload.md`) |
