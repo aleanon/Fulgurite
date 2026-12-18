@@ -1773,6 +1773,19 @@ found" section rather than silently replacing itself.
   - **Run every window-opening recipe with `DISPLAY=:73`**: the first
     close `just compare` took the shell's `:0`.
 
+- **M103 — `docs/plan-ci-time-m103.md`** (T103.0–T103.13): `just ci`
+  takes 86 to 126 minutes, 41 steps in series, and `selftest-build` grew
+  from 119 s to 2,527 s as its plants went from 19 to 229. M103a measures
+  first (each step's read set, compile against run, a replay of the last
+  200 commits) under kill rules; M103b stops the selftest baselines
+  repeating steps the run already passed and runs drives, plants and
+  steps side by side; M103c reuses a step whose recorded read set and
+  environment are unchanged, every way a key can go stale planted red
+  first; M103d does the same per test binary if binaries reproduce.
+  **Q1 DECIDED 2026-12-18: reuse is allowed except at a milestone
+  close**, which cites `just ci-verify --close`, a run that reused
+  nothing. Q2–Q5 are open. **Base: `35155e29`.**
+
 Unsequenced: ~~`docs/plan-harness.md`.~~ — **M12 DONE 2026-09-20.**
 T12.3 and T12.4 landed 2026-09-04; T12.1 (a locator and expectation API,
 `fulgurite_agent::harness::TestApp`) and T12.2 (golden images with a

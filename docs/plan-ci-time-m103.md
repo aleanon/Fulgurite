@@ -1,0 +1,220 @@
+# M103: CI time -- run what a change touches, and run it side by side
+
+> Written 2026-12-18 at the owner's request: `just ci` "takes forever",
+> and the owner asked where it can come down and whether it can cache, so
+> that a run re-runs only what changed or what a change touches. **Q1 is
+> DECIDED (the owner, 2026-12-18): a run may reuse a step's result from an
+> earlier green run, except at a milestone close**, which must cite a run
+> that reused nothing (§3, T103.9). The other questions (§4) are open.
+> **Base: `35155e29`** (K2's milestone base, M95/T95.12).
+
+## 0. Where it stands
+
+Re-read at `35155e29` from the records under `target/ci/`, 2026-12-18:
+
+- **A green run takes 86 to 126 minutes**: 5,162 to 7,581 s over the last
+  five records (`b0ce7b3a`: 5,567 s, 41 steps). At `1459051` (2026-10-09,
+  `docs/results-ci-time.md`) it took 1,724 s over 30 steps.
+- **The 41 steps run one after another** (`scripts/ci.sh` §2), on a
+  machine with 32 threads.
+- **Four steps are 81% of the run** (`b0ce7b3a`):
+
+  | step | s | `1459051` s |
+  |---|---:|---:|
+  | `selftest-build` | 2,527 | 119 |
+  | `live` | 1,164 | 889 |
+  | `dev-shape` | 500 | 90 |
+  | `test-crates` | 340 | (not a step) |
+  | everything else (37 steps) | 1,036 | |
+
+- **`selftest-build` grew 21×** because its plants did: 19 build plants
+  on 2026-10-12, 72 on 2026-12-06, 229 now (M97 to M100's gates, each with
+  its plants). Its 2,527 s are two parts, read from the CI copy's plant
+  logs (each log's write time minus the one before it):
+  - **88 baseline checks, 1,018 s.** Before any plant runs, each distinct
+    check is run on the unplanted copy and must be green (the accepting
+    direction, `scripts/selftest/run.sh` step 1). The slowest are a
+    `cargo test` of the event matrix's `cancel` (187 s), `just fonts`
+    (178 s), `just gpu` (175 s) and `shell_debug_assertions.sh` (73 s);
+    the median is 1 s. **Inside `just ci` several of these are a step
+    the same run has already passed on the same tree**: `just gpu` is the
+    `gpu` step, `check_stack.sh` is `stack`, `just release-shape` is
+    `release-shape`.
+  - **229 plants, 1,505 s**, a mean of 6.6 s; the slowest are
+    `cancel-grid-thumb` (187 s), `watch-rs-under-src-only` (82 s) and
+    `shell-debug-assertions-key` (69 s).
+- **`live` is 24 drives in series**; `widget-drive` is 422 s of it and
+  `idle-count` 139 s. Each drive is its own process on its own port.
+- **42% of commits touch no code.** Of the last 200 commits, 83 touched
+  only `docs/`, `book/` or `AGENT.md`, and 20 more only `scripts/` or the
+  `justfile`. Each pays the whole run.
+- **Not known**, and §2's first task measures it: how much of each step
+  is compiling and how much is running. Most recipes build with `-q`, so
+  the logs do not say.
+
+## 1. The protocol
+
+M102's (`docs/plan-cleanup-m102.md` §1) applies, with three additions:
+
+1. **A reused result is never a pass that ran.** Every record names, for
+   each step, whether it ran or was reused, and if reused, the run it came
+   from and the key that matched. `ci-verify` reads that, not the exit code.
+2. **The cache is a gate, so it is shown red first.** Every way a key can
+   go stale (§2, T103.10) is planted and must make the step run. A plant
+   that leaves a step reused when it should have run blocks M103c.
+3. **Timings here are measurements, not gates** (the owner's rule,
+   2026-11-21). A wall-clock figure goes in `docs/results-ci-time.md`
+   and a kill rule reads it; nothing in `just ci` judges a duration.
+
+## 2. The tasks
+
+### M103a — measure first
+
+**T103.0 — one instrumented run.** `just ci` at the base, with:
+- **a read recorder**: inotify on the CI worktree's tracked directories
+  (213 at the base; `target/` excluded), from Python through `ctypes`, so
+  nothing is installed. Each step's set of opened files and listed
+  directories is written beside its log. Steps run one at a time, so a
+  read belongs to the step that was running;
+- **a compile/run split**: a `cargo` shim first on `PATH` that logs the
+  time each invocation spends building (up to cargo's own `Finished`
+  line) apart from running;
+- **per-plant and per-baseline times** from the runner, not from log
+  write times.
+The recorder's own cost is measured against an uninstrumented run at the
+same SHA. **K103.0:** over +5% of the total, the recorder is rebuilt
+(fanotify with the owner's permission, or a per-step `strace -e
+trace=openat,execve`), before anything relies on it.
+
+**T103.1 — replay the last 200 commits.** For each, which steps' read
+sets the commit's diff touches, so which steps a cache would have run,
+and the seconds that would have saved. **K103.1:** if docs-only commits
+would still re-run more than half their time, M103c is not built and
+M103 ships M103b alone.
+
+**T103.2 — are test binaries reproducible here?** The same SHA built
+twice in the CI worktree, test binaries compared byte for byte. Decides
+whether M103d can key on a binary's hash.
+
+### M103b — stop repeating work, and run side by side (no cache)
+
+**T103.3 — baselines reuse the run's own steps.** Inside `just ci`,
+`scripts/ci.sh` hands the selftest runner the steps already passed at
+this SHA, with their commands. A baseline whose command is exactly a
+passed step's recipe skips, and says which step it took. Red: a plant
+whose baseline differs from a step by one argument must run.
+
+**T103.4 — live drives on several displays.** `scripts/live.sh` runs its
+drives across N Xephyr displays (`:73` and up), each with its own port
+range, and `widget-drive`'s two strategy legs on two of them. The
+load-independence rule already shows every leg passing under twice the
+core count of busy loops (`docs/results-load-independence.md`).
+**Restart each display between long series** (M97c's leaked
+render-device handles), and keep it the run's own (M96's note).
+
+**T103.5 — plants across copies.** The build tier runs on K scratch copies
+instead of one. Each copy needs its own `target/`, so this costs disk:
+**K103.5**, the copies together may not exceed Q2's budget. Measured
+with and without a shared compiler cache (`sccache`) across the copies.
+
+**T103.6 — steps in lanes.** `ci.sh` schedules steps by what they hold:
+the cargo build lock of `target/ci/wt/target`, a display, the
+emulator. Steps that hold nothing in common run at once. The record's
+step order stays the justfile's; each step logs its start and end.
+
+### M103c — the cache: reuse a step whose inputs did not change
+
+**T103.7 — the recorder in every run.** T103.0's recorder becomes part
+of `ci.sh`. Each step's record carries its **read set**: every tracked
+file it opened, as a path and the git blob id at this SHA, and every
+directory it listed, as a path and the git tree id (so a file added to
+a scanned directory changes the key).
+
+**T103.8 — the environment fingerprint.** What a step depends on outside
+the tree, in every step's key: `rustc -vV`, `cargo`, `just` and
+`cargo-nextest` versions; the probe's capabilities; the cleared
+variables (T95.13); a hash of `fc-list`; the GPU driver and the Vulkan
+loader's version; the Android SDK, NDK and system image; the Xephyr
+version. `Cargo.lock` is in the tree, so the registry is keyed by it.
+
+**T103.9 — reuse, and the close rule (Q1).** Before a step runs, `ci.sh`
+looks for the newest green record in which that step **ran**. If every
+blob and tree in its read set is the same at this SHA and the
+fingerprint matches, the step is not run and is recorded `reused`, with
+that run's SHA and the matching key. A reused result is never the source
+of a later reuse; only a step that ran is. `just ci --no-reuse` runs
+everything. **`just ci-verify --close <sha>` refuses a record with any
+`reused` step**, and a milestone's queue entry cites that. The rule in
+`AGENT.md` ("a milestone is not done until `just ci-verify` passes")
+changes in the same commit to name `--close`.
+
+**T103.10 — the cache's own plants.** Each must make the step run, by name:
+- a file the step read, edited;
+- a file added to a directory the step listed;
+- a file the step read, deleted;
+- the fingerprint changed (a fake `rustc -vV` first on `PATH`);
+- the candidate record not green, or its step `fail`ed or `skip`ped;
+- the candidate's step itself `reused` (no chains);
+- a record edited after the run (the record carries its own hash);
+- `ci-verify --close` given a record with one `reused` step.
+And the accepting direction, in the same session: a commit that edits
+only `docs/plan-ci-time-m103.md` re-runs `static` and reuses `thumb`.
+
+**T103.11 — the plants reuse too.** The selftest runner keys each plant
+and each baseline the same way: the plant's script, `lib.sh`, and what
+its check read under the plant. Same plants as T103.10, at the plant's
+level.
+
+**Known limits, stated where the cache is:**
+- A read outside the worktree is seen only through the fingerprint.
+  Anything it misses is caught by the next close run, which reuses
+  nothing.
+- `target/` is not watched: a step that reads an artefact another step
+  left reads something derived from sources the other step read. A build
+  that is not a function of its sources is a cargo defect the close run
+  would expose.
+- An emulator or a window server reading files the step handed it is
+  seen as the step's own read only if the step opened them first.
+
+### M103d — per test binary (only if T103.2 says binaries reproduce)
+
+**T103.12.** `dev-shape` and `test-crates` key each test binary on its
+hash plus the files it read at run time (recorded per binary as T103.7
+does per step), and reuse a binary's result when both match. A change to
+`fulgurite-widgets` then re-runs the widgets' tests and those above
+them, and reuses the core's. **K103.12:** under a 20% saving on T103.1's
+replay of code commits, not built.
+
+### M103e — after
+
+**T103.13.** `just ci` measured on four kinds of commit (docs only,
+scripts only, a widget change, a core change), cold and warm, with and
+without reuse, into `docs/results-ci-time.md`.
+
+## 3. Rulings
+
+- **Q1 (DECIDED, the owner, 2026-12-18): reuse is allowed, except at a
+  milestone close.** A close cites `just ci-verify --close <sha>`, whose
+  run reused nothing (T103.9).
+
+## 4. Questions for the owner
+
+- **Q2. The disk budget for parallel copies (T103.5).** The CI worktree's
+  `target/` is 180 GB and the disk has 112 GB free. **Recommended: 60 GB
+  more at most**, with `sccache` shared across the copies, measured
+  before it is spent.
+- **Q3. How many displays for the live drives (T103.4).** **Recommended:
+  4.** More drives at once contend for the GPU and the X server.
+- **Q4. Does a reused result expire?** **Recommended: no age limit.** The
+  key already says what changed, and the close rule re-runs everything
+  at least once a milestone.
+- **Q5. Does M103b go first, alone, before the cache is built?**
+  **Recommended: yes.** It needs no new trust and its saving is measured
+  first; M103c then starts from the shorter run.
+
+## 5. Order
+
+M103a first; its kill rules decide whether M103c and M103d are built.
+M103b after T103.0, beside M103c. M103e last. Each half closes on its own
+`just ci-verify --close` once T103.9 exists, and on `just ci-verify`
+before it.
