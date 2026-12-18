@@ -134,6 +134,13 @@ for f in "${files[@]}"; do
     [ "$seen" -eq 1 ] || checks+=("$c")
 done
 
+# Each baseline's and plant's seconds, beside the logs (M103/T103.0): a
+# measurement for docs/plan-ci-time-m103.md, which nothing judges.
+times="$LOGS/times.tsv"
+: > "$times"
+stamp() { date +%s.%N; }
+lap() { LC_ALL=C awk -v a="$1" -v b="$(stamp)" 'BEGIN{printf "%.2f", b-a}'; }
+
 # --- 1. baseline: every check green on the unmodified copy ------------------
 nb=0; bad=0
 for c in "${checks[@]}"; do
@@ -141,12 +148,15 @@ for c in "${checks[@]}"; do
     reset_copy
     log="$LOGS/baseline-$nb.log"
     printf '$ %s\n' "$c" > "$log"
-    if bash -c "$c" >>"$log" 2>&1; then
+    tb=$(stamp)
+    bash -c "$c" >>"$log" 2>&1
+    rc=$?
+    printf 'baseline\t%s\t%s\n' "$c" "$(lap "$tb")" >> "$times"
+    if [ "$rc" -eq 0 ]; then
         echo "baseline: green  $c"
         tail -n +2 "$log" > "$LOGS/baseline-$nb.out"
         green_out["$c"]="$LOGS/baseline-$nb.out"
     else
-        rc=$?
         echo "baseline: RED    $c   (exit $rc, log $log)"
         tail -5 "$log" | sed 's/^/    | /'
         bad=$((bad + 1))
@@ -163,6 +173,7 @@ n=0; ok=0; green=0; noapply=0; wrong=0; matchesgreen=0
 for f in "${files[@]}"; do
     name="$tier/$(basename "$f" .sh)"
     n=$((n + 1))
+    tp=$(stamp)
     reset_copy
     log="$LOGS/$(basename "$f" .sh).log"
     # The EXPECT against the green output, before the plant (rule 17).
@@ -190,6 +201,7 @@ for f in "${files[@]}"; do
     )
     if [ $? -eq 13 ]; then
         matchesgreen=$((matchesgreen + 1))
+        printf 'plant\t%s\t%s\n' "$name" "$(lap "$tp")" >> "$times"
         echo "plant $name: EXPECT matches the green output -- /$( (EXPECT=""; source "$f"; printf '%s' "$EXPECT") 2>/dev/null)/ matched: $(head -c 200 "$log.hit" | head -1 | sed 's/^[[:space:]]*//')"
         reset_copy
         continue
@@ -228,7 +240,9 @@ for f in "${files[@]}"; do
         printf '%s\n' "$EXPECT" > "$log.hit"
         exit 12
     )
-    case $? in
+    prc=$?
+    printf 'plant\t%s\t%s\n' "$name" "$(lap "$tp")" >> "$times"
+    case $prc in
         0)  ok=$((ok + 1))
             echo "plant $name: red as expected -- $(head -c 160 "$log.hit" | head -1 | sed 's/^[[:space:]]*//')" ;;
         10) noapply=$((noapply + 1))

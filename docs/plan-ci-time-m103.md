@@ -5,7 +5,8 @@
 > that a run re-runs only what changed or what a change touches. **Q1 is
 > DECIDED (the owner, 2026-12-18): a run may reuse a step's result from an
 > earlier green run, except at a milestone close**, which must cite a run
-> that reused nothing (§3, T103.9). The other questions (§4) are open.
+> that reused nothing (§3, T103.9). **Q2–Q5 DECIDED 2026-12-18, all as
+> recommended** (§4), and the owner said to start M103a.
 > **Base: `35155e29`** (K2's milestone base, M95/T95.12).
 
 ## 0. Where it stands
@@ -82,7 +83,24 @@ M102's (`docs/plan-cleanup-m102.md` §1) applies, with three additions:
 - **per-plant and per-baseline times** from the runner, not from log
   write times.
 The recorder's own cost is measured against an uninstrumented run at the
-same SHA. **K103.0:** over +5% of the total, the recorder is rebuilt
+same SHA.
+
+**What inotify cannot see, written before the run.** inotify reports an
+`open`, not a `stat`. Two kinds of read are invisible to it:
+- **a warm cargo build.** A fresh fingerprint compares a source file's
+  modification time and never opens the file, so a no-op build records
+  no sources at all. Keyed on inotify alone, a code change would not
+  invalidate a cargo step: the worst way to be wrong.
+- **an existence check** (`[ -f "$doc" ]`, `os.path.exists`): deleting
+  or adding such a file changes nothing the recorder saw.
+So T103.0 also takes **ground truth for a sample of steps under `strace
+-f -e trace=%file,execve`**, one CLI-only step, one cargo step and one
+script-heavy step at least, and lists every path strace saw that inotify
+did not. And it reads cargo's dep-info files (`target/**/*.d`) for every
+source a build depends on outside its package's directory (an
+`include_str!` of a doc, a `.lss` file). T103.7's key is written from
+those findings: cargo's inputs from dep-info or the whole workspace's
+source trees, never from inotify alone. **K103.0:** over +5% of the total, the recorder is rebuilt
 (fanotify with the owner's permission, or a per-step `strace -e
 trace=openat,execve`), before anything relies on it.
 
@@ -197,7 +215,7 @@ without reuse, into `docs/results-ci-time.md`.
   milestone close.** A close cites `just ci-verify --close <sha>`, whose
   run reused nothing (T103.9).
 
-## 4. Questions for the owner
+## 4. Questions for the owner (Q2–Q5 decided 2026-12-18, as recommended)
 
 - **Q2. The disk budget for parallel copies (T103.5).** The CI worktree's
   `target/` is 180 GB and the disk has 112 GB free. **Recommended: 60 GB

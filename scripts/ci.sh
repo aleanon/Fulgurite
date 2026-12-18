@@ -131,6 +131,7 @@ CLEAR_PREFIXES=(
 )
 CLEAR_NAMES=(
     SELFTEST_ONLY
+    CI_STEP
     TWO_WINDOWS_SAME
     DRIVER_TWINS_BOUND
     MINIMAL_SIZE_BY_CRATE
@@ -202,12 +203,17 @@ fi
 #   miri-reload     M49/T49.3: the reload crate's raw pointers under miri
 CI_ONLY=(test-crates deny selftest-slow selftest-live adversary-plant miri-reload)
 
-only=""; fail_fast=0; sha_arg=""
+only=""; fail_fast=0; sha_arg=""; measure=0
 while [ "$#" -gt 0 ]; do
     case $1 in
         --only) only=$2; shift 2 ;;
         --only=*) only=${1#--only=}; shift ;;
         --fail-fast) fail_fast=1; shift ;;
+        # M103/T103.0: record each step's reads (scripts/ci_reads.py) and
+        # its cargo build and run seconds (scripts/ci_cargo_shim.sh). A
+        # measurement: it changes no step's verdict, and the record says
+        # the run was measured.
+        --measure) measure=1; shift ;;
         -*) echo "ci: unknown option $1" >&2; exit 2 ;;
         *) sha_arg=$1; shift ;;
     esac
@@ -278,6 +284,27 @@ else
     echo "ci: cleared 0 inherited variables that narrow gates"
 fi
 printf '%s\n' "${cleared[@]}" > "$LOGS/cleared-env.txt"
+measure_note=""
+switch_step() {
+    [ "$measure" = 1 ] && [ -z "$measure_note" ] || return 0
+    timeout 60 bash -c 'echo "$1" > "$2/ctl" && read -r _ < "$2/ack"' _ "$1" "$LOGS/reads" \
+        || { measure_note="the read recorder stopped answering at $1"; echo "ci: $measure_note" >&2; }
+}
+if [ "$measure" = 1 ]; then
+    for t in scripts/ci_reads.py scripts/ci_cargo_shim.sh; do
+        [ -f "$t" ] || { echo "ci: --measure: $short has no $t" >&2; exit 2; }
+    done
+    mkdir -p "$LOGS/reads" "$LOGS/shim"
+    python3 scripts/ci_reads.py "$WT" "$LOGS/reads" & reads_pid=$!
+    for _ in $(seq 100); do [ -p "$LOGS/reads/ack" ] && break; sleep 0.1; done
+    [ -p "$LOGS/reads/ack" ] || { echo "ci: --measure: the read recorder did not start" >&2; exit 2; }
+    ln -sf "$WT/scripts/ci_cargo_shim.sh" "$LOGS/shim/cargo"
+    CI_REAL_CARGO=$(command -v cargo); export CI_REAL_CARGO
+    export CI_CARGO_LOG="$LOGS/cargo.tsv"
+    : > "$CI_CARGO_LOG"
+    export PATH="$LOGS/shim:$PATH"
+    echo "ci: --measure: reads in $LOGS/reads, cargo times in $CI_CARGO_LOG"
+fi
 t_all=$(date +%s)
 : > "$LOGS/steps.tsv"
 nfail=0; nskip=0
@@ -286,6 +313,8 @@ for s in "${steps[@]}"; do
     skips="$LOGS/$s.skips"
     rm -f "$skips"
     export FULGURITE_SKIP_RECORD="$skips"
+    export CI_STEP="$s"
+    switch_step "$s"
     t0=$(date +%s)
     if [ "$s" = probe ]; then
         probe=./scripts/probe.sh; [ -x "$probe" ] || probe="$ROOT/scripts/probe.sh"
@@ -329,6 +358,15 @@ for s in "${steps[@]}"; do
     fi
 done
 total=$(( $(date +%s) - t_all ))
+if [ "$measure" = 1 ]; then
+    switch_step .end
+    [ -n "$measure_note" ] && kill "$reads_pid" 2>/dev/null
+    wait "$reads_pid" 2>/dev/null
+    for t in "$WT"/target/selftest/logs/*/times.tsv; do
+        [ -f "$t" ] && cp "$t" "$LOGS/selftest-$(basename "$(dirname "$t")")-times.tsv"
+    done
+    printf '%s\n' "${measure_note:-complete}" > "$LOGS/measure.txt"
+fi
 
 # --- 3. rule 5: the tree is left clean ------------------------------------------
 changes=$(git -C "$WT" status --porcelain)
@@ -346,9 +384,9 @@ driver_end=$(git hash-object scripts/ci.sh)
 if [ "$driver_end" != "$driver" ]; then
     echo "ci: scripts/ci.sh changed during the run ($driver -> $driver_end): the record is not green" >&2
 fi
-python3 - "$record" "$sha" "$LOGS" "$total" "$only" "$driver" "$driver_end" <<'PY'
+python3 - "$record" "$sha" "$LOGS" "$total" "$only" "$driver" "$driver_end" "$measure" <<'PY'
 import json, os, socket, sys, time
-out, sha, logs, total, only, driver, driver_end = sys.argv[1:]
+out, sha, logs, total, only, driver, driver_end, measure = sys.argv[1:]
 steps = []
 for line in open(os.path.join(logs, "steps.tsv")):
     name, status, code, secs, why = line.rstrip("\n").split("\t")
@@ -371,6 +409,7 @@ rec = {
     "cleared_env": cleared, "capabilities": caps, "steps": steps, "failed": failed, "skipped": skipped,
     "tree_clean": not changes, "tree_changes": changes, "seconds": int(total), "green": green,
     "driver": driver, "driver_changed": driver != driver_end,
+    "measured": measure == "1",
 }
 json.dump(rec, open(out, "w"), indent=1)
 PY
