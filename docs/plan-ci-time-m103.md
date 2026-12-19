@@ -148,6 +148,18 @@ core count of busy loops (`docs/results-load-independence.md`).
 **Restart each display between long series** (M97c's leaked
 render-device handles), and keep it the run's own (M96's note).
 
+**Built 2026-12-20 (`scripts/live.sh`, its lane count 4 in
+`ci.sh`).** Every live script runs what it built from a fixed
+`target/debug` or `target/release` path, and half of them build between
+legs, so lanes cannot share one target. Lane k > 0 is a copy of the tree
+in `target/live-lanes/<k>`, synced as the selftest copy is, with its own
+`target/`. Its display is a Xephyr nested in the run's own display, so
+no lane opens a window on the desktop, and each run starts its own and
+stops it, which covers the restart rule. `widget-drive` is one job per
+leg. Jobs go to lanes longest first, by fixed weights, so each lane builds
+the same binaries every run. A lane that reports nothing fails its jobs
+by name.
+
 **T103.5 — plants across copies.** The build tier runs on K scratch copies
 instead of one. Each copy needs its own `target/`, so this costs disk:
 **K103.5**, the copies together may not exceed Q2's budget. Measured

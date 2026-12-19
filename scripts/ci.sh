@@ -133,6 +133,7 @@ CLEAR_NAMES=(
     SELFTEST_ONLY
     SELFTEST_CI_STEPS
     SELFTEST_CI_LOGS
+    FULGURITE_LIVE_LANES
     CI_STEP
     TWO_WINDOWS_SAME
     DRIVER_TWINS_BOUND
@@ -312,6 +313,9 @@ t_all=$(date +%s)
 # M103/T103.3: the selftest runner skips a baseline that repeats a step
 # this run passed (scripts/selftest/passed_steps.py).
 export SELFTEST_CI_STEPS="$LOGS/steps.tsv" SELFTEST_CI_LOGS="$LOGS"
+# M103/T103.4: `live` in four lanes, each on a Xephyr nested in this
+# DISPLAY (Q3), scripts/live.sh.
+export FULGURITE_LIVE_LANES=4
 nfail=0; nskip=0
 for s in "${steps[@]}"; do
     log="$LOGS/$s.log"
