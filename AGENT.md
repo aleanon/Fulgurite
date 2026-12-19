@@ -1789,6 +1789,10 @@ found" section rather than silently replacing itself.
   "M103a"): K103.0 holds; **K103.1 fires** (docs-only commits would re-run
   59.2%), every second of it the selftest tiers, which copy the whole tree.
   So M103c and M103d are not built as written; M103b goes ahead.
+  **Q6 (the owner, 2026-12-20): the per-plant cache is added** (T103.14
+  re-judges K103.1 on plant-level keys, then T103.11). **T103.3 done
+  2026-12-20**: a baseline that is a step the run passed reuses its log
+  (5 of 88 build-tier baselines, 384 s).
 
 Unsequenced: ~~`docs/plan-harness.md`.~~ — **M12 DONE 2026-09-20.**
 T12.3 and T12.4 landed 2026-09-04; T12.1 (a locator and expectation API,

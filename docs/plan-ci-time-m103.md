@@ -129,6 +129,17 @@ this SHA, with their commands. A baseline whose command is exactly a
 passed step's recipe skips, and says which step it took. Red: a plant
 whose baseline differs from a step by one argument must run.
 
+**Done 2026-12-20.** `scripts/selftest/passed_steps.py` names the
+baselines that are a passed step: `just S` (S and its dependencies
+passed) or S's one-line body, compared as argument lists. The runner
+takes their green output from the step's log. On T103.0's run it would
+have reused 5 of the build tier's 88 baselines, 384 s: `gpu`,
+`shell-debug-assertions`, `stack`, `observe-inlining`, `release-shape`.
+The other 83 are filtered test runs, which no step runs exactly; they are
+T103.14's. `runner_selftest.sh` holds the matcher both ways on a canned
+justfile: one argument more must run, and so must a failed step, a skipped
+step, a failed dependency and a piped body.
+
 **T103.4 — live drives on several displays.** `scripts/live.sh` runs its
 drives across N Xephyr displays (`:73` and up), each with its own port
 range, and `widget-drive`'s two strategy legs on two of them. The
@@ -201,6 +212,15 @@ level.
 - An emulator or a window server reading files the step handed it is
   seen as the step's own read only if the step opened them first.
 
+**T103.14 — the plants' own read sets, first (Q6).** One `--measure` run
+records each plant and each baseline as its own unit (the runner tells
+the recorder, as `ci.sh` tells it of a step). Reads in the copy are
+mapped back to tree paths, and the rsync that builds the copy is no
+plant's read. T103.1's replay is then run again with plant-level keys:
+**K103.1 is re-judged on it.** If docs-only commits still re-run more
+than half their time, the cache stops at the plants and nothing else in
+M103c is built. The strace samples and T103.2 resume here.
+
 ### M103d — per test binary (only if T103.2 says binaries reproduce)
 
 **T103.12.** `dev-shape` and `test-crates` key each test binary on its
@@ -221,6 +241,12 @@ without reuse, into `docs/results-ci-time.md`.
 - **Q1 (DECIDED, the owner, 2026-12-18): reuse is allowed, except at a
   milestone close.** A close cites `just ci-verify --close <sha>`, whose
   run reused nothing (T103.9).
+
+- **Q6 (DECIDED, the owner, 2026-12-20): add the per-plant cache.** K103.1
+  fired on step-level keys (T103.1), because each selftest tier's copy
+  reads the whole tree. M103c is reopened for the plants: T103.14 measures
+  plant-level read sets first, then T103.11 is built on T103.7–T103.10's
+  record, fingerprint and close rule. M103b goes ahead in parallel.
 
 ## 4. Questions for the owner (Q2–Q5 decided 2026-12-18, as recommended)
 

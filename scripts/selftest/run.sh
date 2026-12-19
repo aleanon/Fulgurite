@@ -142,9 +142,41 @@ stamp() { date +%s.%N; }
 lap() { LC_ALL=C awk -v a="$1" -v b="$(stamp)" 'BEGIN{printf "%.2f", b-a}'; }
 
 # --- 1. baseline: every check green on the unmodified copy ------------------
-nb=0; bad=0
+#
+# Inside `just ci` (M103/T103.3), a baseline that repeats a step this run
+# already passed is not run again: `scripts/ci.sh` hands over its
+# `steps.tsv` and logs (SELFTEST_CI_STEPS, SELFTEST_CI_LOGS; both cleared
+# from what the run inherits, so only ci.sh sets them), and
+# `passed_steps.py` says which checks are exactly such a step -- `just S`,
+# or S's one-line body -- by argument list. The step ran on the same tree
+# (the copy is the CI worktree's files), and its log, less the command
+# line `just` echoes, stands as the green output rule 17 matches against.
+# Known limit: the copy is a one-commit repository, the worktree is not; a
+# check that reads history could differ, and such a check is a step's
+# exact body only if a step runs it bare.
+declare -A reused=()
+if [ -n "${SELFTEST_CI_STEPS:-}" ] && [ -n "${SELFTEST_CI_LOGS:-}" ]; then
+    mapfile -t hits < <(printf '%s\0' "${checks[@]}" \
+        | python3 "$ROOT/scripts/selftest/passed_steps.py" "$WT/justfile" "$SELFTEST_CI_STEPS" "$SELFTEST_CI_LOGS") \
+        || { echo "selftest: passed_steps.py failed" >&2; exit 2; }
+    [ "${#hits[@]}" -eq "${#checks[@]}" ] || { echo "selftest: passed_steps.py answered ${#hits[@]} of ${#checks[@]} checks" >&2; exit 2; }
+    for i in "${!checks[@]}"; do
+        [ "${hits[$i]}" = - ] || reused["${checks[$i]}"]="${hits[$i]}"
+    done
+fi
+nb=0; bad=0; nreused=0
 for c in "${checks[@]}"; do
     nb=$((nb + 1))
+    if [ -n "${reused[$c]:-}" ]; then
+        step=${reused[$c]%%$'\t'*}; slog=${reused[$c]#*$'\t'}
+        # The command line(s) `just` echoed are not the check's output.
+        awk -v c="$c" '{ l = $0; gsub(/^[ \t]+|[ \t]+$/, "", l) } l != c' "$slog" > "$LOGS/baseline-$nb.out"
+        green_out["$c"]="$LOGS/baseline-$nb.out"
+        nreused=$((nreused + 1))
+        printf 'baseline-reused\t%s\t0.00\n' "$c" >> "$times"
+        echo "baseline: green  $c   (step $step passed in this run, $slog)"
+        continue
+    fi
     reset_copy
     log="$LOGS/baseline-$nb.log"
     printf '$ %s\n' "$c" > "$log"
@@ -163,7 +195,7 @@ for c in "${checks[@]}"; do
     fi
 done
 if [ "$bad" -eq 0 ]; then
-    echo "baseline: $nb checks green"
+    echo "baseline: $nb checks green ($nreused of them steps this run passed)"
 else
     echo "baseline: $bad of $nb checks RED on the unmodified tree"
 fi

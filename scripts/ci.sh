@@ -131,6 +131,8 @@ CLEAR_PREFIXES=(
 )
 CLEAR_NAMES=(
     SELFTEST_ONLY
+    SELFTEST_CI_STEPS
+    SELFTEST_CI_LOGS
     CI_STEP
     TWO_WINDOWS_SAME
     DRIVER_TWINS_BOUND
@@ -307,6 +309,9 @@ if [ "$measure" = 1 ]; then
 fi
 t_all=$(date +%s)
 : > "$LOGS/steps.tsv"
+# M103/T103.3: the selftest runner skips a baseline that repeats a step
+# this run passed (scripts/selftest/passed_steps.py).
+export SELFTEST_CI_STEPS="$LOGS/steps.tsv" SELFTEST_CI_LOGS="$LOGS"
 nfail=0; nskip=0
 for s in "${steps[@]}"; do
     log="$LOGS/$s.log"
