@@ -110,6 +110,13 @@ and the seconds that would have saved. **K103.1:** if docs-only commits
 would still re-run more than half their time, M103c is not built and
 M103 ships M103b alone.
 
+**Measured 2026-12-19 at `46f396a9`** (`docs/results-ci-time.md`, "M103a"):
+K103.0 holds (+4.9% at most, most of it two shim defects, fixed); **K103.1
+fires**, docs-only commits re-running 59.2%, all of it the selftest tiers,
+whose whole-tree copy every commit touches. M103c and M103d are not built
+as written; a per-plant key is a new task for the owner to rule on. The
+strace samples and T103.2 fed those keys and wait on that ruling.
+
 **T103.2 — are test binaries reproducible here?** The same SHA built
 twice in the CI worktree, test binaries compared byte for byte. Decides
 whether M103d can key on a binary's hash.

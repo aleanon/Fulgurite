@@ -22,20 +22,26 @@ orig=("$@")
 args_until_dashes() { local a; for a in "$@"; do [ "$a" = -- ] && break; printf '%s\0' "$a"; done; }
 pre=()
 case $sub in
-    test|bench) mapfile -d '' -t pre < <(args_until_dashes "$@"); pre+=(--no-run) ;;
+    test|bench)
+        # Already build-only: timed whole, as a build. A second `--no-run`
+        # is an error, and the prebuild would fail (42 did, at 46f396a9).
+        mapfile -d '' -t pre < <(args_until_dashes "$@")
+        case " ${pre[*]} " in *" --no-run "*) pre=() ;; *) pre+=(--no-run) ;; esac ;;
     run) mapfile -d '' -t pre < <(args_until_dashes "${@:2}"); pre=(build "${pre[@]}") ;;
     nextest)
         if [ "${2:-}" = run ]; then
             # Only what decides the build: nextest refuses `--no-run` beside
-            # its runner options (`--no-fail-fast`, `--retries`, ...).
+            # its runner options (`--no-fail-fast`, `--retries`, ...). `--config`
+            # decides the profile: dropped, the prebuild built another one
+            # (shell-debug-assertions, +68 s at 46f396a9).
             pre=(nextest run --no-run)
             set -- "${@:3}"
             while [ "$#" -gt 0 ]; do
                 case $1 in
                     --) break ;;
-                    -p|--package|-F|--features|--test|--bin|--example|--bench|--target|--exclude|--cargo-profile|--manifest-path|-j|--jobs)
+                    -p|--package|-F|--features|--test|--bin|--example|--bench|--target|--exclude|--cargo-profile|--manifest-path|-j|--jobs|--config|-Z|--target-dir)
                         pre+=("$1" "${2:-}"); shift 2; continue ;;
-                    --workspace|--all|--lib|--bins|--tests|--examples|--benches|--all-targets|--release|--all-features|--no-default-features|--locked|--frozen|--offline|-q|--quiet|--package=*|--features=*|--test=*|--target=*|--exclude=*|--cargo-profile=*|--manifest-path=*)
+                    --workspace|--all|--lib|--bins|--tests|--examples|--benches|--all-targets|--release|--all-features|--no-default-features|--locked|--frozen|--offline|-q|--quiet|--package=*|--features=*|--test=*|--target=*|--exclude=*|--cargo-profile=*|--manifest-path=*|--config=*|--target-dir=*)
                         pre+=("$1") ;;
                 esac
                 shift

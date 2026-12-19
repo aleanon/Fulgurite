@@ -1784,7 +1784,11 @@ found" section rather than silently replacing itself.
   first; M103d does the same per test binary if binaries reproduce.
   **Q1 DECIDED 2026-12-18: reuse is allowed except at a milestone
   close**, which cites `just ci-verify --close`, a run that reused
-  nothing. Q2–Q5 are open. **Base: `35155e29`.**
+  nothing. Q2–Q5 decided 2026-12-18, as recommended. **Base: `35155e29`.**
+  **M103a measured 2026-12-19 at `46f396a9`** (`docs/results-ci-time.md`,
+  "M103a"): K103.0 holds; **K103.1 fires** (docs-only commits would re-run
+  59.2%), every second of it the selftest tiers, which copy the whole tree.
+  So M103c and M103d are not built as written; M103b goes ahead.
 
 Unsequenced: ~~`docs/plan-harness.md`.~~ — **M12 DONE 2026-09-20.**
 T12.3 and T12.4 landed 2026-09-04; T12.1 (a locator and expectation API,

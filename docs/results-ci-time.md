@@ -233,3 +233,78 @@ host fault, not a repository one.
 | `dev-shape` | 245 (cold) | 90 |
 | `selftest-build` | 216 (cold) | 119 |
 | **total** | **9 236** | **1 724** |
+
+## M103a: where the time goes, and what a cache could skip (`46f396a9`, 2026-12-19)
+
+`docs/plan-ci-time-m103.md` T103.0 and T103.1. One `just ci --measure` and
+one plain `just ci` at `46f396a9`, back to back on `:73`, warm targets.
+
+**K103.0 holds: the recorder's cost is +4.9% at most** (5,791 s measured
+against 5,520 s plain; bound +5%). That is an upper bound on the recorder:
+- the plain run went second at the same SHA, so its caches were warmer;
+- the cargo shim, not the recorder, carried most of it. Its build half
+  dropped nextest's `--config`, so `shell-debug-assertions` prebuilt a
+  second profile (+74 s on the step), and it doubled `--no-run` on 42
+  `test --no-run` lines, so those prebuilds failed. Both are fixed in the
+  commit that records this.
+
+Steps that run no cargo move by noise: `live` −26 s, `static` −2 s. The
+plain run failed `live` on `mobile-drive` alone, on R-g-close-55 (an
+activity relaunch during the drive), not on the instruments. The recorder
+overflowed its inotify queue in no step.
+
+**Compile against run** (the shim's split, seconds summed per step):
+
+| step | build | run |
+|---|---|---|
+| `selftest-build` | 596 | 1,739 |
+| `dev-shape` | 10 | 411 |
+| `test-crates` | 1 | 329 |
+| `gpu` | 1 | 141 |
+| `selftest-live` | 136 | 0 |
+| `shell-debug-assertions` | 68 | 73 |
+
+Warm, every step but the selftest copy is run time, not compile time.
+
+**The selftest tiers** (the runner's `times.tsv`):
+
+| tier | baselines | plants |
+|---|---|---|
+| build | 88 in 1,096 s | 229 in 1,481 s |
+| live | 5 in 78 s | 8 in 144 s |
+| static | 50 in 24 s | 134 in 96 s |
+| slow | 5 in 24 s | 7 in 70 s |
+
+`selftest-build`'s baselines are 42% of the step, and the largest one,
+`shell_debug_assertions.sh` (155 s), is also a step of its own. That
+repeat is T103.3's.
+
+**What inotify missed, as pre-registered.** A warm cargo step opens no
+source: `firmware`, `gpu`, `thumb` and twenty others record 55 to 70
+files, all manifests and scripts. Cargo's dep-info (18,075 `.d` files in
+the CI worktree's target) names 979 of 1,044 tracked `.rs` files, and
+every non-Rust input an `include_*` reads: 34 `.lss`, 4 `.wgsl`, a
+`.ttf`, a `.gif`, a linker script. The 65 it does not name are trybuild
+fixtures, the source index's spelling corpus and `benches-competitive`,
+which builds into its own target. rustc writes workspace paths relative,
+so a reader that keeps only absolute paths finds 331 and is wrong.
+
+**K103.1 fires: docs-only commits would still re-run 59.2%** (bound
+50%). Over the last 200 first-parent commits, keyed on the recorded read
+sets alone (an upper bound on what a cache skips, since dep-info only
+adds to a key):
+
+| | re-run per commit |
+|---|---|
+| all 200 commits | 4,247 s of 5,791 (73.3%) |
+| the 83 docs-only commits | 3,428 s (59.2%) |
+| the same, without the selftest tiers and `adversary-plant` | 71 s (1.2%) |
+
+The whole of it is the selftest tiers (3,357 s together). Each copies
+every tracked file into its own tree (`scripts/selftest/run.sh`, `rsync
+--files-from`), so its read set is 99% of the repository and every commit
+touches it. A step-level key cannot see past the copy to what a plant
+depends on. As written, M103c is not built and M103 ships M103b alone.
+Keying each plant on its own reads instead of the step's is a different
+cache, and it is the owner's to queue. The strace samples and T103.2 were
+for M103c's and M103d's keys, so they wait on that ruling.
