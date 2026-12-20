@@ -249,6 +249,11 @@ The plants of T103.10 are `ci_cache.py --selftest`'s canned cases, one per
 line of the list above, each refused by name, plus the accepting case.
 `ci_verify.py --selftest` adds `--close`. Fourteen injections, one per
 rule, each turn its case WRONG; the commit lists them.
+First runs, `just ci --only probe,static,thumb,book-deps,book`: at
+`261d93db` every key matched and nothing was reused, because a run clears
+its own commit's logs first (the stored logs moved to `target/ci/cache/`,
+`9bbc70ad`). At `9bbc70ad` the second run reused 4 of 5 (`probe` always
+runs). The accepting case is the commit that added this paragraph.
 
 **Known limits, stated where the cache is:**
 - A read outside the worktree is seen only through the fingerprint.
