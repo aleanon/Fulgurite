@@ -385,3 +385,29 @@ lane copies. `device-lost` passed in its lane.
   docs files. That is K103.1's cause again, one level up. Then
   `selftest-build` 72 s of 2,269 and `selftest` 49 s of 197 (the plants
   that check docs).
+
+## M103c: the cache built, and the first runs that could reuse (2026-12-20)
+
+T103.7–T103.11 are built (`scripts/ci_cache.py`). The first full runs
+found three defects, each fixed before a figure was taken:
+
+- **The logs were wiped per run at a commit**, so no candidate's log
+  survived: logs now go to a content-addressed store (`9bbc70ad`).
+- **A later run at the same commit overwrote the record** a reuse was
+  judged from: every run's record is kept under `target/ci/runs/`
+  (`63ec432d`).
+- **The runner's reset inside a plant was charged to the plant.** Run A
+  (`c147e08b`) keyed 312 build and 186 static units. Replayed against the
+  next commit, which adds one doc, 364 keys failed on "a directory it
+  listed changed: docs": 230 of 313 build units listed every directory,
+  because the reset's `git clean` walks the whole copy. It is its own
+  unit now (`d7771c57`). On three static plants, the directories listed
+  fell 236 to 1, 236 to 143 and 393 to 356, and none lists `docs`.
+
+Run A also failed `mobile-drive` in lane 2 on an ANR and an activity
+relaunch, which is R-g-close-55's shape under four lanes. Its record is
+red, so it is no candidate.
+
+**The seed run, `d7771c57`:** 41 steps, 0 failed, 0 reused, as it must
+be, because the code digest was new. The steps summed to 4,426 s. The
+run that reuses from it is the next commit, which edits docs only.
