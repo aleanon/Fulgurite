@@ -99,6 +99,20 @@ starts at 78, the content box at 14". `style_reads`' alignment probe is
 `end` now, since `center` is a button's default. Firmware +0 B on all
 seven binaries; `just stack` cold frame 1,328 B of 4,096.
 
+**Built (T104.4):** `CheckBox`, `Radio` and `Switch` declare `BORDER` and
+paint body and ring through one out-of-line helper (`toggle::body`), the
+ring at the body's radius, over the body and under the mark. The switch is
+in the family (one type, three shapes) and strokes a pill. Gate:
+`crates/fulgurite/tests/toggle_border.rs`, every shape on and off: one ring
+at the shape's radius (12 for a radio and a switch whose style radius is
+3), after the body, and every other command equal to the unbordered
+toggle's; red at the base. Firmware +136 B on `firmware_interactive`
+(bound 550), +86 to +100 on the other toggle firmwares, `firmware_data`
++0; the stack driver's, band's and partial update's folds are the base's,
+so an unbordered toggle draws the same pixels on the target. Toggles read
+no fill, so the book's "every bordered kind paints a fill" now says
+"through `ops::border`".
+
 ### T104.5 (#4)
 
 Raise `MAX_SCROLL_NODES` and `MAX_FITTED_NODES` to 1,024 and extend the

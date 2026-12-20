@@ -2033,7 +2033,12 @@ remains** — which is why §10 Step 1 is the kill criterion.
    `Deferring` lesson, and an injection in
    `crates/fulgurite/tests/border.rs` reproduces that bug exactly by
    making it provided. It cost 16 B per node and +676 B of `.text`
-   (`docs/results-embedded.md`).
+   (`docs/results-embedded.md`). **The toggles stroke it in their own
+   shape — M104/T104.4 (#3):** `CheckBox`, `Radio` and `Switch` declare
+   `BORDER` and stroke the ring with the radius their body is filled with
+   (a radio and a switch at half their height), over the body and under
+   the mark, not through `ops::border`, whose style radius would ring a
+   round radio with a square; `crates/fulgurite/tests/toggle_border.rs`.
 
    **Radial and rounded gradients are built (M82/T82.2, 2026-10-04)**,
    on this line's near side as the decision put them: `Cmd::Gradient`

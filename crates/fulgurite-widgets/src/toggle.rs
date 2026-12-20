@@ -26,6 +26,15 @@
 //! user typed it — which is B1, pointing the other way for the same
 //! reason.
 //!
+//! # Border
+//!
+//! Each shape strokes the border its style names (M104/T104.4, #3) with
+//! the radius its body is filled with — a checkbox its style's radius, a
+//! radio and a switch half their height — over the body and under the
+//! mark. Not `ops::border`, which strokes with the style's radius and
+//! would put a square ring around a round radio. No border records no
+//! command, so an unbordered toggle paints what it always did.
+//!
 //! # Radio
 //!
 //! A radio's "am I selected" is a comparison against a shared value, so
@@ -168,6 +177,8 @@ impl<S: 'static, const SHAPE: u8> Widget for Toggle<S, SHAPE> {
             fulgurite::style::Fields::VISIBLE,
             fulgurite::style::Fields::COLOR,
             fulgurite::style::Fields::BACKGROUND,
+            // M104/T104.4 (#3): stroked in the shape's own radius (`paint`).
+            fulgurite::style::Fields::BORDER,
             fulgurite::style::Fields::RADIUS,
             fulgurite::style::Fields::PRESSED_DIM,
             fulgurite::style::Fields::HOVER_DIM,
@@ -225,9 +236,11 @@ impl<S: 'static, const SHAPE: u8> Node for Toggle<S, SHAPE> {
         // control is disabled (M97/T97.6, R-k-close-9).
         let mark = fulgurite::ops::shown(s, self.mark);
         let (body, mark) = if self.on { (s.fg, mark) } else { (s.bg, mark) };
+        // **The body, then its border in the body's own radius**
+        // (M104/T104.4, #3), then the mark: [`body`].
         match SHAPE {
             SWITCH => {
-                out.rounded_rect(r, body, h / 2.0);
+                self::body(out, s, r, body, h / 2.0);
                 // The knob travels; its diameter is the track's height
                 // less a hairline, so it reads as inside the track.
                 //
@@ -246,7 +259,7 @@ impl<S: 'static, const SHAPE: u8> Node for Toggle<S, SHAPE> {
                 out.rounded_rect([x, r[1] + 2.0, x + d, r[1] + 2.0 + d], mark, d / 2.0);
             }
             RADIO => {
-                out.rounded_rect(r, body, w.min(h) / 2.0);
+                self::body(out, s, r, body, w.min(h) / 2.0);
                 if self.on {
                     let inset = w.min(h) * 0.3;
                     out.rounded_rect(
@@ -257,7 +270,7 @@ impl<S: 'static, const SHAPE: u8> Node for Toggle<S, SHAPE> {
                 }
             }
             _ => {
-                out.rounded_rect(r, body, s.radius);
+                self::body(out, s, r, body, s.radius);
                 if self.on {
                     tick(out, r, mark);
                 }
@@ -334,6 +347,26 @@ impl<S: 'static, const SHAPE: u8> Node for Toggle<S, SHAPE> {
             node.add_action(fulgurite::observe::accesskit::Action::Click);
         }
     }
+    }
+}
+
+/// A toggle's body and its border, both at `radius` — M104/T104.4 (#3).
+///
+/// The border is stroked with the radius the body is filled with, over the
+/// body and under the mark the caller draws next: a radio and a switch are
+/// filled at half their height whatever the style's radius says, so
+/// `ops::border`, which strokes with the style's radius, would put a square
+/// ring around a round radio. A style with no border records no command,
+/// so an unbordered toggle paints what it always did.
+///
+/// **Out of line and not generic**, measured (T104.4's commit): the three
+/// shapes share one copy, where a stroke in each arm cost the firmwares
+/// with toggles a copy per shape.
+#[inline(never)]
+fn body(out: &mut dyn Painter, s: &NodeState, r: fulgurite::display::Rect, color: Color, radius: f32) {
+    out.rounded_rect(r, color, radius);
+    if s.border_width != 0 && s.border_color.3 != 0 {
+        out.stroked_rect(r, s.border_color, radius, s.border_width as f32);
     }
 }
 
