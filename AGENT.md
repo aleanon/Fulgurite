@@ -1813,6 +1813,17 @@ found" section rather than silently replacing itself.
   "M103c"); `live`, `selftest-live` and `adversary-plant` still re-run,
   because they copy the tree.
 
+- **M104 — `docs/plan-issues-m104.md`** (T104.0–T104.8): the GitHub
+  issues `docs/results-issues-2026-12-20.md` evaluated, fixed or built on
+  the owner's ask (2026-12-21), **all but #2**, which stays deferred on
+  `docs/plan-lss-parity.md` Q3. Defects first: an absent child taking a
+  fill share and a gap (#6, #7, #10), a shrink `ScrollView` at zero height
+  (#9), Escape closing a passive toast first (#5); then `Button`
+  alignment (#1), toggle borders (#3), the scroller's 256-node cap under
+  K104.5 (#4), container and row classes (#8), and `derive(App)`'s
+  `clip_for`, `answered`, `failed` (#11), and a masked `TextInput`
+  (#12, filed after the evaluation). **Base: `9b2a9190`.**
+
 Unsequenced: ~~`docs/plan-harness.md`.~~ — **M12 DONE 2026-09-20.**
 T12.3 and T12.4 landed 2026-09-04; T12.1 (a locator and expectation API,
 `fulgurite_agent::harness::TestApp`) and T12.2 (golden images with a
