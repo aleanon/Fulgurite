@@ -1799,7 +1799,10 @@ found" section rather than silently replacing itself.
   `device-lost`, was the lanes': no window manager in a nested Xephyr, so
   one window covered the pixels the drive read; it now raises that window
   (`docs/results-ci-time.md`, "M103b"). **Never edit `scripts/ci.sh`
-  while `just ci` runs**: bash reads the live file.
+  while `just ci` runs**: bash reads the live file. **T103.14 measured
+  2026-12-20 at `33e30fde`: K103.1 holds on plant-level keys** (docs-only
+  commits re-run 19.7% at either bound), so M103c is built
+  (`docs/results-ci-time.md`, "T103.14").
 
 Unsequenced: ~~`docs/plan-harness.md`.~~ — **M12 DONE 2026-09-20.**
 T12.3 and T12.4 landed 2026-09-04; T12.1 (a locator and expectation API,

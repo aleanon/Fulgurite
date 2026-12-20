@@ -348,3 +348,40 @@ One full run, the live lanes' first (each lane copy built cold). Against
   (warm, its one failure the one above). Its `dev-shape` also failed
   once, unattributed: `agent_transport`'s child could not bind
   127.0.0.1:7864, already in use.
+
+## T103.14: plant-level keys, and K103.1 judged again (`33e30fde`, 2026-12-20)
+
+One `just ci --measure` run, with the selftest runner recording each
+plant and baseline as its own unit (the runner's SELFTEST_READS). The whole run took
+4,487 s. `selftest-build` took 2,269 s, and `live` took 362 s with warm
+lane copies. `device-lost` passed in its lane.
+
+- **One failure, not a code defect: the plant
+  `build/watch-rs-under-src-only` went red for another reason.** The
+  watcher test credited any build request to the file it had just
+  written, so a late event from its control landed in the next case's
+  window. Fixed in `271c1365`: each case now counts only a request that
+  names its own path. The race shows up on a quiet machine too.
+- **The replay** (`scripts/ci_replay.py`) re-ran the last 200 commits
+  against this run's keys. `--cargo-wide` keys every step or unit that ran
+  cargo on every tracked file of the Rust trees, so no real key can be
+  wider than it. The two rows bracket what a cache with dep-info would
+  re-run.
+
+| keys | all 200 commits | 80 docs-only commits |
+|---|---|---|
+| whole steps (T103.1's rule) | 85.2% | 74.1% |
+| whole steps, cargo-wide | 88.0% | 74.1% |
+| **a unit per plant and baseline** | **47.3%** | **19.7%** |
+| a unit per plant and baseline, cargo-wide | 61.4% | 19.7% |
+
+- **K103.1 holds on plant-level keys.** Docs-only commits re-run 19.7% at
+  either bound, against its 50% line, so M103c is built (T103.7–T103.11).
+  At `46f396a9`, with keys per step, it read 59.2%. This run reads 74.1%
+  on the same rule, because the lanes copy the tree too.
+- **Where docs-only commits still spend their time:** `live` 362 s,
+  `selftest-live` 229 s and `adversary-plant` 99 s. Each re-runs on every
+  docs commit, because each copies the whole tree and so reads all 165
+  docs files. That is K103.1's cause again, one level up. Then
+  `selftest-build` 72 s of 2,269 and `selftest` 49 s of 197 (the plants
+  that check docs).

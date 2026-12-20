@@ -259,6 +259,13 @@ per step. Two things the first try showed:
 `ci_replay.py --steps` on T103.0's run gives T103.1's figures again
 (73.3%, 59.2%).
 
+**Measured 2026-12-20 at `33e30fde`** (`docs/results-ci-time.md`,
+"T103.14"): **K103.1 holds on plant-level keys**. Docs-only commits re-run
+19.7%, both as recorded and with every cargo unit keyed on the whole Rust
+tree (`ci_replay.py --cargo-wide`, the bound from above). M103c goes ahead.
+What docs commits still re-run is `live`, `selftest-live` and
+`adversary-plant`, each of which copies the whole tree.
+
 ### M103d — per test binary (only if T103.2 says binaries reproduce)
 
 **T103.12.** `dev-shape` and `test-crates` key each test binary on its
