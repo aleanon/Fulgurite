@@ -244,6 +244,20 @@ plant's read. T103.1's replay is then run again with plant-level keys:
 than half their time, the cache stops at the plants and nothing else in
 M103c is built. The strace samples and T103.2 resume here.
 
+**Instrumented 2026-12-20.** Under `just ci --measure` the selftest
+runner starts its own recorder on the copy, and
+`scripts/ci_replay.py` replays a measured run, a tier per unit, the rest
+per step. Two things the first try showed:
+- The copy's files that the sync had just written were "racily clean" to
+  git, so every reset re-read them. Each unit then recorded the commit's
+  own changes (`AGENT.md`, `scripts/live.sh` in a plant that reads
+  neither). The runner now writes the index again in a later second
+  before recording.
+- The plant file, `lib.sh` and `run.sh` are read outside the copy, so
+  the replay adds them to each unit's key.
+`ci_replay.py --steps` on T103.0's run gives T103.1's figures again
+(73.3%, 59.2%).
+
 ### M103d — per test binary (only if T103.2 says binaries reproduce)
 
 **T103.12.** `dev-shape` and `test-crates` key each test binary on its

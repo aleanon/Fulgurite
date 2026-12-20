@@ -133,6 +133,7 @@ CLEAR_NAMES=(
     SELFTEST_ONLY
     SELFTEST_CI_STEPS
     SELFTEST_CI_LOGS
+    SELFTEST_READS
     FULGURITE_LIVE_LANES
     CI_STEP
     TWO_WINDOWS_SAME
@@ -306,7 +307,9 @@ if [ "$measure" = 1 ]; then
     export CI_CARGO_LOG="$LOGS/cargo.tsv"
     : > "$CI_CARGO_LOG"
     export PATH="$LOGS/shim:$PATH"
-    echo "ci: --measure: reads in $LOGS/reads, cargo times in $CI_CARGO_LOG"
+    # M103/T103.14: each selftest baseline's and plant's reads in its copy.
+    export SELFTEST_READS="$LOGS/reads-selftest"
+    echo "ci: --measure: reads in $LOGS/reads (and per plant in $SELFTEST_READS), cargo times in $CI_CARGO_LOG"
 fi
 t_all=$(date +%s)
 : > "$LOGS/steps.tsv"

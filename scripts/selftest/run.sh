@@ -141,6 +141,38 @@ times="$LOGS/times.tsv"
 stamp() { date +%s.%N; }
 lap() { LC_ALL=C awk -v a="$1" -v b="$(stamp)" 'BEGIN{printf "%.2f", b-a}'; }
 
+# Each baseline's and plant's reads in the copy (M103/T103.14): with
+# SELFTEST_READS=DIR (`just ci --measure` sets it), scripts/ci_reads.py
+# watches the copy, less its target/ and .git/, and writes
+# DIR/<tier>/<unit>.reads per baseline (`baseline-<n>`) and plant
+# (`plant-<file>`); DIR/<tier>/units.tsv names each unit's check or plant.
+# The copy's paths are the tree's, so a read here is a tree path. Resets
+# between units are `_reset`'s, no unit's. A measurement, which nothing
+# judges; the plan's T103.14 note says what inotify cannot see.
+reads_dir=""
+unit() { :; }
+if [ -n "${SELFTEST_READS:-}" ]; then
+    reads_dir="$SELFTEST_READS/$tier"
+    # Files the sync just wrote are "racily clean" to git (mtime not older
+    # than the index), so every `git reset` in reset_copy re-reads them,
+    # and each unit would record the commit's own changes. An index written
+    # in a later second makes them clean: wait for the clock, not a time.
+    while [ "$(date +%s)" -le "$(stat -c %Y .git/index)" ]; do sleep 0.1; done
+    git update-index -q --really-refresh >/dev/null 2>&1
+    mkdir -p "$reads_dir"
+    : > "$reads_dir/units.tsv"
+    python3 "$ROOT/scripts/ci_reads.py" "$WT" "$reads_dir" & reads_pid=$!
+    for _ in $(seq 100); do [ -p "$reads_dir/ack" ] && break; sleep 0.1; done
+    [ -p "$reads_dir/ack" ] || { echo "selftest: the read recorder did not start" >&2; exit 2; }
+    unit() {
+        [ -n "$reads_dir" ] || return 0
+        [ $# -lt 2 ] || printf '%s\t%s\n' "$1" "$2" >> "$reads_dir/units.tsv"
+        timeout 60 bash -c 'echo "$1" > "$2/ctl" && read -r _ < "$2/ack"' _ "$1" "$reads_dir" \
+            || { echo "selftest: the read recorder stopped answering at $1" >&2; reads_dir=""; }
+    }
+    trap 'unit .end; kill "$reads_pid" 2>/dev/null; wait "$reads_pid" 2>/dev/null' EXIT
+fi
+
 # --- 1. baseline: every check green on the unmodified copy ------------------
 #
 # Inside `just ci` (M103/T103.3), a baseline that repeats a step this run
@@ -177,7 +209,9 @@ for c in "${checks[@]}"; do
         echo "baseline: green  $c   (step $step passed in this run, $slog)"
         continue
     fi
+    unit _reset
     reset_copy
+    unit "baseline-$nb" "$c"
     log="$LOGS/baseline-$nb.log"
     printf '$ %s\n' "$c" > "$log"
     tb=$(stamp)
@@ -206,7 +240,9 @@ for f in "${files[@]}"; do
     name="$tier/$(basename "$f" .sh)"
     n=$((n + 1))
     tp=$(stamp)
+    unit _reset
     reset_copy
+    unit "plant-$(basename "$f" .sh)" "$name"
     log="$LOGS/$(basename "$f" .sh).log"
     # The EXPECT against the green output, before the plant (rule 17).
     (
@@ -287,6 +323,7 @@ for f in "${files[@]}"; do
             tail -3 "$log" | sed 's/^/    | /' ;;
     esac
 done
+unit _reset
 reset_copy
 
 secs=$(( $(date +%s) - t0 ))
