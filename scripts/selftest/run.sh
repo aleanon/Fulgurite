@@ -160,6 +160,7 @@ if [ -n "${SELFTEST_READS:-}" ]; then
     while [ "$(date +%s)" -le "$(stat -c %Y .git/index)" ]; do sleep 0.1; done
     git update-index -q --really-refresh >/dev/null 2>&1
     mkdir -p "$reads_dir"
+    rm -f "$reads_dir"/*.reads   # a unit named again adds to its file
     : > "$reads_dir/units.tsv"
     python3 "$ROOT/scripts/ci_reads.py" "$WT" "$reads_dir" & reads_pid=$!
     for _ in $(seq 100); do [ -p "$reads_dir/ack" ] && break; sleep 0.1; done
@@ -327,7 +328,12 @@ for f in "${files[@]}"; do
         reset_copy
         continue
     fi
+    # The reset between the EXPECT check and the plant is no unit's: its
+    # `git clean` lists every directory in the copy, and charged to the
+    # plant it made every docs file added re-run every plant (T103.11).
+    unit _reset
     reset_copy
+    unit "plant-$(basename "$f" .sh)"
     (
         set +e
         CHECK=""; EXPECT=""

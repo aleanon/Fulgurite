@@ -11,7 +11,8 @@ step's name, or `.end`, to OUTDIR/ctl and waits for a line on OUTDIR/ack.
 Before acknowledging, the recorder drains every event already queued, so a
 read made by a step that has exited lands on that step and not the next.
 
-Per step it writes OUTDIR/<step>.reads, one line per path, sorted:
+Per step it writes OUTDIR/<step>.reads, one line per path, sorted (a step
+named again adds to its file):
     f <path>    a file the step opened (exec included)
     d <path>    a directory the step opened (listed)
 and `! overflow` first if the kernel's event queue overflowed during the
@@ -130,7 +131,16 @@ def flush():
     global reads, overflow
     if step is None:
         return
-    with open(os.path.join(out, f"{step}.reads"), "w") as f:
+    # A step named again resumes (the selftest runner steps aside for a
+    # reset inside a plant, M103/T103.11): its reads are the union.
+    path = os.path.join(out, f"{step}.reads")
+    if os.path.exists(path):
+        for line in open(path).read().splitlines():
+            if line == "! overflow":
+                overflow = True
+            elif line:
+                reads.add(line)
+    with open(path, "w") as f:
         if overflow:
             f.write("! overflow\n")
         for r in sorted(reads):
