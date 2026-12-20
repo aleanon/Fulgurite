@@ -1185,7 +1185,7 @@ fn trap_keys(k: KeyKind) -> Result<&'static [(Key, Mods)], &'static str> {
     Ok(match k {
         K::Enter => &[(Key::Enter, Mods::NONE)],
         K::Space => &[(Key::Space, Mods::NONE)],
-        K::Escape => return Err("closes the topmost overlay, here the modal itself or its tip, and hands focus back to where it opened over (M44/T44.9): leaving the modal is the key's meaning"),
+        K::Escape => return Err("closes the topmost overlay, here the modal itself or its tip, and hands focus back to where it opened over (M44/T44.9): leaving the modal is the key's meaning; which overlay that is, a toast passed over (M104/T104.2), is held by overlay_passive_tip.rs's escape cases"),
         K::Tab => &[(Key::Tab, Mods::NONE), (Key::Tab, Mods::SHIFT)],
         K::Backspace => &[(Key::Backspace, Mods::NONE)],
         K::Delete => &[(Key::Delete, Mods::NONE)],

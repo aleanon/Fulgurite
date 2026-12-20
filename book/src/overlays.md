@@ -259,7 +259,13 @@ from answering for the dialog under it):
 
 Escape is the exception: it closes the topmost overlay of any kind, so
 the first Escape closes a tooltip shown on focus and leaves focus where
-it is, and the next one closes the dialog under it.
+it is, and the next one closes the dialog under it. **Except a
+toast**: a window-anchored passive overlay is neither hover nor focus
+content, so while anything else is open Escape passes over it to the
+next overlay down, and a toast alone still closes on Escape
+(M104/T104.2, issue #5: a toast declared after a menu's bar painted over
+the menu, and the first Escape closed the toast while the menu held
+focus).
 
 An overlay that opens **takes focus**: its first focusable node — a
 menu's list, a dialog's first control — so the next key acts on what just

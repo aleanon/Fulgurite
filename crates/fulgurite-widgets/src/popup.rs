@@ -342,7 +342,10 @@ impl<W: Widget> Node for Popup<W> {
     /// **A window-anchored popup has no outside** — M57/B34. It hangs
     /// from nothing, so a press elsewhere is not a press "outside" it:
     /// the showcase's Save button dismissed the toast it had just asked
-    /// for, in the same press. Escape still closes it.
+    /// for, in the same press. Escape still closes it, when it is the
+    /// only overlay open: a **passive** window-anchored popup (a toast)
+    /// is skipped by Escape while anything else is (M104/T104.2,
+    /// `pass::escape_target`).
     fn dismissed_by_outside_press(&self) -> bool {
         !matches!(self.anchor, Anchor::WindowBottom)
     }

@@ -513,8 +513,12 @@ fn overlaid<S: crate::event::App, O: crate::overlay::OverlaySink>(
     // rule that does not ask [`top_active`] (M96/T96.0): a tip shown on
     // focus must be dismissible without moving focus (WCAG 1.4.13), so
     // Escape closes the tip first and the next Escape the dialog under it.
+    //
+    // **Past a window-anchored passive toast** — M104/T104.2 (#5,
+    // [`escape_target`]): a toast is neither hover nor focus content, so
+    // Escape skips it while anything else is open and closes it alone.
     if matches!(ev, Event::Key { key: Key::Escape, down: true }) && !ov.is_empty() {
-        let at = ov.entry(ov.len() - 1);
+        let at = escape_target(state.tree(), st, ov);
         let top = at.node as usize;
         if overlay_dismiss(state.tree_mut(), at) {
             let table = <S::Tree as crate::widget::Widget>::SUB_TABLE;
@@ -2283,7 +2287,9 @@ pub fn overlay_takes_focus(node: &dyn crate::widget::Node) -> bool {
 /// driver's focus ring, its overlay focus settle and its frame step 13.
 /// **Escape is the one rule that addresses the topmost entry of any
 /// kind**: it dismisses a tooltip before the dialog under it, which is
-/// what WCAG 1.4.13 asks of content shown on focus.
+/// what WCAG 1.4.13 asks of content shown on focus. Any kind but a
+/// window-anchored passive one, a toast, while something else is open
+/// ([`escape_target`], M104/T104.2).
 /// `tools/source-index/tests/overlay_readers.rs` (M98/T98.14) holds every
 /// read of an overlay sink whose type is declared to this function, the
 /// trap routine, the overlay machinery that walks every entry, or a rule
@@ -2298,6 +2304,32 @@ pub fn top_active<W: crate::widget::Node + ?Sized, O: crate::overlay::OverlaySin
         .rev()
         .map(|k| ov.entry(k))
         .find(|&at| overlay_node(tree, st, at).is_some_and(|(n, _, _)| overlay_takes_focus(n)))
+}
+
+/// **The entry Escape closes** — M96/T96.0, M104/T104.2 (#5).
+///
+/// The topmost entry of any kind ([`top_active`]'s doc says why: a tip
+/// shown on focus closes before the dialog under it, WCAG 1.4.13),
+/// **except a window-anchored passive overlay** — a toast — while any
+/// other entry is open. A toast hangs from nothing and is neither hover
+/// nor focus content; it already opts out of outside-press dismissal
+/// (`Node::dismissed_by_outside_press`, M57/B34). Declared after a bar
+/// that holds a menu, it painted over the menu, and Escape closed the
+/// toast while the menu held focus. With only such overlays open, the
+/// topmost of them closes, so a toast alone still takes Escape.
+///
+/// `ov` must not be empty.
+pub fn escape_target<W: crate::widget::Node + ?Sized, O: crate::overlay::OverlaySink>(
+    tree: &W,
+    st: &[NodeState],
+    ov: &O,
+) -> crate::overlay::Deferred {
+    let toast = |n: &dyn crate::widget::Node| !overlay_takes_focus(n) && !n.dismissed_by_outside_press();
+    (0..ov.len())
+        .rev()
+        .map(|k| ov.entry(k))
+        .find(|&at| !overlay_node(tree, st, at).is_some_and(|(n, _, _)| toast(n)))
+        .unwrap_or_else(|| ov.entry(ov.len() - 1))
 }
 
 /// **The span of the topmost open modal** — M98/T98.1

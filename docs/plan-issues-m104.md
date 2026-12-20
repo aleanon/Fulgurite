@@ -76,6 +76,17 @@ already opts out of outside-press dismissal; Escape skips it while any
 other overlay is open, and still closes it when it is alone. Gate: both
 directions in one test, and the event matrix's Escape column.
 
+**Built (2026-12-21).** `pass::escape_target`: the topmost entry that is
+not passive and window-anchored, else the topmost. The case is in
+`crates/fulgurite-shell/tests/overlay_passive_tip.rs` (#5's tree: a menu,
+then a toast declared after it), under both strategies, a `site:
+escape_target` marker for the overlay-readers scan. At the base the first
+Escape closed the toast and left the menu open. The matrix holds no
+Escape column: its trap excuses Escape as "leaving the modal", and the
+excuse now points at this case. The family is one widget: a `Popup` that
+is `passive` with `Anchor::WindowBottom` (the only anchor whose
+`dismissed_by_outside_press` is false; a `Veil` is modal). Host-only.
+
 ### T104.3 (#1) and T104.4 (#3)
 
 `Button::paint` reads the alignment `Label` reads, behind the same

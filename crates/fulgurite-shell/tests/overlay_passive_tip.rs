@@ -14,7 +14,10 @@
 //! is declared, and refuses one with no `site:` marker below unless it is
 //! `top_active`, the trap routine or the listed overlay machinery. Escape
 //! is the one rule that addresses the topmost entry of any kind,
-//! deliberately (WCAG 1.4.13); its case pins that too.
+//! deliberately (WCAG 1.4.13); its case pins that too. Any kind but a
+//! window-anchored passive toast while something else is open
+//! (`pass::escape_target`, M104/T104.2, #5), which its own case pins in
+//! both directions.
 //!
 //! Every case runs through a `Host` under both strategies and asserts
 //! its setup: the tip or toast is open, and the overlay it sits over is
@@ -354,4 +357,96 @@ fn a_menu_under_a_toast_takes_and_returns_focus_under_boundaries() {
 #[test]
 fn a_menu_under_a_toast_takes_and_returns_focus_under_everything() {
     menu_under_toast::<Everything>("everything");
+}
+
+// ---- site: escape_target (Escape and a window-anchored passive toast) -
+
+#[derive(StaticTree, Default)]
+#[widget(column, spacing = 4.0)]
+struct BarItem {
+    #[widget_id("item")]
+    item: Button<BarApp>,
+}
+
+/// The issue's tree (#5): a bar holding a menu, and a toast declared
+/// after it, so the toast paints over the menu and is the topmost entry.
+#[derive(StaticTree, Default)]
+#[widget(column, spacing = 4.0)]
+struct BarUi {
+    #[widget_id("open")]
+    open: Button<BarApp>,
+    #[widget_id("menu")]
+    menu: Popup<BarItem>,
+    #[widget_id("toast")]
+    toast: Popup<Label>,
+}
+
+#[derive(DeriveApp, Default)]
+struct BarApp {
+    #[tree]
+    ui: BarUi,
+}
+
+fn escape_once<I: Invalidation + Default>(h: &mut Host<BarApp, Incremental, I>) -> bool {
+    h.post(Event::Key { key: Key::Escape, down: true });
+    let handled = h.pump();
+    h.post(Event::Key { key: Key::Escape, down: false });
+    for _ in 0..3 {
+        h.pump();
+    }
+    handled
+}
+
+/// **M104/T104.2 (#5): Escape skips a window-anchored passive toast while
+/// anything else is open, and closes it when it is alone.** Both
+/// directions in one case: a toast shows, a menu opens under it (in
+/// paint order), and the first Escape closes the menu and leaves the
+/// toast; the second, with the toast alone, closes the toast.
+fn escape_past_a_toast<I: Invalidation + Default>(name: &str) {
+    let mut a = BarApp::default();
+    a.ui.open.label = "open";
+    a.ui.menu = Popup::new(BarItem::default());
+    a.ui.menu.content.item.label = "item";
+    a.ui.menu.open = false;
+    a.ui.toast = toast("saved");
+    let mut h: Host<BarApp, Incremental, I> = Host::new(a, 400, 300);
+    h.set_stylesheet(&sheet());
+    h.pump();
+    assert_eq!(h.open_overlays(), 1, "{name}: setup: the toast is not the one overlay");
+    h.app.ui.menu.open = true;
+    h.invalidate_all();
+    for _ in 0..3 {
+        h.pump();
+    }
+    let item = fulgurite::style::index_of_wid(<BarUi as Widget>::SUB_TABLE, "item").expect("item") as u32;
+    let (menu_at, toast_at) = (
+        fulgurite::style::index_of_wid(<BarUi as Widget>::SUB_TABLE, "menu").unwrap(),
+        fulgurite::style::index_of_wid(<BarUi as Widget>::SUB_TABLE, "toast").unwrap(),
+    );
+    assert_eq!(h.open_overlays(), 2, "{name}: setup: want the menu and the toast open");
+    assert!(menu_at < toast_at, "{name}: setup: the toast must paint after the menu, as in #5");
+    assert_eq!(h.input.focus, Some(item), "{name}: setup: the menu did not take focus");
+
+    let handled = escape_once(&mut h);
+    let (menu, toast) = (h.app.ui.menu.open, h.app.ui.toast.open);
+    println!("{name}: first Escape (menu, then a toast over it): handled {handled}, menu open {menu} (want false), toast open {toast} (want true), {} overlays (want 1)", h.open_overlays());
+    assert!(handled, "{name}: the first Escape was not handled");
+    assert!(!menu, "{name}: the first Escape left the menu open: it closed the passive toast first (#5)");
+    assert!(toast, "{name}: the first Escape closed the window-anchored passive toast while a menu was open (#5)");
+
+    let handled = escape_once(&mut h);
+    let toast = h.app.ui.toast.open;
+    println!("{name}: second Escape (the toast alone): handled {handled}, toast open {toast} (want false), {} overlays (want 0)", h.open_overlays());
+    assert!(handled, "{name}: the Escape on a lone toast was not handled");
+    assert!(!toast, "{name}: Escape no longer closes a toast that is alone");
+}
+
+#[test]
+fn escape_closes_the_menu_before_a_toast_over_it_under_boundaries() {
+    escape_past_a_toast::<Boundaries<256>>("boundaries");
+}
+
+#[test]
+fn escape_closes_the_menu_before_a_toast_over_it_under_everything() {
+    escape_past_a_toast::<Everything>("everything");
 }
