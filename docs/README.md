@@ -173,6 +173,7 @@ arm or recipe that produced its figures.
 | [`results-agent-transport.md`](results-agent-transport.md) | what the agent endpoint answers | **live** results |
 | [`results-capture-cost.md`](results-capture-cost.md) | what routing pointer moves costs | **live** results |
 | [`results-ci-time.md`](results-ci-time.md) | CI time (2026-10-08) | **live** results |
+| [`results-issues-2026-12-20.md`](results-issues-2026-12-20.md) | GitHub issues #1-#11 evaluated by probe at b4387b48: three defects (#6/#7/#10 one root cause, #9, #5), the rest features or by design | **live**, an evaluation; nothing fixed yet | yes, the probes are described |
 | [`results-load-independence.md`](results-load-independence.md) | which pre-commit gates read the clock or need an idle machine, and what each was changed to (2026-11-21) | **live** results; inventory with open rows | yes — each row names its test or leg |
 | [`results-consumers.md`](results-consumers.md) | the five consumer builds (MCU, Android, X11 kiosk, GPU-only, default desktop), each quantity beside its ceiling (M92/T92.5) | **live**, measured 2026-11-18; `just consumers` |
 | [`results-deep-review.md`](results-deep-review.md) | a deep review of the four goals | **live**, a review; its fixes were M39–M55 |
