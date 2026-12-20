@@ -37,6 +37,11 @@ scripts/ci.sh writes, and refuses, by name:
     `driver` is refused when the driver at the commit writes one, and
     accepted, with a note, from before T96.8.
 
+**`--close` (M103/T103.9)**: a milestone close cites a run that reused
+nothing. It refuses, by name, a record in which any step was reused from an
+earlier record, or any selftest unit was (a baseline that repeats a step the
+same run passed, T103.3, is not a reuse). `just ci --no-reuse` makes one.
+
 The variables `ci.sh` cleared from the shell it started in (T95.13) are
 printed on a green record; a record from before it has none.
 
@@ -112,10 +117,20 @@ def driver_at(sha: str) -> tuple[str, bool]:
     return blob, RECORDS_DRIVER in git("cat-file", "blob", blob)
 
 
-def judge(rec: dict, sha: str, allow: bool, expected: list[str], driver: tuple[str, bool]) -> list[str]:
+def judge(rec: dict, sha: str, allow: bool, expected: list[str], driver: tuple[str, bool],
+          close: bool = False) -> list[str]:
     """Every reason `rec` is not a green record of `sha`; empty when it is.
-    `driver` is `driver_at(sha)`."""
+    `driver` is `driver_at(sha)`; `close`, a close's run that reused nothing."""
     bad = []
+    if close:
+        for s in rec.get("steps", []):
+            if s.get("reused"):
+                bad.append(f"step {s['name']} was reused from {str(s['reused'].get('from', '?'))[:12]}: a close cites "
+                           f"a run that reused nothing (`just ci --no-reuse`)")
+            units = [u for u in s.get("units", []) if not str(u.get("reused", {}).get("from", "step:")).startswith("step:")]
+            if units:
+                bad.append(f"step {s['name']} reused {len(units)} selftest unit(s) from an earlier record "
+                           f"({units[0]['unit']}): a close cites a run that reused nothing (`just ci --no-reuse`)")
     if rec.get("sha") != sha or rec.get("only"):
         return [f"the record is not a full record of {sha}"]
     steps = rec.get("steps", [])
@@ -212,6 +227,17 @@ def selftest() -> int:
         ("the driver edited under the run", rec(full, False, False, driver_changed=True), False,
          r"changed during the run"),
     ]
+    # M103/T103.9: --close refuses a reused step or unit; a plain verify does not.
+    reused_step = [step("probe"), dict(step("static"), reused={"from": "a" * 40}), *full[2:]]
+    reused_unit = [step("probe"), step("static"), step("firmware"),
+                   dict(step("test-crates"), units=[{"unit": "plant-x", "reused": {"from": "a" * 40}}])]
+    same_run = [*full[:3], dict(step("test-crates"), units=[{"unit": "baseline-1", "reused": {"from": "step:gpu"}}])]
+    close_cases = [
+        ("--close, a reused step", rec(reused_step, False, True), r"step static was reused from aaaaaaaaaaaa"),
+        ("--close, a reused unit", rec(reused_unit, False, True), r"reused 1 selftest unit\(s\) .*plant-x"),
+        ("--close, a baseline this run's step passed", rec(same_run, False, True), None),
+        ("--close, nothing reused", rec(full, False, True), None),
+    ]
     bad = 0
     old = rec(full, False, True)
     del old["driver"], old["driver_changed"]
@@ -227,6 +253,15 @@ def selftest() -> int:
         print(f"ci-verify selftest: {name}{' (--allow-skip)' if allow else ''}: "
               f"{'ok' if ok else 'WRONG'} -- {'; '.join(got) or 'accepted'}")
         bad += not ok
+    for name, r, refusal in close_cases:
+        got = judge(r, sha, False, want, drv, close=True)
+        ok = not got if refusal is None else any(re.search(refusal, g) for g in got)
+        print(f"ci-verify selftest: {name}: {'ok' if ok else 'WRONG'} -- {'; '.join(got) or 'accepted'}")
+        bad += not ok
+    plain = judge(rec(reused_step, False, True), sha, False, want, drv)
+    print(f"ci-verify selftest: a reused step without --close: {'ok' if not plain else 'WRONG'} -- "
+          f"{'; '.join(plain) or 'accepted'}")
+    bad += bool(plain)
     # Positive control on the derivation: the step set at HEAD.
     head = git("rev-parse", "HEAD").strip()
     try:
@@ -243,7 +278,7 @@ def selftest() -> int:
     print(f"ci-verify selftest: scripts/ci.sh records its driver: {records}"
           f"{'' if records else ' -- WRONG, driver_at would accept a record that names none'}")
     bad += not records
-    print(f"ci-verify selftest: {len(cases) + 1} canned records and two derivations, {bad} wrong (bound 0)")
+    print(f"ci-verify selftest: {len(cases) + len(close_cases) + 2} canned records and two derivations, {bad} wrong (bound 0)")
     return 1 if bad else 0
 
 
@@ -252,7 +287,8 @@ def main() -> int:
     if args == ["--selftest"]:
         return selftest()
     allow = "--allow-skip" in args
-    rest = [a for a in args if a != "--allow-skip"]
+    close = "--close" in args
+    rest = [a for a in args if a not in ("--allow-skip", "--close")]
     rev = rest[0] if rest else "HEAD"
     try:
         sha = git("rev-parse", "--verify", f"{rev}^{{commit}}").strip()
@@ -271,7 +307,7 @@ def main() -> int:
         print(f"ci-verify {short}: cannot derive the step set to compare with: {e}", file=sys.stderr)
         return 1
     driver = driver_at(sha)
-    bad = judge(rec, sha, allow, expected, driver)
+    bad = judge(rec, sha, allow, expected, driver, close)
     if bad:
         for b in bad:
             print(f"ci-verify {short}: {b}", file=sys.stderr)
@@ -289,7 +325,9 @@ def main() -> int:
               + " ".join(rec["cleared_env"]))
     if rec.get("driver") is None:
         print(f"ci-verify {short}: the record is from before T96.8 and names no driver; its commit's does not either")
-    print(f"ci-verify {short}: green -- {len(steps)} steps (the full set at {short}), 0 failed, {nskip} skipped, "
+    nre = sum(bool(s.get("reused")) for s in steps)
+    print(f"ci-verify {short}: green{' (--close: nothing reused)' if close else ''} -- {len(steps)} steps "
+          f"(the full set at {short}{f', {nre} reused' if nre else ''}), 0 failed, {nskip} skipped, "
           f"tree clean, {rec.get('seconds', '?')} s on {rec.get('host', '?')} at {rec.get('date', '?')}")
     return 0
 

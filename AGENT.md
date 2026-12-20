@@ -1802,7 +1802,12 @@ found" section rather than silently replacing itself.
   while `just ci` runs**: bash reads the live file. **T103.14 measured
   2026-12-20 at `33e30fde`: K103.1 holds on plant-level keys** (docs-only
   commits re-run 19.7% at either bound), so M103c is built
-  (`docs/results-ci-time.md`, "T103.14").
+  (`docs/results-ci-time.md`, "T103.14"). **T103.7–T103.11 built
+  2026-12-20** (`scripts/ci_cache.py`): `just ci` reuses a step or a
+  selftest unit whose key matches a green record's, where the key is one
+  digest of every compilable file, plus the docs it read and the
+  environment. `--no-reuse` runs everything; a close cites
+  `ci-verify --close`.
 
 Unsequenced: ~~`docs/plan-harness.md`.~~ — **M12 DONE 2026-09-20.**
 T12.3 and T12.4 landed 2026-09-04; T12.1 (a locator and expectation API,
@@ -1814,8 +1819,10 @@ all that was built. *(The golden gates ran in no recipe until M43/T43.9:
 feature unification compiled them to zero tests. `dev-shape` now runs
 them per package, `docs/plan-gate-hygiene.md`.)*
 
-**A milestone is not done until `just ci-verify` passes for the commit
-that closed it, and its queue entry cites that SHA** (`docs/plan-m38-fixes.md`
+**A milestone is not done until `just ci-verify --close` passes for the
+commit that closed it, and its queue entry cites that SHA**; `--close`
+refuses a run that reused a step or unit from an earlier record
+(M103/T103.9: `just ci` reuses unless told `--no-reuse`) (`docs/plan-m38-fixes.md`
 §5; M43/T43.13).
 
 **And `just compare` is run at every milestone close**, with its block

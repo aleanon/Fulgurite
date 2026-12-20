@@ -225,6 +225,31 @@ and each baseline the same way: the plant's script, `lib.sh`, and what
 its check read under the plant. Same plants as T103.10, at the plant's
 level.
 
+**Built 2026-12-20 (T103.7–T103.11)**, `scripts/ci_cache.py`, whose
+docstring is the reference. Three places where building it departed
+from the text above:
+- **The key is not each read file's blob.** A warm cargo build opens no
+  source it does not recompile (T103.14's caveat), so a step's reads
+  cannot name its sources. Every key holds one digest of every tracked
+  file a compile could read: all of them but `docs/`, `book/`,
+  `.github/`, the licences and `*.md`. To that it adds the blob of each
+  excluded file the step opened, each listed directory and the
+  fingerprint. A change outside the excluded paths re-runs every step.
+  What the cache skips is what K103.1 measured: the steps and units a
+  docs-only commit cannot reach. `ci_cache.py check-includes` (in `just
+  static`, planted) refuses a compile-time include of an excluded path.
+- **A listed directory is keyed on its entries' names, not its tree
+  id.** A tree id moves when any file beneath it changes, and the root
+  is listed by nearly every step.
+- **A step that runs after a dependency was reused runs it again
+  first.** `book` links what `book-deps` left in `target/`, which may
+  hold a later commit's build.
+
+The plants of T103.10 are `ci_cache.py --selftest`'s canned cases, one per
+line of the list above, each refused by name, plus the accepting case.
+`ci_verify.py --selftest` adds `--close`. Fourteen injections, one per
+rule, each turn its case WRONG; the commit lists them.
+
 **Known limits, stated where the cache is:**
 - A read outside the worktree is seen only through the fingerprint.
   Anything it misses is caught by the next close run, which reuses
@@ -235,6 +260,11 @@ level.
   would expose.
 - An emulator or a window server reading files the step handed it is
   seen as the step's own read only if the step opened them first.
+- A check that only `stat`s a path (tests for existence) records nothing.
+  A docs commit that deletes such a file is seen only if the step listed
+  its directory.
+- `live`, `selftest-live` and `adversary-plant` copy the whole tree, so
+  they read every doc and are never reused on a docs commit (T103.14).
 
 **T103.14 — the plants' own read sets, first (Q6).** One `--measure` run
 records each plant and each baseline as its own unit (the runner tells

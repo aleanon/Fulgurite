@@ -173,6 +173,35 @@ if [ -n "${SELFTEST_READS:-}" ]; then
     trap 'unit .end; kill "$reads_pid" 2>/dev/null; wait "$reads_pid" 2>/dev/null' EXIT
 fi
 
+# Each unit's outcome for the record (M103/T103.11): with SELFTEST_UNITS=DIR
+# (`just ci` sets it), one line per baseline and plant in DIR/<tier>.tsv:
+#   unit  kind  what  ok|bad  <sha it was reused from, or empty>  <green output>
+# and with SELFTEST_CACHE (the CI base, unset under --no-reuse) the cache
+# (scripts/ci_cache.py lookup-units) is asked once which units' keys match a
+# green record's: a hit is not run. A plant is reused only beside its
+# check's reused baseline, whose green output rule 17 matched it against.
+units_out=""
+if [ -n "${SELFTEST_UNITS:-}" ]; then
+    units_out="$SELFTEST_UNITS/$tier.tsv"
+    : > "$units_out"
+fi
+record_unit() { [ -z "$units_out" ] || printf '%s\t%s\t%s\t%s\t%s\t%s\n' "$@" >> "$units_out"; }
+declare -A cache_hit=()
+if [ -n "${SELFTEST_CACHE:-}" ] && [ -n "${SELFTEST_CACHE_REV:-}" ] && [ -s "${SELFTEST_CACHE_FP:-}" ]; then
+    asks=()
+    i=0; for c in "${checks[@]}"; do i=$((i + 1)); asks+=("baseline-$i"$'\t'"$c"); done
+    for f in "${files[@]}"; do asks+=("plant-$(basename "$f" .sh)"$'\t'"$tier/$(basename "$f" .sh)"); done
+    mapfile -t answers < <(printf '%s\n' "${asks[@]}" \
+        | python3 "$ROOT/scripts/ci_cache.py" lookup-units "$tier" "$ROOT" "$SELFTEST_CACHE_REV" "$SELFTEST_CACHE_FP" "$SELFTEST_CACHE" 2>"$LOGS/cache.txt") \
+        || { echo "selftest: the cache lookup failed (see $LOGS/cache.txt); running everything" >&2; answers=(); }
+    if [ "${#answers[@]}" -eq "${#asks[@]}" ]; then
+        for i in "${!asks[@]}"; do
+            [ "${answers[$i]}" = - ] || cache_hit["${asks[$i]%%$'\t'*}"]="${answers[$i]#hit$'\t'}"
+        done
+    fi
+    echo "selftest $tier: the cache matched ${#cache_hit[@]} of ${#asks[@]} units"
+fi
+
 # --- 1. baseline: every check green on the unmodified copy ------------------
 #
 # Inside `just ci` (M103/T103.3), a baseline that repeats a step this run
@@ -186,7 +215,7 @@ fi
 # Known limit: the copy is a one-commit repository, the worktree is not; a
 # check that reads history could differ, and such a check is a step's
 # exact body only if a step runs it bare.
-declare -A reused=()
+declare -A reused=() from_cache=()
 if [ -n "${SELFTEST_CI_STEPS:-}" ] && [ -n "${SELFTEST_CI_LOGS:-}" ]; then
     mapfile -t hits < <(printf '%s\0' "${checks[@]}" \
         | python3 "$ROOT/scripts/selftest/passed_steps.py" "$WT/justfile" "$SELFTEST_CI_STEPS" "$SELFTEST_CI_LOGS") \
@@ -196,9 +225,20 @@ if [ -n "${SELFTEST_CI_STEPS:-}" ] && [ -n "${SELFTEST_CI_LOGS:-}" ]; then
         [ "${hits[$i]}" = - ] || reused["${checks[$i]}"]="${hits[$i]}"
     done
 fi
-nb=0; bad=0; nreused=0
+nb=0; bad=0; nreused=0; ncached=0
 for c in "${checks[@]}"; do
     nb=$((nb + 1))
+    if [ -n "${cache_hit[baseline-$nb]:-}" ]; then
+        src=${cache_hit[baseline-$nb]%%$'\t'*}; out=${cache_hit[baseline-$nb]#*$'\t'}
+        cp "$out" "$LOGS/baseline-$nb.out"
+        green_out["$c"]="$LOGS/baseline-$nb.out"
+        from_cache["$c"]=1
+        ncached=$((ncached + 1))
+        printf 'baseline-cached\t%s\t0.00\n' "$c" >> "$times"
+        record_unit "baseline-$nb" baseline "$c" ok "$src" ""
+        echo "baseline: green  $c   (reused: its key matches ${src:0:12}'s)"
+        continue
+    fi
     if [ -n "${reused[$c]:-}" ]; then
         step=${reused[$c]%%$'\t'*}; slog=${reused[$c]#*$'\t'}
         # The command line(s) `just` echoed are not the check's output.
@@ -206,6 +246,7 @@ for c in "${checks[@]}"; do
         green_out["$c"]="$LOGS/baseline-$nb.out"
         nreused=$((nreused + 1))
         printf 'baseline-reused\t%s\t0.00\n' "$c" >> "$times"
+        record_unit "baseline-$nb" baseline "$c" ok "step:$step" ""
         echo "baseline: green  $c   (step $step passed in this run, $slog)"
         continue
     fi
@@ -222,14 +263,16 @@ for c in "${checks[@]}"; do
         echo "baseline: green  $c"
         tail -n +2 "$log" > "$LOGS/baseline-$nb.out"
         green_out["$c"]="$LOGS/baseline-$nb.out"
+        record_unit "baseline-$nb" baseline "$c" ok "" "$LOGS/baseline-$nb.out"
     else
+        record_unit "baseline-$nb" baseline "$c" bad "" ""
         echo "baseline: RED    $c   (exit $rc, log $log)"
         tail -5 "$log" | sed 's/^/    | /'
         bad=$((bad + 1))
     fi
 done
 if [ "$bad" -eq 0 ]; then
-    echo "baseline: $nb checks green ($nreused of them steps this run passed)"
+    echo "baseline: $nb checks green ($nreused of them steps this run passed, $ncached reused by key)"
 else
     echo "baseline: $bad of $nb checks RED on the unmodified tree"
 fi
@@ -240,6 +283,15 @@ for f in "${files[@]}"; do
     name="$tier/$(basename "$f" .sh)"
     n=$((n + 1))
     tp=$(stamp)
+    pc=$( CHECK=""; source "$f"; printf '%s' "$CHECK" )
+    if [ -n "${cache_hit[plant-$(basename "$f" .sh)]:-}" ] && [ -n "${from_cache[$pc]:-}" ]; then
+        src=${cache_hit[plant-$(basename "$f" .sh)]%%$'\t'*}
+        ok=$((ok + 1))
+        printf 'plant-cached\t%s\t0.00\n' "$name" >> "$times"
+        record_unit "plant-$(basename "$f" .sh)" plant "$name" ok "$src" ""
+        echo "plant $name: red as expected (reused: its key matches ${src:0:12}'s)"
+        continue
+    fi
     unit _reset
     reset_copy
     unit "plant-$(basename "$f" .sh)" "$name"
@@ -270,6 +322,7 @@ for f in "${files[@]}"; do
     if [ $? -eq 13 ]; then
         matchesgreen=$((matchesgreen + 1))
         printf 'plant\t%s\t%s\n' "$name" "$(lap "$tp")" >> "$times"
+        record_unit "plant-$(basename "$f" .sh)" plant "$name" bad "" ""
         echo "plant $name: EXPECT matches the green output -- /$( (EXPECT=""; source "$f"; printf '%s' "$EXPECT") 2>/dev/null)/ matched: $(head -c 200 "$log.hit" | head -1 | sed 's/^[[:space:]]*//')"
         reset_copy
         continue
@@ -310,6 +363,7 @@ for f in "${files[@]}"; do
     )
     prc=$?
     printf 'plant\t%s\t%s\n' "$name" "$(lap "$tp")" >> "$times"
+    record_unit "plant-$(basename "$f" .sh)" plant "$name" "$([ "$prc" -eq 0 ] && echo ok || echo bad)" "" ""
     case $prc in
         0)  ok=$((ok + 1))
             echo "plant $name: red as expected -- $(head -c 160 "$log.hit" | head -1 | sed 's/^[[:space:]]*//')" ;;

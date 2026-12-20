@@ -134,6 +134,10 @@ CLEAR_NAMES=(
     SELFTEST_CI_STEPS
     SELFTEST_CI_LOGS
     SELFTEST_READS
+    SELFTEST_CACHE
+    SELFTEST_CACHE_REV
+    SELFTEST_CACHE_FP
+    SELFTEST_UNITS
     FULGURITE_LIVE_LANES
     CI_STEP
     TWO_WINDOWS_SAME
@@ -207,7 +211,7 @@ fi
 #   miri-reload     M49/T49.3: the reload crate's raw pointers under miri
 CI_ONLY=(test-crates deny selftest-slow selftest-live adversary-plant miri-reload)
 
-only=""; fail_fast=0; sha_arg=""; measure=0
+only=""; fail_fast=0; sha_arg=""; measure=0; reuse=1
 while [ "$#" -gt 0 ]; do
     case $1 in
         --only) only=$2; shift 2 ;;
@@ -217,7 +221,10 @@ while [ "$#" -gt 0 ]; do
         # its cargo build and run seconds (scripts/ci_cargo_shim.sh). A
         # measurement: it changes no step's verdict, and the record says
         # the run was measured.
-        --measure) measure=1; shift ;;
+        --measure) measure=1; reuse=0; shift ;;
+        # M103/T103.9: run every step; reuse nothing from an earlier record.
+        # A milestone close cites a run that reused nothing (`ci-verify --close`).
+        --no-reuse) reuse=0; shift ;;
         -*) echo "ci: unknown option $1" >&2; exit 2 ;;
         *) sha_arg=$1; shift ;;
     esac
@@ -290,25 +297,28 @@ fi
 printf '%s\n' "${cleared[@]}" > "$LOGS/cleared-env.txt"
 measure_note=""
 switch_step() {
-    [ "$measure" = 1 ] && [ -z "$measure_note" ] || return 0
+    [ -z "$measure_note" ] || return 0
     timeout 60 bash -c 'echo "$1" > "$2/ctl" && read -r _ < "$2/ack"' _ "$1" "$LOGS/reads" \
         || { measure_note="the read recorder stopped answering at $1"; echo "ci: $measure_note" >&2; }
 }
+# M103/T103.7: every run records each step's reads (the driver's own
+# recorder, so an older commit under test needs none); they become the
+# step's key in the record, which the cache (scripts/ci_cache.py) compares.
+mkdir -p "$LOGS/reads"
+python3 "$ROOT/scripts/ci_reads.py" "$WT" "$LOGS/reads" & reads_pid=$!
+for _ in $(seq 100); do [ -p "$LOGS/reads/ack" ] && break; sleep 0.1; done
+[ -p "$LOGS/reads/ack" ] || { echo "ci: the read recorder did not start" >&2; exit 2; }
+# T103.11: each selftest baseline's and plant's reads in its copy, keyed per unit.
+export SELFTEST_READS="$LOGS/reads-selftest" SELFTEST_UNITS="$LOGS/units"
+mkdir -p "$SELFTEST_UNITS"
 if [ "$measure" = 1 ]; then
-    for t in scripts/ci_reads.py scripts/ci_cargo_shim.sh; do
-        [ -f "$t" ] || { echo "ci: --measure: $short has no $t" >&2; exit 2; }
-    done
-    mkdir -p "$LOGS/reads" "$LOGS/shim"
-    python3 scripts/ci_reads.py "$WT" "$LOGS/reads" & reads_pid=$!
-    for _ in $(seq 100); do [ -p "$LOGS/reads/ack" ] && break; sleep 0.1; done
-    [ -p "$LOGS/reads/ack" ] || { echo "ci: --measure: the read recorder did not start" >&2; exit 2; }
+    [ -f scripts/ci_cargo_shim.sh ] || { echo "ci: --measure: $short has no scripts/ci_cargo_shim.sh" >&2; exit 2; }
+    mkdir -p "$LOGS/shim"
     ln -sf "$WT/scripts/ci_cargo_shim.sh" "$LOGS/shim/cargo"
     CI_REAL_CARGO=$(command -v cargo); export CI_REAL_CARGO
     export CI_CARGO_LOG="$LOGS/cargo.tsv"
     : > "$CI_CARGO_LOG"
     export PATH="$LOGS/shim:$PATH"
-    # M103/T103.14: each selftest baseline's and plant's reads in its copy.
-    export SELFTEST_READS="$LOGS/reads-selftest"
     echo "ci: --measure: reads in $LOGS/reads (and per plant in $SELFTEST_READS), cargo times in $CI_CARGO_LOG"
 fi
 t_all=$(date +%s)
@@ -319,23 +329,67 @@ export SELFTEST_CI_STEPS="$LOGS/steps.tsv" SELFTEST_CI_LOGS="$LOGS"
 # M103/T103.4: `live` in four lanes, each on a Xephyr nested in this
 # DISPLAY (Q3), scripts/live.sh.
 export FULGURITE_LIVE_LANES=4
-nfail=0; nskip=0
+# M103/T103.9: the justfile dependencies of each step, among the steps: a
+# step that runs after one of its dependencies was reused runs that
+# dependency again first, in its own slot (`book` links what `book-deps`
+# left in target/, and target/ may hold a later commit's build).
+declare -A step_deps=()
+while IFS=$'\t' read -r k v; do step_deps[$k]=$v; done < <(just --dump --dump-format json | python3 -c '
+import json, sys
+r = json.load(sys.stdin)["recipes"]
+def clo(n, seen):
+    for d in r[n]["dependencies"]:
+        if d["recipe"] not in seen:
+            seen.append(d["recipe"]); clo(d["recipe"], seen)
+    return seen
+for n in r:
+    c = [d for d in clo(n, []) if r[d]["body"]]
+    if c: print(n + "\t" + " ".join(c))
+')
+declare -A reused_now=()
+if [ "$reuse" = 1 ]; then
+    echo "ci: reuse on: a step whose key matches a green record's is not run (--no-reuse runs all)"
+else
+    echo "ci: reuse off$([ "$measure" = 1 ] && echo ' (--measure)')"
+fi
+: > "$LOGS/cache.txt"
+nfail=0; nskip=0; nreused=0
 for s in "${steps[@]}"; do
     log="$LOGS/$s.log"
     skips="$LOGS/$s.skips"
     rm -f "$skips"
     export FULGURITE_SKIP_RECORD="$skips"
     export CI_STEP="$s"
+    if [ "$reuse" = 1 ] && [ "$s" != probe ] && [ -s "$LOGS/fingerprint.json" ]; then
+        echo "== $s" >> "$LOGS/cache.txt"
+        if hit=$(python3 "$ROOT/scripts/ci_cache.py" lookup-step "$s" "$WT" "$sha" "$LOGS/fingerprint.json" "$base" "$LOGS" 2>>"$LOGS/cache.txt"); then
+            reused_now[$s]=1; nreused=$((nreused + 1))
+            printf '%s\t%s\t%s\t%s\t%s\t%s\n' "$s" pass 0 0 "" "$hit" >> "$LOGS/steps.tsv"
+            echo "ci: $s: reused -- $hit"
+            continue
+        fi
+    fi
     switch_step "$s"
     t0=$(date +%s)
+    pre=""
+    for d in ${step_deps[$s]:-}; do [ -n "${reused_now[$d]:-}" ] && pre="$pre $d"; done
+    if [ -n "$pre" ]; then
+        echo "ci: $s: its dependencies$pre were reused; running them first" | tee "$log"
+        for d in $pre; do
+            timeout --kill-after=30 "${CI_STEP_TIMEOUT:-3600}" just --no-deps "$d" >>"$log" 2>&1 </dev/null \
+                || echo "ci: $s: dependency $d failed again" >> "$log"
+        done
+    else
+        : > "$log"
+    fi
     if [ "$s" = probe ]; then
         probe=./scripts/probe.sh; [ -x "$probe" ] || probe="$ROOT/scripts/probe.sh"
-        "$probe" thumb qemu miri xclip nextest >"$log" 2>&1 </dev/null
+        "$probe" thumb qemu miri xclip nextest >>"$log" 2>&1 </dev/null
     else
         # Not --foreground: timeout leads its own process group and
         # signals all of it, so a test binary under cargo under just dies
         # too, not only `just`.
-        timeout --kill-after=30 "${CI_STEP_TIMEOUT:-3600}" just --no-deps "$s" >"$log" 2>&1 </dev/null
+        timeout --kill-after=30 "${CI_STEP_TIMEOUT:-3600}" just --no-deps "$s" >>"$log" 2>&1 </dev/null
     fi
     rc=$?
     if [ "$rc" = 124 ] || [ "$rc" = 137 ]; then
@@ -360,6 +414,13 @@ for s in "${steps[@]}"; do
         st=skip; nskip=$((nskip + 1))
     fi
     printf '%s\t%s\t%s\t%s\t%s\n' "$s" "$st" "$rc" "$secs" "$why" >> "$LOGS/steps.tsv"
+    if [ "$s" = probe ]; then
+        # T103.8: what a step depends on outside the tree, in every key.
+        python3 "$ROOT/scripts/ci_cache.py" fingerprint "$log" "$LOGS/cleared-env.txt" "$driver" > "$LOGS/fingerprint.json" \
+            || { echo "ci: the fingerprint failed: nothing is reused or keyed" >&2; : > "$LOGS/fingerprint.json"; }
+        export SELFTEST_CACHE="$base" SELFTEST_CACHE_REV="$sha" SELFTEST_CACHE_FP="$LOGS/fingerprint.json"
+        [ "$reuse" = 1 ] || export SELFTEST_CACHE=""
+    fi
     case $st in
         pass) echo "ci: $s: pass (${secs} s)" ;;
         skip) echo "ci: $s: skip(exit $rc) (${secs} s) -- ${why:-$last}" ;;
@@ -370,10 +431,10 @@ for s in "${steps[@]}"; do
     fi
 done
 total=$(( $(date +%s) - t_all ))
+switch_step .end
+[ -n "$measure_note" ] && kill "$reads_pid" 2>/dev/null
+wait "$reads_pid" 2>/dev/null
 if [ "$measure" = 1 ]; then
-    switch_step .end
-    [ -n "$measure_note" ] && kill "$reads_pid" 2>/dev/null
-    wait "$reads_pid" 2>/dev/null
     for t in "$WT"/target/selftest/logs/*/times.tsv; do
         [ -f "$t" ] && cp "$t" "$LOGS/selftest-$(basename "$(dirname "$t")")-times.tsv"
     done
@@ -396,14 +457,58 @@ driver_end=$(git hash-object scripts/ci.sh)
 if [ "$driver_end" != "$driver" ]; then
     echo "ci: scripts/ci.sh changed during the run ($driver -> $driver_end): the record is not green" >&2
 fi
-python3 - "$record" "$sha" "$LOGS" "$total" "$only" "$driver" "$driver_end" "$measure" <<'PY'
-import json, os, socket, sys, time
-out, sha, logs, total, only, driver, driver_end, measure = sys.argv[1:]
+python3 - "$record" "$sha" "$LOGS" "$total" "$only" "$driver" "$driver_end" "$measure" "$ROOT" "$WT" "$base" "$reuse" "$measure_note" <<'PY'
+import json, os, shutil, socket, sys, time
+out, sha, logs, total, only, driver, driver_end, measure, root, wt, base, reuse, note = sys.argv[1:]
+sys.path.insert(0, os.path.join(root, "scripts"))
+import ci_cache
 steps = []
 for line in open(os.path.join(logs, "steps.tsv")):
-    name, status, code, secs, why = line.rstrip("\n").split("\t")
-    steps.append({"name": name, "status": status, "exit": int(code), "seconds": int(secs),
-                  "skips": why.split("|") if why else []})
+    f = line.rstrip("\n").split("\t")
+    name, status, code, secs, why = f[:5]
+    e = {"name": name, "status": status, "exit": int(code), "seconds": int(secs),
+         "skips": why.split("|") if why else []}
+    if len(f) > 5 and f[5]:
+        e["reused"] = json.loads(f[5])
+    steps.append(e)
+# T103.7: each step that ran and passed gets its key and its log's hash;
+# T103.11: each selftest tier its units'. A reused step carries no key, so
+# it is never the source of a later reuse. A recorder that stopped keys nothing.
+fpp = os.path.join(logs, "fingerprint.json")
+fp = json.load(open(fpp)) if os.path.exists(fpp) and os.path.getsize(fpp) else None
+tree = ci_cache.Tree(wt, sha) if fp and not note else None
+TIERS = {v: k for k, v in ci_cache.TIER_STEP.items()}
+for e in steps:
+    if tree is None or e.get("reused") or e["status"] != "pass" or e["name"] == "probe":
+        continue
+    rd = os.path.join(logs, "reads", e["name"] + ".reads")
+    if not os.path.exists(rd):
+        continue
+    e["key"] = ci_cache.make_key(*ci_cache.load_reads(rd), tree, fp["hash"])
+    e["log_sha256"] = ci_cache.file_sha(os.path.join(logs, e["name"] + ".log"))
+    tier = TIERS.get(e["name"])
+    ut = os.path.join(logs, "units", tier + ".tsv") if tier else ""
+    if not tier or not os.path.exists(ut):
+        continue
+    units = []
+    for line in open(ut):
+        unit, kind, what, outcome, src, outf = line.rstrip("\n").split("\t")
+        u = {"unit": unit, "kind": kind, "what": what, "outcome": outcome}
+        if src:
+            u["reused"] = {"from": src}
+        else:
+            urd = os.path.join(logs, "reads-selftest", tier, unit + ".reads")
+            if outcome == "ok" and os.path.exists(urd):
+                files, dirs, complete = ci_cache.load_reads(urd)
+                u["key"] = ci_cache.make_key(files, dirs, complete, tree, fp["hash"])
+            if kind == "baseline" and outf and os.path.exists(outf):
+                dst = os.path.join(logs, "units", tier, unit + ".out")
+                os.makedirs(os.path.dirname(dst), exist_ok=True)
+                shutil.copyfile(outf, dst)
+                u["out"] = os.path.relpath(dst, base)
+                u["out_sha256"] = ci_cache.file_sha(dst)
+        units.append(u)
+    e["units"] = units
 probe = os.path.join(logs, "probe.log")
 caps = [l.strip() for l in open(probe)] if os.path.exists(probe) else []
 ce = os.path.join(logs, "cleared-env.txt")
@@ -422,13 +527,16 @@ rec = {
     "tree_clean": not changes, "tree_changes": changes, "seconds": int(total), "green": green,
     "driver": driver, "driver_changed": driver != driver_end,
     "measured": measure == "1",
+    "reuse": reuse == "1", "reused": [s["name"] for s in steps if s.get("reused")],
+    "fingerprint": fp,
 }
+rec["hash"] = ci_cache.record_hash(rec)
 json.dump(rec, open(out, "w"), indent=1)
 PY
 nsteps=${#steps[@]}
 [ -z "$only" ] || nsteps="$nsteps (--only)"
 echo "ci: record $record, ${total} s"
-echo "ci $short: $nsteps steps, $nfail failed, $nskip skipped, tree $([ -z "$changes" ] && echo clean || echo CHANGED)${FULGURITE_ALLOW_SKIP:+ (FULGURITE_ALLOW_SKIP=$FULGURITE_ALLOW_SKIP)}"
+echo "ci $short: $nsteps steps, $nfail failed, $nskip skipped, $nreused reused, tree $([ -z "$changes" ] && echo clean || echo CHANGED)${FULGURITE_ALLOW_SKIP:+ (FULGURITE_ALLOW_SKIP=$FULGURITE_ALLOW_SKIP)}"
 [ "$nfail" -eq 0 ] && [ -z "$changes" ] && [ "$driver_end" = "$driver" ] || exit 1
 if [ "$nskip" -gt 0 ] && [ "${FULGURITE_ALLOW_SKIP:-}" != 1 ]; then
     echo "ci: $nskip skipped -- a skip is not a pass; FULGURITE_ALLOW_SKIP=1 accepts it (and the record says so)" >&2

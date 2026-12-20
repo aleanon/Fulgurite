@@ -73,6 +73,7 @@ python3 scripts/agent_client.py selftest
 python3 scripts/renderer_seam.py --selftest
 ./scripts/gpu_skip.sh --selftest
 python3 scripts/ci_verify.py --selftest
+python3 scripts/ci_cache.py --selftest
 ./scripts/check_static_plants.sh --selftest
 python3 scripts/check_retired_claims.py --selftest
 python3 scripts/drive/run.py --selftest-lint
