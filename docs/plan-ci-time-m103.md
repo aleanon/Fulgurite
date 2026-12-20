@@ -253,7 +253,11 @@ First runs, `just ci --only probe,static,thumb,book-deps,book`: at
 `261d93db` every key matched and nothing was reused, because a run clears
 its own commit's logs first (the stored logs moved to `target/ci/cache/`,
 `9bbc70ad`). At `9bbc70ad` the second run reused 4 of 5 (`probe` always
-runs). The accepting case is the commit that added this paragraph.
+runs). The first accepting run, at `ca0171a1`, reused nothing: the second
+run at `9bbc70ad` had replaced that commit's record with its own, in which
+every step was reused, so the run whose steps ran was gone. Every run's
+record is now kept in `target/ci/runs/` (`63ec432d`). The accepting case is the
+commit that added this sentence.
 
 **Known limits, stated where the cache is:**
 - A read outside the worktree is seen only through the fingerprint.
