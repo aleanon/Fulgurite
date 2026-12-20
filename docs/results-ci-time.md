@@ -326,9 +326,25 @@ One full run, the live lanes' first (each lane copy built cold). Against
 - **T103.4:** 29 jobs in 4 lanes, planned at 292 to 296 s each; the
   slowest finished at 585 s, with every lane copy building cold.
   A warm figure needs a second run.
-- **One failure, `device-lost`, and the lanes did not cause it:** its
-  click check read the X window a fixed 0.5 s after the click and saw 0
-  px change, the fixed-sleep shape the load-independence rule forbids.
-  It now waits for the count and the pixels together, with a 10 s
-  ceiling. It passes under 64 busy loops (91 px changed). With the click
-  removed it fails by name (`'34' -> '34'`, 0 px).
+- **One failure, `device-lost`, and the lanes caused it.** Its click
+  check saw 0 px change in window 1 though the count went up.
+  - **The first reading was wrong.** I blamed the fixed 0.5 s sleep
+    before the read. That sleep did break the load-independence rule, so
+    it now waits for the count and the pixels, with a 10 s ceiling. But
+    the next run (`435e01d2`) failed the same way after the full wait.
+  - **The cause:** a lane's nested Xephyr has no window manager, so both
+    windows open at +0+0, and the detail window covers the list's
+    `#count`. `xwd -id` reads what the screen shows. It failed every time
+    on a hand-started nested Xephyr. Both windows sat at `+0+0` there.
+  - **The fix:** the drive raises window 1 with `XRaiseWindow`, and waits
+    until two reads of its image agree, so the expose repaint is not
+    taken for the click's.
+  - **Checked:** nested, 91 px changed; with the click removed, it fails
+    by name (`'34' -> '34'`, 0 px); and on `:73` directly it still
+    passes.
+- **The second run (`435e01d2`) is not a figure.** I edited
+  `scripts/ci.sh` while it ran, and bash read the edited file: a syntax
+  error at its end, after `selftest-build` 2,283 s and `live` 361 s
+  (warm, its one failure the one above). Its `dev-shape` also failed
+  once, unattributed: `agent_transport`'s child could not bind
+  127.0.0.1:7864, already in use.

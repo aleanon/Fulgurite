@@ -21,7 +21,7 @@ loss:
 - a click on the list's `#bump` still counts, and the list the X server
   shows changes.
 """
-import json, socket, struct, subprocess, sys, tempfile, time
+import ctypes, ctypes.util, json, socket, struct, subprocess, sys, tempfile, time
 
 from PIL import Image
 
@@ -93,6 +93,23 @@ def xwd(xid):
     img.putdata([(px[y * bpl + x * step + 2], px[y * bpl + x * step + 1], px[y * bpl + x * step])
                  for y in range(ht) for x in range(w)])
     return img
+
+
+def raise_window(xid):
+    """XRaiseWindow on `xid`: honoured directly with no window manager, and
+    passed to one as a request where there is one."""
+    x11 = ctypes.CDLL(ctypes.util.find_library("X11"))
+    x11.XOpenDisplay.restype = ctypes.c_void_p
+    x11.XOpenDisplay.argtypes = [ctypes.c_char_p]
+    x11.XRaiseWindow.argtypes = [ctypes.c_void_p, ctypes.c_ulong]
+    x11.XSync.argtypes = [ctypes.c_void_p, ctypes.c_int]
+    x11.XCloseDisplay.argtypes = [ctypes.c_void_p]
+    dpy = x11.XOpenDisplay(None)
+    if not dpy:
+        fail("setup: XOpenDisplay failed, so window 1 cannot be raised")
+    x11.XRaiseWindow(dpy, int(xid, 16))
+    x11.XSync(dpy, 0)
+    x11.XCloseDisplay(dpy)
 
 
 def shots(when):
@@ -214,6 +231,25 @@ for k in sorted(WINDOWS):
 # The new backend draws input: one more click counts, and the window the
 # X server shows changes (an agent click presents through the agent's
 # screen, which `app.presents` does not count, so the pixels are read).
+# `xwd -id` reads what the screen shows, and with no window manager (a
+# `just live` lane's nested Xephyr, M103/T103.4) both windows open at
+# +0+0, the detail on top of the list's #count: the click's frame was
+# drawn and covered, 0 px changed. So window 1 is raised first, and its
+# image taken again once raised.
+# The raise exposes what was covered, and the app repaints it; the image is
+# read until two reads agree (ceiling 10 s), so that repaint is not taken
+# for the click's.
+raise_window(x_windows()[1])
+prev, deadline = None, time.time() + 10.0
+while True:
+    cur = shots("window 1 raised")[1]
+    if prev is not None and cur.tobytes() == prev.tobytes():
+        break
+    if time.time() >= deadline:
+        fail("setup: window 1's image did not settle within 10 s of raising it")
+    prev = cur
+    time.sleep(0.2)
+after = {1: cur}
 c0 = call("ui.resolve", {"selector": "#count"}, window=1)["result"].get("value")
 call("input.click", {"selector": "#bump"}, window=1)
 # Wait for the condition, not a fixed time (AGENT.md, load-independent

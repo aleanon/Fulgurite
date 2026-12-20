@@ -165,11 +165,12 @@ the same binaries every run. A lane that reports nothing fails its jobs
 by name.
 
 Measured in `just ci` at `1193d141`, the lanes' first, cold build: `live`
-585 s against 1,126 at `46f396a9`. One drive failed there, and the lanes
-did not cause it: `device-lost` read its window a fixed 0.5 s after a
-click, before the software canvas had presented under the run's load. It
-now waits for the count and the pixels with a 10 s ceiling
-(`docs/results-ci-time.md`, "M103b").
+585 s against 1,126 at `46f396a9`. One drive failed there, `device-lost`,
+and the lanes did cause it (`docs/results-ci-time.md`, "M103b"). A lane's
+nested Xephyr has no window manager, so both of the drive's windows open
+at +0+0 and the second covers the first's `#count`. `xwd` reads the
+screen, so the click's frame was there but covered. The drive now raises
+the window it reads.
 
 **T103.5 — plants across copies.** The build tier runs on K scratch copies
 instead of one. Each copy needs its own `target/`, so this costs disk:
