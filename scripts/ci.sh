@@ -528,6 +528,10 @@ rec = {
 }
 rec["hash"] = ci_cache.record_hash(rec)
 json.dump(rec, open(out, "w"), indent=1)
+# The cache's candidates: every run's record, kept apart (a second run at a
+# commit replaces <sha>.json, and the record whose steps ran would be lost).
+os.makedirs(os.path.join(base, "runs"), exist_ok=True)
+shutil.copyfile(out, os.path.join(base, "runs", f"{sha}.{time.strftime('%Y%m%dT%H%M%S')}.{os.getpid()}.json"))
 PY
 nsteps=${#steps[@]}
 [ -z "$only" ] || nsteps="$nsteps (--only)"

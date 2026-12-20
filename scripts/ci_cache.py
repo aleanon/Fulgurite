@@ -235,12 +235,15 @@ def seal(path):
 
 
 def candidates(records_dir, say):
-    """Records newest first, with the refusals that hold for every step."""
+    """Every run's record (RECORDS/runs/, which ci.sh keeps apart from the
+    `<sha>.json` a later run at the commit replaces), newest first, with the
+    refusals that hold for every step."""
     recs = []
-    for name in os.listdir(records_dir):
+    runs = os.path.join(records_dir, "runs")
+    for name in (os.listdir(runs) if os.path.isdir(runs) else []):
         if not name.endswith(".json"):
             continue
-        path = os.path.join(records_dir, name)
+        path = os.path.join(runs, name)
         try:
             rec = json.load(open(path))
         except (OSError, ValueError):
@@ -424,7 +427,8 @@ def selftest():
                 lp = os.path.join(tmp, f"{s['name']}.log")
                 open(lp, "w").write(f"{s['name']} ok\n")
                 store(recs, lp)
-            json.dump(rec, open(os.path.join(recs, f"{sha}.json"), "w"))
+            os.makedirs(os.path.join(recs, "runs"), exist_ok=True)
+            json.dump(rec, open(os.path.join(recs, "runs", f"{sha}.{date}.json"), "w"))
 
         def step(name, rd, status="pass", **kw):
             files, dirs, complete = load_reads(rd)
@@ -479,6 +483,9 @@ def selftest():
              setup=lambda: record(base, [static, step("thumb", reads("f crates/a/src/lib.rs"), status="skip")]))
         case("the candidate's step was itself reused", None, "thumb", r"was itself reused \(no chains\)",
              setup=lambda: record(base, [static, dict(thumb, reused={"from": "x"})]))
+        case("a later run at the commit reused it: the run that ran is still found", None, "thumb", "reused",
+             setup=lambda: (record(base, [static, thumb], date="2026-12-20T00:00:00"),
+                            record(base, [static, dict(thumb, reused={"from": base})], date="2026-12-20T01:00:00")))
         case("the record edited after the run", None, "thumb", r"edited after its run",
              setup=lambda: record(base, [static, thumb], edit=lambda r: r.update(green=True, seconds=1)))
         case("the recorder overflowed", None, "static", r"incomplete",
