@@ -258,6 +258,10 @@ run at `9bbc70ad` had replaced that commit's record with its own, in which
 every step was reused, so the run whose steps ran was gone. Every run's
 record is now kept in `target/ci/runs/` (`63ec432d`). The accepting case is the
 commit that added this sentence.
+The first full run reusing from a green seed (`d7771c57`, after the
+runner's reset stopped being charged to each plant) is `7d24aee2`, a
+docs-only edit: 33 of 41 steps reused, 1,101 s against the seed's 4,426 s
+(`docs/results-ci-time.md`, "M103c").
 
 **Known limits, stated where the cache is:**
 - A read outside the worktree is seen only through the fingerprint.

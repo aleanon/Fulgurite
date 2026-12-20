@@ -1807,7 +1807,11 @@ found" section rather than silently replacing itself.
   selftest unit whose key matches a green record's, where the key is one
   digest of every compilable file, plus the docs it read and the
   environment. `--no-reuse` runs everything; a close cites
-  `ci-verify --close`.
+  `ci-verify --close`. **Measured 2026-12-20:** a docs-only commit after a
+  green seed (`d7771c57`) ran in 1,101 s against 4,426 s, 33 of 41 steps
+  and 498 of 528 selftest units reused (`docs/results-ci-time.md`,
+  "M103c"); `live`, `selftest-live` and `adversary-plant` still re-run,
+  because they copy the tree.
 
 Unsequenced: ~~`docs/plan-harness.md`.~~ — **M12 DONE 2026-09-20.**
 T12.3 and T12.4 landed 2026-09-04; T12.1 (a locator and expectation API,

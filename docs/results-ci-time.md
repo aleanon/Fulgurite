@@ -411,3 +411,24 @@ red, so it is no candidate.
 **The seed run, `d7771c57`:** 41 steps, 0 failed, 0 reused, as it must
 be, because the code digest was new. The steps summed to 4,426 s. The
 run that reuses from it is the next commit, which edits docs only.
+
+**Run C, `7d24aee2`, the docs-only commit after the seed:** 41 steps, 0
+failed, 33 reused, 1,101 s of wall time, against the seed's 4,426 s of
+steps. `ci-verify` accepts it, and `ci-verify --close` refuses it, naming
+the first reused step. Matched units by tier: static 174 of 186, build
+312 of 317, slow 12 of 12, live 0 of 13.
+
+| step | run C | seed |
+|---|---|---|
+| `live` | 358 s | re-run, tree copy |
+| `selftest-build` | 331 s | 2,269 s at T103.14 |
+| `selftest-live` | 228 s | re-run, tree copy |
+| `adversary-plant` | 98 s | re-run, tree copy |
+| `selftest` | 42 s | |
+| `static` | 38 s | runs by name |
+
+- **What is left on a docs commit is what T103.14 predicted:** `live`,
+  `selftest-live` and `adversary-plant` copy the whole tree, so they read
+  every doc, 684 s together. `selftest-build` still spends 331 s with 312
+  of 317 units matched. That time goes to the copy's own setup and to the
+  five units that ran.
