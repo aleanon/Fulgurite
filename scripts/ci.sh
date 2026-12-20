@@ -485,7 +485,7 @@ for e in steps:
     if not os.path.exists(rd):
         continue
     e["key"] = ci_cache.make_key(*ci_cache.load_reads(rd), tree, fp["hash"])
-    e["log_sha256"] = ci_cache.file_sha(os.path.join(logs, e["name"] + ".log"))
+    e["log_sha256"] = ci_cache.store(base, os.path.join(logs, e["name"] + ".log"))
     tier = TIERS.get(e["name"])
     ut = os.path.join(logs, "units", tier + ".tsv") if tier else ""
     if not tier or not os.path.exists(ut):
@@ -502,11 +502,7 @@ for e in steps:
                 files, dirs, complete = ci_cache.load_reads(urd)
                 u["key"] = ci_cache.make_key(files, dirs, complete, tree, fp["hash"])
             if kind == "baseline" and outf and os.path.exists(outf):
-                dst = os.path.join(logs, "units", tier, unit + ".out")
-                os.makedirs(os.path.dirname(dst), exist_ok=True)
-                shutil.copyfile(outf, dst)
-                u["out"] = os.path.relpath(dst, base)
-                u["out_sha256"] = ci_cache.file_sha(dst)
+                u["out_sha256"] = ci_cache.store(base, outf)
         units.append(u)
     e["units"] = units
 probe = os.path.join(logs, "probe.log")

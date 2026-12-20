@@ -205,6 +205,25 @@ def fingerprint(probe_log, cleared, driver):
 # --- records -----------------------------------------------------------------------
 
 
+def store(base, path):
+    """Keep PATH's bytes as BASE/cache/<sha256>, which no run wipes (a run
+    clears its own commit's log directory first); answers the hash."""
+    h = file_sha(path)
+    if h:
+        dst = os.path.join(base, "cache", h)
+        if not os.path.exists(dst):
+            os.makedirs(os.path.dirname(dst), exist_ok=True)
+            shutil.copyfile(path, dst + ".tmp")
+            os.replace(dst + ".tmp", dst)
+    return h
+
+
+def stored(base, h):
+    """The stored bytes' path, if they are still there and still those."""
+    p = os.path.join(base, "cache", h or "-")
+    return p if h and file_sha(p) == h else None
+
+
 def record_hash(rec):
     return sha256(json.dumps({k: v for k, v in rec.items() if k != "hash"}, sort_keys=True))
 
@@ -265,9 +284,9 @@ def lookup_step(step, repo, rev, fp_hash, records_dir, logs_out, say=print):
         if why:
             say(f"{name}: refused for {step} -- {why}")
             continue
-        log = os.path.join(base, "logs", rec["sha"], f"{step}.log")
-        if file_sha(log) != ent.get("log_sha256"):
-            say(f"{name}: refused for {step} -- its log is gone or changed ({log})")
+        log = stored(base, ent.get("log_sha256"))
+        if not log:
+            say(f"{name}: refused for {step} -- its log is gone or changed (cache/{ent.get('log_sha256')})")
             continue
         if logs_out:
             # Verbatim: T103.3 reads a passed step's log as a baseline's green
@@ -306,8 +325,8 @@ def lookup_units(tier, repo, rev, fp_hash, records_dir, units, say=print):
                 say(f"{unit} ({what}): {name} refused -- {why}")
                 continue
             if kind == "baseline":
-                outp = os.path.join(records_dir, u.get("out", ""))
-                if not u.get("out") or file_sha(outp) != u.get("out_sha256"):
+                outp = stored(records_dir, u.get("out_sha256"))
+                if not outp:
                     say(f"{unit} ({what}): {name} refused -- its stored green output is gone or changed")
                     continue
                 hit = {"from": rec["sha"], "out": outp}
@@ -401,11 +420,10 @@ def selftest():
             rec["hash"] = record_hash(rec)
             if edit:
                 edit(rec)
-            os.makedirs(os.path.join(recs, "logs", sha), exist_ok=True)
             for s in steps:
-                lp = os.path.join(recs, "logs", sha, f"{s['name']}.log")
-                if not os.path.exists(lp):
-                    open(lp, "w").write(f"{s['name']} ok\n")
+                lp = os.path.join(tmp, f"{s['name']}.log")
+                open(lp, "w").write(f"{s['name']} ok\n")
+                store(recs, lp)
             json.dump(rec, open(os.path.join(recs, f"{sha}.json"), "w"))
 
         def step(name, rd, status="pass", **kw):
@@ -466,7 +484,7 @@ def selftest():
         case("the recorder overflowed", None, "static", r"incomplete",
              setup=lambda: record(base, [step("static", reads("! overflow", "f docs/plan.md"))]))
         case("the candidate's log is gone", None, "thumb", r"its log is gone",
-             setup=lambda: (record(base, [static, thumb]), os.remove(os.path.join(recs, "logs", base, "thumb.log"))))
+             setup=lambda: (record(base, [static, thumb]), os.remove(os.path.join(recs, "cache", sha256("thumb ok\n")))))
 
         # The fingerprint reads the tools on PATH: a fake `rustc -vV` first.
         fake = os.path.join(tmp, "bin")
@@ -491,12 +509,12 @@ def selftest():
         rd = reads("f docs/plan.md")
         files, dirs, complete = load_reads(rd)
         k = make_key(files, dirs, complete, Tree(repo, base), "fp1")
-        os.makedirs(os.path.join(recs, "logs", base, "units"), exist_ok=True)
-        outp = os.path.join("logs", base, "units", "baseline-1.out")
-        open(os.path.join(recs, outp), "w").write("green\n")
+        outp = os.path.join(tmp, "baseline-1.out")
+        open(outp, "w").write("green\n")
+        store(recs, outp)
         units = [
             {"unit": "baseline-1", "kind": "baseline", "what": "./check.sh", "outcome": "ok", "key": k,
-             "out": outp, "out_sha256": sha256("green\n")},
+             "out_sha256": sha256("green\n")},
             {"unit": "plant-p", "kind": "plant", "what": "static/p", "outcome": "ok", "key": k},
             {"unit": "plant-q", "kind": "plant", "what": "static/q", "outcome": "ok", "key": k, "reused": {"from": "x"}},
             {"unit": "plant-r", "kind": "plant", "what": "static/r", "outcome": "bad", "key": k},
@@ -505,7 +523,7 @@ def selftest():
         ask = [("baseline-1", "./check.sh"), ("plant-p", "static/p"), ("plant-q", "static/q"), ("plant-r", "static/r")]
         got = lookup_units("static", repo, base, "fp1", recs, ask, say=lambda m: None)
         want = [True, True, False, False]
-        good = [g is not None for g in got] == want and got[0]["out"].endswith("baseline-1.out")
+        good = [g is not None for g in got] == want and open(got[0]["out"]).read() == "green\n"
         ok &= good
         print(f"ci-cache selftest: units unchanged: baseline and plant reused, a reused or red unit never a source: "
               f"{'ok' if good else 'WRONG'} -- {[g is not None for g in got]}")
@@ -517,7 +535,7 @@ def selftest():
         good = got == [None, None] and any("a file it read changed: docs/plan.md" in s for s in said)
         ok &= good
         print(f"ci-cache selftest: a unit's read file edited re-runs it by name: {'ok' if good else 'WRONG'} -- {said[:1]}")
-        os.remove(os.path.join(recs, outp))
+        os.remove(os.path.join(recs, "cache", sha256("green\n")))
         said = []
         got = lookup_units("static", repo, base, "fp1", recs, ask[:1], say=said.append)
         good = got == [None] and any("stored green output is gone" in s for s in said)
