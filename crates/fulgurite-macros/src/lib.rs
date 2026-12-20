@@ -3147,6 +3147,9 @@ impl syn::parse::Parse for BindSpec {
 /// // #[app(timers = table)]              // optional, fn(&mut Self) -> Option<&mut AnyTimers>
 /// // #[app(outbox = queue)]              // optional, fn(&mut Self) -> Option<&mut AnyOutbox>
 /// // #[app(now = answer)]                // optional, needs msg, fn(Descriptor) -> Option<Msg>
+/// // #[app(clip_for = clip)]             // optional (std), fn(&mut Self, u64) -> Option<Clip<'_>>
+/// // #[app(answered = take)]             // optional (std), needs msg, fn(u64, Answer<'_>) -> Option<Msg>
+/// // #[app(failed = lost)]               // optional (std), needs msg, fn(Descriptor, Failure) -> Option<Msg>
 /// struct Counter {
 ///     #[tree]
 ///     ui: Ui,
@@ -3207,7 +3210,8 @@ fn expand_app(input: DeriveInput) -> syn::Result<Ts2> {
     // Struct-level `#[app(after_update = path)]`, `#[app(tick = path)]`,
     // `#[app(wake = path)]` (M84/T84.3), `#[app(images = path)]`
     // (M84/T84.6), `msg`, `apply`, `subscriptions` and `jobs`
-    // (M84/T84.8), and `timers`, `outbox` and `now` (M92/T92.99).
+    // (M84/T84.8), `timers`, `outbox` and `now` (M92/T92.99), and
+    // `clip_for`, `answered` and `failed` (M104/T104.7).
     let mut after_update: Option<syn::Path> = None;
     let mut tick: Option<syn::Path> = None;
     let mut wake: Option<syn::Path> = None;
@@ -3231,6 +3235,14 @@ fn expand_app(input: DeriveInput) -> syn::Result<Ts2> {
     let mut timers: Option<syn::Path> = None;
     let mut outbox: Option<syn::Path> = None;
     let mut now: Option<syn::Path> = None;
+    // M104/T104.7 (#11): the request seam's two hooks and a job's
+    // failure. Without them a derived application could queue a
+    // clipboard write and never say what to write (`clip_for`'s default
+    // answers `Refused(Empty)`), and an answer or a failed job reached it
+    // only as a counter; the way out was a hand-written `impl App`.
+    let mut clip_for: Option<syn::Path> = None;
+    let mut answered: Option<syn::Path> = None;
+    let mut failed: Option<syn::Path> = None;
     let mut msg_span: Option<proc_macro2::Span> = None;
     for attr in &input.attrs {
         if !attr.path().is_ident("app") {
@@ -3280,11 +3292,18 @@ fn expand_app(input: DeriveInput) -> syn::Result<Ts2> {
                 (&mut outbox, "outbox")
             } else if meta.path.is_ident("now") {
                 (&mut now, "now")
+            } else if meta.path.is_ident("clip_for") {
+                (&mut clip_for, "clip_for")
+            } else if meta.path.is_ident("answered") {
+                (&mut answered, "answered")
+            } else if meta.path.is_ident("failed") {
+                (&mut failed, "failed")
             } else {
                 return Err(meta.error(
                     "expected `after_update = path`, `tick = path`, `wake = path`, `images = path`, `requests = path`, \
                      `msg = Type`, `apply = path`, `subscriptions = path`, `jobs = path`, `timers = path`, \
-                     `outbox = path`, `now = path` or `crate = path`",
+                     `outbox = path`, `now = path`, `clip_for = path`, `answered = path`, `failed = path` \
+                     or `crate = path`",
                 ));
             };
             if slot.is_some() {
@@ -3310,9 +3329,9 @@ fn expand_app(input: DeriveInput) -> syn::Result<Ts2> {
         }
         _ => {}
     }
-    // `jobs` and `now` both produce the application's message, so each
-    // needs the type named.
-    for (key, hook) in [("jobs", &jobs), ("now", &now)] {
+    // `jobs`, `now`, `answered` and `failed` all produce the
+    // application's message, so each needs the type named.
+    for (key, hook) in [("jobs", &jobs), ("now", &now), ("answered", &answered), ("failed", &failed)] {
         if let (None, Some(p)) = (&msg, hook) {
             return Err(syn::Error::new_spanned(p, format!("`#[app({key} = ..)]` needs `msg = Type`")));
         }
@@ -3632,6 +3651,50 @@ fn expand_app(input: DeriveInput) -> syn::Result<Ts2> {
         }
     });
 
+    // **M104/T104.7 (#11).** `App::clip_for`, `App::answered` and
+    // `App::failed`, all three std-only in the trait (M88/T88.3,
+    // M28/T28.9), as `requests` and `subscriptions` are: a key written
+    // below `std` names a method the trait does not have there.
+    // The parameters are hygienic, as the derive's other locals are
+    // (M55/T55.1): a user's hook named `tag` must not resolve to one.
+    let tag = hyg("__ln_tag");
+    let answer = hyg("__ln_answer");
+    let desc = hyg("__ln_desc");
+    let why = hyg("__ln_why");
+    let clip_for_fn = clip_for.map(|p| {
+        quote! {
+            fn clip_for(&mut self, #tag: u64) -> ::core::option::Option<::fulgurite::request::Clip<'_>> {
+                let #hook: fn(&mut Self, u64) -> ::core::option::Option<::fulgurite::request::Clip<'_>> = #p;
+                #hook(self, #tag)
+            }
+        }
+    });
+    let answered_fn = answered.map(|p| {
+        quote! {
+            fn answered(
+                #tag: u64,
+                #answer: ::fulgurite::request::Answer<'_>,
+            ) -> ::core::option::Option<Self::Msg> {
+                let #hook: fn(u64, ::fulgurite::request::Answer<'_>) -> ::core::option::Option<Self::Msg> = #p;
+                #hook(#tag, #answer)
+            }
+        }
+    });
+    let failed_fn = failed.map(|p| {
+        quote! {
+            fn failed(
+                #desc: ::fulgurite::deferred::Descriptor,
+                #why: ::fulgurite::spawn::Failure,
+            ) -> ::core::option::Option<Self::Msg> {
+                let #hook: fn(
+                    ::fulgurite::deferred::Descriptor,
+                    ::fulgurite::spawn::Failure,
+                ) -> ::core::option::Option<Self::Msg> = #p;
+                #hook(#desc, #why)
+            }
+        }
+    });
+
     // **`#[state]` names what a handler may touch** — M33
     // (`docs/plan-state-split.md`).
     //
@@ -3751,6 +3814,12 @@ fn expand_app(input: DeriveInput) -> syn::Result<Ts2> {
             #outbox_fn
 
             #now_fn
+
+            #clip_for_fn
+
+            #answered_fn
+
+            #failed_fn
         }
     })
 }

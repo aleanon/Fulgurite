@@ -932,7 +932,9 @@ converted is pending at a swap (`request_across_a_swap`,
 `answer_then_swap`); a change it reports reaches the next pump as the
 drains' own change flag and asks for the frame that shows it. A
 clipboard write's bytes come from `App::clip_for` at the drain, never
-from the request. A screenshot answers from `Backend::frame_rgba`.
+from the request; a derived application names it, `App::answered` and
+`App::failed` with `#[app(clip_for|answered|failed = f)]` (M104/T104.7,
+#11). A screenshot answers from `Backend::frame_rgba`.
 **Since M88/T88.4** a clipboard request reaches the platform clipboard
 (`fulgurite_winit::Clipboard`): text and HTML on the clipboard, text on
 the primary selection, `Written` or `Refused(Failed)` for a write, and

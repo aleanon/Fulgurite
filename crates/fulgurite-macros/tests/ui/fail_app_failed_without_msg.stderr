@@ -1,0 +1,5 @@
+error: `#[app(failed = ..)]` needs `msg = Type`
+  --> tests/ui/fail_app_failed_without_msg.rs:20:16
+   |
+20 | #[app(failed = hook)]
+   |                ^^^^

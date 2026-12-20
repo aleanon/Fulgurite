@@ -1,4 +1,4 @@
-error: expected `after_update = path`, `tick = path`, `wake = path`, `images = path`, `requests = path`, `msg = Type`, `apply = path`, `subscriptions = path`, `jobs = path`, `timers = path`, `outbox = path`, `now = path` or `crate = path`
+error: expected `after_update = path`, `tick = path`, `wake = path`, `images = path`, `requests = path`, `msg = Type`, `apply = path`, `subscriptions = path`, `jobs = path`, `timers = path`, `outbox = path`, `now = path`, `clip_for = path`, `answered = path`, `failed = path` or `crate = path`
   --> tests/ui/fail_app_unknown_key.rs:16:7
    |
 16 | #[app(before_update = hook)]

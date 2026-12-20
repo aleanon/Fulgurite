@@ -187,6 +187,11 @@ answers by tag. A write's bytes are not in the request; the window asks
 {{#include ../../examples/tasks-demo/src/main.rs:clip}}
 ```
 
+A derived application names the same hooks as keys:
+`#[app(clip_for = f)]` for the bytes and `#[app(answered = f)]` for the
+answer (M104/T104.7; before it, a derived application's every write was
+refused as empty, [the attribute table](./attributes.md)).
+
 Text and HTML go on the clipboard and text on the primary selection,
 with **no crate beyond the five** (`docs/results-tasks.md` T88.4). A
 platform without a primary selection answers a primary request

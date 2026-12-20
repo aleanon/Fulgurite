@@ -38,6 +38,12 @@ R-m-agent-reload-macros-2): `tests/ui/pass_raw_ident.rs` must hold, for
 each `proc_macro_derive` the crate declares, an item deriving it whose
 body writes an `r#` identifier, so a derive added later is held to it.
 
+And every `#[app]` key that answers with the application's message needs
+`msg = Type` named (M104/T104.7): the keys are read from the derive's own
+list (`for (key, hook) in [("jobs", &jobs), ..]`), and each must have a
+`tests/ui/fail_app_<key>_without_msg.rs` whose `.stderr` says so, so a key
+added to that list without a case, or a case whose key left it, is red.
+
 This reads source (rule 1's last resort): which attributes a derive
 declares has no run-time property. Its plants
 (scripts/selftest/plants/static/derive-attr-*) add an attribute to a
@@ -96,6 +102,8 @@ MISPLACED = {
 
 REFUSE = re.compile(r"refuse_misplaced\(\s*&input\s*,\s*\"(\w+)\"\s*,\s*&\[(.*?)\]\s*,?\s*\)\s*\?", re.S)
 READS = re.compile(r"\(\s*\"(\w+)\"\s*,\s*&\[([^\]]*)\]")
+
+NEEDS_MSG = re.compile(r"for\s*\(\s*key\s*,\s*hook\s*\)\s*in\s*\[(.*?)\]\s*\{", re.S)
 
 DERIVE = re.compile(r"#\[\s*proc_macro_derive\s*\(\s*(\w+)\s*,\s*attributes\s*\(([^)]*)\)", re.S)
 
@@ -174,17 +182,36 @@ def main():
             bad.append(f"pass_raw_ident.rs has no raw-identifier item deriving `{d}`")
     for attr in sorted(set(MISPLACED) - set(declared)):
         bad.append(f"`#[{attr}]` has a misplaced row but no derive declares it: a stale row")
+    # The `#[app]` keys that need `msg = Type`: each has its refusal case.
+    m = NEEDS_MSG.search(src)
+    needs_msg = re.findall(r'\(\s*"(\w+)"\s*,', m.group(1)) if m else []
+    for key in needs_msg:
+        case = f"fail_app_{key}_without_msg"
+        rs, stderr = UI / f"{case}.rs", UI / f"{case}.stderr"
+        if not rs.exists() or not stderr.exists():
+            bad.append(f"`#[app({key} = ..)]` needs `msg`, and {case}.rs or its .stderr is missing")
+        elif f"`#[app({key} = ..)]` needs `msg = Type`" not in stderr.read_text(encoding="utf-8"):
+            bad.append(f"`#[app({key} = ..)]`: {case}.stderr does not say it needs `msg = Type`")
+    for rs in sorted(UI.glob("fail_app_*_without_msg.rs")):
+        key = rs.stem.removeprefix("fail_app_").removesuffix("_without_msg")
+        # `apply` is refused by its own arm (`(None, Some(p))`), not the loop.
+        if key not in needs_msg and f"`#[app({key} = ..)]` needs `msg = Type`" not in src:
+            bad.append(f"{rs.name} names `{key}`, which the derive no longer refuses without `msg`: a stale case")
     for b in bad:
         print(f"derive-attr-cases: {b}")
     cells = sum(1 for a in declared if a in CASES for k in KINDS)
     flags = sum(1 for a in declared if CASES.get(a, {}).get("empty") == FLAG)
     print(f"derive-attr-cases: {len(declared)} attributes declared by {len(set(DERIVE.findall(src)))} derives "
           f"({', '.join(sorted(declared))}); {cells} cells, {flags} of them a bare flag's empty; "
-          f"{misplaced_cells} misplaced cells over {len(reads)} read lists; raw identifiers for "
+          f"{misplaced_cells} misplaced cells over {len(reads)} read lists; {len(needs_msg)} `#[app]` keys "
+          f"needing `msg` ({', '.join(needs_msg)}); raw identifiers for "
           f"{', '.join(derives_declared)}; {len(bad)} missing or wrong (bound 0)")
     # Positive control: a parse that found no derive would pass.
     if len(declared) < 8:
         print(f"derive-attr-cases: read {len(declared)} attributes -- the parse is blind", file=sys.stderr)
+        return 1
+    if len(needs_msg) < 2:
+        print(f"derive-attr-cases: read {len(needs_msg)} keys needing `msg` -- the parse is blind", file=sys.stderr)
         return 1
     if len(reads) < len(declared):
         print(f"derive-attr-cases: read {len(reads)} position lists for {len(declared)} attributes -- the parse is blind",

@@ -116,6 +116,17 @@ table is held equal in the rustdoc and the book
 clipboard write is accepted (refused as empty at the base), and the
 derive refuses an unknown key as it does today.
 
+**Built (2026-12-21).** `#[app(clip_for = f)]`, `answered` and `failed`,
+the last two needing `msg` as `jobs` and `now` do; their parameters are
+hygienic. `crates/fulgurite-shell/tests/derive_app_hooks.rs` drives all
+three through a `Host`: at the base the derive refused `clip_for` as an
+unknown key; with the forwarding removed, the write is taken as nothing
+and refused `Empty`, the answer is counted unmodelled (1) and the failure
+too (1). `check_derive_attr_cases.py` now holds every key on the
+derive's needs-`msg` list to a `fail_app_<key>_without_msg` case, with
+two plants. Host-only: the emitted impl gains methods only when a key
+is written, so no firmware changes.
+
 ### T104.8 (#12)
 
 `TextInput` draws one bullet (U+2022) per grapheme in place of its text
