@@ -140,6 +140,10 @@ T103.14's. `runner_selftest.sh` holds the matcher both ways on a canned
 justfile: one argument more must run, and so must a failed step, a skipped
 step, a failed dependency and a piped body.
 
+Measured in `just ci` at `1193d141`: the 5 baselines took their steps'
+logs, and `selftest-build` read 2,267 s against 2,740 at `46f396a9`
+(`docs/results-ci-time.md`, "M103b").
+
 **T103.4 — live drives on several displays.** `scripts/live.sh` runs its
 drives across N Xephyr displays (`:73` and up), each with its own port
 range, and `widget-drive`'s two strategy legs on two of them. The
@@ -159,6 +163,13 @@ stops it, which covers the restart rule. `widget-drive` is one job per
 leg. Jobs go to lanes longest first, by fixed weights, so each lane builds
 the same binaries every run. A lane that reports nothing fails its jobs
 by name.
+
+Measured in `just ci` at `1193d141`, the lanes' first, cold build: `live`
+585 s against 1,126 at `46f396a9`. One drive failed there, and the lanes
+did not cause it: `device-lost` read its window a fixed 0.5 s after a
+click, before the software canvas had presented under the run's load. It
+now waits for the count and the pixels with a 10 s ceiling
+(`docs/results-ci-time.md`, "M103b").
 
 **T103.5 — plants across copies.** The build tier runs on K scratch copies
 instead of one. Each copy needs its own `target/`, so this costs disk:

@@ -216,11 +216,19 @@ for k in sorted(WINDOWS):
 # screen, which `app.presents` does not count, so the pixels are read).
 c0 = call("ui.resolve", {"selector": "#count"}, window=1)["result"].get("value")
 call("input.click", {"selector": "#bump"}, window=1)
-time.sleep(0.5)
-c1 = call("ui.resolve", {"selector": "#count"}, window=1)["result"].get("value")
-again = shots("after a click")[1]
-a, b = after[1].tobytes(), again.tobytes()
-changed = sum(1 for i in range(0, len(a), 3) if a[i:i + 3] != b[i:i + 3])
+# Wait for the condition, not a fixed time (AGENT.md, load-independent
+# gates): a fixed 0.5 s read the X window before the software canvas had
+# presented under `just live`'s lanes (M103/T103.4), 0 px changed. The
+# window is otherwise idle, so only the click's frame can change it.
+a = after[1].tobytes()
+deadline = time.time() + 10.0
+while True:
+    c1 = call("ui.resolve", {"selector": "#count"}, window=1)["result"].get("value")
+    b = shots("after a click")[1].tobytes()
+    changed = sum(1 for i in range(0, len(a), 3) if a[i:i + 3] != b[i:i + 3])
+    if (c1 != c0 and changed) or time.time() >= deadline:
+        break
+    time.sleep(0.1)
 print(f"  ..  a click after the loss: #count {c0!r} -> {c1!r}; window 1 changed on {changed} px (want > 0)")
 if c0 == c1 or changed == 0:
     bad.append(f"a click after the loss did not count and draw: #count {c0!r} -> {c1!r}, {changed} px changed")

@@ -1792,7 +1792,12 @@ found" section rather than silently replacing itself.
   **Q6 (the owner, 2026-12-20): the per-plant cache is added** (T103.14
   re-judges K103.1 on plant-level keys, then T103.11). **T103.3 done
   2026-12-20**: a baseline that is a step the run passed reuses its log
-  (5 of 88 build-tier baselines, 384 s).
+  (5 of 88 build-tier baselines, 384 s). **T103.4 built 2026-12-20**:
+  `just live` runs in 4 lanes, each on its own nested Xephyr. `just ci`
+  at `1193d141` read `selftest-build` 2,267 s (was 2,740) and `live` 585
+  s (was 1,126); the whole run took 4,629 s (was 5,520). Its one failure
+  was `device-lost`'s fixed 0.5 s sleep, which now waits for its
+  condition (`docs/results-ci-time.md`, "M103b").
 
 Unsequenced: ~~`docs/plan-harness.md`.~~ — **M12 DONE 2026-09-20.**
 T12.3 and T12.4 landed 2026-09-04; T12.1 (a locator and expectation API,

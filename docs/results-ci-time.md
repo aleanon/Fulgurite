@@ -308,3 +308,27 @@ depends on. As written, M103c is not built and M103 ships M103b alone.
 Keying each plant on its own reads instead of the step's is a different
 cache, and it is the owner's to queue. The strace samples and T103.2 were
 for M103c's and M103d's keys, so they wait on that ruling.
+
+## M103b: the first two tasks in `just ci` (`1193d141`, 2026-12-20)
+
+One full run, the live lanes' first (each lane copy built cold). Against
+`46f396a9`'s plain run:
+
+| | `46f396a9` | `1193d141` |
+|---|---|---|
+| `selftest-build` | 2,740 s | 2,267 s |
+| `live` | 1,126 s | 585 s |
+| the whole run | 5,520 s | 4,629 s |
+
+- **T103.3:** the 5 baselines it predicted (`gpu`,
+  `shell-debug-assertions`, `stack`, `observe-inlining`,
+  `release-shape`) each took their step's log; the other 83 ran.
+- **T103.4:** 29 jobs in 4 lanes, planned at 292 to 296 s each; the
+  slowest finished at 585 s, with every lane copy building cold.
+  A warm figure needs a second run.
+- **One failure, `device-lost`, and the lanes did not cause it:** its
+  click check read the X window a fixed 0.5 s after the click and saw 0
+  px change, the fixed-sleep shape the load-independence rule forbids.
+  It now waits for the count and the pixels together, with a 10 s
+  ceiling. It passes under 64 busy loops (91 px changed). With the click
+  removed it fails by name (`'34' -> '34'`, 0 px).
