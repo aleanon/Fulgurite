@@ -2104,7 +2104,10 @@ remains** — which is why §10 Step 1 is the kill criterion.
    (`text::LineAligner`, whole pixels). Alignment is therefore not a layout
    input: the measured box does not depend on it and the text memo's key
    does not hold it, while the software canvas's kept runs, retention and
-   the journal's hash do. `Label` alone reads it; an editable or selectable
+   the journal's hash do. `Label` reads it, and `Button` since M104/T104.3
+   (#1: its type's default is `center`, where it always painted, and
+   `start`/`end` place the run in the content box, so an unstyled button
+   is unchanged); an editable or selectable
    text, whose caret and selection are placed from the line's start, is a
    `W1010` finding. A cut (`Clip`/`Ellipsis`) line is not aligned.
    `i18n::mirror_styles` swaps `start` and `end`. **Without `rich-style`

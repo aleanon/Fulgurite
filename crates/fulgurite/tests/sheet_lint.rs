@@ -187,7 +187,8 @@ fn a_line_height_on_a_button_is_reported_and_on_a_label_is_not() {
 }
 
 /// **An alignment on an editable text is reported, and on a label is
-/// not** — M63/T63.3. `Label` alone declares `Fields::TEXT_ALIGN`: a
+/// not** — M63/T63.3. Of text, `Label` and (M104/T104.3) `Button` declare
+/// `Fields::TEXT_ALIGN`: a
 /// `TextInput` places its caret and its selection from each line's start,
 /// so aligning its glyphs would draw the caret beside them, and the rule is
 /// the no-op the lint names rather than a misplaced caret.

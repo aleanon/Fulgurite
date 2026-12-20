@@ -87,6 +87,18 @@ a bordered checkbox and radio ink their ring, and an unbordered one is
 byte-identical to the base. #1's slots (icon, chevron, shortcut chip)
 are a separate feature, not built here.
 
+**Built (T104.3):** `Button` (and its menu row) declares `TEXT_ALIGN`
+where the build keeps one, and its type default is `center`, so an
+unstyled button paints the commands it did. `start` and `end` hand the
+label to `Painter::text_run` in the content box with the alignment, as a
+`Label`'s run is placed. Gate: `crates/fulgurite-shell/tests/text_align.rs`
+`a_button_places_its_label_by_text_align`, at scales 1 and 2: `start`'s ink
+0 px from the content box's left, `end`'s 0 px from its right, an unstyled
+button's ink centre 1.5 px from the box's (bound 2); red at the base, "ink
+starts at 78, the content box at 14". `style_reads`' alignment probe is
+`end` now, since `center` is a button's default. Firmware +0 B on all
+seven binaries; `just stack` cold frame 1,328 B of 4,096.
+
 ### T104.5 (#4)
 
 Raise `MAX_SCROLL_NODES` and `MAX_FITTED_NODES` to 1,024 and extend the

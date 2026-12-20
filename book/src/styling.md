@@ -470,9 +470,10 @@ What v1 accepts:
   `end`: each line of a `Label`'s text placed across its box by its own
   ink, so a wrapped label's lines are each centred; `left`, `right` and
   `justify` are refused; a right-to-left locale swaps `start` and `end`
-  through `i18n::mirror_styles`; read by `Label` alone, so the sheet lint
-  reports it on an editable or selectable text, whose caret is placed from
-  the line's start), `text-decoration` (`none`, `underline` or
+  through `i18n::mirror_styles`; read by `Label` and, since M104/T104.3, by
+  `Button`, whose label is centred unless a rule says otherwise; the sheet
+  lint reports it on an editable or selectable text, whose caret is placed
+  from the line's start), `text-decoration` (`none`, `underline` or
   `line-through`: a line under or through each line of a `Label`'s ink, at
   the face's own position and thickness, drawn by the renderer; the box
   does not change, so a restyle measures nothing again; read by `Label`
