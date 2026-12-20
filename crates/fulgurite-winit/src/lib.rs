@@ -5939,17 +5939,32 @@ mod hot_tests {
         follow.dep_info(&d, &app_c.join("target"));
 
         let drain = || while rx.try_recv().is_ok() {};
+        // Only a request naming the file just written counts: a late event of
+        // an earlier write (the control's, under load) arrives after `drain`
+        // and was credited to the next case, which let a filtered
+        // `src/shader.wgsl` read as asked (`just ci` at 33e30fde).
         let asked = |what: &str, p: &std::path::Path, text: &str| -> usize {
             drain();
             write(p, text);
-            let mut n = 0;
-            if rx.recv_timeout(Duration::from_secs(10)).is_ok() {
-                n = 1;
-                while rx.try_recv().is_ok() {
+            let want = canon(p);
+            let (mut n, mut other) = (0, Vec::new());
+            let until = std::time::Instant::now() + Duration::from_secs(10);
+            while let Some(left) = until.checked_duration_since(std::time::Instant::now()) {
+                let Ok(got) = rx.recv_timeout(left) else { break };
+                if got == want {
                     n += 1;
+                    while let Ok(more) = rx.try_recv() {
+                        if more == want {
+                            n += 1;
+                        } else {
+                            other.push(more);
+                        }
+                    }
+                    break;
                 }
+                other.push(got);
             }
-            println!("{what}: {n} build request(s) (want >= 1)");
+            println!("{what}: {n} build request(s) naming it (want >= 1; others {other:?})");
             n
         };
         let cases = [
@@ -5970,7 +5985,19 @@ mod hot_tests {
         // registered, so a file in it asks too.
         drain();
         std::fs::create_dir(app.join("assets")).unwrap();
-        let made = rx.recv_timeout(Duration::from_secs(10)).is_ok();
+        let assets = app_c.join("assets");
+        let mut made = false;
+        let until = std::time::Instant::now() + Duration::from_secs(10);
+        while let Some(left) = until.checked_duration_since(std::time::Instant::now()) {
+            match rx.recv_timeout(left) {
+                Ok(got) if got == assets => {
+                    made = true;
+                    break;
+                }
+                Ok(_) => {}
+                Err(_) => break,
+            }
+        }
         let until = std::time::Instant::now() + Duration::from_secs(10);
         while !follow.registered().iter().any(|d| d.ends_with("assets")) && std::time::Instant::now() < until {
             std::thread::sleep(Duration::from_millis(1));
