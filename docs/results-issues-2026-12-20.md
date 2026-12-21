@@ -18,7 +18,11 @@ scale: S2 is ordinary use broken, S3 a gap with a workaround, S4 cosmetic.
 | 11 | `#[derive(App)]` has no `clip_for` or `answered` key | missing feature; a hand-written `App` works | S3 | `da6db968` (T104.7) |
 | 2 | per-side border widths | **by design**: `docs/plan-lss-parity.md` Q3 deferred it on the struct budget | S4 | not built: deferred on Q3, by the owner's ask |
 | 12 | no masked `TextInput` for passwords (filed after this evaluation) | missing feature | S3 | `a6d2c711` (T104.8) |
-| 13 | no application-level zoom (filed after M104's close) | missing feature, confirmed: the scale came from the monitor and a test hook alone | S3 | T104.9 |
+| 13 | no application-level zoom (filed after M104's close) | missing feature, confirmed: the scale came from the monitor and a test hook alone | S3 | `34bfec63` (T104.9) |
+| 14 | an `At`-anchored popup is not hit-tested when its slot falls off-screen (filed after the close) | defect, but not in the reported shape: `List::paint` culls a row starting at or below the surface's bottom, so a popup inside it is never deferred | S2 | T104.12 |
+| 15 | `width: fill` inside `width: shrink` collapses to zero or grows to the viewport | defect, not popup-specific: a shrink container ignores its cross-fill children, and their descendants are measured against the looser bound | S2 | T104.13 |
+| 16 | an application cannot read its window's size | missing feature, confirmed: `Host::viewport` reaches `@media` and nothing else | S3 | T104.11 |
+| 17 | `TextInput`'s placeholder must be `&'static str` | missing feature, confirmed; `Labelled::label` had the same restriction | S3 | T104.10 |
 
 ## The defects
 
@@ -102,3 +106,54 @@ scale: S2 is ordinary use broken, S3 a gap with a workaround, S4 cosmetic.
 - One gap the probe found: `border-left-width` and a four-value
   `border-width` are refused without M64's "one border for all four
   sides" reason that `border-left` gets.
+
+## Filed after the close (#14 to #17)
+
+Read and probed at `34bfec63` on 2026-12-21, after T104.9; built as
+T104.10–T104.13 on the owner's word the same day. The probes were
+scratch tests through a `Host` and a `Session`, later committed as each
+task's red test.
+
+**#14.**
+- The reported shape does not reproduce, at `35155e2` (the commit the
+  issues were filed against) or at `34bfec63`. A column holding a
+  full-height `ScrollView` and then an open `Anchor::At` popup takes a
+  press on the popup, through a `Host` and a `Session`, with spacing 0
+  and 8. That includes a slot exactly at the bottom edge (y=200) and
+  one below it (y=208).
+- The mechanism is `List::paint` (`hatch.rs`). It culls a row whose box
+  starts at or below the surface's bottom (`r[1] >= b[3]`), and a popup
+  joins the overlay list only when its own `paint` defers it. In a 200 px
+  window, a popup row starting at y=180 takes the press, and rows starting
+  at y=210 and y=270 do not (0 clicks). The reporter's column is most
+  likely a `List` row.
+- `ScrollView` does not cull. Its `clips_children` is accessibility only.
+
+**#15.**
+- Not popup-specific. A derived container ignores a cross-`Fill` child
+  when it settles a `Shrink` cross extent (`fulgurite-macros`, so a
+  `Fill` spacer cannot inflate a shrink row to the viewport). With no
+  other child, a shrink column of fill children settles at **0**, in flow
+  and in a popup.
+- The fill child is stretched to the settled extent afterwards. Its
+  descendants were measured against the looser bound, the non-iterative
+  limit `docs/layout-and-storage-decisions.md` accepts. In a 600 px
+  window, a 120 px fill row held two fill labels of **300 px each**. A
+  popup's content is offered the window's width, which is #15's "grows
+  to the viewport".
+- With a fixed-width sibling the column settles correctly: `[Fixed 120,
+  fill field, fill row]` is 120, and the fill children are stretched to
+  120.
+
+**#16.**
+- `Host::viewport()` (logical size, scale, dark) feeds `@media` and
+  nothing else. No event, context or hook carries it to the state.
+- `Program::on_theme` and `on_lifecycle` are the precedent for a hook.
+- The issue's alternative, a column-direction wrap, is new layout work.
+  The `wrap` axis flows along rows only.
+
+**#17.**
+- `TextInput`'s placeholder is a `&'static str`
+  (`fulgurite-widgets/src/input.rs`) for RAM on the target, where owned
+  storage would cost each field about 65 B.
+- `Labelled::label` has the same restriction.

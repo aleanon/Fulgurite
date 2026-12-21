@@ -43,6 +43,10 @@ M100's protocol (`docs/plan-review-fixes-fc924cb5.md` §1), shortened:
 | T104.7 | #11 | `#[derive(App)]` takes `clip_for`, `answered` and `failed` | feature, S3 |
 | T104.8 | #12 | a masked (password) mode on `TextInput`, with a reveal flag | feature, S3 |
 | T104.9 | #13 | an application's zoom: `Program::scale_factor`, a function of the state (after the close) | feature, S3 |
+| T104.10 | #17 | a placeholder built at run time, `TextInput::set_placeholder_str`; `Labelled<W, T>` | feature, S3 |
+| T104.11 | #16 | the window's logical size reaches the application, `Program::on_resize` | feature, S3 |
+| T104.12 | #14 | an open popup in a `List` row the surface does not show is still deferred, drawn and hit | defect, S2 |
+| T104.13 | #15 | a cross-`Fill` child of a `Shrink` container counts at its natural size and is laid out at the settled extent | defect, S2 |
 
 ### T104.0 (#6, #7, #10)
 
@@ -351,6 +355,34 @@ adopt test); the session's re-pump without a new measurer (the last
 measurer asked for at 1, not 2); `zoom_of` without its clamp. The agent
 still reports `scale` as the product; it names no zoom (no wire change).
 Firmware: the shell only, +0 B.
+
+### T104.10 (#17)
+
+Filed with #14–#16 after the close; evaluated 2026-12-21 at `34bfec63`
+and built on the owner's word the same day, as T104.10–T104.13.
+`TextInput::set_placeholder` took a `&'static str`, so a placeholder read
+from data ("2 (the latest)") meant leaking a `String` on every change. The
+`'static` field was kept for the RAM it saves on the target, where owned
+storage (`InlineText<64>`) would cost every field about 65 B.
+
+**Built:** `TextInput::set_placeholder_str(&str) -> bool`, `alloc` only.
+It copies into the field's out-of-line slot, the box T104.8's mask lives
+in (renamed `OutOfLine`), reusing its buffer, so a field that is never masked
+and never given one still pays one pointer. `placeholder()` answers the
+run-time text first and returns `&str` (an API break, D4). Both setters
+compare by content and return whether what is shown changed, and a
+`'static` placeholder set later drops the run-time one. **The sibling:**
+`Labelled::label` was a public `&'static str`; `Labelled<W, T: AsRef<str>
+= &'static str>` keeps every existing label as it was and takes a
+`String`. Its memo already keyed on the text's content.
+
+`tests/text_memo_keys.rs` and `tests/labelled.rs`, each injection red on
+its own: the setter without its memo clear (the run-time placeholder kept
+an empty field's 16 px against 128); `placeholder()` ignoring the slot
+(it answered the old text); no content comparison (the same text reported
+a change); the `'static` setter keeping the slot (the run-time text stayed
+painted); `Labelled`'s memo keyed on `""` (a rewritten label stayed 146 px
+against 167).
 
 ## 3. Closing
 

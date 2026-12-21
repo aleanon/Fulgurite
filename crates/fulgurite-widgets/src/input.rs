@@ -210,6 +210,9 @@ pub struct TextInput<S: TextBuffer = fulgurite::text::DefaultTextStorage, K: Inp
     /// 4.5:1 on the field's ground in both (`tests/text_input_b15.rs`
     /// prints the ratios).
     ///
+    /// The `'static` one; a placeholder built at run time is kept in
+    /// `side` (M104/T104.10) and [`TextInput::placeholder`] answers it first.
+    ///
     /// **Private, behind [`TextInput::set_placeholder`]** since M94/T94.3
     /// (R-h-text-6): its width is measured with the text, on a miss of
     /// the shape memo, and a public field written after the first layout
@@ -235,14 +238,16 @@ pub struct TextInput<S: TextBuffer = fulgurite::text::DefaultTextStorage, K: Inp
     /// The kind, as a type ([`InputKind`]): no byte.
     kind: core::marker::PhantomData<fn() -> K>,
     /// **Whether, and where, the value is drawn as bullets** — M104/T104.8
-    /// (#12): [`TextInput::set_masked`], [`TextInput::set_mask_part`].
-    /// Boxed, and `None` until a field is first masked, so a field that is
-    /// never masked pays one pointer (4 B on the target's `alloc` tier,
+    /// (#12): [`TextInput::set_masked`], [`TextInput::set_mask_part`]; and
+    /// a placeholder built at run time (T104.10, #17,
+    /// [`TextInput::set_placeholder_str`]). Boxed, and `None` until a
+    /// field is first masked or given one, so a field that uses neither
+    /// pays one pointer (4 B on the target's `alloc` tier,
     /// where the unboxed fields cost 32 B on every field;
     /// `fixtures/embedded`'s `Ui` assert). `alloc` only, as the run it
     /// draws is.
     #[cfg(feature = "alloc")]
-    mask: Option<alloc::boxed::Box<Mask>>,
+    side: Option<alloc::boxed::Box<OutOfLine>>,
 }
 
 /// The character a masked [`TextInput`] draws for each grapheme it hides
@@ -253,10 +258,17 @@ pub const BULLET: char = '\u{2022}';
 #[cfg(feature = "alloc")]
 const BULLET_LEN: usize = BULLET.len_utf8();
 
-/// A masked field's choice and its shown run (M104/T104.8).
+/// **What a field keeps out of line** (M104/T104.8, T104.10): a masked
+/// field's choice and its shown run, and a placeholder built at run time.
+/// Boxed and allocated only when one of them is first used, so a field that
+/// uses neither pays one pointer.
 #[cfg(feature = "alloc")]
 #[derive(Default)]
-struct Mask {
+struct OutOfLine {
+    /// A placeholder set with [`TextInput::set_placeholder_str`] (T104.10,
+    /// #17), which [`TextInput::placeholder`] answers in place of the
+    /// `'static` one while it is `Some`.
+    placeholder: Option<alloc::string::String>,
     /// Masked now; kept with `part` across a reveal.
     on: bool,
     part: Option<fn(&str) -> core::ops::Range<usize>>,
@@ -317,7 +329,7 @@ impl<S: TextBuffer, K: InputKind> Default for TextInput<S, K> {
             placeholder_w: 0.0,
             kind: core::marker::PhantomData,
             #[cfg(feature = "alloc")]
-            mask: None,
+            side: None,
         }
     }
 }
@@ -668,18 +680,49 @@ impl<S: TextBuffer, K: InputKind> TextInput<S, K> {
         true
     }
 
-    /// What is shown, dimmed, while the field is empty.
-    pub fn placeholder(&self) -> &'static str {
+    /// What is shown, dimmed, while the field is empty: the text
+    /// [`TextInput::set_placeholder_str`] set, if any, else the `'static`
+    /// one [`TextInput::set_placeholder`] set.
+    pub fn placeholder(&self) -> &str {
+        #[cfg(feature = "alloc")]
+        if let Some(p) = self.side.as_deref().and_then(|s| s.placeholder.as_deref()) {
+            return p;
+        }
         self.placeholder
     }
 
     /// Set the placeholder, and measure it at the next layout — M94/T94.3,
-    /// R-h-text-6. Returns whether it changed.
+    /// R-h-text-6. Returns whether what is shown changed. Drops a placeholder
+    /// [`TextInput::set_placeholder_str`] set.
     pub fn set_placeholder(&mut self, p: &'static str) -> bool {
-        if self.placeholder == p {
-            return false;
+        let changed = self.placeholder() != p;
+        #[cfg(feature = "alloc")]
+        if let Some(side) = self.side.as_deref_mut() {
+            side.placeholder = None;
         }
         self.placeholder = p;
+        if changed {
+            self.invalidate();
+        }
+        changed
+    }
+
+    /// **Set a placeholder built at run time** — M104/T104.10 (#17), such
+    /// as "2 (the latest)" from data. Copied into the field's out-of-line
+    /// slot, reusing its buffer, so a `String` need not be leaked to get a
+    /// `'static` one. Compared by content: returns whether what is shown
+    /// changed, and only then is it measured again. `alloc` only; a field
+    /// that is never given one stores nothing more.
+    #[cfg(feature = "alloc")]
+    pub fn set_placeholder_str(&mut self, p: &str) -> bool {
+        if self.placeholder() == p {
+            return false;
+        }
+        let side = self.side.get_or_insert_with(Default::default);
+        let mut buf = side.placeholder.take().unwrap_or_default();
+        buf.clear();
+        buf.push_str(p);
+        side.placeholder = Some(buf);
         self.invalidate();
         true
     }
@@ -1064,7 +1107,7 @@ impl<S: TextBuffer, K: InputKind> Node for TextInput<S, K> {
             #[cfg(feature = "alloc")]
             // The field, not `live_mask`: a disjoint borrow beside the
             // clusters the shaper writes.
-            let shown: &str = match self.mask.as_deref() {
+            let shown: &str = match self.side.as_deref() {
                 Some(m) if m.on => &m.shown,
                 _ => self.text.as_ref(),
             };
@@ -1078,8 +1121,8 @@ impl<S: TextBuffer, K: InputKind> Node for TextInput<S, K> {
                 &mut self.clusters,
             );
             self.shaped_size = (run.w, cx.text.line_height(px));
-            self.placeholder_w = if self.text.as_ref().is_empty() && !self.placeholder.is_empty() {
-                cx.text.measure_weighted(self.placeholder, px, me.font_weight, f32::INFINITY).w
+            self.placeholder_w = if self.text.as_ref().is_empty() && !self.placeholder().is_empty() {
+                cx.text.measure_weighted(self.placeholder(), px, me.font_weight, f32::INFINITY).w
             } else {
                 0.0
             };
@@ -1156,8 +1199,8 @@ impl<S: TextBuffer, K: InputKind> Node for TextInput<S, K> {
             #[cfg(not(feature = "alloc"))]
             let shown: &str = self.text.as_ref();
             let run = cx.text.measure_weighted(shown, px, me.font_weight, f32::INFINITY);
-            let hint = if self.text.as_ref().is_empty() && !self.placeholder.is_empty() {
-                cx.text.measure_weighted(self.placeholder, px, me.font_weight, f32::INFINITY).w
+            let hint = if self.text.as_ref().is_empty() && !self.placeholder().is_empty() {
+                cx.text.measure_weighted(self.placeholder(), px, me.font_weight, f32::INFINITY).w
             } else {
                 0.0
             };
@@ -1251,9 +1294,9 @@ impl<S: TextBuffer, K: InputKind> Node for TextInput<S, K> {
         // rect is the shaped run rounded up with a pixel to spare, and the
         // clip alone decides what shows.
         let whole = |w: f32| x + fulgurite::num::ceil(w) + 1.0;
-        if self.text.as_ref().is_empty() && !self.placeholder.is_empty() {
+        if self.text.as_ref().is_empty() && !self.placeholder().is_empty() {
             let dim = Color(s.fg.0, s.fg.1, s.fg.2, (s.fg.3 as u16 * PLACEHOLDER_ALPHA / 0xff) as u8);
-            out.text_weighted([x, inner[1], whole(self.placeholder_w).max(inner[2]), inner[3]], self.placeholder, s.font_size, s.font_weight, dim);
+            out.text_weighted([x, inner[1], whole(self.placeholder_w).max(inner[2]), inner[3]], self.placeholder(), s.font_size, s.font_weight, dim);
         } else {
             // What the field shows: a masked field's bullets (M104/T104.8).
             out.text_weighted(
@@ -1604,8 +1647,8 @@ impl<S: TextBuffer, K: InputKind> TextInput<S, K> {
     /// Returns whether it changed. Re-shapes on the next layout.
     pub fn set_masked(&mut self, on: bool) -> bool {
         let changed = self.masked() != on;
-        if on || self.mask.is_some() {
-            self.mask.get_or_insert_with(Default::default).on = on;
+        if on || self.side.is_some() {
+            self.side.get_or_insert_with(Default::default).on = on;
         }
         if changed {
             self.invalidate();
@@ -1619,8 +1662,8 @@ impl<S: TextBuffer, K: InputKind> TextInput<S, K> {
     }
 
     /// The mask, while the field is masked.
-    fn live_mask(&self) -> Option<&Mask> {
-        self.mask.as_deref().filter(|m| m.on)
+    fn live_mask(&self) -> Option<&OutOfLine> {
+        self.side.as_deref().filter(|m| m.on)
     }
 
     /// **Mask only part of the value** while masked: the byte range `part`
@@ -1633,8 +1676,8 @@ impl<S: TextBuffer, K: InputKind> TextInput<S, K> {
     /// A partly masked field keeps its text-input role and publishes what it
     /// shows; a wholly masked one is a password field.
     pub fn set_mask_part(&mut self, part: Option<fn(&str) -> core::ops::Range<usize>>) {
-        if part.is_some() || self.mask.is_some() {
-            self.mask.get_or_insert_with(Default::default).part = part;
+        if part.is_some() || self.side.is_some() {
+            self.side.get_or_insert_with(Default::default).part = part;
         }
         self.invalidate();
     }
@@ -1657,7 +1700,7 @@ impl<S: TextBuffer, K: InputKind> TextInput<S, K> {
         let Some(m) = self.mask_region() else {
             return;
         };
-        let Some(mask) = self.mask.as_deref_mut() else {
+        let Some(mask) = self.side.as_deref_mut() else {
             return;
         };
         mask.n = shown_into(self.text.as_ref(), &m, &mut mask.shown);

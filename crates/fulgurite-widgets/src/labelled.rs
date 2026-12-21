@@ -44,27 +44,33 @@ pub const MAX_LABELLED_NODES: usize = 64;
 pub const PART_CONTROL: &str = "labelled-control";
 
 /// A control and the words that name it.
-pub struct Labelled<W: Widget> {
+///
+/// **The words are any `T: AsRef<str>`** (M104/T104.10, #17's sibling):
+/// `&'static str` by default, so a label written in the source costs what
+/// it did, and a `Labelled<W, String>` takes one built at run time. Written
+/// through the public field either way; the measure memo keys on the text's
+/// content, so a changed label is measured at the next layout.
+pub struct Labelled<W: Widget, T: AsRef<str> = &'static str> {
     pub control: W,
     /// What it says. Beside the control, after it.
-    pub label: &'static str,
+    pub label: T,
     measured: fulgurite::text::FoldedText,
     /// The spacing the last layout put between control and label: none
     /// when there is no label.
     gap: f32,
 }
 
-impl<W: Widget + Default> Default for Labelled<W> {
+impl<W: Widget + Default, T: AsRef<str> + Default> Default for Labelled<W, T> {
     fn default() -> Self {
-        Labelled::new(W::default(), "")
+        Labelled::new(W::default(), T::default())
     }
 }
 
-impl<W: Widget> Labelled<W> {
+impl<W: Widget, T: AsRef<str>> Labelled<W, T> {
     /// The control's index, relative to this node.
     const AT: usize = 1;
 
-    pub fn new(control: W, label: &'static str) -> Self {
+    pub fn new(control: W, label: T) -> Self {
         Labelled { control, label, measured: fulgurite::text::FoldedText::new(), gap: 0.0 }
     }
 }
@@ -117,7 +123,7 @@ impl<W: Widget> LabelledTable<W> {
     pub const SEED_SLICE: &'static [Seed] = fulgurite::widget::Fitted::<Self>::SEEDS;
 }
 
-impl<W: Widget> Widget for Labelled<W> {
+impl<W: Widget, T: AsRef<str>> Widget for Labelled<W, T> {
     const NODE_COUNT: usize = 1 + W::NODE_COUNT;
     const DEPTH: usize = 1 + W::DEPTH;
     const STACK: usize = ::fulgurite::desc::WRAPPER_STACK_BYTES + W::STACK;
@@ -145,7 +151,7 @@ impl<W: Widget> Widget for Labelled<W> {
     }
 }
 
-impl<W: Widget> Labelled<W> {
+impl<W: Widget, T: AsRef<str>> Labelled<W, T> {
     /// The label's rect, from the laid-out control.
     fn label_rect(&self, st: &[NodeState], i: usize) -> [f32; 4] {
         let me = &st[i];
@@ -157,7 +163,7 @@ impl<W: Widget> Labelled<W> {
     }
 }
 
-impl<W: Widget> Node for Labelled<W> {
+impl<W: Widget, T: AsRef<str>> Node for Labelled<W, T> {
     fulgurite::node_count!();
     fn kind_name(&self) -> &'static str {
         <Self as Widget>::KIND
@@ -187,7 +193,7 @@ impl<W: Widget> Node for Labelled<W> {
         let own = fulgurite::ops::within_own_size(limits, &me);
         let loose = Constraints { min_w: 0.0, min_h: 0.0, ..own };
         let c = self.control.layout(cx, loose, style, st, i + Self::AT);
-        let text = self.label;
+        let text = self.label.as_ref();
         let room = (own.max_w - c.w - me.spacing).max(0.0);
         // Keyed on the room it measures in, which moves with the control's
         // width under the same limits (M92/T92.60).
@@ -211,9 +217,9 @@ impl<W: Widget> Node for Labelled<W> {
             return;
         }
         fulgurite::ops::paint_child(&self.control, st, i + Self::AT, out);
-        if !self.label.is_empty() {
+        if !self.label.as_ref().is_empty() {
             let s = &st[i];
-            out.text_weighted(self.label_rect(st, i), self.label, s.font_size, s.font_weight, s.fg);
+            out.text_weighted(self.label_rect(st, i), self.label.as_ref(), s.font_size, s.font_weight, s.fg);
         }
     }
 
@@ -258,14 +264,15 @@ impl<W: Widget> Node for Labelled<W> {
         _extra: &mut fulgurite::observe::ObsVec<(fulgurite::observe::accesskit::NodeId, fulgurite::observe::accesskit::Node)>,
     ) {
         node.set_role(fulgurite::observe::accesskit::Role::Label);
-        node.set_value(self.label);
+        node.set_value(self.label.as_ref());
     }
     }
 }
 
-impl<W, S> fulgurite::event::Handlers<S> for Labelled<W>
+impl<W, S, T> fulgurite::event::Handlers<S> for Labelled<W, T>
 where
     W: Widget + fulgurite::event::Handlers<S>,
+    T: AsRef<str>,
 {
     fn handler(
         &self,

@@ -182,3 +182,77 @@ fn the_probe_of_an_empty_field_measures_its_placeholder() {
     }
     assert_eq!(cold_w, laid.w, "a cold probe of an empty field left its placeholder out");
 }
+
+// ---------------------------------------------------------------------
+// **M104/T104.10 (#17): a placeholder built at run time.** It took only a
+// `&'static str`, so "2 (the latest)" read from data meant leaking a
+// `String` on every change. `set_placeholder_str` copies it into the
+// field's out-of-line slot; it is compared by content, measured, painted,
+// and a `'static` one set after it replaces it.
+// ---------------------------------------------------------------------
+
+fn painted_placeholder(f: &TextInput<String>, h: &Host<FieldApp>) -> Vec<String> {
+    use fulgurite::display::{Cmd, DisplayList};
+    use fulgurite::widget::Node;
+    let i = fulgurite::style::index_of_wid(<FieldUi as Widget>::SUB_TABLE, "f").unwrap();
+    let mut list = DisplayList::new();
+    f.paint(&h.states, i, &mut list);
+    list.cmds
+        .iter()
+        .filter_map(|c| match c {
+            Cmd::Text { text, .. } => Some(list.str_of(*text).to_string()),
+            _ => None,
+        })
+        .collect()
+}
+
+#[test]
+fn a_placeholder_built_at_run_time_is_measured_painted_and_compared_by_content() {
+    const LATEST: &str = "2 (the latest)";
+    let mut h: Host<FieldApp> = Host::new(FieldApp::default(), 400, 300);
+    h.pump();
+    h.pump();
+    let empty = field_width(&h);
+
+    let built = format!("{} (the latest)", 1 + 1);
+    assert!(h.app.ui.f.set_placeholder_str(&built), "a new run-time placeholder reported no change");
+    drop(built);
+    h.invalidate_all();
+    h.pump();
+    let later = field_width(&h);
+
+    let mut app = FieldApp::default();
+    app.ui.f.set_placeholder(LATEST);
+    let mut fresh: Host<FieldApp> = Host::new(app, 400, 300);
+    fresh.pump();
+    let from_start = field_width(&fresh);
+    let painted = painted_placeholder(&h.app.ui.f, &h);
+    println!(
+        "empty {empty}, run-time placeholder {later}, the same text as a 'static {from_start}; \
+         placeholder() = {:?}, painted {painted:?}",
+        h.app.ui.f.placeholder()
+    );
+    assert!(from_start > empty, "setup: the placeholder does not widen the field");
+    assert_eq!(h.app.ui.f.placeholder(), LATEST, "placeholder() does not answer the run-time text");
+    assert_eq!(later, from_start, "a run-time placeholder was not measured");
+    assert_eq!(painted, vec![LATEST.to_string()], "a run-time placeholder was not painted");
+
+    // Compared by content, either way.
+    assert!(!h.app.ui.f.set_placeholder_str(LATEST), "the same text, owned, reported a change");
+    assert!(!h.app.ui.f.set_placeholder(LATEST), "the same text, 'static, reported a change");
+
+    // A longer one is measured again at the next layout.
+    assert!(h.app.ui.f.set_placeholder_str("2 (the latest, from the release feed)"));
+    h.invalidate_all();
+    h.pump();
+    let longer = field_width(&h);
+    println!("a longer run-time placeholder: {longer} (was {later})");
+    assert!(longer > later, "a changed run-time placeholder was not measured again");
+
+    // A 'static one set afterwards replaces it.
+    assert!(h.app.ui.f.set_placeholder(HINT));
+    h.invalidate_all();
+    h.pump();
+    assert_eq!(h.app.ui.f.placeholder(), HINT, "a 'static placeholder did not replace the run-time one");
+    assert_eq!(painted_placeholder(&h.app.ui.f, &h), vec![HINT.to_string()]);
+}

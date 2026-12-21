@@ -79,3 +79,63 @@ fn hovering_the_words_shades_the_control_even_when_on() {
     assert!(h.states[i].hovered, "hovering the words did not hover the control");
     assert_ne!(rest, hover, "an on toggle shows no hover");
 }
+
+// ---------------------------------------------------------------------
+// **M104/T104.10 (#17's sibling): words built at run time.** The label
+// was a `&'static str`, so a count read from data meant leaking a
+// `String`. `Labelled<W, String>` takes owned words; the memo keys on
+// their content, so a label rewritten through the field is measured and
+// painted at the next layout, as wide as the same words written in the
+// source.
+// ---------------------------------------------------------------------
+
+#[derive(StaticTree, Default)]
+#[widget(row, spacing = 30.0)]
+struct OwnedUi {
+    #[widget_id("agree")]
+    agree: Labelled<CheckBox<OwnedApp>, String>,
+}
+
+#[derive(DeriveApp, Default)]
+struct OwnedApp {
+    #[tree]
+    ui: OwnedUi,
+}
+
+#[test]
+fn owned_words_are_measured_painted_and_published_like_static_ones() {
+    use fulgurite::display::{Cmd, DisplayList};
+    use fulgurite::widget::Node;
+    let i = fulgurite::style::index_of_wid(<OwnedUi as Widget>::SUB_TABLE, "agree").unwrap();
+    let mut a = OwnedApp::default();
+    a.ui.agree.label = format!("{} items selected", 3);
+    let mut h: Host<OwnedApp> = Host::new(a, 500, 100);
+    h.pump();
+    let three = h.states[i].size.w;
+    h.app.ui.agree.label = format!("{} items selected", 1200);
+    h.invalidate_all();
+    h.pump();
+    let more = h.states[i].size.w;
+
+    // The same words as a `&'static str`, in the default `Labelled`.
+    let mut s = App::default();
+    s.ui.agree = Labelled::new(CheckBox::<App>::default(), "1200 items selected");
+    let mut hs: Host<App> = Host::new(s, 500, 100);
+    hs.pump();
+    let statik = hs.states[at("agree")].size.w;
+
+    let mut list = DisplayList::new();
+    h.app.ui.agree.paint(&h.states, i, &mut list);
+    let painted: Vec<String> = list
+        .cmds
+        .iter()
+        .filter_map(|c| match c {
+            Cmd::Text { text, .. } => Some(list.str_of(*text).to_string()),
+            _ => None,
+        })
+        .collect();
+    println!("\"3 items selected\" {three} px, \"1200 items selected\" {more} px, the same 'static {statik} px; painted {painted:?}");
+    assert!(more > three, "owned words rewritten through the field were not measured again");
+    assert_eq!(more, statik, "owned words measure differently from the same 'static ones");
+    assert_eq!(painted, vec!["1200 items selected".to_string()], "the owned words were not painted");
+}
