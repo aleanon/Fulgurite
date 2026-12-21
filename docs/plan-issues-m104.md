@@ -384,6 +384,38 @@ a change); the `'static` setter keeping the slot (the run-time text stayed
 painted); `Labelled`'s memo keyed on `""` (a rewritten label stayed 146 px
 against 167).
 
+### T104.11 (#16)
+
+`Host::viewport()` (the logical width and height, the scale, the scheme)
+fed the `@media` queries and nothing else: no event, context or hook
+carried it to the state, so a layout decision that depends on the space
+(a menu that starts a new column only when the next section would run
+past the bottom) had to guess a fixed budget.
+
+**Built:** `Program::on_resize(fn(&mut State, Viewport) -> KeyOutcome)`,
+shaped like `on_theme` and installed by `Program::host`
+(`Host::set_on_resize`). `Host::pump_frame` tells the hook the viewport
+at the start of the pump, before dispatch, when it differs from the one
+last told: so on the first pump, after a resize, a monitor change, a zoom
+(the window keeps its size, so a zoom changes the logical size), or a
+change of scheme. What the hook writes is in the state that pump's
+`App::update_marked` and after-update keys read, so a sheet, a page or a
+zoom keyed on it is on that pump's frame. `Handled` marks the tree; a
+size or a scale has already reset retention. **Told once per change**:
+a hook that zooms from the size is told the size the zoom gives in the
+same pump (`Host::pump_with`'s second pump) and not asked again, so it
+cannot loop within a pump. `adopt`, `restore` and `reload` forget what
+was told, so the installed state is told at the next pump.
+
+**Not built:** the issue's alternative, a column-direction wrap with an
+"avoid break inside" flag. The `wrap` axis flows along rows only, and a
+second direction is new layout work no task here needs.
+
+`tests/resize.rs`, four tests, each injection red: no call at the start
+of the pump (all four); the call without its comparison, told every pump
+(the two once-per-change tests, :99 and :134); `Host::reasked` keeping
+what was told (the adopt test, :148).
+
 ## 3. Closing
 
 One `just ci --no-reuse` at the last commit and `just ci-verify --close`

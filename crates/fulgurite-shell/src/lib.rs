@@ -658,6 +658,11 @@ pub struct Host<A: App, R: Retention = Incremental, I: Invalidation = fulgurite:
     page_from_palette: bool,
     /// [`program::Program::on_theme`]'s hook — M92/T92.94.
     on_theme: Option<program::ThemeHook<A>>,
+    /// [`program::Program::on_resize`]'s hook — M104/T104.11.
+    on_resize: Option<program::ResizeHook<A>>,
+    /// The viewport `on_resize` was last told, so it is told a change
+    /// once: `None` until it is first told.
+    told_view: Option<(f32, f32, f32, bool)>,
     /// [`program::Program::on_lifecycle`]'s hook — M92/T92.54.
     on_lifecycle: Option<program::LifecycleHook<A>>,
     /// How many of each [`program::Lifecycle`] this host was told:
@@ -856,6 +861,44 @@ impl<A: App, R: Retention, I: Invalidation> Host<A, R, I> {
     /// [`Event::Theme`] changes nothing.
     pub fn set_on_theme(&mut self, hook: program::ThemeHook<A>) {
         self.on_theme = Some(hook);
+    }
+
+    /// The hook the window's size runs — M104/T104.11 (#16), installed by
+    /// [`program::Program::on_resize`]. Told the viewport at the start of
+    /// the next pump, and after that at the start of each pump that finds
+    /// it changed.
+    pub fn set_on_resize(&mut self, hook: program::ResizeHook<A>) {
+        self.on_resize = Some(hook);
+        self.told_view = None;
+    }
+
+    /// **Tell `on_resize` a viewport it has not been told** — M104/T104.11.
+    /// At the start of a pump, so what the hook writes is in the state
+    /// `App::update_marked` and the after-update keys read in that pump.
+    /// Whether the hook handled it. A changed size or scale has already
+    /// reset retention (the next frame is a full layout); a `Handled`
+    /// answer marks the tree as well, which a change of scheme alone does
+    /// not reset.
+    fn tell_view(&mut self) -> bool {
+        let Some(hook) = self.on_resize else { return false };
+        let v = self.composed.view;
+        let now = (v.width, v.height, v.scale, v.dark);
+        if self.told_view == Some(now) {
+            return false;
+        }
+        self.told_view = Some(now);
+        match hook(self.app.state_mut(), v) {
+            program::KeyOutcome::Ignored => false,
+            program::KeyOutcome::Handled => {
+                self.driver.invalidation.mark_all();
+                true
+            }
+            program::KeyOutcome::Quit => {
+                self.quit = true;
+                self.driver.invalidation.mark_all();
+                true
+            }
+        }
     }
 
     /// The hook the lifecycle runs — M92/T92.54, installed by
@@ -1217,6 +1260,9 @@ impl<A: App, R: Retention, I: Invalidation> Host<A, R, I> {
         // The zoom the installed application's state names (M104/T104.9),
         // before the media blocks, which query the scale.
         self.rezoom();
+        // The installed state has not been told the window's size
+        // (M104/T104.11): `on_resize` tells it at the next pump.
+        self.told_view = None;
         // The media blocks before the sheet composed with them (M64/T64.7).
         if let Some(media) = self.media_source.clone() {
             self.composed.set_blocks(media.media(&self.app));
@@ -1361,6 +1407,8 @@ impl<A: App, R: Retention, I: Invalidation> Host<A, R, I> {
             palettes: fulgurite::style::Palette::NAMED,
             page_from_palette: false,
             on_theme: None,
+            on_resize: None,
+            told_view: None,
             on_lifecycle: None,
             lifecycle_seen: [0; 3],
             on_key: None,
@@ -2607,6 +2655,7 @@ impl<A: App, R: Retention, I: Invalidation> Host<A, R, I> {
     pub fn pump_frame(&mut self, metrics: &mut dyn TextMeasure) -> bool {
         let t_pump = std::time::Instant::now();
         self.stages = frame_cost::StageTimes::default();
+        let told = self.tell_view();
         let f = self.driver.pump(parts!(self), &mut hooks!(self, t_pump), metrics, &mut self.list);
         // A page keyed on state (M92/T92.94): the frame above was painted
         // from the state as `update` left it, and its damage is the
@@ -2617,7 +2666,7 @@ impl<A: App, R: Retention, I: Invalidation> Host<A, R, I> {
         self.stages.pump = t_pump.elapsed().as_nanos() as u64;
         (self.last_layout_ns, self.last_place_ns, self.last_paint_ns) =
             (self.stages.layout, self.stages.place, self.stages.paint);
-        f.handled
+        f.handled || told
     }
 
     /// How many nodes this host watches for visibility — M85/T85.3: the

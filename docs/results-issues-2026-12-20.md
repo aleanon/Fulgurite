@@ -22,7 +22,7 @@ scale: S2 is ordinary use broken, S3 a gap with a workaround, S4 cosmetic.
 | 14 | an `At`-anchored popup is not hit-tested when its slot falls off-screen (filed after the close) | defect, but not in the reported shape: `List::paint` culls a row starting at or below the surface's bottom, so a popup inside it is never deferred | S2 | T104.12 |
 | 15 | `width: fill` inside `width: shrink` collapses to zero or grows to the viewport | defect, not popup-specific: a shrink container ignores its cross-fill children, and their descendants are measured against the looser bound | S2 | T104.13 |
 | 16 | an application cannot read its window's size | missing feature, confirmed: `Host::viewport` reaches `@media` and nothing else | S3 | T104.11 |
-| 17 | `TextInput`'s placeholder must be `&'static str` | missing feature, confirmed; `Labelled::label` had the same restriction | S3 | T104.10 |
+| 17 | `TextInput`'s placeholder must be `&'static str` | missing feature, confirmed; `Labelled::label` had the same restriction | S3 | `c17ebe85` (T104.10) |
 
 ## The defects
 

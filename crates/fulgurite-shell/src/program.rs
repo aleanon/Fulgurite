@@ -83,6 +83,11 @@ pub type MenuHook<A> = fn(&mut <A as App>::State, u32) -> KeyOutcome;
 /// answers a [`KeyOutcome`] read as the key hook's is.
 pub type ThemeHook<A> = fn(&mut <A as App>::State, bool) -> KeyOutcome;
 
+/// An application's hook for its window's size — [`Program::on_resize`],
+/// M104/T104.11 (#16): the viewport the layout and the `@media` queries
+/// see (logical width and height, the scale, the scheme).
+pub type ResizeHook<A> = fn(&mut <A as App>::State, fulgurite::style::Viewport) -> KeyOutcome;
+
 /// **Where the application is in its platform's lifecycle** — M92/T92.54
 /// (R-g-mob-9): what the window tells the session
 /// (`Session::lifecycle`) and the session tells the application's hook
@@ -731,6 +736,8 @@ pub struct Program<A: App, I: Invalidation = DefaultInval, R: Retention = Defaul
     page_key: Option<PageKeyMaker<A>>,
     /// [`Program::on_theme`]'s hook — M92/T92.94.
     on_theme: Option<ThemeHook<A>>,
+    /// [`Program::on_resize`]'s hook — M104/T104.11.
+    on_resize: Option<ResizeHook<A>>,
     /// [`Program::on_lifecycle`]'s hook — M92/T92.54.
     on_lifecycle: Option<LifecycleHook<A>>,
     /// [`Program::spawner`]'s maker — M92/T92.32. `None`: the session
@@ -884,6 +891,7 @@ where
         zoom: None,
         page_key: None,
         on_theme: None,
+        on_resize: None,
         on_lifecycle: None,
         spawner: None,
         on_key: None,
@@ -1009,6 +1017,7 @@ impl<A: App, I: Invalidation, R: Retention> Program<A, I, R> {
             zoom: self.zoom,
             page_key: self.page_key,
             on_theme: self.on_theme,
+            on_resize: self.on_resize,
             on_lifecycle: self.on_lifecycle,
             spawner: self.spawner,
             on_key: self.on_key,
@@ -1467,6 +1476,43 @@ impl<A: App, I: Invalidation, R: Retention> Program<A, I, R> {
     /// is; a headless host is told a theme by posting the event.
     pub fn on_theme(mut self, hook: ThemeHook<A>) -> Self {
         self.on_theme = Some(hook);
+        self
+    }
+
+    /// **The application's hook for its window's size** — M104/T104.11
+    /// (#16). Told the viewport the frame is laid out in — the logical
+    /// width and height, the scale (the monitor's times
+    /// [`Program::scale_factor`]'s zoom) and the scheme — before the first
+    /// frame, and again at the start of the first pump after any of the
+    /// three changes: a resize, a monitor change, or a zoom (which changes
+    /// the logical size, since the window keeps its own). In that pump's
+    /// state, so a page, a palette, a sheet or a zoom keyed on what it
+    /// writes follows in the same frame.
+    ///
+    /// For decisions the layout cannot make itself, such as starting a
+    /// new column of a menu only when the next section would run past the
+    /// window's bottom:
+    ///
+    /// ```
+    /// # use fulgurite_shell::program::KeyOutcome;
+    /// # use fulgurite::style::Viewport;
+    /// # #[derive(Default)] struct State { rows: u32 }
+    /// fn fit(s: &mut State, v: Viewport) -> KeyOutcome {
+    ///     s.rows = (v.height / 28.0) as u32;
+    ///     KeyOutcome::Handled
+    /// }
+    /// // application(boot).on_resize(fit)
+    /// # let mut s = State::default();
+    /// # let v = Viewport { width: 300.0, height: 280.0, scale: 1.0, dark: false };
+    /// # assert!(matches!(fit(&mut s, v), KeyOutcome::Handled) && s.rows == 10);
+    /// ```
+    ///
+    /// Told once per change, not once per frame. A hook that sets a zoom
+    /// from the size is told the size the new zoom gives in the same pump
+    /// and is not asked again until something else changes. `Handled`
+    /// marks the tree as a handled event does; `Quit` closes the window.
+    pub fn on_resize(mut self, hook: ResizeHook<A>) -> Self {
+        self.on_resize = Some(hook);
         self
     }
 
@@ -2118,6 +2164,9 @@ impl<A: App, I: Invalidation, R: Retention> Program<A, I, R> {
         }
         if let Some(hook) = self.on_menu {
             host.set_on_menu(hook);
+        }
+        if let Some(hook) = self.on_resize {
+            host.set_on_resize(hook);
         }
         if let Some(hook) = self.on_theme {
             host.set_on_theme(hook);
