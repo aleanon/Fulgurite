@@ -163,10 +163,12 @@ fn scrolling_moves_the_content_and_the_hit_target_together() {
 }
 
 #[test]
-fn a_scroller_is_rigid_so_its_content_cannot_resize_the_page() {
-    // The whole point: a scroller's size comes from its parent. If it
-    // were content-sized it would grow instead of scrolling.
-    const _: () = assert!(<ScrollView<Tall> as Widget>::IS_RIGID);
+fn a_scroller_does_not_claim_rigidity_its_style_can_break() {
+    // By default a scroller's size comes from its parent (`Fill` on both
+    // axes). A sheet may make an axis `Shrink`, and then it sizes to its
+    // content up to its offer (M104/T104.1, GitHub #9), so the type cannot
+    // promise a size independent of its content.
+    const _: () = assert!(!<ScrollView<Tall> as Widget>::IS_RIGID);
     assert_eq!(<ScrollView<Tall> as Widget>::NODE_COUNT, 1 + Tall::NODE_COUNT);
     assert!(fulgurite::widget::table_is_well_formed(<ScrollView<Tall> as Widget>::SUB_TABLE));
 }

@@ -54,7 +54,7 @@ pub enum Edge {
 }
 
 /// Upper bound on `1 + W::NODE_COUNT` for one veil.
-pub const MAX_VEIL_NODES: usize = 256;
+pub const MAX_VEIL_NODES: usize = 1024;
 
 /// A panel over a dimmed window.
 pub struct Veil<W: Widget, const KIND: u8 = MODAL> {
@@ -403,6 +403,14 @@ impl<W: Widget, const KIND: u8> Node for Veil<W, KIND> {
     /// up (`crates/fulgurite-agent/tests/veil_clips.rs`).
     fn clips_children(&self) -> bool {
         true
+    }
+
+    /// **A closed veil takes no place in its parent's flow** — M104/T104.0
+    /// (GitHub #6): `layout` hides it, but a derived column counted it
+    /// first, so a full-height frame above a closed modal got half the
+    /// window.
+    fn in_flow(&self) -> bool {
+        self.open
     }
 
     fn hit(&self, st: &[NodeState], i: usize, x: f32, y: f32) -> Option<fulgurite::Hit> {

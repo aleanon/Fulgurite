@@ -4,7 +4,8 @@
 //! `Popup<W>` is the widget half of the overlay phase. It is
 //! **out of flow**: it measures its content but reports **zero size**
 //! for itself, so opening one does not move its siblings — which is the
-//! whole point of a dropdown, a tooltip or a menu.
+//! whole point of a dropdown, a tooltip or a menu. Nor does it take a gap
+//! in a spaced row or column (`Node::in_flow`, M104/T104.0).
 //!
 //! # What it costs when closed
 //!
@@ -192,7 +193,7 @@ impl<W: Widget> PopupTable<W> {
 }
 
 /// Upper bound on `1 + W::NODE_COUNT` for one [`Popup`].
-pub const MAX_POPUP_NODES: usize = 256;
+pub const MAX_POPUP_NODES: usize = 1024;
 
 impl<W: Widget> Node for Popup<W> {
     fulgurite::node_count!();
@@ -324,6 +325,12 @@ impl<W: Widget> Node for Popup<W> {
     /// (M55; `W1003` exempts it).
     fn floats_children(&self) -> bool {
         true
+    }
+
+    /// **Never in its parent's flow**, open or closed — M104/T104.0: its box
+    /// is zero either way, so a spaced row kept a gap for it.
+    fn in_flow(&self) -> bool {
+        false
     }
 
     /// Closed is on purpose, not a squeeze — see `Node::content_absent`.

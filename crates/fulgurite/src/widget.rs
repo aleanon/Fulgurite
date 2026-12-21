@@ -691,6 +691,43 @@ pub trait Node {
         false
     }
 
+    /// Whether this node **takes a place in its parent's flow** this
+    /// frame — a gap, a `Fill` or `Flexible` portion, a line or grid slot
+    /// — M104/T104.0 (GitHub #6, #7, #10).
+    ///
+    /// A derived row, column or flow counts its children's gaps and
+    /// portions *before* it lays them out, and [`crate::ops::takes_space`]
+    /// reads only the cascaded `visible` flag. A node that hides itself
+    /// inside its own `layout` was counted and then laid out at zero, so
+    /// its share and its gap stayed empty on screen: an `Option` that is
+    /// `None`, a closed `Veil` (`Modal`, `Sheet`, `Drawer`), a hidden
+    /// `Toast`, and a `Popup`, which is out of flow whether open or not.
+    /// Those answer `false` here, and the parent asks before it counts
+    /// (`ops::in_flow`, which the derive's every counting site reads).
+    ///
+    /// **Provided, `true`, and right for any node with a box of its own**,
+    /// which is every node but one that is laid out as exactly what it
+    /// holds. Those must **forward** — `Option` (it shares its index with
+    /// what it holds), `Either` (it is its shown branch's box), `Tooltip`
+    /// and `ContextMenu` (each is its content's box). A derived enum is
+    /// not one: it resolves a box of its own from its width and height
+    /// (`Fill` across by default), so an enum over an absent variant still
+    /// takes its place, as an empty derived column does. That is the rule that a
+    /// provided method is wrong for a wrapper (AGENT.md, `Deferring`), and
+    /// it is held by behaviour rather than spelling:
+    /// `fulgurite-shell/tests/wrapper_contract.rs`'s
+    /// `every_wrapper_answers_in_flow_as_its_box_does` puts a `None` in
+    /// every slotted wrapper and asks that a wrapper left with no area
+    /// answer `false` and one left with an area answer `true`. Required
+    /// would have been one more line in each of the 97 `impl Node`s, all
+    /// but seven of them answering `true`.
+    ///
+    /// Not behind `observe`: it decides layout.
+    #[inline]
+    fn in_flow(&self) -> bool {
+        true
+    }
+
     /// The agent's audit asking for this node's natural size, under a
     /// million-pixel box. The provided body is `layout`.
     ///
@@ -1226,7 +1263,7 @@ pub const fn splice_child(
 ///
 /// Published as they stand, those slices keep the whole padded array in
 /// the binary wherever a pass reads them: for a wrapper that is a tree's
-/// root, or a repeater's row, 256 entries of each table for a content of
+/// root, or a repeater's row, 1,024 entries of each table for a content of
 /// a dozen nodes (`docs/results-embedded.md`, "Wrapper tables"). So a
 /// wrapper implements this trait with the padded slices and publishes
 /// [`Fitted`]'s, which are the same entries in an array close to their
@@ -1366,8 +1403,10 @@ macro_rules! wrapper_tables {
 /// [`MAX_FITTED_NODES`], the build fails and names this type.
 pub struct Fitted<P>(core::marker::PhantomData<P>);
 
-/// The longest table [`Fitted`] can hold: its ladder's last rung.
-pub const MAX_FITTED_NODES: usize = 256;
+/// The longest table [`Fitted`] can hold: its ladder's last rung. 1,024
+/// since M104/T104.5 (GitHub #4), when the ladder grew past 256; what it
+/// cost a build is in `docs/plan-issues-m104.md`, T104.5.
+pub const MAX_FITTED_NODES: usize = 1024;
 
 const fn fit_nodes<const N: usize>(src: &[NodeDesc]) -> [NodeDesc; N] {
     let mut t = [NodeDesc::EMPTY; N];
@@ -1437,7 +1476,9 @@ fitted_ladder!(
     10 N10 S10, 12 N12 S12, 14 N14 S14, 16 N16 S16, 20 N20 S20, 24 N24 S24,
     28 N28 S28, 32 N32 S32, 40 N40 S40, 48 N48 S48, 56 N56 S56, 64 N64 S64,
     80 N80 S80, 96 N96 S96, 112 N112 S112, 128 N128 S128, 160 N160 S160,
-    192 N192 S192, 224 N224 S224, 256 N256 S256,
+    192 N192 S192, 224 N224 S224, 256 N256 S256, 320 N320 S320,
+    384 N384 S384, 448 N448 S448, 512 N512 S512, 640 N640 S640,
+    768 N768 S768, 896 N896 S896, 1024 N1024 S1024,
 );
 
 /// Structural well-formedness of a table, as a `const fn` so the derive

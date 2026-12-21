@@ -278,6 +278,22 @@ pub fn takes_space(seeds: &[crate::style::Seed], cs: &Style) -> bool {
         || !matches!(seeds.first(), Some(s) if s.reads.contains(crate::style::Fields::VISIBLE))
 }
 
+/// Whether child `n`, styled `cs`, takes a place in its derived
+/// container's flow: [`takes_space`] for what its style says, and
+/// [`crate::widget::Node::in_flow`] for what it says of itself this frame
+/// — an `Option` that is `None`, a closed `Veil`, a hidden `Toast`, a
+/// `Popup` (M104/T104.0, GitHub #6, #7, #10). Every site the derive counts
+/// a gap, a portion or a line slot at asks this, so a child that hides
+/// itself inside its own `layout` is not counted before it does.
+///
+/// `n` is the field itself, statically typed, so for a kind that keeps
+/// the provided `in_flow` this folds to [`takes_space`] alone.
+#[inline(always)]
+#[doc(hidden)]
+pub fn occupies<N: crate::widget::Node + ?Sized>(seeds: &[crate::style::Seed], cs: &Style, n: &N) -> bool {
+    takes_space(seeds, cs) && n.in_flow()
+}
+
 /// A container's own axis: which of width/height is the main one.
 #[derive(Clone, Copy, PartialEq)]
 pub enum Axis {

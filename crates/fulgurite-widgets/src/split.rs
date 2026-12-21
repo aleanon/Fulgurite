@@ -25,7 +25,7 @@ use fulgurite::widget::{Node, Widget};
 use fulgurite::{Edges, LayoutCx};
 
 /// Upper bound on a `SplitPane`'s or `Collapsible`'s node count.
-pub const MAX_SPLIT_NODES: usize = 256;
+pub const MAX_SPLIT_NODES: usize = 1024;
 
 // ---- SplitPane -------------------------------------------------------
 

@@ -61,10 +61,12 @@ is a generic *enum*.
 
 A generic struct pays for its entries, not for the genericity, but its
 tables are built differently: an array's length may not depend on a type
-parameter, so they are built in arrays of 256 entries at compile time
-and published through the same fitted tables a wrapper uses
+parameter, so they are built in arrays of 1,024 entries at compile
+time and published through the same fitted tables a wrapper uses
 (`docs/results-embedded.md`, "Wrapper tables", owns the cost). An
-instantiation of more than 256 nodes fails to build and says so. A
+instantiation of more than 1,024 nodes fails to build and says so, as
+does a `ScrollView`, `Glass`, `Card`, `Pin`, `Popup`, `ContextMenu`, a
+veil, a split pane, a collapsible or a pull-to-refresh over more. A
 concrete struct has no such bound.
 
 ## Navigation is an enum
@@ -260,7 +262,9 @@ case is a horizontal strip in a vertical page: the page hands its
 content no height to fill, a `Fill` there takes what the page's viewport
 has left, and once the page overflows that is nothing. The strip is laid
 out 0 px tall, and the agent's lint reports every leaf in it as `W1001`.
-Give the strip a `height: Fixed(..)` rule.
+Give the strip a `height: Fixed(..)` rule, or `height: Shrink`: a
+scroller with a `Shrink` (or `Flexible`) axis sizes to its content on
+that axis, up to what it was offered, and scrolls past that.
 
 `scroll` is public and a handler may write anything to it; `layout`
 clamps. `axis` chooses direction — the cross axis is not scrolled, it is

@@ -594,7 +594,7 @@ pub const PART_POPUP: &str = "context-menu-popup";
 pub const PART_LIST: &str = "context-menu-list";
 
 /// Upper bound on `1 + W::NODE_COUNT + 2` for one [`ContextMenu`].
-pub const MAX_CONTEXT_NODES: usize = 256;
+pub const MAX_CONTEXT_NODES: usize = 1024;
 
 /// **A subtree with a context menu** — see the module docs.
 ///
@@ -750,6 +750,14 @@ impl<W: Widget> Node for ContextMenu<W> {
 
     fn defaults(&self) -> Style {
         <Self as Widget>::type_defaults()
+    }
+
+    /// **Forwarded** (M104/T104.0): it is as big as its content, with no
+    /// box of its own, so it is in its parent's flow when its content is.
+    /// `wrapper_contract.rs`'s presence case found it answering the
+    /// provided `true` over an absent content.
+    fn in_flow(&self) -> bool {
+        self.content.in_flow()
     }
 
     fn layout(

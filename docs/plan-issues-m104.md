@@ -60,6 +60,26 @@ short → full height; two `None` children in a spaced row: 32 px of gaps
 → 0), and a shadow-oracle case that toggles a `None` under
 `Boundaries` and checks the parent re-lays.
 
+**Built (2026-12-21).** `Node::in_flow`, **provided** (`true`), asked by
+every counting site of the derive through `ops::occupies`; answered by
+`Option` and `Either` (forwarded), `Veil` (`open`), `Toast` (not hidden),
+`Popup` (never: its box is zero open or closed), and forwarded by
+`Tooltip` and `ContextMenu`. Required would have been a line in each of 97
+`impl Node`s, 90 of them `true`; the forwarding is held instead by
+`wrapper_contract.rs`'s presence case, which puts `None` in every slot of
+every `forwards:` wrapper under a padded fixed-box sheet and asks that a
+wrapper left with no area answer `false` and one with an area `true`. It
+found `Tooltip` and `ContextMenu` answering `true` over a 0 × 0 box. A
+derived enum is not a forwarder: it resolves a box of its own (`Fill`
+across). `tests/absent_child.rs`: 200 → 400 px, 400 px short → 800 (this
+setup's modal; the results doc's 375 was another window's), 32 → 0 px of
+gaps. The shadow case (`shadow.rs`) toggles a bound `None` four times:
+the fill below reads 200, 97, 200, 97, 200 px, compared and quiet.
+Out-of-flow children are also no longer cross-stretched in `place` (a
+`None` reported a 400 × 0 box). Taking a `Popup`'s gap away shortened the
+event matrix's page by one gap, which put a `reach` press on the page
+scroller's track: `scrollview` is exempted there, with its reason.
+
 ### T104.1 (#9)
 
 Measure the content before resolving the scroller's own box when its
@@ -67,6 +87,18 @@ main axis is shrink or fill, and clamp to the offer. The `IS_RIGID`
 claim changes with it, and its doc. Gate: a shrink `ScrollView` over
 90 px of content lays out at 90 px (0 at the base), and one over more
 content than the offer lays out at the offer and scrolls.
+
+**Built (2026-12-21).** "Shrink or fill" is read as the results doc
+wrote it, shrink or **flexible**: a `Fill` axis under a bounded offer is
+the offer whatever the content, and making it content-sized would shrink
+every default scroller over short content. A content-sized axis is given
+the offer as its `Fill` span, and the box is resolved again from the
+content, clamped to the offer. `tests/scroll_shrink.rs`: 0 → 90 px over
+90 px; over 450 px in a 200 px window, 0 → 200 px, and a wheel moves the
+offset 0 → 60 of 250. `IS_RIGID` is `false` now (a sheet decides it, a
+type cannot). It also gives R-g-close-32's strip the height it lacked:
+`height: Shrink` on a strip in an overflowing page reads 40 px, its
+content (`fulgurite-agent/tests/lint.rs`, case 4).
 
 ### T104.2 (#5)
 
@@ -107,6 +139,27 @@ base; firmware +0 B. If it fires, the cap stays and the limit is
 documented in the rustdoc and the book with the figure. The seven other
 wrappers with the same cap are listed and raised with it or named with
 the reason they stay.
+
+**Built (2026-12-21); K104.5 holds.** All nine bounds are 1,024:
+`MAX_SCROLL_NODES`, `MAX_FITTED_NODES` (the ladder gains 320, 384, 448,
+512, 640, 768, 896 and 1,024, each step a quarter or less), and the seven
+siblings, `MAX_GLASS_NODES`, `MAX_VEIL_NODES`, `MAX_POPUP_NODES`,
+`MAX_CONTEXT_NODES`, `MAX_SPLIT_NODES`, `MAX_PULL_NODES` and
+`MAX_SURFACE_NODES` (`Card`, `Pin`, `Pop`, `Tooltip`). None stays: each
+is a compile-time array whose published table is fitted, so the bound
+costs no bytes. Not raised, not named by the issue: `Either` and
+`Labelled` (64), `AppBar` (64) and the choosers' and pickers' part tables
+(8), which hold a fixed shape, not a page.
+`crates/fulgurite-shell/tests/big_wrappers.rs` puts a 335-node page in
+each and in a generic derived container; at the base it does not build
+("ScrollView content exceeds MAX_SCROLL_NODES"). The scroller lays its
+last row out at index 336 and scrolls it into the viewport. K104.5,
+measured: K2 holds (`just bench-lock ./scripts/lss_build_cost.sh 8`:
+tally +0 ms, showcase +38 ms of 100); the showcase's warm build (`touch`,
+`cargo build --tests`, user instructions counted by `perf stat`, base and
+raised alternated twice, ten runs a side) reads 672.1 against 673.4 at
+the base, −0.2% (the wall clock was unusable, the machine at load 20);
+every firmware +0 B `.text` and `.rodata`.
 
 ### T104.6 (#8)
 

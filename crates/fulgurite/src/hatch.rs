@@ -121,6 +121,14 @@ impl<W: Widget + Default> Node for Option<W> {
         self.as_ref().and_then(|w| w.hit(st, i, x, y))
     }
 
+    /// **Forwarded**: an `Option` shares its index with what it holds, so
+    /// it is in its parent's flow exactly when it holds something that is
+    /// (M104/T104.0). `None` takes no gap and no portion (GitHub #7, #10),
+    /// and `Some(closed modal)` none either.
+    fn in_flow(&self) -> bool {
+        self.as_ref().is_some_and(|w| w.in_flow())
+    }
+
     fn node(&self, i: usize) -> &dyn Node {
         match self {
             Some(w) => w.node(i),
@@ -407,6 +415,16 @@ impl<A: Widget, B: Widget> Node for Either<A, B> {
             inner: None,
             local: Point { x: x - st[i].pos.x, y: y - st[i].pos.y },
         }))
+    }
+
+    /// **Forwarded to the shown branch** (M104/T104.0): an `Either` is laid
+    /// out as exactly its shown branch, with no box of its own, so it is in
+    /// its parent's flow when that branch is.
+    fn in_flow(&self) -> bool {
+        match self.showing {
+            Side::A => self.a.in_flow(),
+            Side::B => self.b.in_flow(),
+        }
     }
 
     /// Delegate by index range. Branch nodes are ordinary table nodes

@@ -1124,7 +1124,12 @@ fn expand(input: DeriveInput) -> syn::Result<Ts2> {
                     // R-macros-3. A hidden child takes no space, so it
                     // takes no gap either; counting every field doubled
                     // the gap where the middle of three was hidden.
-                    let shown = 0usize #( + ::fulgurite::ops::takes_space(<#field_ty as ::fulgurite::widget::Widget>::SEEDS, &style[#child_at]) as usize )*;
+                    // Nor does one that hides *itself* in its own
+                    // `layout` -- a `None`, a closed `Veil`, a `Popup`:
+                    // `ops::occupies` asks the field as well as its style,
+                    // since by the time it is laid out it has been counted
+                    // (M104/T104.0, GitHub #6, #7, #10).
+                    let shown = 0usize #( + ::fulgurite::ops::occupies(<#field_ty as ::fulgurite::widget::Widget>::SEEDS, &style[#child_at], &self.#field_ident) as usize )*;
                     let gaps = spaced(shown, me.spacing);
                     // What `Fill` divides up. Normally the inner
                     // maximum; inside a scroll region that maximum is
@@ -1152,7 +1157,7 @@ fn expand(input: DeriveInput) -> syn::Result<Ts2> {
                             // portion (R-macros-3): it is laid out here,
                             // where its own `layout` zeroes its subtree,
                             // and scan 2 passes it by.
-                            let shown = ::fulgurite::ops::takes_space(<#field_ty as ::fulgurite::widget::Widget>::SEEDS, &style[at]);
+                            let shown = ::fulgurite::ops::occupies(<#field_ty as ::fulgurite::widget::Widget>::SEEDS, &style[at], &self.#field_ident);
                             if shown && l.is_fill() {
                                 portions += l.portion() as u32;
                             } else if shown && l.is_flexible() {
@@ -1170,7 +1175,8 @@ fn expand(input: DeriveInput) -> syn::Result<Ts2> {
                                 // over the container's (`ops::align_for`).
                                 let s = if ::fulgurite::ops::HONOURS_MARGIN && !style[at].margin.is_none() {
                                     let lim = loose_child(axis, inner, avail, ::fulgurite::ops::align_for(me.align, &style[at]));
-                                    ::fulgurite::ops::lay_in_margin(d, cx, lim.min_w, lim.max_w, lim.min_h, lim.max_h, style, st, at, ::fulgurite::ops::takes_space(<#field_ty as ::fulgurite::widget::Widget>::SEEDS, &style[at]))
+                                    let shown_m = ::fulgurite::ops::occupies(<#field_ty as ::fulgurite::widget::Widget>::SEEDS, &style[at], &*d);
+                                    ::fulgurite::ops::lay_in_margin(d, cx, lim.min_w, lim.max_w, lim.min_h, lim.max_h, style, st, at, shown_m)
                                 } else {
                                     d.layout(cx, loose_child(axis, inner, avail, ::fulgurite::ops::align_for(me.align, &style[at])), style, st, at)
                                 };
@@ -1236,7 +1242,7 @@ fn expand(input: DeriveInput) -> syn::Result<Ts2> {
                         let mut at = i + 1;
                     #(
                         {
-                            if ::fulgurite::ops::takes_space(<#field_ty as ::fulgurite::widget::Widget>::SEEDS, &style[at]) && round.takes(&style[at]) {
+                            if ::fulgurite::ops::occupies(<#field_ty as ::fulgurite::widget::Widget>::SEEDS, &style[at], &self.#field_ident) && round.takes(&style[at]) {
                                 #mut_calls
                                 #opaque_stmt
                                 // The plain arm is the call this site always made, with its
@@ -1244,7 +1250,8 @@ fn expand(input: DeriveInput) -> syn::Result<Ts2> {
                                 // slots and grew its cold frame 336 B (T63.2).
                                 let s = if ::fulgurite::ops::HONOURS_MARGIN && !style[at].margin.is_none() {
                                     let lim = round.limits(&style[at]);
-                                    ::fulgurite::ops::lay_in_margin(d, cx, lim.min_w, lim.max_w, lim.min_h, lim.max_h, style, st, at, ::fulgurite::ops::takes_space(<#field_ty as ::fulgurite::widget::Widget>::SEEDS, &style[at]))
+                                    let shown_m = ::fulgurite::ops::occupies(<#field_ty as ::fulgurite::widget::Widget>::SEEDS, &style[at], &*d);
+                                    ::fulgurite::ops::lay_in_margin(d, cx, lim.min_w, lim.max_w, lim.min_h, lim.max_h, style, st, at, shown_m)
                                 } else {
                                     d.layout(cx, round.limits(&style[at]), style, st, at)
                                 };
@@ -1304,7 +1311,8 @@ fn expand(input: DeriveInput) -> syn::Result<Ts2> {
                     };
                     let s = if ::fulgurite::ops::HONOURS_MARGIN && !style[at].margin.is_none() {
                         let lim = kid;
-                        ::fulgurite::ops::lay_in_margin(d, cx, lim.min_w, lim.max_w, lim.min_h, lim.max_h, style, st, at, ::fulgurite::ops::takes_space(<#field_ty as ::fulgurite::widget::Widget>::SEEDS, &style[at]))
+                        let shown_m = ::fulgurite::ops::occupies(<#field_ty as ::fulgurite::widget::Widget>::SEEDS, &style[at], &*d);
+                                    ::fulgurite::ops::lay_in_margin(d, cx, lim.min_w, lim.max_w, lim.min_h, lim.max_h, style, st, at, shown_m)
                     } else {
                         d.layout(cx, kid, style, st, at)
                     };
@@ -1357,7 +1365,8 @@ fn expand(input: DeriveInput) -> syn::Result<Ts2> {
                     // slots and grew its cold frame 336 B (T63.2).
                     let s = if ::fulgurite::ops::HONOURS_MARGIN && !style[at].margin.is_none() {
                         let lim = loose;
-                        ::fulgurite::ops::lay_in_margin(d, cx, lim.min_w, lim.max_w, lim.min_h, lim.max_h, style, st, at, ::fulgurite::ops::takes_space(<#field_ty as ::fulgurite::widget::Widget>::SEEDS, &style[at]))
+                        let shown_m = ::fulgurite::ops::occupies(<#field_ty as ::fulgurite::widget::Widget>::SEEDS, &style[at], &*d);
+                                    ::fulgurite::ops::lay_in_margin(d, cx, lim.min_w, lim.max_w, lim.min_h, lim.max_h, style, st, at, shown_m)
                     } else {
                         d.layout(cx, loose, style, st, at)
                     };
@@ -1365,7 +1374,7 @@ fn expand(input: DeriveInput) -> syn::Result<Ts2> {
                     // it) and then left out of the flow: no gap, no line
                     // slot, no grid column (M91, R-macros-3). `place`
                     // skips it the same way, or the two would disagree.
-                    if ::fulgurite::ops::takes_space(<#field_ty as ::fulgurite::widget::Widget>::SEEDS, &style[at]) {
+                    if ::fulgurite::ops::occupies(<#field_ty as ::fulgurite::widget::Widget>::SEEDS, &style[at], &self.#field_ident) {
                         if #flow_grid {
                             let c = #flow_col;
                             if s.w > col_w[c] { col_w[c] = s.w; }
@@ -1439,7 +1448,7 @@ fn expand(input: DeriveInput) -> syn::Result<Ts2> {
                         let mut at = i + 1;
                         #(
                             {
-                                if ::fulgurite::ops::takes_space(<#field_ty as ::fulgurite::widget::Widget>::SEEDS, &style[at]) {
+                                if ::fulgurite::ops::occupies(<#field_ty as ::fulgurite::widget::Widget>::SEEDS, &style[at], &self.#field_ident) {
                                     used += axis.main(::fulgurite::ops::outer_by(::fulgurite::ops::margin_of(&style[at]), st[at].size));
                                     shown += 1;
                                 }
@@ -1467,7 +1476,8 @@ fn expand(input: DeriveInput) -> syn::Result<Ts2> {
                             // its container settled on. Its descendants
                             // were measured against the looser bound —
                             // the documented non-iterative limit.
-                            // A hidden child is not stretched: `layout`
+                            // A hidden child is not stretched, nor one out
+                            // of flow (`Node::in_flow`, M104/T104.0): `layout`
                             // zeroed its subtree, and cross-stretching it
                             // back to the container's extent would leave
                             // a hidden node reporting real geometry to
@@ -1476,7 +1486,7 @@ fn expand(input: DeriveInput) -> syn::Result<Ts2> {
                             // `stretch_cross` honours the child's own size
                             // limits (M63/T63.1), so `place` cannot undo a
                             // `max-width` its layout clamped.
-                            if style[at].visible && axis.cross_len(&style[at]).is_fill() {
+                            if style[at].visible && ::fulgurite::widget::Node::in_flow(&self.#field_ident) && axis.cross_len(&style[at]).is_fill() {
                                 let s = st[at].size;
                                 st[at].size = ::fulgurite::ops::stretch_cross(axis, &style[at], s, cross_extent);
                             }
@@ -1492,7 +1502,7 @@ fn expand(input: DeriveInput) -> syn::Result<Ts2> {
                             #mut_calls
                             d.place(::fulgurite::ops::inset_margin(p, m), style, st, at);
                             // No gap after a hidden child (R-macros-3).
-                            if ::fulgurite::ops::takes_space(<#field_ty as ::fulgurite::widget::Widget>::SEEDS, &style[at]) {
+                            if ::fulgurite::ops::occupies(<#field_ty as ::fulgurite::widget::Widget>::SEEDS, &style[at], &self.#field_ident) {
                                 main += axis.main(size) + me.spacing;
                                 // Behind the const: `+ 0.0` is not a no-op to
                                 // the compiler (-0.0), and cost every
@@ -1519,12 +1529,13 @@ fn expand(input: DeriveInput) -> syn::Result<Ts2> {
                     // cross-`Fill` child, on both axes because a stack
                     // has no cross axis. Its descendants were measured
                     // against the looser bound, which is the documented
-                    // non-iterative limit. A hidden child is left alone:
+                    // non-iterative limit. A hidden child is left alone,
+                    // and one out of flow (M104/T104.0):
                     // `layout` zeroed its subtree and stretching it back
                     // would have a hidden node reporting real geometry.
                     // `stretch_stack` honours the child's size limits
                     // (M63/T63.1).
-                    if style[at].visible {
+                    if style[at].visible && ::fulgurite::widget::Node::in_flow(&self.#field_ident) {
                         let s = st[at].size;
                         st[at].size = ::fulgurite::ops::stretch_stack(&style[at], s, inner_w, inner_h);
                     }
@@ -1574,7 +1585,7 @@ fn expand(input: DeriveInput) -> syn::Result<Ts2> {
                     {
                         let s = ::fulgurite::ops::outer_by(::fulgurite::ops::margin_of(&style[at]), st[at].size);
                         // Left out of the flow, as `layout` left it out.
-                        if ::fulgurite::ops::takes_space(<#field_ty as ::fulgurite::widget::Widget>::SEEDS, &style[at]) {
+                        if ::fulgurite::ops::occupies(<#field_ty as ::fulgurite::widget::Widget>::SEEDS, &style[at], &self.#field_ident) {
                             if #flow_break {
                                 line_w[line] = cur - me.spacing;
                                 line += 1;
@@ -1610,7 +1621,7 @@ fn expand(input: DeriveInput) -> syn::Result<Ts2> {
                     // A hidden child is placed where the next visible one
                     // would go and takes none of the line (R-macros-3);
                     // its own `place` collapses its subtree there.
-                    let shown = ::fulgurite::ops::takes_space(<#field_ty as ::fulgurite::widget::Widget>::SEEDS, &style[at]);
+                    let shown = ::fulgurite::ops::occupies(<#field_ty as ::fulgurite::widget::Widget>::SEEDS, &style[at], &self.#field_ident);
                     if shown && #flow_break {
                         line_y += line_h + ::fulgurite::ops::line_gap(me);
                         cur = 0.0;

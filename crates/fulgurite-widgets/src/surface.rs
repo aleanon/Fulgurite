@@ -35,7 +35,7 @@ use fulgurite::{Edges, LayoutCx};
 /// stays at compile time: what is published is
 /// [`fulgurite::widget::Fitted`], an array close to the entries' number
 /// (M92/T92.91; `docs/results-embedded.md`, "Wrapper tables").
-pub const MAX_SURFACE_NODES: usize = 256;
+pub const MAX_SURFACE_NODES: usize = 1024;
 
 // ---- Card ------------------------------------------------------------
 
@@ -1008,6 +1008,12 @@ impl<S: TextStorage> Node for Toast<S> {
         <Self as Widget>::type_defaults()
     }
 
+    /// A hidden toast takes no place in its parent's flow — M104/T104.0:
+    /// `layout` hides it, after a spaced row had counted its gap.
+    fn in_flow(&self) -> bool {
+        !self.hidden
+    }
+
     fn node(&self, k: usize) -> &dyn Node {
         if k == Self::CLOSE { &ToastClose } else { self }
     }
@@ -1299,6 +1305,14 @@ impl<W: Widget, S: TextStorage> Node for Tooltip<W, S> {
 
     fn defaults(&self) -> Style {
         <Self as Widget>::type_defaults()
+    }
+
+    /// **Forwarded** (M104/T104.0): it is as big as its content, with no
+    /// box of its own, so it is in its parent's flow when its content is.
+    /// `wrapper_contract.rs`'s presence case found it answering the
+    /// provided `true` over an absent content.
+    fn in_flow(&self) -> bool {
+        self.content.in_flow()
     }
 
     fn layout(
