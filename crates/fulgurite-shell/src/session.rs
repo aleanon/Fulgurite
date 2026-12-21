@@ -1083,11 +1083,8 @@ impl<A: App + 'static, P: RecoverPolicy, I: Invalidation, R: Retention> Local<A,
         self.host.next_deadline_with(wake)
     }
 
-    fn pump_now(h: &mut Host<A, R, I>, m: &mut Option<Box<dyn TextMeasure>>) -> bool {
-        match m.as_mut() {
-            Some(m) => h.pump_with(&mut **m),
-            None => h.pump(),
-        }
+    fn pump_now(h: &mut Host<A, R, I>, m: &mut Option<Box<dyn TextMeasure>>, fonts: Option<&dyn Fonts>) -> bool {
+        pump_zoomed(h, m, fonts)
     }
 }
 
@@ -1242,9 +1239,15 @@ impl<A: App + 'static, P: RecoverPolicy, I: Invalidation, R: Retention> Session 
         // reload crate's wrapper forwards to it, so it inherits this.
         // Whether the node took it decides whether the key goes on
         // (M90/T90.5); a caught panic spent it.
-        self.guarded(|h, m| match m.as_mut() {
-            Some(m) => h.paste_taken_with(text, &mut **m),
-            None => h.paste_taken_with(text, &mut fulgurite::cx::BlockMetrics),
+        let fonts = self.fonts.clone();
+        self.guarded(|h, m| {
+            let was = h.scale();
+            let taken = match m.as_mut() {
+                Some(m) => h.paste_taken_with(text, &mut **m),
+                None => h.paste_taken_with(text, &mut fulgurite::cx::BlockMetrics),
+            };
+            remeasure(h, m, fonts.as_deref(), was);
+            taken
         })
         .unwrap_or(Some(0))
     }
@@ -1321,11 +1324,12 @@ impl<A: App + 'static, P: RecoverPolicy, I: Invalidation, R: Retention> Session 
         }
         // **One guarded entry for the frame's application code** (M36):
         // both ticks and the pump.
+        let fonts = self.fonts.clone();
         let ran = self.guarded(|h, m| {
             // Animation, before the pump: a tick changes state, and the
             // bindings the pump runs are what put that state on screen.
             h.tick(dt_ms);
-            Self::pump_now(h, m);
+            Self::pump_now(h, m, fonts.as_deref());
             // **The images the present will read, asked here first** —
             // M84/T84.6: `App::images` is application code, and this is
             // the frame's guarded entry, so a panic in it raises M36's
@@ -1693,6 +1697,49 @@ fn agent_panicked(req: &serde_json::Value, payload: &(dyn std::any::Any + Send))
     .to_string()
 }
 
+/// **A session's frame: one pump, and a second at the new scale when
+/// the state asked for a zoom** — M104/T104.9 (issue #13).
+///
+/// [`Host::pump_with`] re-pumps with the measurer it was handed, which
+/// is right for one that does not depend on the scale. A session's does
+/// ([`Fonts::measurer`] is for one scale), so the session pumps the
+/// frame, asks [`Host::rezoom`], and lays the frame out again with a
+/// measurer for the new scale: the frame a zoom key lands in is drawn
+/// at the zoom, with text measured for it.
+fn pump_zoomed<A: App, R: Retention, I: Invalidation>(
+    h: &mut Host<A, R, I>,
+    m: &mut Option<Box<dyn TextMeasure>>,
+    fonts: Option<&dyn Fonts>,
+) -> bool {
+    let frame = |h: &mut Host<A, R, I>, m: &mut Option<Box<dyn TextMeasure>>| match m.as_mut() {
+        Some(m) => h.pump_frame(&mut **m),
+        None => h.pump_frame(&mut fulgurite::cx::BlockMetrics),
+    };
+    let handled = frame(h, m);
+    if !h.rezoom() {
+        return handled;
+    }
+    remeasure(h, m, fonts, f32::NAN);
+    frame(h, m) || handled
+}
+
+/// A new measurer for the host's scale when it moved from `was` (`NaN`:
+/// moved) — M104/T104.9: a paste's pump may land a zoom too
+/// ([`Host::pump_with`] re-pumps with the measurer it was handed), and
+/// the session's measurer is for one scale. Nothing without a stack.
+fn remeasure<A: App, R: Retention, I: Invalidation>(
+    h: &Host<A, R, I>,
+    m: &mut Option<Box<dyn TextMeasure>>,
+    fonts: Option<&dyn Fonts>,
+    was: f32,
+) {
+    if h.scale() != was {
+        if let Some(f) = fonts {
+            *m = Some(f.measurer(h.scale()));
+        }
+    }
+}
+
 /// The agent's view of a session: the host and the tree, and the
 /// window's renderer for pixels. Moved here from the window crate by
 /// M37, because the tree now lives wherever the session does.
@@ -1739,11 +1786,9 @@ impl<A: App, P: RecoverPolicy, I: Invalidation, R: Retention> Live<'_, A, P, I, 
     /// application code there (M39/T39.5).
     fn pump_app(&mut self) -> (u64, bool) {
         let metrics = &mut *self.metrics;
+        let fonts = self.fonts;
         let handled = run_guarded::<A, P, I, R, _>(self.host, |h| {
-            let handled = match metrics.as_mut() {
-                Some(m) => h.pump_with(&mut **m),
-                None => h.pump(),
-            };
+            let handled = pump_zoomed(h, metrics, fonts);
             // The present below reads `App::images`: asked here first,
             // guarded, as `Local`'s frame does (M84/T84.6).
             let _ = h.app.images();
@@ -1761,9 +1806,15 @@ impl<A: App, P: RecoverPolicy, I: Invalidation, R: Retention> Live<'_, A, P, I, 
     /// ended a debug window and unwound across a hot library's boundary.
     fn paste_app(&mut self, text: &str) -> (u64, usize) {
         let metrics = &mut *self.metrics;
-        let kept = run_guarded::<A, P, I, R, _>(self.host, |h| match metrics.as_mut() {
-            Some(m) => h.paste_with(text, &mut **m),
-            None => h.paste(text),
+        let fonts = self.fonts;
+        let kept = run_guarded::<A, P, I, R, _>(self.host, |h| {
+            let was = h.scale();
+            let kept = match metrics.as_mut() {
+                Some(m) => h.paste_with(text, &mut **m),
+                None => h.paste(text),
+            };
+            remeasure(h, metrics, fonts, was);
+            kept
         })
         .unwrap_or(0);
         self.show_failure();

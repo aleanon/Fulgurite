@@ -289,6 +289,10 @@ required-features = ["fonts"]
 # agent's `app.diagnostics`. Run with the fonts hidden by
 # scripts/fonts_masked.sh's pinned leg.
 [[test]]
+name = "zoom"
+required-features = ["session"]
+
+[[test]]
 name = "font_source"
 required-features = ["agent", "fonts"]
 

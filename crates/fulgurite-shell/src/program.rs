@@ -723,6 +723,9 @@ pub struct Program<A: App, I: Invalidation = DefaultInval, R: Retention = Defaul
     /// [`Program::palette_by`]'s key — M92/T92.32. `None` for a palette
     /// that changes only when a host is told ([`Host::set_palette`]).
     palette_key: Option<PaletteKeyMaker<A>>,
+    /// [`Program::scale_factor`]'s function — M104/T104.9. `None` for a
+    /// program laid out at the monitor's scale alone.
+    zoom: Option<fn(&A) -> f32>,
     /// [`Program::page_by`]'s key — M92/T92.94. `None` for a page that
     /// is the constant [`Program::page`] named.
     page_key: Option<PageKeyMaker<A>>,
@@ -878,6 +881,7 @@ where
         fills_source: None,
         sheet_key: None,
         palette_key: None,
+        zoom: None,
         page_key: None,
         on_theme: None,
         on_lifecycle: None,
@@ -1002,6 +1006,7 @@ impl<A: App, I: Invalidation, R: Retention> Program<A, I, R> {
             fills_source: self.fills_source,
             sheet_key: self.sheet_key,
             palette_key: self.palette_key,
+            zoom: self.zoom,
             page_key: self.page_key,
             on_theme: self.on_theme,
             on_lifecycle: self.on_lifecycle,
@@ -1578,6 +1583,35 @@ impl<A: App, I: Invalidation, R: Retention> Program<A, I, R> {
         self
     }
 
+    /// **The application's zoom, a function of the state** — M104/T104.9
+    /// (issue #13), iced's `Application::scale_factor`.
+    ///
+    /// Every host this program builds lays out at the monitor's scale
+    /// times `zoom(app)`, so a "text size" setting or Ctrl+= / Ctrl+- is a
+    /// field of the state and a message that changes it, and a monitor
+    /// change keeps it. The function is asked when the host is built (so a
+    /// zoom the boot state restores is in force on the first frame), after
+    /// every pump, and after an `adopt`, `restore` or `reload`; a change
+    /// is drawn on the frame of the pump that made it, which is pumped
+    /// twice for it (the second at the new scale, retention reset).
+    ///
+    /// - **The window keeps its size** (the owner's ruling, 2026-12-21):
+    ///   content reflows into it, as a browser's zoom does.
+    /// - A value that is not finite or not above zero reads as 1.0, and
+    ///   the rest is clamped to 0.25–8 ([`crate::zoom_of`]).
+    /// - Asked every pump, so it should be a field read.
+    ///
+    /// ```
+    /// # struct State { zoom: f32 }
+    /// fn zoom(s: &State) -> f32 { s.zoom }
+    /// // application(boot).scale_factor(zoom)
+    /// # assert_eq!(fulgurite_shell::zoom_of(zoom(&State { zoom: 20.0 })), 8.0);
+    /// ```
+    pub fn scale_factor(mut self, zoom: fn(&A) -> f32) -> Self {
+        self.zoom = Some(zoom);
+        self
+    }
+
     /// **Where this program's deferred work runs** — M92/T92.32
     /// (R-g-trait-7): the [`Spawner`] every host built from this program
     /// installs, in place of the thread pool.
@@ -2051,6 +2085,11 @@ impl<A: App, I: Invalidation, R: Retention> Program<A, I, R> {
         // Before the sheet, which is cascaded under the palette in force.
         if let Some(make) = &self.palette_key {
             host.set_palette_key(make());
+        }
+        // Before the media blocks and the sheet, which query the scale
+        // (M104/T104.9).
+        if let Some(zoom) = self.zoom {
+            host.set_zoom_key(zoom);
         }
         host.set_fills(self.fills);
         if let Some(source) = &self.fills_source {

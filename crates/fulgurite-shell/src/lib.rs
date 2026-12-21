@@ -548,7 +548,20 @@ pub struct Host<A: App, R: Retention = Incremental, I: Invalidation = fulgurite:
     /// pixels, so a window rendered half-size on a 2x display and a
     /// 24-logical-pixel accessibility floor was measured against numbers
     /// twice too large.
+    ///
+    /// **The monitor's scale times the application's zoom** since
+    /// M104/T104.9 (issue #13): [`Host::set_scale`] sets the first,
+    /// [`program::Program::scale_factor`] the second.
     scale: f32,
+    /// The display's scale, as a shell last said ([`Host::set_scale`]) —
+    /// M104/T104.9.
+    monitor: f32,
+    /// The application's zoom, from [`program::Program::scale_factor`]'s
+    /// function of the state, clamped ([`zoom_of`]) — M104/T104.9. 1.0
+    /// for a program that names none.
+    zoom: f32,
+    /// [`program::Program::scale_factor`]'s function — M104/T104.9.
+    zoom_key: Option<fn(&A) -> f32>,
     /// What the platform covers at each edge, physical px — M92/T92.53
     /// ([`Host::set_insets`]).
     insets: [u32; 4],
@@ -1201,6 +1214,9 @@ impl<A: App, R: Retention, I: Invalidation> Host<A, R, I> {
             self.set_palette(palette);
         }
         self.ask_page();
+        // The zoom the installed application's state names (M104/T104.9),
+        // before the media blocks, which query the scale.
+        self.rezoom();
         // The media blocks before the sheet composed with them (M64/T64.7).
         if let Some(media) = self.media_source.clone() {
             self.composed.set_blocks(media.media(&self.app));
@@ -1310,6 +1326,9 @@ impl<A: App, R: Retention, I: Invalidation> Host<A, R, I> {
             driver: HostDriver::with_queue(fulgurite::InputRing::with_capacity(Self::INPUT_QUEUE)),
             size: (width, height),
             scale: 1.0,
+            monitor: 1.0,
+            zoom: 1.0,
+            zoom_key: None,
             insets: [0; 4],
             frame: 0,
             last_layout_ns: 0,
@@ -2011,15 +2030,36 @@ impl<A: App, R: Retention, I: Invalidation> Host<A, R, I> {
         self.stages
     }
 
-    /// Physical pixels per logical pixel. 1.0 until a shell says
-    /// otherwise.
+    /// Physical pixels per logical pixel: what this host lays out,
+    /// hit-tests and paints at. 1.0 until a shell says otherwise.
+    ///
+    /// **The monitor's scale times the application's zoom** since
+    /// M104/T104.9 ([`Host::monitor_scale`], [`Host::zoom`]).
     pub fn scale(&self) -> f32 {
         self.scale
     }
 
-    /// Tell the host what the display's scale factor is — from
+    /// The display's scale, as [`Host::set_scale`] last set it — without
+    /// the application's zoom (M104/T104.9).
+    pub fn monitor_scale(&self) -> f32 {
+        self.monitor
+    }
+
+    /// The application's zoom, as [`program::Program::scale_factor`]'s
+    /// function last answered it, clamped to 0.25–8 ([`zoom_of`]) —
+    /// M104/T104.9. 1.0 for a program that names none.
+    pub fn zoom(&self) -> f32 {
+        self.zoom
+    }
+
+    /// Tell the host what the **display's** scale factor is — from
     /// `winit`'s `Window::scale_factor`, and again on
     /// `ScaleFactorChanged`.
+    ///
+    /// The host lays out at this times the application's zoom
+    /// ([`Host::zoom`], M104/T104.9), so a monitor change keeps a zoom
+    /// the application chose. Pass the monitor's scale, never
+    /// [`Host::scale`]: that already carries the zoom.
     ///
     /// Resets retention: every laid-out position changes, so nothing
     /// kept from the previous frame describes the next one.
@@ -2028,10 +2068,45 @@ impl<A: App, R: Retention, I: Invalidation> Host<A, R, I> {
         self.settle_view();
     }
 
+    /// **Install [`program::Program::scale_factor`]'s function** —
+    /// M104/T104.9. Asked once here, so the zoom a boot state names is in
+    /// force on the first frame; then after every pump
+    /// ([`Host::pump_with`]) and after `adopt`, `restore` and `reload`.
+    pub fn set_zoom_key(&mut self, key: fn(&A) -> f32) {
+        self.zoom_key = Some(key);
+        self.rezoom();
+    }
+
+    /// **Apply a change of zoom the state now asks for** — M104/T104.9:
+    /// whether the scale moved, in which case retention is reset and the
+    /// caller should pump again, so the frame that lands the change is
+    /// drawn at it. [`Host::pump_with`] does both; a caller that keeps a
+    /// measurer per scale (a session) pumps with [`Host::pump_frame`],
+    /// calls this, and re-pumps with a measurer for the new
+    /// [`Host::scale`].
+    pub fn rezoom(&mut self) -> bool {
+        let Some(key) = self.zoom_key else { return false };
+        let zoom = zoom_of(key(&self.app));
+        if zoom == self.zoom {
+            return false;
+        }
+        self.zoom = zoom;
+        let was = self.scale;
+        self.apply_scale();
+        self.settle_view();
+        self.scale != was
+    }
+
     /// **[`Host::set_scale`], with the media queries left owed** —
     /// M98/T98.4 (R-m-shell-1), as [`Host::resize_deferred`] is.
     pub fn set_scale_deferred(&mut self, scale: f32) {
-        let scale = if scale.is_finite() && scale > 0.0 { scale } else { 1.0 };
+        self.monitor = if scale.is_finite() && scale > 0.0 { scale } else { 1.0 };
+        self.apply_scale();
+    }
+
+    /// The scale is the monitor's times the zoom (M104/T104.9).
+    fn apply_scale(&mut self) {
+        let scale = self.monitor * self.zoom;
         if self.scale == scale {
             return;
         }
@@ -2517,6 +2592,19 @@ impl<A: App, R: Retention, I: Invalidation> Host<A, R, I> {
     /// as its hooks (`hooks.rs`), and keeps the counters. A firmware's
     /// loop and a window's are that one sequence.
     pub fn pump_with(&mut self, metrics: &mut dyn TextMeasure) -> bool {
+        let handled = self.pump_frame(metrics);
+        // A zoom the state now asks for (M104/T104.9): drawn on this
+        // call's frame, not the next input's.
+        if self.rezoom() {
+            return self.pump_frame(metrics) || handled;
+        }
+        handled
+    }
+
+    /// **One pump, without [`Host::rezoom`]** — M104/T104.9:
+    /// [`Host::pump_with`]'s frame, for a caller that keeps a measurer per
+    /// scale and so re-pumps itself after a zoom (a session's frame).
+    pub fn pump_frame(&mut self, metrics: &mut dyn TextMeasure) -> bool {
         let t_pump = std::time::Instant::now();
         self.stages = frame_cost::StageTimes::default();
         let f = self.driver.pump(parts!(self), &mut hooks!(self, t_pump), metrics, &mut self.list);
@@ -3113,6 +3201,13 @@ pub struct Reissued {
 
 /// Background colour a shell clears to before rendering.
 pub const CLEAR: Color = Color(255, 255, 255, 255);
+
+/// **An application's zoom, as the host applies it** — M104/T104.9
+/// (issue #13; the owner's bounds, 2026-12-21): a value that is not
+/// finite or not above zero is 1.0, and the rest is clamped to 0.25–8.
+pub fn zoom_of(zoom: f32) -> f32 {
+    if zoom.is_finite() && zoom > 0.0 { zoom.clamp(0.25, 8.0) } else { 1.0 }
+}
 
 /// Everything a command list needs to be drawn, for renderers that want
 /// to walk it without matching on `Cmd` themselves.

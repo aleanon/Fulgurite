@@ -18,6 +18,7 @@ scale: S2 is ordinary use broken, S3 a gap with a workaround, S4 cosmetic.
 | 11 | `#[derive(App)]` has no `clip_for` or `answered` key | missing feature; a hand-written `App` works | S3 | `da6db968` (T104.7) |
 | 2 | per-side border widths | **by design**: `docs/plan-lss-parity.md` Q3 deferred it on the struct budget | S4 | not built: deferred on Q3, by the owner's ask |
 | 12 | no masked `TextInput` for passwords (filed after this evaluation) | missing feature | S3 | `a6d2c711` (T104.8) |
+| 13 | no application-level zoom (filed after M104's close) | missing feature, confirmed: the scale came from the monitor and a test hook alone | S3 | T104.9 |
 
 ## The defects
 

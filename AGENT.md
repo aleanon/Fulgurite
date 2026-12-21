@@ -1834,7 +1834,10 @@ found" section rather than silently replacing itself.
   The owner's rulings the same day: a masked field publishes its
   bullets; K104.5's instruction count stands for the wall clock; and the
   agent's per-row audit reads the style row a row's classes pick, built
-  after the close (`Node::arena_row_classes`).
+  after the close (`Node::arena_row_classes`). **#13, filed after the
+  close, is T104.9**: an application's zoom, `Program::scale_factor`, a
+  function of the state multiplied into the monitor's scale (the owner's
+  rulings, 2026-12-21: the window keeps its size, 0.25–8).
 
 Unsequenced: ~~`docs/plan-harness.md`.~~ — **M12 DONE 2026-09-20.**
 T12.3 and T12.4 landed 2026-09-04; T12.1 (a locator and expectation API,

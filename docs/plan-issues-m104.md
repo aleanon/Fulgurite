@@ -42,6 +42,7 @@ M100's protocol (`docs/plan-review-fixes-fc924cb5.md` §1), shortened:
 | T104.6 | #8 | run-time classes on a derived container, and per-row classes in a `Repeat` | feature, S3 |
 | T104.7 | #11 | `#[derive(App)]` takes `clip_for`, `answered` and `failed` | feature, S3 |
 | T104.8 | #12 | a masked (password) mode on `TextInput`, with a reveal flag | feature, S3 |
+| T104.9 | #13 | an application's zoom: `Program::scale_factor`, a function of the state (after the close) | feature, S3 |
 
 ### T104.0 (#6, #7, #10)
 
@@ -306,6 +307,50 @@ Firmware: every firmware +0 (`just firmware-delta 0159248f`); the mask
 sits behind one boxed pointer, so the alloc-tier record's `Ui` grew 8 B
 (1,448 to 1,456; inline it would have been 32 B,
 `docs/results-embedded.md`, "A masked `TextInput`'s RAM").
+
+### T104.9 (#13)
+
+Filed after the close, and built on the owner's word (2026-12-21). A
+window's scale came from the monitor alone, `fulgurite-winit`'s
+`scale_of`, and from `FULGURITE_SCALE`, a test hook a release build
+refuses to start with; `ScaleFactorChanged` set it again, and no
+application can reach `Host::set_scale`. So no application could offer
+a zoom or correct an X11 display left at `Xft.dpi` 96.
+
+**Built:** `Program::scale_factor(fn(&A) -> f32)`, iced's
+`Application::scale_factor`: the zoom is a function of the state, so a
+text-size setting is a field and Ctrl+= is a message. The host keeps the
+monitor's scale (`Host::set_scale`, still what the window says) and the
+zoom apart, and lays out at their product (`Host::scale`;
+`Host::monitor_scale` and `Host::zoom` read each), so a monitor change
+keeps the zoom. The function is asked when the host is built (a
+persisted zoom is in force on the first frame), after every pump, and
+after `adopt`, `restore` and `reload`. A change is drawn on the frame of
+the pump that made it: `Host::pump_with` pumps again at the new scale,
+retention reset, and a session, whose measurer is for one scale, pumps
+with `Host::pump_frame`, asks `Host::rezoom`, and lays the frame out again
+with a measurer for the new scale. **Not in the core driver**: the scale
+reaches it by value in `Parts`, and moving it mid-pump would have put the
+change on every firmware's frame path; the re-pump costs a second pump
+on a zoom change only. The window, `Program::host()` and the agent all
+pump through these, so the window crate is unchanged.
+
+**The owner's rulings (2026-12-21):** the window keeps its size, so the
+content reflows (the logical viewport is the surface over the product);
+a zoom that is not finite or not above zero is 1.0, and the rest is
+clamped to 0.25–8 (`fulgurite_shell::zoom_of`); and the framework does
+not correct X11's reported DPI itself (an application can, with this,
+and winit's WINIT_X11_SCALE_FACTOR=randr is the user's lever).
+
+`crates/fulgurite-shell/tests/zoom.rs`, six tests, each injection red on
+its own: `pump_with` without its second pump (the zoom's frame drew the
+button at 44 px, not 88); the scale set from the monitor alone (all six,
+a monitor change replacing the zoom first); no `set_zoom_key` at build
+(the boot test, scale 1 against 1.25); `reasked` without `rezoom` (the
+adopt test); the session's re-pump without a new measurer (the last
+measurer asked for at 1, not 2); `zoom_of` without its clamp. The agent
+still reports `scale` as the product; it names no zoom (no wire change).
+Firmware: the shell only, +0 B.
 
 ## 3. Closing
 
