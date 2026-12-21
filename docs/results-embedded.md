@@ -2567,6 +2567,18 @@ record's is **1,448 B** (1,192 before), a 16 B cluster on that tier
 (`fixtures/embedded/src/lib.rs`). `just stack` at the tip: a cold frame
 1,288 B, unchanged.
 
+### A masked `TextInput`'s RAM — M104/T104.8 (#12, 2026-12-21)
+
+The mask (`TextInput::set_masked`, `set_mask_part`) exists only where
+there is an allocator, so the leaf `Ui` stays 1,184 B and every firmware
+reads +0 (`just firmware-delta 0159248f`). The alloc-tier record's `Ui`,
+which holds one `TextInput`, measured **1,480 B** with the mask's fields
+inline (a flag, the part function, the shown string, its range and
+count: 32 B) and **1,456 B** with them behind one boxed pointer that is
+`None` until a field is first masked (+8 B: the pointer and its
+padding). The boxed form ships; the record is 1,456 B (1,448 before;
+`fixtures/embedded/src/lib.rs`).
+
 ### K80b's fallback: the leaf tier reads `TextOverflow` as `Wrap` — M80/T80.3
 
 `just firmware-delta 3b99585 print` on the first build, with the cut in

@@ -100,6 +100,16 @@ Home and End go to the ends of the line the caret is drawn on — the
 visual line, when a paragraph wraps — and with Ctrl (Cmd on macOS) to the
 ends of the text.
 
+A password field is a `TextInput` with `set_masked(true)`: it draws one
+bullet per grapheme, and `set_masked(false)` is the reveal, which the
+application owns. The caret, a press and the word moves run on the
+bullets, so a caret never lands inside a character a bullet stands for.
+Copy and cut give nothing, and the agent and a screen reader read the
+bullets, never the text. `set_mask_part` hides part of the value, such as
+the password inside a URL; it takes a function of the value rather than
+a range, so a character typed into the hidden part is hidden in the frame
+it appears. Both need an allocator.
+
 `TextArea` is a separate type rather than a `wrap` flag on `TextInput`,
 and that reversed an earlier decision deliberately: the plan had reserved
 a field for it, and **an unused field is a claim the code has not

@@ -1801,6 +1801,18 @@ The years go to:
   A focused `TextArea` does this and gives them back when it loses focus.
   A keystroke on a focused 62 KB area allocates nothing
   (`docs/results-costs-m98c.md` T98.30).
+  *M104/T104.8 (#12):* a masked `TextInput` is **DECIDED** as one shown
+  string: `set_masked` draws one `BULLET` per grapheme (of the part
+  `set_mask_part` answers for the value at each shaping, or the whole
+  value), and every reader of the field's text reads the shown string,
+  so the paint, the caret stops, a press, copy and cut (`Node::selection`
+  refuses a selection touching the masked part), the agent and the
+  platform tree carry no secret. A wholly masked field is a
+  `PasswordInput` whose value is its bullets. `SearchField` and
+  `Combobox` publish what their field shows. `alloc` only. Held by
+  `crates/fulgurite-shell/tests/masked_input.rs`; an input-method
+  purpose of `Password` is **deferred** (it needs a hook through the
+  core, the session and the window).
   *M81/T81.1:* the crate edge is **DECIDED** and turned round
   (`docs/plan-shaped-paint.md`, D1 a and c): the text crate depends on
   the core alone, the shell reaches it behind its default-off `shaping`

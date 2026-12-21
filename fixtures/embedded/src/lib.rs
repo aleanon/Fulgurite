@@ -1636,10 +1636,16 @@ pub mod sizes {
     // the core has `alloc`, so `Cluster` is 16 B there, and the field's 64
     // inline clusters are 256 B more. The leaf tier keeps the `u16`, and
     // 1,184 (`docs/results-embedded.md`, "M92 group 8's firmware cost").
+    //
+    // **The alloc tier re-budgeted 1,448 -> 1,456 on 2026-12-21**
+    // (M104/T104.8, #12): a `TextInput` holds its mask behind one boxed
+    // pointer where there is an allocator, so a field never masked pays
+    // the pointer and its padding (unboxed, the same fields made this
+    // 1,480; `docs/results-embedded.md`, "A masked `TextInput`'s RAM").
     #[cfg(all(target_pointer_width = "32", not(feature = "alloc-tier")))]
     const _: () = assert!(UI == 1184, "Ui is no longer 1184 B on the target; re-budget docs/results-frame-and-types.md");
     #[cfg(all(target_pointer_width = "32", feature = "alloc-tier"))]
-    const _: () = assert!(UI == 1448, "the alloc-tier Ui is no longer 1448 B on the target; re-budget docs/results-embedded.md");
+    const _: () = assert!(UI == 1456, "the alloc-tier Ui is no longer 1456 B on the target; re-budget docs/results-embedded.md");
 
     // **A model of the tree's levels, not the stack budget's measurement**
     // — M52/T52.6, per derived type since M98/T98.24.

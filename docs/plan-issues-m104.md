@@ -159,6 +159,44 @@ built if it is the same run with a range, and deferred with its reason if
 it needs a second layout path. Firmware: `TextInput` is not in a firmware
 profile's tree; `just firmware-delta` confirms +0 B.
 
+**Built (T104.8):** `TextInput::set_masked`, `masked`, `set_mask_part`
+and `shown`, and the constant `BULLET`, where there is an allocator
+(the leaf tier has no string to hold the bullets, so it has no `set_masked`). The
+field keeps one shown string, built where the run is shaped, and every
+reader of its text reads that string: the shaper, the paint, `x_of`,
+`offset_at`, `spans`, the word moves, the double click and the audit's
+probe. Offsets map between the value and the shown run one grapheme a
+bullet, so a caret stops only at grapheme boundaries of the value. The
+family was read from the code, and it is the painted run, copy and cut
+(one path, `Node::selection`, which answers `None` for a selection
+touching the masked part), the agent (every query serialises `observe`),
+and the platform tree (the same `observe`). The input method's
+surrounding text and drag-out have no path: winit is handed a caret rect
+and nothing else, and no widget starts a drag. `SearchField` and
+`Combobox` are members, because each publishes a public `TextInput`'s
+text as its own value: both publish `shown()` now. `NumberInput` keeps
+its field private, and `TextArea` is a separate editor; neither is a
+member. `crates/fulgurite-shell/tests/masked_input.rs` reads three
+secrets back through every path, one per member, and finds them in none.
+At the base it is red in 5 of its 6 tests (19 of 19 needles in the
+agent's answers and the paint, 18 of 19 in the platform tree, 9 of 19 in
+copy); the sixth is the unmasked control, which requires each path to
+carry the secret. **One departure from this plan:** a wholly masked
+field publishes its bullets as its value, not no value, so a reader and
+the agent read what the eye reads, the length included. **Partial
+masking is built**, because it is the same run with a range: the range is
+a function the field asks of its value at each shaping (`set_mask_part`),
+not a stored range, which would show a character typed into the masked
+part for the frame between the edit and the app's next update. A partly
+masked field keeps the text-input role. Not built: an input-method
+purpose of `Password` (winit's `set_ime_purpose`), which needs a hook
+through the core, the session and the window, and an `input.fill` that
+can check a masked field (its read-back sees bullets and refuses).
+Firmware: every firmware +0 (`just firmware-delta 0159248f`); the mask
+sits behind one boxed pointer, so the alloc-tier record's `Ui` grew 8 B
+(1,448 to 1,456; inline it would have been 32 B,
+`docs/results-embedded.md`, "A masked `TextInput`'s RAM").
+
 ## 3. Closing
 
 One `just ci --no-reuse` at the last commit and `just ci-verify --close`

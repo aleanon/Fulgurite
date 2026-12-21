@@ -1281,7 +1281,9 @@ impl<const KIND: u8, const N: usize, S: TextStorage> Node for Chooser<KIND, N, S
             node.set_role(fulgurite::observe::accesskit::Role::Menu);
         } else {
             node.set_role(fulgurite::observe::accesskit::Role::ComboBox);
-            node.set_value(self.trigger.as_str());
+            // What the trigger shows (M104/T104.8): bullets, if an
+            // application masked it.
+            node.set_value(self.trigger.shown());
         }
         if !self.label.get().is_empty() {
             node.set_label(self.label.get());

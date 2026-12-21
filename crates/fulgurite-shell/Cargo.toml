@@ -310,6 +310,13 @@ required-features = ["fonts"]
 name = "agent_panic"
 required-features = ["agent", "fonts"]
 
+# M104/T104.8 (#12): a masked `TextInput` read back through every path
+# that reads a field's text: the paint, copy, the agent's queries and the
+# platform tree (`a11y`).
+[[test]]
+name = "masked_input"
+required-features = ["agent", "a11y", "fonts"]
+
 # M95/T95.5 (R-i-close-6): `app.retry` re-posts what changed under the
 # screen; driven over the agent, like `agent_panic`.
 [[test]]

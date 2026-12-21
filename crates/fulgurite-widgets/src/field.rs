@@ -1001,7 +1001,9 @@ impl Node for SearchField {
         if !self.label.get().is_empty() {
             node.set_label(self.label.get());
         }
-        node.set_value(self.field.as_str());
+        // What the field shows (M104/T104.8): bullets, if an application
+        // masked it.
+        node.set_value(self.field.shown());
     }
     }
 }
