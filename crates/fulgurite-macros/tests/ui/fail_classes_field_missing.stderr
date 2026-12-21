@@ -1,0 +1,5 @@
+error: `#[widget(classes = bitz)]` names no field of this struct
+ --> tests/ui/fail_classes_field_missing.rs:8:28
+  |
+8 | #[widget(column, classes = bitz)]
+  |                            ^^^^

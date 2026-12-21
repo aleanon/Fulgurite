@@ -2798,8 +2798,18 @@ impl StateSet {
 /// states (`WidgetStates`, with `alloc`), re-asks it every pump, and re-cascades and
 /// marks the subtree of a node whose answer changed in a class some rule
 /// names, and nothing else. A dynamic class matches as a class does, with a
-/// class's specificity. Main-table nodes only: a row template's style is
-/// every row's.
+/// class's specificity.
+///
+/// **A derived container keeps its own** (M104/T104.6, GitHub #8):
+/// `#[widget(classes = bits)]` names a `Classes` field, which answers its
+/// `style_state` and lets the struct declare `#[widget_class(dynamic(..))]`
+/// on its own node, at most four, as `NodeDesc::with_classes` allows any
+/// node. As a **row template's root** they are the one per-row style a
+/// repeater has: the arena cascade resolves the template once per
+/// combination of them some rule names (`arena::Arena::style_for`), and
+/// `Repeat` lays each row out with the style row its bits pick, so
+/// `.selected > label` styles the selected row and no other. Nowhere else
+/// in a template: an inner node's classes are every row's.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 pub struct Classes(u8);
 
@@ -2866,8 +2876,37 @@ pub const DYN_PREFIX: u8 = 0x1f;
 /// what it was.
 pub const DYNAMIC_CLASSES: bool = cfg!(all(feature = "alloc", feature = "rich-style"));
 
+/// **How many dynamic classes the root of `table` declares** — M104/T104.6:
+/// what sizes a row template's class variants (`arena::Arena::style_for`),
+/// `2^count - 1` of them. `0` for an empty table.
+pub const fn dyn_class_count(table: &[NodeDesc]) -> usize {
+    if table.is_empty() || table[0].flags & NodeDesc::DYN_CLASSES == 0 {
+        return 0;
+    }
+    let (classes, mut k, mut n) = (table[0].classes, 0, 0);
+    while k < classes.len() {
+        let b = classes[k].as_bytes();
+        if !b.is_empty() && b[0] == DYN_PREFIX {
+            n += 1;
+        }
+        k += 1;
+    }
+    if n > Classes::MAX {
+        Classes::MAX
+    } else {
+        n
+    }
+}
+
+/// **The dynamic-class bits of a state, as a number** — M104/T104.6: bit
+/// `k` for slot `k` of [`Classes`], what picks a row's style row
+/// (`arena::Arena::style_for`).
+pub const fn dynamic_bits(state: StateSet) -> u8 {
+    ((state.0 & StateSet::DYNAMIC.0) >> 12) as u8
+}
+
 /// Whether `entry` is the dynamic form of `name`.
-const fn is_dyn_of(entry: &str, name: &str) -> bool {
+pub(crate) const fn is_dyn_of(entry: &str, name: &str) -> bool {
     let (e, n) = (entry.as_bytes(), name.as_bytes());
     if e.len() != n.len() + 1 || e[0] != DYN_PREFIX || n.is_empty() {
         return false;
@@ -5010,6 +5049,22 @@ impl<'a> Pos<'a> {
         compound_matches(parts, self)
     }
 
+    /// **Whether this node's dynamic class `name` is on** — M64/T64.8 on the
+    /// main table (the host's snapshot), and M104/T104.6 on a row
+    /// template's root, where the arena cascade holds one combination of
+    /// them per class variant (`Interaction::rows`), as a row-look walk
+    /// holds a row state. Nowhere else in an arena: a template's inner
+    /// node's classes are every row's.
+    #[inline]
+    fn dyn_class(&self, d: &NodeDesc, name: &str) -> bool {
+        #[cfg(feature = "alloc")]
+        if self.outer.is_some() {
+            return self.i == 0
+                && dyn_slot(d, name).is_some_and(|k| self.live.all || self.live.row.intersects(StateSet::dynamic(k)));
+        }
+        self.live.dyn_class(d, self.i, name)
+    }
+
     /// Whether `set`'s `:disabled`, if it names one, holds here
     /// (M64/T64.6): on a node the cascade's second phase is matching, and
     /// for the lint, for which every state may hold.
@@ -5060,7 +5115,7 @@ fn matches(sel: &Selector, d: &NodeDesc, kind: &str, at: &Pos<'_>) -> bool {
 fn matches_dyn(sel: &Selector, d: &NodeDesc, kind: &str, at: &Pos<'_>) -> bool {
     matches(sel, d, kind, at)
         || (DYNAMIC_CLASSES
-            && matches!(sel, Selector::Class(c) if d.flags & NodeDesc::DYN_CLASSES != 0 && at.live.dyn_class(d, at.i, c)))
+            && matches!(sel, Selector::Class(c) if d.flags & NodeDesc::DYN_CLASSES != 0 && at.dyn_class(d, c)))
 }
 
 /// The walk up, out of line, and only for a subject that holds: most
@@ -5090,7 +5145,7 @@ fn compound_matches(parts: &[Simple], at: &Pos<'_>) -> bool {
             d.classes.contains(c)
                 || (DYNAMIC_CLASSES
                     && d.flags & NodeDesc::DYN_CLASSES != 0
-                    && at.live.dyn_class(d, at.i, c))
+                    && at.dyn_class(d, c))
         }
         Simple::State(set) => at.state_holds(*set),
     })
@@ -5360,7 +5415,11 @@ fn cascade_nodes(
         // with the matcher that meets one, out of line; the flag is one
         // byte test a node, and a tree that declares none pays only that.
         #[cfg(feature = "alloc")]
-        if DYNAMIC_CLASSES && d.flags & NodeDesc::DYN_CLASSES != 0 && outer.is_none() {
+        //
+        // In an arena only a template's root declares one (M104/T104.6),
+        // and the class variant being cascaded says which are on
+        // (`Pos::dyn_class`); the template's own row has none on.
+        if DYNAMIC_CLASSES && d.flags & NodeDesc::DYN_CLASSES != 0 && (outer.is_none() || i == 0) {
             s = dyn_walk(sheet, palette, &seeds[i], &at, two_phase);
         }
         out[i] = s;
@@ -6878,6 +6937,42 @@ fn row_looks(table: &[NodeDesc], seeds: &[Seed], sheet: Stylesheet, palette: &Pa
     out
 }
 
+/// **A row template's class variants** — M104/T104.6
+/// (`arena::Arena::style_for`): the template cascaded once per combination
+/// `b` of its root's `d` dynamic classes but none, into `classed[(b - 1) *
+/// n..b * n]`, each with `b` held on the root (`Interaction::rows`,
+/// `Pos::dyn_class`). Sized and walked only when some rule names one of
+/// them (`named_bits`), and emptied otherwise. Cold and out of line: per
+/// arena cascade, which is per sheet, palette or new arena.
+#[cfg(all(feature = "alloc", feature = "rich-style"))]
+#[cold]
+#[inline(never)]
+fn class_variants(
+    table: &[NodeDesc],
+    seeds: &[Seed],
+    sheet: Stylesheet,
+    palette: &Palette,
+    outer: &Outer<'_>,
+    classed: &mut alloc::vec::Vec<Style>,
+) {
+    let (n, d) = (table.len(), dyn_class_count(table));
+    if n == 0 || d == 0 || named_bits(sheet, &table[0], seeds[0].kind).and(StateSet::DYNAMIC).is_empty() {
+        classed.clear();
+        return;
+    }
+    let want = ((1usize << d) - 1) * n;
+    if classed.len() != want {
+        classed.clear();
+        // Exactly, as the template's own row is (`Repeat::heap_bound`).
+        classed.reserve_exact(want);
+        classed.resize(want, Style::default());
+    }
+    for b in 1..(1usize << d) {
+        let live = Interaction::rows(StateSet(((b as u16) & 0xF) << 12));
+        cascade_range(table, seeds, sheet, palette, &mut classed[(b - 1) * n..b * n], 0..n, Some(outer), &live);
+    }
+}
+
 /// Cascade every arena `node` owns, and every arena under those; how
 /// many.
 ///
@@ -6917,6 +7012,15 @@ fn cascade_arenas(node: &mut dyn crate::widget::Node, sheet: Stylesheet, palette
             } else {
                 crate::arena::RowLooks::NONE
             };
+        }
+        // **The class variants** (M104/T104.6, `arena::Arena::style_for`):
+        // the whole template again under each combination of its root's
+        // dynamic classes but none, for an owner that lends them
+        // (`Repeat`) and a sheet that names one of them. A sheet that
+        // names none drops them, so every row is styled as the template.
+        #[cfg(feature = "rich-style")]
+        if let Some(classed) = arena.classed {
+            class_variants(arena.table, arena.seeds, sheet, palette, &outer, classed);
         }
         done += 1;
     }

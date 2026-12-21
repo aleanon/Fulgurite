@@ -1067,7 +1067,9 @@ impl ArenaNames {
             } else {
                 let mut j = 0;
                 while j < d.classes.len() {
-                    if crate::style::str_eq(d.classes[j], name) {
+                    // A dynamic class too (M104/T104.6): a row template's
+                    // root may declare one.
+                    if crate::style::str_eq(d.classes[j], name) || crate::style::is_dyn_of(d.classes[j], name) {
                         return true;
                     }
                     j += 1;
@@ -1101,7 +1103,9 @@ impl ArenaNames {
             } else {
                 let mut j = 0;
                 while j < d.classes.len() {
-                    if crate::style::str_eq(d.classes[j], name) {
+                    // A dynamic class too (M104/T104.6): a row template's
+                    // root may declare one.
+                    if crate::style::str_eq(d.classes[j], name) || crate::style::is_dyn_of(d.classes[j], name) {
                         return true;
                     }
                     j += 1;

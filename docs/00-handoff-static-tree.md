@@ -1175,6 +1175,16 @@ changed. A dynamic class matches as a class (`compound_matches`, and a
 cold per-node walk, `dyn_walk`, for the simple selector), so a tree without
 one pays a flag test a node (`docs/results-lss-parity.md` §13). Not on a
 derived container (no field to keep the bits) or in a row template.
+**AMENDED 2026-12-21 (M104/T104.6, GitHub #8):** a derived container may
+keep its own bits, `#[widget(classes = bits)]` naming a `style::Classes`
+field (data, not a child), and then declares `dynamic(..)` on itself. As a
+row template's root these are a row's classes: `Repeat`'s arena keeps the
+template's style once per combination of them a rule names
+(`arena::Arena::style_for`, `(2^d - 1) * NODE_COUNT` styles, host only),
+and a row is laid out with the style row its bind's bits pick. No instance
+carries a style, a class change damages only the rows it moved
+(`crates/fulgurite-shell/tests/repeat_classes.rs`), and the firmware is
+unchanged. An inner template node still cannot carry one.
 **AMENDED 2026-12-01 (M64/T64.9):** a derived row or column spreads the
 main-axis space its children leave free by its `Justify`
 (`justify-content`: start, center, end, space-between, -around, -evenly),

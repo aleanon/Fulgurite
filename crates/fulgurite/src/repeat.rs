@@ -218,6 +218,19 @@ pub struct Repeat<T: Widget + Default + 'static, S: 'static> {
     name: crate::widget::SpokenName,
 }
 
+/// **The dynamic classes a row's root answers**, as a style-row index —
+/// M104/T104.6: [`Node::style_state`]'s `StateSet::DYNAMIC` bits, which a
+/// row's bind writes from its data. `0` below a host (`rich-style`), where
+/// no widget carries them.
+#[inline]
+fn row_class_bits<T: Node>(row: &T) -> u8 {
+    if crate::style::DYNAMIC_CLASSES {
+        crate::style::dynamic_bits(row.style_state())
+    } else {
+        0
+    }
+}
+
 impl<T: Widget + Default, S: 'static> Default for Repeat<T, S> {
     fn default() -> Self {
         Self::new(0, 1.0, noop_bind::<T, S>)
@@ -323,7 +336,9 @@ impl<T: Widget + Default, S: 'static> Repeat<T, S> {
 
     /// **The stated worst case** of this repeater's own heap — M93/T93.3:
     /// `window_cap() * HEAP_PER_ROW`, plus the template's style row
-    /// (`T::NODE_COUNT` styles). Exact, not amortized: the window, the
+    /// (`T::NODE_COUNT` styles), plus the template's class variants
+    /// ([`Repeat::CLASSED_HEAP`], held once a rule names one of its root's
+    /// dynamic classes, and `0` otherwise). Exact, not amortized: the window, the
     /// arena, the slot table and the style row each reserve exactly what
     /// is laid out, so a buffer's capacity is the largest window this
     /// repeater has had, and a full window meets this figure to the byte
@@ -334,8 +349,21 @@ impl<T: Widget + Default, S: 'static> Repeat<T, S> {
     /// buffer beside the new one for the copy, so the transient peak of
     /// a growth is below twice this.
     pub fn heap_bound(&self) -> usize {
-        self.window_cap * Self::HEAP_PER_ROW + T::NODE_COUNT * core::mem::size_of::<Style>()
+        self.window_cap * Self::HEAP_PER_ROW + T::NODE_COUNT * core::mem::size_of::<Style>() + Self::CLASSED_HEAP
     }
+
+    /// **The heap of the template's class variants** — M104/T104.6
+    /// ([`Arena::style_for`](crate::arena::Arena::style_for)): one style
+    /// row per combination of the dynamic classes the template's root
+    /// declares, but none, so `(2^d - 1) * T::NODE_COUNT` styles, held
+    /// only on a host (`rich-style`) and only once a rule names one of
+    /// them. `0` for a template that declares none, which is every
+    /// template a firmware builds.
+    pub const CLASSED_HEAP: usize = if crate::style::DYNAMIC_CLASSES {
+        ((1usize << crate::style::dyn_class_count(T::SUB_TABLE)) - 1) * T::NODE_COUNT * core::mem::size_of::<Style>()
+    } else {
+        0
+    };
 
     /// The row a press selected since the last call — and clears it.
     pub fn take_selected(&mut self) -> Option<usize> {
@@ -702,8 +730,24 @@ impl<T: Widget + Default + 'static, S: 'static> Node for Repeat<T, S> {
         self.arena.ensure_style(T::SEEDS);
         // The row looks beside the style row (M64/T64.15): a repeater's
         // rows are hovered and selected, so the cascade resolves them.
-        let (style, looks) = self.arena.style_and_looks_mut();
-        Some(crate::arena::ArenaMut { table: T::SUB_TABLE, style, seeds: T::SEEDS, looks: Some(looks) })
+        // And the class variants (M104/T104.6): a row's dynamic classes
+        // pick its style row, so the cascade resolves one per combination.
+        #[cfg(feature = "rich-style")]
+        {
+            let (style, looks, classed) = self.arena.style_looks_classed_mut();
+            Some(crate::arena::ArenaMut {
+                table: T::SUB_TABLE,
+                style,
+                seeds: T::SEEDS,
+                looks: Some(looks),
+                classed: Some(classed),
+            })
+        }
+        #[cfg(not(feature = "rich-style"))]
+        {
+            let (style, looks) = self.arena.style_and_looks_mut();
+            Some(crate::arena::ArenaMut { table: T::SUB_TABLE, style, seeds: T::SEEDS, looks: Some(looks) })
+        }
     }
 
     /// Data row `row`'s node `node`, through the ring as `Handlers` reads
@@ -771,11 +815,16 @@ impl<T: Widget + Default + 'static, S: 'static> Node for Repeat<T, S> {
         self.generation.wrapping_add(self.count_epoch)
     }
 
-    /// The cursor the rows' shared style row resolved for that template
-    /// node (M44/T44.8) — every row is styled alike, so the row index
-    /// does not matter.
+    /// The cursor the row's style row resolved for that template node
+    /// (M44/T44.8): the shared one, or since M104/T104.6 the one its
+    /// dynamic classes pick, as `layout` chose it.
     fn inner_cursor(&self, inner: crate::hit::Inner) -> Option<crate::style::Cursor> {
-        self.arena.style().get(inner.node as usize).map(|s| s.cursor)
+        let bits = usize::try_from(inner.row)
+            .ok()
+            .and_then(|r| r.checked_sub(self.first))
+            .filter(|&k| k < self.window.len())
+            .map_or(0, |k| row_class_bits(&self.window[self.slot(k)]));
+        self.arena.style_for(bits).get(inner.node as usize).map(|s| s.cursor)
     }
 
     fn layout(
@@ -905,7 +954,7 @@ impl<T: Widget + Default + 'static, S: 'static> Node for Repeat<T, S> {
         // The template's row looks (M64/T64.15), copied out of the borrow
         // the rows' layout takes.
         let looks = *arena.looks();
-        let (row_style, states) = arena.parts();
+        let (rows, states) = arena.styled_parts();
         let len = window.len();
         if slot_rows.len() != len {
             // A new length re-deals every row to a new slot.
@@ -929,6 +978,12 @@ impl<T: Widget + Default + 'static, S: 'static> Node for Repeat<T, S> {
             } else {
                 crate::invalidate::Changed::NONE
             };
+            // **The row's own style row** (M104/T104.6): the template's
+            // style under the dynamic classes its root answers, which its
+            // bind wrote from its data just above. A change of them is a
+            // data change, reported as one (`generation`, see `bind`), so
+            // the rows are laid out again with it.
+            let row_style = rows.for_bits(row_class_bits(&window[sl]));
             window[sl].layout(cx, row_limits, row_style, &mut states[sl * n..(sl + 1) * n], 0);
             slot_rows[sl] = row;
             // **The row's look, over the rest colours its layout recorded**
@@ -948,7 +1003,10 @@ impl<T: Widget + Default + 'static, S: 'static> Node for Repeat<T, S> {
         // A disabled repeater's rows look it (M97/T97.6): they are not on
         // the main table, where the cascade carries the flag down.
         if style[i].disabled {
-            crate::ops::fade_rows(states, row_style);
+            for k in 0..len {
+                let sl = (first + k) % len;
+                crate::ops::fade_rows(&mut states[sl * n..(sl + 1) * n], rows.for_bits(row_class_bits(&window[sl])));
+            }
         }
 
         // **`record_painted`, not two field writes.** This wrote only
@@ -1003,12 +1061,14 @@ impl<T: Widget + Default + 'static, S: 'static> Node for Repeat<T, S> {
         let (first, extent) = (self.first, self.item_extent);
         let scroll = self.offset(st[i].size.h);
         let Repeat { window, arena, .. } = self;
-        let (row_style, states) = arena.parts();
+        let (rows, states) = arena.styled_parts();
         let len = window.len();
         for k in 0..len {
             let sl = (first + k) % len;
             let dy = (first + k) as f32 * extent - scroll;
             let origin = Point { x: at.x, y: at.y + dy };
+            // The row's own style row, as `layout` chose it (M104/T104.6).
+            let row_style = rows.for_bits(row_class_bits(&window[sl]));
             window[sl].place(origin, row_style, &mut states[sl * n..(sl + 1) * n], 0);
         }
     }

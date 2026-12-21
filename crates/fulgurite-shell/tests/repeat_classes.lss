@@ -1,0 +1,5 @@
+/* M104/T104.6 (#8): a class on a repeater's row, written by its bind
+   from the row's data. Each colour is a number the test names. */
+.item > label { color: #111111; }
+/* Every node of the selected row, not only its root. */
+.selected > label { color: #22aa22; }

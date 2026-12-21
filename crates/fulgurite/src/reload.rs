@@ -237,6 +237,17 @@ impl<T: Widget + Default + 'static, S: 'static> Reloadable for Repeat<T, S> {
     }
 }
 
+/// **A container's class bits keep nothing** — M104/T104.6: the field
+/// `#[widget(classes = field)]` names is written from the application's
+/// state by a binding (or a repeater row's bind) on every update, so the
+/// next build's update writes it again, as a `Label`'s `classes` is.
+impl Reloadable for crate::style::Classes {
+    fn save(&self) -> Value {
+        Value::Null
+    }
+    fn restore(&mut self, _saved: &Value) {}
+}
+
 /// §7's container rule: saved data drives arity. Restore rebuilds every
 /// element with fresh *code* (`Default`, from the build loaded now) and
 /// saved *data*.

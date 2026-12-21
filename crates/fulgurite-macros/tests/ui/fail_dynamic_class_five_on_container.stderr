@@ -1,0 +1,5 @@
+error: a container declares at most 4 dynamic classes: four bits of `StateSet::DYNAMIC` (`fulgurite::style::Classes::MAX`)
+  --> tests/ui/fail_dynamic_class_five_on_container.rs:10:24
+   |
+10 | #[widget_class("card", dynamic("a", "b", "c", "d", "e"))]
+   |                        ^^^^^^^

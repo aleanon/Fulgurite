@@ -118,6 +118,29 @@ on the widget, as M64/T64.8's do). Gate: a rule `.selected > Label`
 styles the label of the one row whose data says selected, under both
 strategies, and a class change marks only that row.
 
+**Built (2026-12-21).** A derived container names the field that keeps
+its bits, `#[widget(classes = bits)]` (a `style::Classes`, data and not a
+child), and may then declare `#[widget_class(dynamic(..))]` on itself, at
+most four, the limit every node has (`NodeDesc::with_classes`). Its
+`style_state` answers the bits and it implements `HasClasses`, so in the
+main table the host's snapshot watches it as it watches a `Label`. As a
+`Repeat`'s row template's root, the arena cascade resolves the template
+once per combination of the root's dynamic classes that a rule names
+(`Arena::style_for`, `(2^d - 1) * NODE_COUNT` styles, host only, counted
+in `Repeat::heap_bound`), and `layout` and `place` use the style row the
+row's own bits pick, so no instance carries a style. The kind is spelled
+`label`: a built-in kind is lowercase, and `Label` matches nothing.
+`crates/fulgurite-shell/tests/repeat_classes.rs` holds `.selected >
+label` to the one selected row under both strategies, and a selection
+change to damage exactly the rows whose class moved ([2], then [2, 5],
+then [5]) with one range marked; a container in the main table restyles
+its own subtree alone. At the base the derive refused `dynamic(..)` on a
+container. With the row's style row forced to the template's, the
+variants not cascaded, or an arena's root answering no class, the
+selected row stayed `#111111`. Not done: the agent's per-row audit still
+reads the shared style row (`arena::Rows::style`), so a class rule that
+hides a row's node is not seen there.
+
 ### T104.7 (#11)
 
 The derive's key parser gains `clip_for`, `answered` and `failed`, each

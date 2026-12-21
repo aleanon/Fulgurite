@@ -1,0 +1,5 @@
+error: the field `#[widget(classes = ..)]` names keeps the container's class bits and is not a node: it takes no `#[widget_id]` or `#[widget_class]`
+  --> tests/ui/fail_classes_field_is_a_node.rs:12:5
+   |
+12 |     #[widget_id("bits")]
+   |     ^^^^^^^^^^^^^^^^^^^^

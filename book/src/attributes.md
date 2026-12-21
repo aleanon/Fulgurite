@@ -12,8 +12,9 @@ count here was wrong twice.
 | `#[widget(wrap)]` | a `StaticTree` struct | children flow left to right and wrap onto the next line when the width runs out (M27/T27.8) |
 | `#[widget(grid, columns = 3)]` | a `StaticTree` struct | a wrap that breaks every `columns` children instead of on width; `columns` belongs to `grid` alone, and 0 is refused |
 | `#[widget(fuse)]` | a `StaticTree` struct | emit static calls instead of `&dyn` — the erasure dial |
+| `#[widget(classes = bits)]` | a `StaticTree` struct | the `fulgurite::style::Classes` field that keeps the container's own dynamic-class bits, which lets the struct declare `dynamic(..)`; that field is data, not a child (M104/T104.6) |
 | `#[widget_id("save")]` | a field | stable author id: an agent selector, and `#save` in a stylesheet |
-| `#[widget_class("row", "striped")]` | a field **or the struct** | style classes, matched by `.row`; on the struct they land on the container's own node. On a field, `dynamic("pos", ..)` declares classes the widget turns on and off at run time (M64), at most four |
+| `#[widget_class("row", "striped")]` | a field **or the struct** | style classes, matched by `.row`; on the struct they land on the container's own node. On a field, `dynamic("pos", ..)` declares classes the widget turns on and off at run time (M64), at most four; on the struct, with `#[widget(classes = bits)]` (M104) |
 | `#[reload(keep \| fresh \| reset)]` | a `Reloadable` field | survives a hot swap / comes from the new code / recomputed |
 | `#[tree]` | an `App` field | which field is the widget tree |
 | `#[state]` | an `App` field | what a handler receives, and the tree is not in it. Absent, a handler gets the whole application |

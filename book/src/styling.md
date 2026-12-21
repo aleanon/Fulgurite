@@ -371,9 +371,18 @@ the sheet's order. The host keeps what each node a rule names answered
 beside its widget states, asks again every frame, and re-cascades only the
 subtree of a node whose bit changed and some rule names, so a bit no rule
 names costs nothing (`docs/results-lss-parity.md` §13). A container
-derived with `StaticTree` cannot carry dynamic classes (the derive adds no
-field to keep them in), and neither can a row template's node, whose style
-is every row's. Swapping the whole sheet (`Program::style_by`, below) is
+derived with `StaticTree` carries them when it names the field that keeps
+the bits, and that is how **a repeater's row** gets a class from its data
+(M104): the row's bind writes them, and the row is styled by the rules
+that name them, every node of it.
+
+```text
+{{#include ../../crates/fulgurite-shell/tests/repeat_classes.rs:row}}
+```
+
+With that row, `.selected > label` colours the label of the one row whose
+data says selected. Only a template's root can carry one: an inner node of
+a template is every row's. Swapping the whole sheet (`Program::style_by`, below) is
 still the tool when much more than a class changes.
 
 ## A stylesheet as a file: `.lss`

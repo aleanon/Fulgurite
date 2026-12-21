@@ -400,6 +400,11 @@ descendant twin, which T62.6 adds. **K4**: the probe predicts +224 B.
 
 ### 3.2 The options
 
+- **A row's dynamic class is not a state** (M104/T104.6): a row
+  template's root may declare dynamic classes, and the arena keeps one
+  style row per combination of them a rule names, which is bounded by four
+  bits rather than by the rows materialized. A `:state` on a row is still
+  the row look's (§7).
 - **Main-table v1.** State rules match main-table nodes only, and a state
   rule whose subject names only a row template is refused at build time.
 - **Rows planned explicitly.** Per-instance style rows for arenas, and a

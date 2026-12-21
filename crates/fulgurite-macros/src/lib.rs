@@ -328,8 +328,14 @@ fn in_crate(ts: Ts2, krate: Option<&syn::Path>) -> Ts2 {
 /// spelling produced `&[]`. Found because `every_stylesheet_rule_changes_something`
 /// reported the rule as `Unmatched`, which is the sheet lint doing the
 /// job it was built for (M25/T25.2).
-fn parse_struct_classes(attrs: &[syn::Attribute]) -> syn::Result<Ts2> {
+///
+/// **Dynamic classes on the container's own node** — M104/T104.6 (#8):
+/// accepted when the container names the field that keeps their bits,
+/// `#[widget(classes = field)]` (`keeps_bits`), and stored as a field's
+/// are, after the static names with the prefix byte, at most four.
+fn parse_struct_classes(attrs: &[syn::Attribute], keeps_bits: bool) -> syn::Result<Ts2> {
     let mut out: Vec<String> = Vec::new();
+    let mut dynamic: Vec<String> = Vec::new();
     for attr in attrs {
         if !attr.path().is_ident("widget_class") {
             continue;
@@ -341,26 +347,43 @@ fn parse_struct_classes(attrs: &[syn::Attribute]) -> syn::Result<Ts2> {
             for c in names {
                 match c {
                     ClassName::Static(n, span) => {
-                        if out.contains(&n) {
+                        if out.contains(&n) || dynamic.contains(&n) {
                             return Err(syn::Error::new(span, format!("the class `{n}` is declared twice on this container")));
                         }
                         out.push(n)
                     }
                     // M64/T64.8: a derived container keeps no field the
-                    // derive could answer the bits from.
-                    ClassName::Dynamic(_, span) => {
+                    // derive could answer the bits from -- unless it names
+                    // one (M104/T104.6).
+                    ClassName::Dynamic(_, span) if !keeps_bits => {
                         return Err(syn::Error::new(
                             span,
-                            "`dynamic(..)` goes on a field whose widget carries the bits (`Label`, `Button`, \
-                             any `HasClasses`), not on a derived container: the derive adds no field to keep \
-                             them in",
+                            "`dynamic(..)` on a derived container needs the field that keeps its bits: \
+                             `#[widget(classes = field)]` with a `fulgurite::style::Classes` field; or put it \
+                             on a field whose widget carries them (`Label`, `Button`, any `HasClasses`)",
                         ))
+                    }
+                    ClassName::Dynamic(ns, span) => {
+                        for n in ns {
+                            if dynamic.contains(&n) || out.contains(&n) {
+                                return Err(syn::Error::new(span, format!("the class `{n}` is declared twice on this container")));
+                            }
+                            dynamic.push(n);
+                        }
+                        if dynamic.len() > 4 {
+                            return Err(syn::Error::new(
+                                span,
+                                "a container declares at most 4 dynamic classes: four bits of `StateSet::DYNAMIC` \
+                                 (`fulgurite::style::Classes::MAX`)",
+                            ));
+                        }
                     }
                 }
             }
             Ok(())
         })?;
     }
+    out.extend(dynamic.into_iter().map(|n| format!("\u{1f}{n}")));
     Ok(if out.is_empty() { quote! { &[] } } else { quote! { &[#(#out),*] } })
 }
 
@@ -733,6 +756,9 @@ fn expand(input: DeriveInput) -> syn::Result<Ts2> {
     let mut columns: Option<usize> = None;
     let mut columns_span: Option<syn::LitInt> = None;
     let mut fuse = false;
+    // M104/T104.6 (#8): the field that keeps the container's dynamic-class
+    // bits, which is then not a child.
+    let mut classes_field: Option<syn::Ident> = None;
     for attr in &input.attrs {
         if !attr.path().is_ident("widget") {
             continue;
@@ -797,10 +823,12 @@ fn expand(input: DeriveInput) -> syn::Result<Ts2> {
                 spacing_span = Some(lit);
             } else if meta.path.is_ident("fuse") {
                 fuse = true;
+            } else if meta.path.is_ident("classes") {
+                classes_field = Some(meta.value()?.parse()?);
             } else {
                 return Err(meta.error(
                     "expected `row`, `column`, `stack`, `wrap`, `grid`, \
-                     `columns = <int>`, `spacing = <float>`, `fuse`, or `crate = path`",
+                     `columns = <int>`, `spacing = <float>`, `fuse`, `classes = field`, or `crate = path`",
                 ));
             }
             seen.push(key);
@@ -864,8 +892,27 @@ fn expand(input: DeriveInput) -> syn::Result<Ts2> {
         return Err(syn::Error::new_spanned(&input.ident, "StaticTree needs named fields"));
     };
 
-    let field_ident: Vec<_> = fields.named.iter().map(|f| f.ident.clone().unwrap()).collect();
-    let field_ty: Vec<_> = fields.named.iter().map(|f| f.ty.clone()).collect();
+    // **The children: every field but the one that keeps the bits**
+    // (M104/T104.6). That field is data, not a node: it takes no table
+    // entry, no layout and no attribute a node takes.
+    let mut classes_ty_span = proc_macro2::Span::call_site();
+    if let Some(c) = &classes_field {
+        let Some(f) = fields.named.iter().find(|f| f.ident.as_ref() == Some(c)) else {
+            return Err(syn::Error::new_spanned(c, format!("`#[widget(classes = {c})]` names no field of this struct")));
+        };
+        classes_ty_span = syn::spanned::Spanned::span(&f.ty);
+        if let Some(a) = f.attrs.iter().find(|a| a.path().is_ident("widget_id") || a.path().is_ident("widget_class")) {
+            return Err(syn::Error::new_spanned(
+                a,
+                "the field `#[widget(classes = ..)]` names keeps the container's class bits and is not a node: \
+                 it takes no `#[widget_id]` or `#[widget_class]`",
+            ));
+        }
+    }
+    let kids: Vec<&syn::Field> =
+        fields.named.iter().filter(|f| classes_field.as_ref().is_none_or(|c| f.ident.as_ref() != Some(c))).collect();
+    let field_ident: Vec<_> = kids.iter().map(|f| f.ident.clone().unwrap()).collect();
+    let field_ty: Vec<_> = kids.iter().map(|f| f.ty.clone()).collect();
     // M98/T98.24: a row or column keeps a run per child, so its level grows
     // with them; a stack, wrap or grid barely does (`desc::level_stack_bytes`).
     let stack_per_child = match axis {
@@ -907,13 +954,42 @@ fn expand(input: DeriveInput) -> syn::Result<Ts2> {
 
     // §9 provenance + author ids.
     let root_line = input.ident.span().start().line as u32;
+    // **M104/T104.6 (#8): a container that keeps class bits answers them.**
+    // `#[widget(classes = field)]` names a `fulgurite::style::Classes` the
+    // application writes (`#[bind(ui.row.bits, ..)]`'s value form, or a
+    // repeater's row bind); the container's `style_state` answers it, as a
+    // `Label`'s does, so the host's snapshot (main table) and a repeater's
+    // per-row variant (`Repeat`) read the bits, and `HasClasses` lets a
+    // parent's field declare `dynamic(..)` on it too. Spelled through a
+    // typed binding so a field of another type is reported at the field.
+    let (classes_impl, classes_state) = match &classes_field {
+        Some(c) => {
+            // The field's own ident, re-spanned (a raw `r#name` stays one).
+            let mut at = c.clone();
+            at.set_span(classes_ty_span);
+            let bits_let = quote_spanned! {classes_ty_span=>
+                let bits: &::fulgurite::style::Classes = &self.#at;
+            };
+            (
+            quote! {
+                impl #impl_g ::fulgurite::style::HasClasses for #self_ty #where_g {}
+            },
+            quote! {
+                fn style_state(&self) -> ::fulgurite::style::StateSet {
+                    #bits_let
+                    bits.state()
+                }
+            },
+        )
+        }
+        None => (quote! {}, quote! {}),
+    };
     let field_line: Vec<u32> =
-        fields.named.iter().map(|f| f.ident.as_ref().unwrap().span().start().line as u32).collect();
-    let root_classes = parse_struct_classes(&input.attrs)?;
-    let (field_classes, field_dynamic): (Vec<Ts2>, Vec<bool>) = fields
-        .named
+        kids.iter().map(|f| f.ident.as_ref().unwrap().span().start().line as u32).collect();
+    let root_classes = parse_struct_classes(&input.attrs, classes_field.is_some())?;
+    let (field_classes, field_dynamic): (Vec<Ts2>, Vec<bool>) = kids
         .iter()
-        .map(parse_classes)
+        .map(|f| parse_classes(f))
         .collect::<syn::Result<Vec<_>>>()?
         .into_iter()
         .unzip();
@@ -925,7 +1001,7 @@ fn expand(input: DeriveInput) -> syn::Result<Ts2> {
         .map(|(d, ty)| if *d { quote! { let _: () = <#ty as ::fulgurite::style::HasClasses>::CARRIES_CLASSES; } } else { quote! {} })
         .collect();
     let field_wid: Vec<String> =
-        fields.named.iter().map(parse_wid).collect::<syn::Result<Vec<_>>>()?;
+        kids.iter().map(|f| parse_wid(f)).collect::<syn::Result<Vec<_>>>()?;
 
     // Only the row/column bodies mention it; the stack bodies have no
     // axis to name.
@@ -1899,10 +1975,14 @@ fn expand(input: DeriveInput) -> syn::Result<Ts2> {
                 }
             }
 
+            #classes_impl
+
             impl #impl_g ::fulgurite::widget::Node for #self_ty #where_g {
                 fn kind_name(&self) -> &'static str {
                     <Self as ::fulgurite::widget::Widget>::KIND
                 }
+
+                #classes_state
 
                 // M48/T48.7: the agent's structural stand-in test.
                 ::fulgurite::node_count!();

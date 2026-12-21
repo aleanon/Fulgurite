@@ -1,5 +1,5 @@
-error: `dynamic(..)` goes on a field whose widget carries the bits (`Label`, `Button`, any `HasClasses`), not on a derived container: the derive adds no field to keep them in
-  --> tests/ui/fail_dynamic_class_on_container.rs:10:24
+error: `dynamic(..)` on a derived container needs the field that keeps its bits: `#[widget(classes = field)]` with a `fulgurite::style::Classes` field; or put it on a field whose widget carries them (`Label`, `Button`, any `HasClasses`)
+  --> tests/ui/fail_dynamic_class_on_container.rs:12:24
    |
-10 | #[widget_class("card", dynamic("open"))]
+12 | #[widget_class("card", dynamic("open"))]
    |                        ^^^^^^^

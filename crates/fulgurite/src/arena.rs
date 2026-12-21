@@ -48,6 +48,22 @@ pub struct Arena {
     /// The template's row looks, beside its style row (M64/T64.15):
     /// per template, like the style, and written by the arena cascade.
     looks: RowLooks,
+    /// **The template's style under each set of its root's dynamic
+    /// classes** — M104/T104.6 (#8). A row template whose root declares
+    /// dynamic classes (`#[widget_class(dynamic(..))]` on a derived row
+    /// that keeps its bits, `#[widget(classes = field)]`) is cascaded once
+    /// per combination of them but none, `2^d - 1` style rows of
+    /// `node_count` laid end to end, combination `b` at `(b - 1) *
+    /// node_count`. A row's bits, which its own bind writes from its data,
+    /// pick the style row it is laid out and placed with
+    /// ([`Arena::style_for`]); `0` is [`Arena::style`]. So a class on a
+    /// row reaches every node of that row, not only its root's colours,
+    /// and still **no row instance carries a style**. Empty for a template
+    /// that declares none, and for an owner that does not lend it
+    /// ([`ArenaMut::classed`]: only `Repeat` does). Host-only
+    /// (`rich-style`, as the main table's dynamic classes are).
+    #[cfg(feature = "rich-style")]
+    classed: Vec<Style>,
 }
 
 /// **What a row looks like in one row state** — M64/T64.15
@@ -121,7 +137,14 @@ impl RowLooks {
 
 impl Arena {
     pub fn new(node_count: usize) -> Self {
-        Arena { node_count, states: Vec::new(), style: Vec::new(), looks: RowLooks::NONE }
+        Arena {
+            node_count,
+            states: Vec::new(),
+            style: Vec::new(),
+            looks: RowLooks::NONE,
+            #[cfg(feature = "rich-style")]
+            classed: Vec::new(),
+        }
     }
 
     /// Nodes per instance.
@@ -232,6 +255,24 @@ impl Arena {
         }
     }
 
+    /// **The style row for a row whose root's dynamic classes are
+    /// `bits`** — M104/T104.6: [`Arena::style`] for none, and for a
+    /// combination the cascade has not resolved (no rule names a class,
+    /// or an owner that lends no variants), else that combination's row.
+    #[inline]
+    pub fn style_for(&self, bits: u8) -> &[Style] {
+        #[cfg(feature = "rich-style")]
+        {
+            let n = self.node_count;
+            let b = bits as usize;
+            if b > 0 && b * n <= self.classed.len() {
+                return &self.classed[(b - 1) * n..b * n];
+            }
+        }
+        let _ = bits;
+        &self.style
+    }
+
     /// The template's row looks (M64/T64.15).
     #[inline]
     pub fn looks(&self) -> &RowLooks {
@@ -243,6 +284,14 @@ impl Arena {
     #[inline]
     pub fn style_and_looks_mut(&mut self) -> (&mut [Style], &mut RowLooks) {
         (&mut self.style, &mut self.looks)
+    }
+
+    /// The style row, the row looks and the class variants, mutably — for
+    /// the cascade, through [`ArenaMut`] (M104/T104.6).
+    #[cfg(feature = "rich-style")]
+    #[inline]
+    pub fn style_looks_classed_mut(&mut self) -> (&mut [Style], &mut RowLooks, &mut Vec<Style>) {
+        (&mut self.style, &mut self.looks, &mut self.classed)
     }
 
     /// The style row, mutably — for the cascade.
@@ -260,6 +309,51 @@ impl Arena {
     #[inline]
     pub fn parts(&mut self) -> (&[Style], &mut [NodeState]) {
         (&self.style, &mut self.states)
+    }
+
+    /// The style rows, shared, and the states, exclusive: what an owner
+    /// that picks a style row per instance needs (M104/T104.6,
+    /// [`StyleRows::for_bits`]).
+    #[inline]
+    pub fn styled_parts(&mut self) -> (StyleRows<'_>, &mut [NodeState]) {
+        (
+            StyleRows {
+                base: &self.style,
+                #[cfg(feature = "rich-style")]
+                classed: &self.classed,
+                node_count: self.node_count,
+            },
+            &mut self.states,
+        )
+    }
+}
+
+/// **An arena's style rows, borrowed** — M104/T104.6: the one every
+/// instance shares and, for a template whose root declares dynamic
+/// classes, one per combination of them ([`Arena::style_for`]).
+#[derive(Clone, Copy)]
+pub struct StyleRows<'a> {
+    /// The row for no class on, [`Arena::style`].
+    pub base: &'a [Style],
+    #[cfg(feature = "rich-style")]
+    classed: &'a [Style],
+    node_count: usize,
+}
+
+impl<'a> StyleRows<'a> {
+    /// The row for an instance whose root's dynamic classes are `bits`,
+    /// as [`Arena::style_for`] answers it.
+    #[inline]
+    pub fn for_bits(&self, bits: u8) -> &'a [Style] {
+        #[cfg(feature = "rich-style")]
+        {
+            let (n, b) = (self.node_count, bits as usize);
+            if b > 0 && b * n <= self.classed.len() {
+                return &self.classed[(b - 1) * n..b * n];
+            }
+        }
+        let _ = (bits, self.node_count);
+        self.base
     }
 }
 
@@ -300,6 +394,14 @@ pub struct ArenaMut<'a> {
     /// for a [`List`](crate::hatch::List) and a [`Dyn`](crate::hatch::Dyn),
     /// whose rows have no such state.
     pub looks: Option<&'a mut RowLooks>,
+    /// **The template's style under each set of its root's dynamic
+    /// classes** (M104/T104.6, [`Arena::style_for`]): `Repeat` lends them,
+    /// and the arena cascade sizes and resolves them for a template whose
+    /// root declares dynamic classes some rule names. `None` for a
+    /// [`List`](crate::hatch::List) and a [`Dyn`](crate::hatch::Dyn): their
+    /// rows are styled as the template.
+    #[cfg(feature = "rich-style")]
+    pub classed: Option<&'a mut Vec<Style>>,
 }
 
 /// **An arena's materialized rows, read-only, for the agent's audit** —
