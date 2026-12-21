@@ -6,17 +6,18 @@ closed on GitHub. Each verdict rests on a probe that printed the quantity
 the issue names; the probes were not committed. Severity uses the reviews'
 scale: S2 is ordinary use broken, S3 a gap with a workaround, S4 cosmetic.
 
-| # | issue | verdict | severity |
-|---|---|---|---|
-| 6, 7, 10 | a closed `Modal`, or a `None` child, still takes a fill share and a gap | **defect, one root cause** | S2 (#6, #10), S3 (#7) |
-| 9 | `ScrollView` with `height: shrink` lays out at zero height | **defect** | S2 |
-| 5 | Escape closes a passive toast before the menu holding focus | defect in the Escape rule's scope | S3 |
-| 1 | `Button` ignores `text-align` | missing feature (the sheet lint reports the rule unread) | S3 |
-| 3 | `CheckBox`/`Radio` paint no border | missing feature, against T27.1's intent | S3 |
-| 4 | `ScrollView` content capped at 256 nodes | limitation (`MAX_SCROLL_NODES`, and `MAX_FITTED_NODES` behind it) | S3 |
-| 8 | no per-instance class or state on a row | mostly built (M64/T64.8); containers and `Repeat` rows are the gap | S3 |
-| 11 | `#[derive(App)]` has no `clip_for` or `answered` key | missing feature; a hand-written `App` works | S3 |
-| 2 | per-side border widths | **by design**: `docs/plan-lss-parity.md` Q3 deferred it on the struct budget | S4 |
+| # | issue | verdict | severity | fixed in (M104) |
+|---|---|---|---|---|
+| 6, 7, 10 | a closed `Modal`, or a `None` child, still takes a fill share and a gap | **defect, one root cause** | S2 (#6, #10), S3 (#7) | `10b6bc54` (T104.0) |
+| 9 | `ScrollView` with `height: shrink` lays out at zero height | **defect** | S2 | `8cb21341` (T104.1) |
+| 5 | Escape closes a passive toast before the menu holding focus | defect in the Escape rule's scope | S3 | `f6b74f89` (T104.2) |
+| 1 | `Button` ignores `text-align` | missing feature (the sheet lint reports the rule unread) | S3 | `4fde3ac1` (T104.3) |
+| 3 | `CheckBox`/`Radio` paint no border | missing feature, against T27.1's intent | S3 | `33376ef7`, `17a6c0c1`, `0159248f` (T104.4) |
+| 4 | `ScrollView` content capped at 256 nodes | limitation (`MAX_SCROLL_NODES`, and `MAX_FITTED_NODES` behind it) | S3 | `56f5c6e0` (T104.5) |
+| 8 | no per-instance class or state on a row | mostly built (M64/T64.8); containers and `Repeat` rows are the gap | S3 | `e06b6870`, `c5890e17` (T104.6) |
+| 11 | `#[derive(App)]` has no `clip_for` or `answered` key | missing feature; a hand-written `App` works | S3 | `da6db968` (T104.7) |
+| 2 | per-side border widths | **by design**: `docs/plan-lss-parity.md` Q3 deferred it on the struct budget | S4 | not built: deferred on Q3, by the owner's ask |
+| 12 | no masked `TextInput` for passwords (filed after this evaluation) | missing feature | S3 | `a6d2c711` (T104.8) |
 
 ## The defects
 

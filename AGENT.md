@@ -1823,6 +1823,17 @@ found" section rather than silently replacing itself.
   K104.5 (#4), container and row classes (#8), and `derive(App)`'s
   `clip_for`, `answered`, `failed` (#11), and a masked `TextInput`
   (#12, filed after the evaluation). **Base: `9b2a9190`.**
+  **M104 DONE 2026-12-21: `just ci-verify --close c5890e17` green** (41
+  steps, 0 failed, 0 skipped, nothing reused). Every issue but #2 is
+  fixed or built, each commit cited in the results doc's "fixed in"
+  column. The run at `ed6c42bd` failed two siblings T104.6 left that no
+  task's own runs build: `mobile-clippy`'s `missing_const_for_thread_local`
+  on Android only, and two arena-sweep plants quoting the `ArenaMut`
+  literal T104.6 grew. `frame-beside 6cbbc9eb` holds all 12 judged rows;
+  `just compare` reads `Host::pump_with` 66.8 µs at 3,000 rows, iced 4.3×.
+  Open on the owner: what a masked field publishes to the agent and the
+  platform tree (bullets, as built, or nothing), and whether the agent's
+  per-row audit learns per-row class styles.
 
 Unsequenced: ~~`docs/plan-harness.md`.~~ — **M12 DONE 2026-09-20.**
 T12.3 and T12.4 landed 2026-09-04; T12.1 (a locator and expectation API,

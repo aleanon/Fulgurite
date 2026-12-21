@@ -301,3 +301,17 @@ One `just ci --no-reuse` at the last commit and `just ci-verify --close`
 on it, cited in AGENT.md's queue entry; `just compare` and `just
 frame-beside 6cbbc9eb` beside it (AGENT.md's close rule). The results
 doc's table gains a "fixed in" column.
+
+**Closed 2026-12-21: `just ci-verify --close c5890e17` green** (41
+steps, 0 failed, 0 skipped, nothing reused; 4,472 s). The first run, at
+the merge `ed6c42bd`, failed two steps on siblings T104.6 left, fixed in
+`c5890e17`: clippy 1.94's `missing_const_for_thread_local` fires through
+`thread_local!`'s expansion on `aarch64-linux-android` only, on a
+`const` initializer (`just mobile-clippy`; allowed on a module around
+`tests/repeat_classes.rs`'s one thread-local), and
+`arena-sweep-first-map.sh` and `arena-sweep-tail-none.sh` quoted the
+`ArenaMut` literal in `hatch.rs` without the `classed` field, so their
+edits no longer applied. `just frame-beside 6cbbc9eb` holds all 12
+judged rows (`+render (damage)` at 3,000 rows +6.3% median, the widest
+plain row; `+paint +observe` +25.7%, under the owner's +30%); `just
+compare`'s block is `docs/results-competitive.md` §8 at `c5890e17`.
