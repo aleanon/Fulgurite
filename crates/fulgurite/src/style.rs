@@ -1100,7 +1100,8 @@ pub enum TextOverflow {
 ///
 /// Stored in [`Style::text_flow`], beside the overflow, and only where the
 /// build honours it ([`crate::ops::HONOURS_TEXT_ALIGN`], `rich-style`).
-/// Read by `Label` alone, whose seed then declares [`Fields::TEXT_ALIGN`]: an
+/// Read by `Label` and (M104/T104.3) `Button`, whose seeds then declare
+/// [`Fields::TEXT_ALIGN`] (a button's type default is `Center`): an
 /// editable or selectable text places its caret and its selection from the
 /// line's start, so a rule setting it on any other kind is a `W1010`
 /// finding rather than a caret drawn beside its glyph. A `Clip` or

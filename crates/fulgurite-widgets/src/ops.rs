@@ -98,12 +98,20 @@ impl<S: TextStorage + Default> Default for Label<S> {
 const LABEL_OVERFLOW: fulgurite::style::Fields =
     if cfg!(feature = "alloc") { fulgurite::style::Fields::OVERFLOW } else { fulgurite::style::Fields::NONE };
 
-/// Whether `Label` reads [`Style::text_flow`]'s alignment (M63/T63.3): where
-/// the build honours one ([`fulgurite::ops::HONOURS_TEXT_ALIGN`]). Without
-/// it no alignment is stored, so the seed does not declare the bit and the
-/// sheet lint reports a `text-align` rule as the no-op it is.
+/// Whether `Label` (M63/T63.3) and `Button` (M104/T104.3, #1) read
+/// [`Style::text_flow`]'s alignment: where the build honours one
+/// ([`fulgurite::ops::HONOURS_TEXT_ALIGN`]). Without it no alignment is
+/// stored, so the seed does not declare the bit and the sheet lint reports
+/// a `text-align` rule as the no-op it is.
 const LABEL_ALIGN: fulgurite::style::Fields =
     if fulgurite::ops::HONOURS_TEXT_ALIGN { fulgurite::style::Fields::TEXT_ALIGN } else { fulgurite::style::Fields::NONE };
+
+/// A button's text flow: its label centred (M104/T104.3), which is where
+/// `Button::paint` has always put it, so a button no rule aligns paints as
+/// it did. A build without `rich-style` keeps no alignment, and the button
+/// centres whatever it holds.
+const BUTTON_FLOW: fulgurite::style::TextFlow =
+    fulgurite::style::TextFlow::new(fulgurite::style::TextOverflow::Wrap, fulgurite::style::TextAlign::Center);
 
 /// `Label::fit` when nothing is cut.
 const UNCUT: (u32, f32) = (u32::MAX, -1.0);
@@ -808,6 +816,7 @@ impl<S: 'static, T: TextStorage, const ROW: bool> Widget for Button<S, T, ROW> {
                 background: Color(255, 255, 255, 255),
                 color: Color(15, 23, 42, 255),
                 font_size: 14.0,
+                text_flow: BUTTON_FLOW,
                 ..Style::default()
             };
         }
@@ -826,6 +835,7 @@ impl<S: 'static, T: TextStorage, const ROW: bool> Widget for Button<S, T, ROW> {
             background: Color(226, 232, 240, 255),
             color: Color(15, 23, 42, 255),
             radius: 8.0,
+            text_flow: BUTTON_FLOW,
             ..Style::default()
         }
     }
@@ -853,7 +863,7 @@ impl<S: 'static, T: TextStorage, const ROW: bool> Widget for Button<S, T, ROW> {
             fulgurite::style::Fields::PRESSED_DIM,
             fulgurite::style::Fields::HOVER_DIM,
             fulgurite::style::Fields::TRANSITION,
-        ]))
+        ]).union(LABEL_ALIGN))
         // A row sits on its menu's raised panel; a button on the page.
         .with_roles(fulgurite::style::SeedRoles::NONE.color(fulgurite::style::Role::Text).background(
             if ROW { fulgurite::style::Role::Raised } else { fulgurite::style::Role::Surface },
@@ -919,8 +929,31 @@ impl<S: 'static, T: TextStorage, const ROW: bool> Node for Button<S, T, ROW> {
         // re-wraps narrower. A menu row reads no padding (it fills its box
         // and centres its label, R-h-close-2), so its room is the box.
         let text = self.measured.size();
-        let x = r[0] + ((r[2] - r[0]) - text.w).max(0.0) / 2.0;
         let y = r[1] + ((r[3] - r[1]) - text.h).max(0.0) / 2.0;
+        // **`text-align`** (M104/T104.3, #1), where the build keeps one
+        // (`HONOURS_TEXT_ALIGN`, `rich-style`; a firmware folds this away):
+        // `Start` and `End` place each line in the content box, as a
+        // `Label`'s run does; `Center`, the type's default, keeps the
+        // measured line box centred in the whole box below, byte for byte.
+        // Only the alignment: the seed declares no decoration.
+        if fulgurite::ops::HONOURS_TEXT_ALIGN {
+            let align = st[i].text_look.align();
+            if align != fulgurite::style::TextAlign::Center {
+                let (pl, pr) = if ROW { (0.0, 0.0) } else { (st[i].pad.0, st[i].pad.2) };
+                let (left, right) = (r[0] + pl, r[2] - pr);
+                out.text_run(
+                    [left, y, right.max(left + text.w), y + text.h],
+                    self.label.as_ref(),
+                    st[i].font_size,
+                    st[i].font_weight,
+                    0,
+                    fulgurite::style::TextLook::from_align(align),
+                    st[i].fg,
+                );
+                return;
+            }
+        }
+        let x = r[0] + ((r[2] - r[0]) - text.w).max(0.0) / 2.0;
         out.text_weighted(
             [x, y, (x + text.w).max(r[2] - if ROW { 0.0 } else { st[i].pad.2 }), y + text.h],
             self.label.as_ref(),

@@ -177,12 +177,21 @@ commit. The other six firmwares read +0 for `6a7fe947`, and T100.32
 (`7f9a224d`) +0 on all seven. The `release` column, 62,614 B measured,
 is inside the 1% and is left.
 
+**`firmware_bind` and `firmware_cascade`'s `size` re-recorded 2026-12-21
+(M104/T104.4, #3): 21,882 to 22,130 B (+1.13%) and 19,330 to 19,600 B
+(+1.40%), past the 1%.** `just firmware-delta 4fde3ac1` at `33376ef7`
+(the toggles stroke their border in their own shape, one out-of-line
+`toggle::body`): +88 on `firmware_bind`, +100 on `firmware_cascade`. The
+rest, +160 and +170, came before `18b39b1a` inside the tolerance and is
+not attributed per commit here. The other firmwares and every `release`
+figure are inside the 1% and are left.
+
 | binary | `size` (gated) | of 46 KB | left under 47,104 B | `release` (recorded) |
 |---|---:|---:|---:|---:|
 | `firmware` | **17,404** | 36.9% | 29,700 | 34,802 |
 | `firmware_interactive` | **36,940** | 78.4% | 10,164 | 62,266 |
-| `firmware_bind` | **21,882** | 46.5% | 25,222 | 40,230 |
-| `firmware_cascade` | **19,330** | 41.0% | 27,774 | 38,274 |
+| `firmware_bind` | **22,130** | 47.0% | 24,974 | 40,230 |
+| `firmware_cascade` | **19,600** | 41.6% | 27,504 | 38,274 |
 | `firmware_timer` | **21,190** | 45.0% | 25,914 | 40,790 |
 | `firmware_partial` | **39,136** | 83.1% | 7,968 | 70,952 |
 
@@ -2557,6 +2566,18 @@ device's line rasteriser; a device that turns on `fulgurite-device`'s
 record's is **1,448 B** (1,192 before), a 16 B cluster on that tier
 (`fixtures/embedded/src/lib.rs`). `just stack` at the tip: a cold frame
 1,288 B, unchanged.
+
+### A masked `TextInput`'s RAM — M104/T104.8 (#12, 2026-12-21)
+
+The mask (`TextInput::set_masked`, `set_mask_part`) exists only where
+there is an allocator, so the leaf `Ui` stays 1,184 B and every firmware
+reads +0 (`just firmware-delta 0159248f`). The alloc-tier record's `Ui`,
+which holds one `TextInput`, measured **1,480 B** with the mask's fields
+inline (a flag, the part function, the shown string, its range and
+count: 32 B) and **1,456 B** with them behind one boxed pointer that is
+`None` until a field is first masked (+8 B: the pointer and its
+padding). The boxed form ships; the record is 1,456 B (1,448 before;
+`fixtures/embedded/src/lib.rs`).
 
 ### K80b's fallback: the leaf tier reads `TextOverflow` as `Wrap` — M80/T80.3
 

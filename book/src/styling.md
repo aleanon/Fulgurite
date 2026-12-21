@@ -112,6 +112,12 @@ profile is in `docs/results-embedded.md`, measured rather than estimated.
 `border_color_role` follows the palette, so `Host::set_palette` re-resolves
 it like any other role.
 
+**A toggle's border follows its shape** (M104/T104.4): a radio's ring is
+round and a switch's a pill, whatever `radius` says, because each is
+stroked with the radius its body is filled with. It is drawn in both
+states; a `:checked` rule with `border_width(0)` drops it when the control
+is on.
+
 ## Opacity multiplies colours
 
 `Patch::opacity(0.5)`, or `opacity: 0.5` (or `50%`) in a `.lss`, fades a
@@ -187,10 +193,12 @@ the showcase's Card demo is drawn this way:
 **It paints under the background**, so a node with an opaque background
 hides its fill; the card above sets its background transparent. Hover
 and press shading act on the background, so a fill alone shows neither.
-Every kind that draws a border paints a fill (its seed declares
-`Fields::BACKGROUND_FILL`); a `background_fill` rule on any other kind is
-a `W1010` finding, and `scripts/check_fill_paint.sh` keeps the two calls
-paired. In `.lss` it is `background-fill: 1` — a bare number, not a
+Every kind that draws a border through `ops::border` paints a fill (its
+seed declares `Fields::BACKGROUND_FILL`); a `background_fill` rule on any
+other kind is a `W1010` finding, and `scripts/check_fill_paint.sh` keeps
+the two calls paired. The toggles are the exception (M104/T104.4): a
+checkbox, a radio and a switch stroke their border in their own shape and
+fill their body with their state's colour, so they read no fill. In `.lss` it is `background-fill: 1` — a bare number, not a
 length — or, since M64, the name of an entry in the file's own table.
 This one is `crates/fulgurite-shell/tests/lss_fills.lss`, which that
 test holds field by field to a hand-written table:
@@ -479,9 +487,10 @@ What v1 accepts:
   `end`: each line of a `Label`'s text placed across its box by its own
   ink, so a wrapped label's lines are each centred; `left`, `right` and
   `justify` are refused; a right-to-left locale swaps `start` and `end`
-  through `i18n::mirror_styles`; read by `Label` alone, so the sheet lint
-  reports it on an editable or selectable text, whose caret is placed from
-  the line's start), `text-decoration` (`none`, `underline` or
+  through `i18n::mirror_styles`; read by `Label` and, since M104/T104.3, by
+  `Button`, whose label is centred unless a rule says otherwise; the sheet
+  lint reports it on an editable or selectable text, whose caret is placed
+  from the line's start), `text-decoration` (`none`, `underline` or
   `line-through`: a line under or through each line of a `Label`'s ink, at
   the face's own position and thickness, drawn by the renderer; the box
   does not change, so a restyle measures nothing again; read by `Label`

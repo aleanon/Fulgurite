@@ -19,11 +19,12 @@ struct Ui {
     title: Label,
     #[widget_id("agree")]
     agree: CheckBox<()>,
-    /// A control that paints a border — which a `CheckBox` does not,
-    /// and the first version of `a_border_rule_on_a_node_that_draws_one_is_quiet`
-    /// assumed it did. `Toggle::paint` draws a body and a mark and never
-    /// calls `ops::border`, so the lint was right to report that rule
-    /// and the test was wrong to expect silence.
+    /// A control that paints no border: a track and a thumb. A `CheckBox`
+    /// was this test's until M104/T104.4 (#3), when the toggles began to
+    /// stroke their border in their own shape.
+    #[widget_id("level")]
+    level: fulgurite_widgets::slider::Slider<()>,
+    /// A control that paints a border.
     #[widget_id("field")]
     field: fulgurite_widgets::input::TextInput<alloc::string::String>,
     /// A kind that exists only in an arena's template: a rule for it
@@ -142,19 +143,26 @@ fn any_always_matches() {
 /// a checkbox has a box around it.
 /// `fulgurite-widgets/tests/style_reads.rs` probes every kind's
 /// output field by field and says otherwise — a `Label` paints
-/// `ops::border` when a rule gives it one, and `Toggle::paint` draws a
-/// body and a mark and never calls it.
+/// `ops::border` when a rule gives it one. A `CheckBox` drew a body and a
+/// mark and no border until M104/T104.4 (#3); a `Slider` draws a track and
+/// a thumb and none, so it carries this direction now.
 #[test]
 fn a_border_rule_on_a_node_that_draws_none_is_a_finding() {
     let found = lint(&[Rule::new(
-        Selector::Id("agree"),
+        Selector::Id("level"),
         Patch::new().border_width(2).border_color(INK),
     )]);
     assert_eq!(
         found,
         vec![SheetFinding { rule: 0, issue: SheetIssue::Unread(Fields::BORDER) }],
-        "a border on a `CheckBox`, which paints none"
+        "a border on a `Slider`, which paints none"
     );
+    // And the toggle that used to carry it is quiet now (M104/T104.4).
+    let found = lint(&[Rule::new(
+        Selector::Id("agree"),
+        Patch::new().border_width(2).border_color(INK),
+    )]);
+    assert!(found.is_empty(), "a border on a `CheckBox`, which strokes one since T104.4: {found:?}");
 }
 
 #[test]
@@ -187,7 +195,8 @@ fn a_line_height_on_a_button_is_reported_and_on_a_label_is_not() {
 }
 
 /// **An alignment on an editable text is reported, and on a label is
-/// not** — M63/T63.3. `Label` alone declares `Fields::TEXT_ALIGN`: a
+/// not** — M63/T63.3. Of text, `Label` and (M104/T104.3) `Button` declare
+/// `Fields::TEXT_ALIGN`: a
 /// `TextInput` places its caret and its selection from each line's start,
 /// so aligning its glyphs would draw the caret beside them, and the rule is
 /// the no-op the lint names rather than a misplaced caret.

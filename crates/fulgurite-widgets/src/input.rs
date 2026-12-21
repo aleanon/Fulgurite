@@ -234,6 +234,42 @@ pub struct TextInput<S: TextBuffer = fulgurite::text::DefaultTextStorage, K: Inp
     placeholder_w: f32,
     /// The kind, as a type ([`InputKind`]): no byte.
     kind: core::marker::PhantomData<fn() -> K>,
+    /// **Whether, and where, the value is drawn as bullets** — M104/T104.8
+    /// (#12): [`TextInput::set_masked`], [`TextInput::set_mask_part`].
+    /// Boxed, and `None` until a field is first masked, so a field that is
+    /// never masked pays one pointer (4 B on the target's `alloc` tier,
+    /// where the unboxed fields cost 32 B on every field;
+    /// `fixtures/embedded`'s `Ui` assert). `alloc` only, as the run it
+    /// draws is.
+    #[cfg(feature = "alloc")]
+    mask: Option<alloc::boxed::Box<Mask>>,
+}
+
+/// The character a masked [`TextInput`] draws for each grapheme it hides
+/// (M104/T104.8): U+2022, as every platform's password field.
+pub const BULLET: char = '\u{2022}';
+
+/// [`BULLET`]'s length in UTF-8.
+#[cfg(feature = "alloc")]
+const BULLET_LEN: usize = BULLET.len_utf8();
+
+/// A masked field's choice and its shown run (M104/T104.8).
+#[cfg(feature = "alloc")]
+#[derive(Default)]
+struct Mask {
+    /// Masked now; kept with `part` across a reveal.
+    on: bool,
+    part: Option<fn(&str) -> core::ops::Range<usize>>,
+    /// What a masked field shows: its value with one [`BULLET`] for each
+    /// grapheme of the masked part, built where the run is shaped, so the
+    /// clusters, the paint, the published value and the probe all read
+    /// one string.
+    shown: alloc::string::String,
+    /// The part of the value `shown` replaced with bullets at the last
+    /// shaping, and how many graphemes it held: what maps an offset in the
+    /// value to one in `shown` and back ([`TextInput::shown_at`]).
+    at: core::ops::Range<usize>,
+    n: usize,
 }
 
 /// Whether Shift extends the selection: the `editing` feature's, so
@@ -280,6 +316,8 @@ impl<S: TextBuffer, K: InputKind> Default for TextInput<S, K> {
             presses: 0,
             placeholder_w: 0.0,
             kind: core::marker::PhantomData,
+            #[cfg(feature = "alloc")]
+            mask: None,
         }
     }
 }
@@ -294,6 +332,20 @@ impl<S: TextBuffer, K: InputKind> TextInput<S, K> {
 
     /// The current value (B8: the application reads it directly).
     pub fn as_str(&self) -> &str {
+        self.text.as_ref()
+    }
+
+    /// **What the field shows**: the value, or while it is masked the value
+    /// with one [`BULLET`] for each grapheme of its masked part — M104/T104.8.
+    /// A composite that publishes its field's text (`Combobox`,
+    /// `SearchField`) publishes this, so a masked field inside one tells a
+    /// reader what it tells the eye. As shaped by the last layout: empty for
+    /// a masked field never laid out.
+    pub fn shown(&self) -> &str {
+        #[cfg(feature = "alloc")]
+        if let Some(m) = self.live_mask() {
+            return &m.shown;
+        }
         self.text.as_ref()
     }
 
@@ -666,8 +718,11 @@ impl<S: TextBuffer, K: InputKind> TextInput<S, K> {
 
     /// Move the caret to the start of the word it is in, or of the one
     /// before it (M45/T45.6); returns whether it moved.
+    ///
+    /// On the run the field shows (M104/T104.8): a masked part is crossed
+    /// whole, its words untold.
     pub fn move_word_left(&mut self) -> bool {
-        match crate::edit::prev_word(self.text.as_ref(), self.caret) {
+        match crate::edit::prev_word(self.shown(), self.shown_at(self.caret)).map(|v| self.value_at(v)) {
             Some(p) => core::mem::replace(&mut self.caret, p) != p,
             None => false,
         }
@@ -675,7 +730,7 @@ impl<S: TextBuffer, K: InputKind> TextInput<S, K> {
 
     /// Move the caret to the end of the next word (M45/T45.6).
     pub fn move_word_right(&mut self) -> bool {
-        match crate::edit::next_word(self.text.as_ref(), self.caret) {
+        match crate::edit::next_word(self.shown(), self.shown_at(self.caret)).map(|v| self.value_at(v)) {
             Some(n) => core::mem::replace(&mut self.caret, n) != n,
             None => false,
         }
@@ -761,11 +816,15 @@ impl<S: TextBuffer, K: InputKind> TextInput<S, K> {
     /// documented model and stays the field's width, and the block canvas
     /// draws a *character* at that advance, so the column counts
     /// characters and a multi-byte run is wider than its drawn text.
+    ///
+    /// **On the run the field shows** (M104/T104.8): a masked field's
+    /// offset is mapped to its bullets first ([`TextInput::shown`]).
     fn x_of(&self, at: usize) -> f32 {
+        let at = self.shown_at(at);
         let run_w = self.shaped_size.0;
         let cl = self.clusters.as_slice();
         if cl.is_empty() {
-            let text = self.text.as_ref();
+            let text = self.shown();
             if at == 0 || text.is_empty() {
                 return 0.0;
             }
@@ -799,11 +858,19 @@ impl<S: TextBuffer, K: InputKind> TextInput<S, K> {
     /// R-j-text-3): `x_of`'s inverse, so a press lands on the character
     /// the block canvas drew there. It answered the text's end for every
     /// press, so a click, a Shift+click and a drag all put the caret last.
+    ///
+    /// **On the run the field shows** (M104/T104.8): found among a masked
+    /// field's bullets, one a grapheme, and mapped back to the value.
     fn offset_at(&self, x: f32) -> usize {
+        self.value_at(self.shown_offset_at(x))
+    }
+
+    /// [`TextInput::offset_at`] in [`TextInput::shown`]'s offsets.
+    fn shown_offset_at(&self, x: f32) -> usize {
         let cl = self.clusters.as_slice();
-        let len = self.text.as_ref().len();
+        let len = self.shown().len();
         if cl.is_empty() {
-            let text = self.text.as_ref();
+            let text = self.shown();
             let mut best = (f32::INFINITY, len);
             // `x_of`'s columns, counted as the walk goes rather than
             // asked of `x_of` per character, which counts from the start.
@@ -836,7 +903,7 @@ impl<S: TextBuffer, K: InputKind> TextInput<S, K> {
         // middle of a flag or between a letter and its accent. Asked only
         // of a cluster that would win, so a drag over a long value pays
         // for the few that do.
-        let text = self.text.as_ref();
+        let text = self.shown();
         for c in cl {
             let d = (c.x - x).abs();
             if (d < best.0 || (d == best.0 && c.byte as usize == len)) && crate::edit::is_boundary(text, c.byte as usize) {
@@ -862,6 +929,8 @@ impl<S: TextBuffer, K: InputKind> TextInput<S, K> {
         if cl.is_empty() {
             return f(self.x_of(range.start), self.x_of(range.end));
         }
+        // In the shown run's offsets (M104/T104.8), as the clusters are.
+        let range = self.shown_at(range.start)..self.shown_at(range.end);
         crate::caret::spans(cl, range, &[self.shaped_size.0], 0, &mut |a, b, _| f(a, b));
     }
 }
@@ -989,8 +1058,20 @@ impl<S: TextBuffer, K: InputKind> Node for TextInput<S, K> {
         // box would move the clusters every time the field scrolled.
         if self.shaped_key != Some(key) {
             self.clusters.clear();
+            // A masked field shapes the bullets it shows (M104/T104.8).
+            #[cfg(feature = "alloc")]
+            self.reshape_mask();
+            #[cfg(feature = "alloc")]
+            // The field, not `live_mask`: a disjoint borrow beside the
+            // clusters the shaper writes.
+            let shown: &str = match self.mask.as_deref() {
+                Some(m) if m.on => &m.shown,
+                _ => self.text.as_ref(),
+            };
+            #[cfg(not(feature = "alloc"))]
+            let shown: &str = self.text.as_ref();
             let run = cx.text.shape(
-                self.text.as_ref(),
+                shown,
                 px,
                 me.font_weight,
                 f32::INFINITY,
@@ -1058,7 +1139,23 @@ impl<S: TextBuffer, K: InputKind> Node for TextInput<S, K> {
         let content = if warm {
             Size { w: self.shaped_size.0.max(self.placeholder_w), h: self.shaped_size.1 }
         } else {
-            let run = cx.text.measure_weighted(self.text.as_ref(), px, me.font_weight, f32::INFINITY);
+            // What `layout` would shape: a masked field's bullets
+            // (M104/T104.8), built into a local, as the run is not kept.
+            #[cfg(feature = "alloc")]
+            let local;
+            #[cfg(feature = "alloc")]
+            let shown: &str = match self.mask_region() {
+                Some(m) => {
+                    let mut out = alloc::string::String::new();
+                    shown_into(self.text.as_ref(), &m, &mut out);
+                    local = out;
+                    &local
+                }
+                None => self.text.as_ref(),
+            };
+            #[cfg(not(feature = "alloc"))]
+            let shown: &str = self.text.as_ref();
+            let run = cx.text.measure_weighted(shown, px, me.font_weight, f32::INFINITY);
             let hint = if self.text.as_ref().is_empty() && !self.placeholder.is_empty() {
                 cx.text.measure_weighted(self.placeholder, px, me.font_weight, f32::INFINITY).w
             } else {
@@ -1158,9 +1255,10 @@ impl<S: TextBuffer, K: InputKind> Node for TextInput<S, K> {
             let dim = Color(s.fg.0, s.fg.1, s.fg.2, (s.fg.3 as u16 * PLACEHOLDER_ALPHA / 0xff) as u8);
             out.text_weighted([x, inner[1], whole(self.placeholder_w).max(inner[2]), inner[3]], self.placeholder, s.font_size, s.font_weight, dim);
         } else {
+            // What the field shows: a masked field's bullets (M104/T104.8).
             out.text_weighted(
                 [x, inner[1], whole(self.shaped_size.0).max(inner[2]), inner[3]],
-                self.text.as_ref(),
+                self.shown(),
                 s.font_size,
                 s.font_weight,
                 s.fg,
@@ -1298,8 +1396,14 @@ impl<S: TextBuffer, K: InputKind> Node for TextInput<S, K> {
                 // (M94/T94.2, R-h-text-1).
                 self.commit_preedit();
                 if cx.clicks == 2 {
-                    let at = self.offset_at(cx.local.x - self.pad_left + self.scroll);
-                    let w = crate::edit::word_at(self.text.as_ref(), at);
+                    // On the run the field shows (M104/T104.8): a double
+                    // click on a masked part's bullets selects all of it,
+                    // and does not tell where its words end.
+                    let v = self.shown_offset_at(cx.local.x - self.pad_left + self.scroll);
+                    let w = self.masked_under(v).unwrap_or_else(|| {
+                        let w = crate::edit::word_at(self.shown(), v);
+                        self.value_at(w.start)..self.value_at(w.end)
+                    });
                     self.anchor = Some(w.start);
                     self.caret = w.end;
                     true
@@ -1350,9 +1454,20 @@ impl<S: TextBuffer, K: InputKind> Node for TextInput<S, K> {
 
     /// The selection a host copies: the `editing` feature's, with the
     /// clipboard.
+    ///
+    /// **None that touches a masked part** (M104/T104.8): copy and cut read
+    /// this, and a password field gives neither. Judged on the value as it
+    /// is now, not as it was shaped.
     #[cfg(feature = "editing")]
     fn selection(&self) -> Option<&str> {
-        self.selected_str()
+        let sel = TextInput::selection(self)?;
+        #[cfg(feature = "alloc")]
+        if let Some(m) = self.mask_region() {
+            if sel.start < m.end && m.start < sel.end {
+                return None;
+            }
+        }
+        self.text.as_ref().get(sel)
     }
 
     fn compose(&mut self, c: fulgurite::event::Composition<'_>) -> bool {
@@ -1415,11 +1530,21 @@ impl<S: TextBuffer, K: InputKind> Node for TextInput<S, K> {
         node: &mut fulgurite::observe::accesskit::Node,
         _extra: &mut fulgurite::observe::ObsVec<(fulgurite::observe::accesskit::NodeId, fulgurite::observe::accesskit::Node)>,
     ) {
-        node.set_role(fulgurite::observe::accesskit::Role::TextInput);
+        // A wholly masked field is a password field, and every masked one
+        // publishes what it shows (M104/T104.8): bullets, never the value.
+        #[cfg(feature = "alloc")]
+        let password = self.live_mask().is_some_and(|m| m.part.is_none());
+        #[cfg(not(feature = "alloc"))]
+        let password = false;
+        node.set_role(if password {
+            fulgurite::observe::accesskit::Role::PasswordInput
+        } else {
+            fulgurite::observe::accesskit::Role::TextInput
+        });
         if !self.label.get().is_empty() {
             node.set_label(self.label.get());
         }
-        node.set_value(self.text.as_ref());
+        node.set_value(self.shown());
         // Published, so a reader (and the drive's IME check) knows this
         // field opens no candidate window: `caret_rect` is `None` here.
         // From `style_state`, which a `:readonly` rule reads (M64/T64.6).
@@ -1447,4 +1572,205 @@ impl<S: TextBuffer, K: InputKind> TextInput<S, K> {
     pub fn label(&self) -> &'static str {
         self.label.get()
     }
+}
+
+/// **A masked field** — M104/T104.8 (#12, `docs/plan-issues-m104.md`).
+///
+/// While masked, a field draws one [`BULLET`] for each grapheme of its
+/// value (or of the part [`TextInput::set_mask_part`] names) in place of
+/// the text, and the value leaves it through no other path:
+///
+/// - the run is shaped and painted from [`TextInput::shown`], so the caret,
+///   the selection and a press are placed on the bullets, one stop a
+///   grapheme, and a caret never lands inside a grapheme a bullet stands for;
+/// - [`Node::selection`] answers `None` for a selection that touches the
+///   masked part, so copy, cut (decided by the copy) and the window's
+///   `app.copy` carry nothing, as platform password fields refuse them;
+/// - `observe` publishes what it shows, and a wholly masked field as a
+///   password field (`Role::PasswordInput`), so the agent, its journal and
+///   a screen reader read bullets;
+/// - the audit's probe measures the run it shows.
+///
+/// Word moves and a double click treat the masked part as one opaque run:
+/// a double click on a bullet selects the whole masked part, which is what
+/// a password field does, and does not tell where its words end.
+///
+/// **The reveal is the application's**: `set_masked(false)` shows the text,
+/// `set_masked(true)` hides it again. Only where there is an allocator,
+/// since the shown run is a string the field owns.
+#[cfg(feature = "alloc")]
+impl<S: TextBuffer, K: InputKind> TextInput<S, K> {
+    /// Draw the value as bullets, or (`false`) as text: the reveal toggle.
+    /// Returns whether it changed. Re-shapes on the next layout.
+    pub fn set_masked(&mut self, on: bool) -> bool {
+        let changed = self.masked() != on;
+        if on || self.mask.is_some() {
+            self.mask.get_or_insert_with(Default::default).on = on;
+        }
+        if changed {
+            self.invalidate();
+        }
+        changed
+    }
+
+    /// Whether the field is masked.
+    pub fn masked(&self) -> bool {
+        self.live_mask().is_some()
+    }
+
+    /// The mask, while the field is masked.
+    fn live_mask(&self) -> Option<&Mask> {
+        self.mask.as_deref().filter(|m| m.on)
+    }
+
+    /// **Mask only part of the value** while masked: the byte range `part`
+    /// answers for the value, asked again each time the value changes, so a
+    /// character typed at the end of a URL's password is hidden in the frame
+    /// it appears — a range the application set after the edit would show it
+    /// for one frame. `None` (the default) masks the whole value. The range is
+    /// clamped to the value and widened to whole graphemes.
+    ///
+    /// A partly masked field keeps its text-input role and publishes what it
+    /// shows; a wholly masked one is a password field.
+    pub fn set_mask_part(&mut self, part: Option<fn(&str) -> core::ops::Range<usize>>) {
+        if part.is_some() || self.mask.is_some() {
+            self.mask.get_or_insert_with(Default::default).part = part;
+        }
+        self.invalidate();
+    }
+
+    /// The part of the value masked now, whole graphemes, or `None` when
+    /// the field is not masked. Asked of the value as it is, not as it was
+    /// shaped, so a copy between an edit and the next layout is judged by
+    /// the edited value.
+    fn mask_region(&self) -> Option<core::ops::Range<usize>> {
+        let mask = self.live_mask()?;
+        let t = self.text.as_ref();
+        let r = mask.part.map_or(0..t.len(), |f| f(t));
+        let end = r.end.min(t.len());
+        let start = r.start.min(end);
+        Some(crate::edit::floor_boundary(t, start)..crate::edit::ceil_boundary(t, end))
+    }
+
+    /// Build [`TextInput::shown`] from the value: at each shaping.
+    fn reshape_mask(&mut self) {
+        let Some(m) = self.mask_region() else {
+            return;
+        };
+        let Some(mask) = self.mask.as_deref_mut() else {
+            return;
+        };
+        mask.n = shown_into(self.text.as_ref(), &m, &mut mask.shown);
+        mask.at = m;
+    }
+
+    /// An offset in the value, as an offset in what the field shows.
+    fn shown_at(&self, at: usize) -> usize {
+        let Some(mask) = self.live_mask() else {
+            return at;
+        };
+        let (m, n) = (&mask.at, mask.n);
+        let t = self.text.as_ref();
+        let v = if at <= m.start {
+            at
+        } else if at < m.end {
+            m.start + BULLET_LEN * graphemes(t, m.start, at)
+        } else {
+            at - m.end + m.start + BULLET_LEN * n
+        };
+        v.min(mask.shown.len())
+    }
+
+    /// An offset in what the field shows, as an offset in the value: the
+    /// `k`th bullet's start is the `k`th grapheme boundary of the masked
+    /// part.
+    fn value_at(&self, v: usize) -> usize {
+        let Some(mask) = self.live_mask() else {
+            return v;
+        };
+        let (m, n) = (&mask.at, mask.n);
+        let t = self.text.as_ref();
+        let span = BULLET_LEN * n;
+        let at = if v <= m.start {
+            v
+        } else if v < m.start + span {
+            nth_boundary(t, m.start, (v - m.start) / BULLET_LEN)
+        } else {
+            v - span + m.end
+        };
+        crate::edit::floor_boundary(t, at.min(t.len()))
+    }
+
+    /// The masked part of the value, if the shown offset `v` is on its
+    /// bullets: what a double click there selects.
+    #[cfg(feature = "editing")]
+    fn masked_under(&self, v: usize) -> Option<core::ops::Range<usize>> {
+        let mask = self.live_mask()?;
+        let (m, n) = (&mask.at, mask.n);
+        (n > 0 && v >= m.start && v <= m.start + BULLET_LEN * n).then(|| m.clone())
+    }
+}
+
+/// Without an allocator nothing is masked: the shown run is the value.
+#[cfg(not(feature = "alloc"))]
+impl<S: TextBuffer, K: InputKind> TextInput<S, K> {
+    #[inline(always)]
+    fn shown_at(&self, at: usize) -> usize {
+        at
+    }
+
+    #[inline(always)]
+    fn value_at(&self, v: usize) -> usize {
+        v
+    }
+
+    #[cfg(feature = "editing")]
+    #[inline(always)]
+    fn masked_under(&self, _v: usize) -> Option<core::ops::Range<usize>> {
+        None
+    }
+}
+
+/// `t` with the graphemes in `m` replaced by one [`BULLET`] each, into
+/// `out`; answers how many there were.
+#[cfg(feature = "alloc")]
+fn shown_into(t: &str, m: &core::ops::Range<usize>, out: &mut alloc::string::String) -> usize {
+    out.clear();
+    out.push_str(t.get(..m.start).unwrap_or(""));
+    let mut at = m.start;
+    let mut n = 0;
+    while at < m.end {
+        at = crate::edit::next_boundary(t, at).unwrap_or(m.end);
+        out.push(BULLET);
+        n += 1;
+    }
+    out.push_str(t.get(m.end..).unwrap_or(""));
+    n
+}
+
+/// Graphemes from `a` up to `b` in `t`.
+#[cfg(feature = "alloc")]
+fn graphemes(t: &str, a: usize, b: usize) -> usize {
+    let (mut at, mut n) = (a, 0);
+    while at < b {
+        match crate::edit::next_boundary(t, at) {
+            Some(x) => at = x,
+            None => break,
+        }
+        n += 1;
+    }
+    n
+}
+
+/// The `k`th grapheme boundary after `a` in `t` (the end, past it).
+#[cfg(feature = "alloc")]
+fn nth_boundary(t: &str, a: usize, k: usize) -> usize {
+    let mut at = a;
+    for _ in 0..k {
+        match crate::edit::next_boundary(t, at) {
+            Some(x) => at = x,
+            None => break,
+        }
+    }
+    at
 }

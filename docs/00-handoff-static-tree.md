@@ -1824,6 +1824,18 @@ The years go to:
   A focused `TextArea` does this and gives them back when it loses focus.
   A keystroke on a focused 62 KB area allocates nothing
   (`docs/results-costs-m98c.md` T98.30).
+  *M104/T104.8 (#12):* a masked `TextInput` is **DECIDED** as one shown
+  string: `set_masked` draws one `BULLET` per grapheme (of the part
+  `set_mask_part` answers for the value at each shaping, or the whole
+  value), and every reader of the field's text reads the shown string,
+  so the paint, the caret stops, a press, copy and cut (`Node::selection`
+  refuses a selection touching the masked part), the agent and the
+  platform tree carry no secret. A wholly masked field is a
+  `PasswordInput` whose value is its bullets. `SearchField` and
+  `Combobox` publish what their field shows. `alloc` only. Held by
+  `crates/fulgurite-shell/tests/masked_input.rs`; an input-method
+  purpose of `Password` is **deferred** (it needs a hook through the
+  core, the session and the window).
   *M81/T81.1:* the crate edge is **DECIDED** and turned round
   (`docs/plan-shaped-paint.md`, D1 a and c): the text crate depends on
   the core alone, the shell reaches it behind its default-off `shaping`
@@ -2056,7 +2068,12 @@ remains** — which is why §10 Step 1 is the kill criterion.
    `Deferring` lesson, and an injection in
    `crates/fulgurite/tests/border.rs` reproduces that bug exactly by
    making it provided. It cost 16 B per node and +676 B of `.text`
-   (`docs/results-embedded.md`).
+   (`docs/results-embedded.md`). **The toggles stroke it in their own
+   shape — M104/T104.4 (#3):** `CheckBox`, `Radio` and `Switch` declare
+   `BORDER` and stroke the ring with the radius their body is filled with
+   (a radio and a switch at half their height), over the body and under
+   the mark, not through `ops::border`, whose style radius would ring a
+   round radio with a square; `crates/fulgurite/tests/toggle_border.rs`.
 
    **Radial and rounded gradients are built (M82/T82.2, 2026-10-04)**,
    on this line's near side as the decision put them: `Cmd::Gradient`
@@ -2127,7 +2144,10 @@ remains** — which is why §10 Step 1 is the kill criterion.
    (`text::LineAligner`, whole pixels). Alignment is therefore not a layout
    input: the measured box does not depend on it and the text memo's key
    does not hold it, while the software canvas's kept runs, retention and
-   the journal's hash do. `Label` alone reads it; an editable or selectable
+   the journal's hash do. `Label` reads it, and `Button` since M104/T104.3
+   (#1: its type's default is `center`, where it always painted, and
+   `start`/`end` place the run in the content box, so an unstyled button
+   is unchanged); an editable or selectable
    text, whose caret and selection are placed from the line's start, is a
    `W1010` finding. A cut (`Clip`/`Ellipsis`) line is not aligned.
    `i18n::mirror_styles` swaps `start` and `end`. **Without `rich-style`

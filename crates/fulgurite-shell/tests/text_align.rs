@@ -240,3 +240,93 @@ fn a_restyled_alignment_repaints_where_a_fresh_canvas_does() {
         assert_eq!(size, host.states[i].size, "an alignment restyle moved the label's box");
     }
 }
+
+// ---------------------------------------------------------------------
+// `Button` — M104/T104.3 (#1)
+// ---------------------------------------------------------------------
+
+#[derive(StaticTree, Default)]
+#[widget(column, spacing = 0.0)]
+struct ButtonUi {
+    #[widget_id("b")]
+    b: fulgurite_widgets::ops::Button<ButtonApp>,
+}
+
+#[derive(DeriveApp, Default)]
+struct ButtonApp {
+    #[tree]
+    ui: ButtonUi,
+}
+
+const BUTTON_W: f32 = 180.0;
+
+/// A button `BUTTON_W` wide with the label "Go", its type's padding, and
+/// `align` from a sheet rule (`None`: no rule, the type's default).
+fn button_host(font: &FontStack, align: Option<TextAlign>, scale: f32) -> (Host<ButtonApp>, (u32, u32)) {
+    let (w, h) = ((200.0 * scale).round() as u32, (80.0 * scale).round() as u32);
+    let mut a = ButtonApp::default();
+    a.ui.b.label = "Go";
+    a.ui.b.on_click = Some(|_, _| {});
+    let mut host: Host<ButtonApp> = Host::new(a, w, h);
+    host.set_scale(scale);
+    let mut p = Patch::new().width(Length::Fixed(BUTTON_W)).color(INK).background(Color(255, 255, 255, 255));
+    if let Some(align) = align {
+        p = p.text_align(align);
+    }
+    host.set_stylesheet(&[Rule::new(Selector::Id("b"), p)]);
+    let mut m = FontMetrics::with_scale(font.clone(), scale);
+    host.pump_with(&mut m);
+    (host, (w, h))
+}
+
+/// **A button places its label by `text-align`, as a label does** —
+/// M104/T104.3, issue #1. `Start` puts the ink at the content box's left
+/// (the box's left plus its padding), `End` its right edge at the content
+/// box's right, and no rule leaves the label centred in the box, where it
+/// has always been (`Button::type_defaults` says `Center`).
+///
+/// Red at the base, where every alignment centred: "Start @ 1: ink starts
+/// at 78, the content box at 14".
+///
+/// *Injections:* `Button::paint` ignoring `text_look` (the base's one
+/// centring path): the same message; `type_defaults` leaving the flow at
+/// `Style`'s `Start`, so an unstyled button moved: "None @ 1: ink centre
+/// 24.5 against the box's 90".
+#[test]
+fn a_button_places_its_label_by_text_align() {
+    let font = stack();
+    let b_index = fulgurite::style::index_of_wid(<ButtonUi as fulgurite::Widget>::SUB_TABLE, "b").expect("#b");
+    for scale in [1.0f32, 2.0] {
+        for align in [None, Some(TextAlign::Start), Some(TextAlign::Center), Some(TextAlign::End)] {
+            let (host, (w, h)) = button_host(&font, align, scale);
+            let st = host.states[b_index];
+            assert_eq!(st.size.w, BUTTON_W, "setup: the button is {} px wide, not {BUTTON_W}", st.size.w);
+            assert!(st.pad.0 > 0.0, "setup: the button has no left padding, so Start could not be told from the box's edge");
+            let (bl, br) = (st.pos.x * scale, (st.pos.x + st.size.w) * scale);
+            let (l, r) = ((st.pos.x + st.pad.0) * scale, (st.pos.x + st.size.w - st.pad.2) * scale);
+            let mut canvas = Canvas::with_font(w, h, &font);
+            canvas.clear(Color(255, 255, 255, 255));
+            host.render(&mut canvas);
+            let bs = bands(&canvas, bl.floor() as u32, br.ceil() as u32);
+            assert_eq!(bs.len(), 1, "setup: {align:?} @ {scale} painted {} line(s) of ink, not 1", bs.len());
+            let (_, (a, b)) = bs[0];
+            let (a, b) = (a as f32, b as f32);
+            println!("{align:?} @ {scale}: box {bl}..{br}, content box {l}..{r}; ink {a}..{b}");
+            match align {
+                Some(TextAlign::Start) => {
+                    println!("  ink starts {} px right of the content box (bound 0..={})", a - l, 2.0 * scale);
+                    assert!((0.0..=2.0 * scale).contains(&(a - l)), "Start @ {scale}: ink starts at {a}, the content box at {l}");
+                }
+                Some(TextAlign::End) => {
+                    println!("  ink ends {} px short of the content box (bound 0..={})", r - b, 2.0 * scale);
+                    assert!((0.0..=2.0 * scale).contains(&(r - b)), "End @ {scale}: ink ends at {b}, the content box at {r}");
+                }
+                None | Some(TextAlign::Center) => {
+                    let (ink, want) = ((a + b) / 2.0, (bl + br) / 2.0);
+                    println!("  ink centre {ink} against the box's {want}, off {:+} (bound ±{})", ink - want, 2.0 * scale);
+                    assert!((ink - want).abs() <= 2.0 * scale, "{align:?} @ {scale}: ink centre {ink} against the box's {want}");
+                }
+            }
+        }
+    }
+}

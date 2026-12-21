@@ -130,6 +130,32 @@ a bordered checkbox and radio ink their ring, and an unbordered one is
 byte-identical to the base. #1's slots (icon, chevron, shortcut chip)
 are a separate feature, not built here.
 
+**Built (T104.3):** `Button` (and its menu row) declares `TEXT_ALIGN`
+where the build keeps one, and its type default is `center`, so an
+unstyled button paints the commands it did. `start` and `end` hand the
+label to `Painter::text_run` in the content box with the alignment, as a
+`Label`'s run is placed. Gate: `crates/fulgurite-shell/tests/text_align.rs`
+`a_button_places_its_label_by_text_align`, at scales 1 and 2: `start`'s ink
+0 px from the content box's left, `end`'s 0 px from its right, an unstyled
+button's ink centre 1.5 px from the box's (bound 2); red at the base, "ink
+starts at 78, the content box at 14". `style_reads`' alignment probe is
+`end` now, since `center` is a button's default. Firmware +0 B on all
+seven binaries; `just stack` cold frame 1,328 B of 4,096.
+
+**Built (T104.4):** `CheckBox`, `Radio` and `Switch` declare `BORDER` and
+paint body and ring through one out-of-line helper (`toggle::body`), the
+ring at the body's radius, over the body and under the mark. The switch is
+in the family (one type, three shapes) and strokes a pill. Gate:
+`crates/fulgurite/tests/toggle_border.rs`, every shape on and off: one ring
+at the shape's radius (12 for a radio and a switch whose style radius is
+3), after the body, and every other command equal to the unbordered
+toggle's; red at the base. Firmware +136 B on `firmware_interactive`
+(bound 550), +86 to +100 on the other toggle firmwares, `firmware_data`
++0; the stack driver's, band's and partial update's folds are the base's,
+so an unbordered toggle draws the same pixels on the target. Toggles read
+no fill, so the book's "every bordered kind paints a fill" now says
+"through `ops::border`".
+
 ### T104.5 (#4)
 
 Raise `MAX_SCROLL_NODES` and `MAX_FITTED_NODES` to 1,024 and extend the
@@ -230,6 +256,44 @@ Partial masking over an app-supplied byte range (the issue's URL case) is
 built if it is the same run with a range, and deferred with its reason if
 it needs a second layout path. Firmware: `TextInput` is not in a firmware
 profile's tree; `just firmware-delta` confirms +0 B.
+
+**Built (T104.8):** `TextInput::set_masked`, `masked`, `set_mask_part`
+and `shown`, and the constant `BULLET`, where there is an allocator
+(the leaf tier has no string to hold the bullets, so it has no `set_masked`). The
+field keeps one shown string, built where the run is shaped, and every
+reader of its text reads that string: the shaper, the paint, `x_of`,
+`offset_at`, `spans`, the word moves, the double click and the audit's
+probe. Offsets map between the value and the shown run one grapheme a
+bullet, so a caret stops only at grapheme boundaries of the value. The
+family was read from the code, and it is the painted run, copy and cut
+(one path, `Node::selection`, which answers `None` for a selection
+touching the masked part), the agent (every query serialises `observe`),
+and the platform tree (the same `observe`). The input method's
+surrounding text and drag-out have no path: winit is handed a caret rect
+and nothing else, and no widget starts a drag. `SearchField` and
+`Combobox` are members, because each publishes a public `TextInput`'s
+text as its own value: both publish `shown()` now. `NumberInput` keeps
+its field private, and `TextArea` is a separate editor; neither is a
+member. `crates/fulgurite-shell/tests/masked_input.rs` reads three
+secrets back through every path, one per member, and finds them in none.
+At the base it is red in 5 of its 6 tests (19 of 19 needles in the
+agent's answers and the paint, 18 of 19 in the platform tree, 9 of 19 in
+copy); the sixth is the unmasked control, which requires each path to
+carry the secret. **One departure from this plan:** a wholly masked
+field publishes its bullets as its value, not no value, so a reader and
+the agent read what the eye reads, the length included. **Partial
+masking is built**, because it is the same run with a range: the range is
+a function the field asks of its value at each shaping (`set_mask_part`),
+not a stored range, which would show a character typed into the masked
+part for the frame between the edit and the app's next update. A partly
+masked field keeps the text-input role. Not built: an input-method
+purpose of `Password` (winit's `set_ime_purpose`), which needs a hook
+through the core, the session and the window, and an `input.fill` that
+can check a masked field (its read-back sees bullets and refuses).
+Firmware: every firmware +0 (`just firmware-delta 0159248f`); the mask
+sits behind one boxed pointer, so the alloc-tier record's `Ui` grew 8 B
+(1,448 to 1,456; inline it would have been 32 B,
+`docs/results-embedded.md`, "A masked `TextInput`'s RAM").
 
 ## 3. Closing
 

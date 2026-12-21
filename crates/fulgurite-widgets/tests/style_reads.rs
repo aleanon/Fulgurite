@@ -132,9 +132,11 @@ fn patch_for(name: &str) -> Patch {
         // carries, so a kind that calls `ops::fill` paints one more
         // command whatever its background.
         "background_fill" => p.background_fill(1),
-        // M63/T63.3: `Center`, so the run's command differs from the
-        // default `Start` whether or not the ink has room to move.
-        "text_align" => p.text_align(fulgurite::style::TextAlign::Center),
+        // M63/T63.3: `End`, so the run's command differs from a `Label`'s
+        // default `Start` whether or not the ink has room to move, and
+        // (M104/T104.3) from a `Button`'s default `Center`, which `Center`
+        // could not move.
+        "text_align" => p.text_align(fulgurite::style::TextAlign::End),
         // M63/T63.4: half, so every colour the kind's subtree paints moves.
         // Applied by the probe's parent (`ops::paint_child`), and declared
         // for every kind by `Seed::new`: a kind that resolves no paint state
