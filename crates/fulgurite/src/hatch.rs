@@ -707,7 +707,7 @@ impl<W: Widget> Node for List<W> {
 
     #[cfg(feature = "observe")]
     fn arena_rows(&self) -> Option<crate::arena::Rows<'_>> {
-        Some(crate::arena::Rows { first: 0, len: self.items.len() as u64, table: W::SUB_TABLE, style: self.arena.style() })
+        Some(crate::arena::Rows { first: 0, len: self.items.len() as u64, table: W::SUB_TABLE, styles: self.arena.style_rows() })
     }
 
     #[cfg(feature = "observe")]
@@ -1316,7 +1316,7 @@ impl<S> Node for Dyn<S> {
 
     #[cfg(feature = "observe")]
     fn arena_rows(&self) -> Option<crate::arena::Rows<'_>> {
-        Some(crate::arena::Rows { first: 0, len: 1, table: self.table, style: self.arena.style() })
+        Some(crate::arena::Rows { first: 0, len: 1, table: self.table, styles: self.arena.style_rows() })
     }
 
     #[cfg(feature = "observe")]

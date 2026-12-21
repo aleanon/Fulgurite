@@ -1831,9 +1831,10 @@ found" section rather than silently replacing itself.
   on Android only, and two arena-sweep plants quoting the `ArenaMut`
   literal T104.6 grew. `frame-beside 6cbbc9eb` holds all 12 judged rows;
   `just compare` reads `Host::pump_with` 66.8 µs at 3,000 rows, iced 4.3×.
-  Open on the owner: what a masked field publishes to the agent and the
-  platform tree (bullets, as built, or nothing), and whether the agent's
-  per-row audit learns per-row class styles.
+  The owner's rulings the same day: a masked field publishes its
+  bullets; K104.5's instruction count stands for the wall clock; and the
+  agent's per-row audit reads the style row a row's classes pick, built
+  after the close (`Node::arena_row_classes`).
 
 Unsequenced: ~~`docs/plan-harness.md`.~~ — **M12 DONE 2026-09-20.**
 T12.3 and T12.4 landed 2026-09-04; T12.1 (a locator and expectation API,

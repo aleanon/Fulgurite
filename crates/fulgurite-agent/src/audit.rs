@@ -546,6 +546,8 @@ impl Auditor {
             let Some(rows) = node.arena_rows() else { continue };
             crate::subtree_sizes(rows.table, &mut self.row_sizes);
             for row in rows.first..rows.first.saturating_add(rows.len) {
+                // The style row this row's own classes pick (M104, #8).
+                let style = rows.styles.for_bits(node.arena_row_classes(row));
                 self.row_live.clear();
                 self.row_live.resize(rows.table.len(), false);
                 let (sizes, live) = (&self.row_sizes, &mut self.row_live);
@@ -561,7 +563,7 @@ impl Auditor {
                     let p = desc.parent;
                     let alive = count == sizes[k] as usize && (p == fulgurite::NO_PARENT || live[p as usize]);
                     live[k] = alive;
-                    if !alive || !rows.style.get(k).is_none_or(|s| s.visible) {
+                    if !alive || !style.get(k).is_none_or(|s| s.visible) {
                         return;
                     }
                     let at = (row, k as u32);

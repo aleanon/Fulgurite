@@ -771,8 +771,17 @@ impl<T: Widget + Default + 'static, S: 'static> Node for Repeat<T, S> {
             first: self.first as u64,
             len: self.window.len() as u64,
             table: T::SUB_TABLE,
-            style: self.arena.style(),
+            styles: self.arena.style_rows(),
         })
+    }
+
+    #[cfg(feature = "observe")]
+    fn arena_row_classes(&self, row: u64) -> u8 {
+        let Some(k) = usize::try_from(row).ok().and_then(|r| r.checked_sub(self.first)) else { return 0 };
+        if k >= self.window.len() {
+            return 0;
+        }
+        row_class_bits(&self.window[self.slot(k)])
     }
 
     #[cfg(feature = "observe")]

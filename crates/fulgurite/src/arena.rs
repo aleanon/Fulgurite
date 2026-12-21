@@ -311,6 +311,19 @@ impl Arena {
         (&self.style, &mut self.states)
     }
 
+    /// The style rows, shared: what a reader that picks a row's style by
+    /// its classes needs (M104, the agent's per-row audit,
+    /// [`Rows::styles`]).
+    #[inline]
+    pub fn style_rows(&self) -> StyleRows<'_> {
+        StyleRows {
+            base: &self.style,
+            #[cfg(feature = "rich-style")]
+            classed: &self.classed,
+            node_count: self.node_count,
+        }
+    }
+
     /// The style rows, shared, and the states, exclusive: what an owner
     /// that picks a style row per instance needs (M104/T104.6,
     /// [`StyleRows::for_bits`]).
@@ -414,7 +427,10 @@ pub struct ArenaMut<'a> {
 /// for a row type that can defer. This names the rows the owner holds —
 /// data rows `first .. first + len`, each addressed as
 /// [`Node::arena_row_stats`](crate::widget::Node::arena_row_stats) takes it
-/// — with the template's table and the style row every instance shares.
+/// — with the template's table and its style rows: the one every
+/// instance shares and, since M104, one per combination of the root's
+/// dynamic classes, which [`Node::arena_row_classes`](crate::widget::Node::arena_row_classes)
+/// picks per row.
 #[cfg(feature = "observe")]
 #[derive(Clone, Copy)]
 pub struct Rows<'a> {
@@ -425,7 +441,9 @@ pub struct Rows<'a> {
     pub len: u64,
     /// The template's own table.
     pub table: &'static [crate::desc::NodeDesc],
-    /// The style row every instance shares; shorter than `table` before
-    /// the owner's first cascade, when every node counts as visible.
-    pub style: &'a [Style],
+    /// The style rows: [`StyleRows::for_bits`] with a row's
+    /// [`Node::arena_row_classes`](crate::widget::Node::arena_row_classes)
+    /// is the row that styles it. Shorter than `table` before the owner's
+    /// first cascade, when every node counts as visible.
+    pub styles: StyleRows<'a>,
 }

@@ -280,6 +280,11 @@ impl Node for Hostile {
         None
     }
     #[cfg(fulgurite_observe)]
+    fn arena_row_classes(&self, _row: u64) -> u8 {
+        fire("arena_row_classes");
+        0
+    }
+    #[cfg(fulgurite_observe)]
     fn arena_row_stats(&self, _row: u64, _f: &mut dyn FnMut(usize, usize, &fulgurite::desc::NodeStats)) -> bool {
         fire("arena_row_stats");
         false

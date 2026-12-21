@@ -157,6 +157,20 @@ pub trait Node {
         false
     }
 
+    /// **Materialized data row `row`'s root dynamic classes**, as a
+    /// style-row index — M104 (GitHub #8): the bits
+    /// [`StyleRows::for_bits`](crate::arena::StyleRows::for_bits) takes, so
+    /// the agent's per-row audit reads the style row that styles the row
+    /// (a class rule that hides a row's node hides it from the audit too)
+    /// rather than the template's. `0`, the default, for an owner whose
+    /// rows carry no classes and for a row that is not materialized; a
+    /// wrapper must not forward it, as [`arena_rows`](Self::arena_rows).
+    #[cfg(feature = "observe")]
+    fn arena_row_classes(&self, row: u64) -> u8 {
+        let _ = row;
+        0
+    }
+
     /// **This subtree's [`stats`](Self::stats), node by node** —
     /// M102/T102.20, `observe` only: `f(k, count, stats)` for each of
     /// the subtree's `len` nodes in table order, `count` being the

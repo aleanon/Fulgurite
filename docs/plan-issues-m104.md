@@ -185,7 +185,11 @@ tally +0 ms, showcase +38 ms of 100); the showcase's warm build (`touch`,
 `cargo build --tests`, user instructions counted by `perf stat`, base and
 raised alternated twice, ten runs a side) reads 672.1 against 673.4 at
 the base, −0.2% (the wall clock was unusable, the machine at load 20);
-every firmware +0 B `.text` and `.rodata`.
+every firmware +0 B `.text` and `.rodata`. **The owner accepted the
+instruction count in place of the wall clock (2026-12-21).** The bound
+is on nodes *written* inside one wrapper (`NODE_COUNT`), not on what is
+visible and not on a virtual list's length: a `Repeat` is one node of
+its parent's table however many rows its data holds.
 
 ### T104.6 (#8)
 
@@ -216,9 +220,17 @@ then [5]) with one range marked; a container in the main table restyles
 its own subtree alone. At the base the derive refused `dynamic(..)` on a
 container. With the row's style row forced to the template's, the
 variants not cascaded, or an arena's root answering no class, the
-selected row stayed `#111111`. Not done: the agent's per-row audit still
-reads the shared style row (`arena::Rows::style`), so a class rule that
-hides a row's node is not seen there.
+selected row stayed `#111111`. **The agent's per-row audit reads the
+row's own style row since M104's close**, on the owner's word
+(2026-12-21): `arena::Rows` carries every style row (`styles`), and
+`Node::arena_row_classes` (`observe` only; `Repeat` answers its row
+root's bits) picks the one `StyleRows::for_bits` returns, so a class rule
+that hides a row's node hides it from `ui.lint` too.
+`crates/fulgurite-shell/tests/row_class_audit.rs` hides an unwired button
+on the odd rows of four with `.hidden > button { visible: false; }` and
+holds `W1014` to rows 0 and 2, then to all four with nothing hidden. With
+the audit reading the shared row, or `Repeat` answering no classes, it
+named rows [0, 1, 2, 3].
 
 ### T104.7 (#11)
 
@@ -281,7 +293,7 @@ agent's answers and the paint, 18 of 19 in the platform tree, 9 of 19 in
 copy); the sixth is the unmasked control, which requires each path to
 carry the secret. **One departure from this plan:** a wholly masked
 field publishes its bullets as its value, not no value, so a reader and
-the agent read what the eye reads, the length included. **Partial
+the agent read what the eye reads, the length included. The owner kept the bullets (2026-12-21). **Partial
 masking is built**, because it is the same run with a range: the range is
 a function the field asks of its value at each shaping (`set_mask_part`),
 not a stored range, which would show a character typed into the masked

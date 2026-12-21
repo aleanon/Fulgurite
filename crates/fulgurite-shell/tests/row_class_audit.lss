@@ -1,0 +1,3 @@
+/* M104 (GitHub #8): a class on a repeater's row hides its button, and the
+   agent's per-row audit must read the style row the row's class picks. */
+.hidden > button { visible: false; }
