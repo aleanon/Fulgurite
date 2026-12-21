@@ -261,10 +261,13 @@ impl<W: Widget> Widget for ScrollView<W> {
     const NODE_COUNT: usize = 1 + W::NODE_COUNT;
     const DEPTH: usize = 1 + W::DEPTH;
     const STACK: usize = ::fulgurite::desc::WRAPPER_STACK_BYTES + W::STACK;
-    /// A scroller's size comes from its parent, never from its content —
-    /// that is what it is for. Rigid on both axes, so a content change
-    /// inside can never resize anything above it.
-    const IS_RIGID: bool = true;
+    /// **Not rigid** — M104/T104.1 (GitHub #9). A scroller's size comes
+    /// from its parent by default (`Fill` on both axes), but a sheet may
+    /// make an axis `Shrink` or `Flexible`, and then it sizes to its
+    /// content up to its offer. A type cannot know its instance's style,
+    /// so it cannot promise a size independent of its content. Only the
+    /// agent's structural count reads the flag (`NodeDesc::RIGID`).
+    const IS_RIGID: bool = false;
     const SUB_TABLE: &'static [NodeDesc] = ScrollTable::<W>::SLICE;
 
     const KIND: &'static str = "scrollview";
@@ -275,8 +278,8 @@ impl<W: Widget> Widget for ScrollView<W> {
 
     const SEEDS: &'static [Seed] = ScrollTable::<W>::SEED_SLICE;
 
-    /// Fills its parent on both axes: a scroller with a `Shrink` height
-    /// would size to its content and never scroll.
+    /// Fills its parent on both axes. A `Shrink` axis sizes to its
+    /// content, clamped to its offer, and scrolls past that (M104/T104.1).
     fn type_defaults() -> Style {
         Style { width: Length::FILL, height: Length::FILL, ..Style::default() }
     }
@@ -371,13 +374,22 @@ impl<W: Widget> Node for ScrollView<W> {
         // wrapper; `tests/wrapper_contract.rs`).
         let inner = inner_limits(fulgurite::ops::within_own_size(limits, &me), me.padding);
 
-        // The viewport, resolved before the content: `Fill` inside needs
-        // it, and it does not depend on the content — a scroller is
-        // rigid, which is what makes this order possible at all.
-        let outer = resolve_self(limits, &me, Size::default());
+        // The span a `Fill` inside divides, resolved before the content,
+        // which needs it. An axis sized by the parent (`Fixed`, or `Fill`
+        // under a bounded offer) does not depend on the content and this
+        // is its box. An axis sized by the content (`Shrink`, `Flexible`)
+        // is given the most it could be, the offer, and is resolved again
+        // below from what the content measured (M104/T104.1, GitHub #9:
+        // it was resolved here alone, against a zero content, so a shrink
+        // scroller was 0 px tall over 90 px of content).
+        let most = Size {
+            w: if limits.max_w.is_finite() { limits.max_w } else { 0.0 },
+            h: if limits.max_h.is_finite() { limits.max_h } else { 0.0 },
+        };
+        let span = resolve_self(limits, &me, most);
         let viewport = Size {
-            w: (outer.w - me.padding.horizontal()).max(0.0),
-            h: (outer.h - me.padding.vertical()).max(0.0),
+            w: (span.w - me.padding.horizontal()).max(0.0),
+            h: (span.h - me.padding.vertical()).max(0.0),
         };
 
         // A5. The main axis is unbounded so `Shrink` content can exceed
@@ -405,7 +417,20 @@ impl<W: Widget> Node for ScrollView<W> {
             }
         });
 
-        let size = outer;
+        // **Its own box, from the content**: an axis sized by the parent
+        // resolves as it did above, and one sized by the content takes it,
+        // padded, clamped to the offer — so a shrink scroller is as tall
+        // as what it holds until that passes what it was offered, and
+        // scrolls from there.
+        let size = resolve_self(
+            limits,
+            &me,
+            Size { w: content.w + me.padding.horizontal(), h: content.h + me.padding.vertical() },
+        );
+        let viewport = Size {
+            w: (size.w - me.padding.horizontal()).max(0.0),
+            h: (size.h - me.padding.vertical()).max(0.0),
+        };
         self.box_size = size;
         self.pad = me.padding;
 

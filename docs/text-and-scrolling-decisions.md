@@ -254,6 +254,20 @@ extent as the reference for `Fill` and an unbounded *maximum* for
 `Shrink`/`Fixed` — i.e. `Fill` inside a scroller means "the viewport",
 never "the content". Needs a decision and a NaN-guard test either way.
 
+**AMENDED 2026-12-21 (M104/T104.1, GitHub #9): the scroller's own box
+on a content-sized axis.** The viewport was resolved before the content
+from a zero content size, so a `Shrink` scroller was 0 px tall over 90 px
+of content. Now an axis sized by the content (`Shrink`, `Flexible`) is
+given the offer as its `Fill` span while the content lays out, and the
+scroller's box is then resolved from the content, padded, clamped to the
+offer: 90 px over 90, the offer and scrolling over more
+(`crates/fulgurite-shell/tests/scroll_shrink.rs`). An axis sized by the
+parent (`Fixed`, bounded `Fill`, the default) resolves as it did, so a
+scroller is no longer claimed `IS_RIGID`. One more axis moves with it: a
+`Fill` axis under an *unbounded* offer was 0 (resolved against no
+content) and is now its content, as `resolve_self` resolves any unbounded
+`Fill`.
+
 ### A6. Who clamps the scroll offset? — **DECIDED 2026-09-04, recommendation adopted**, **BUILT 2026-09-04**
 
 `ScrollView::layout` clamps after measuring, and resets a non-finite

@@ -88,6 +88,18 @@ claim changes with it, and its doc. Gate: a shrink `ScrollView` over
 90 px of content lays out at 90 px (0 at the base), and one over more
 content than the offer lays out at the offer and scrolls.
 
+**Built (2026-12-21).** "Shrink or fill" is read as the results doc
+wrote it, shrink or **flexible**: a `Fill` axis under a bounded offer is
+the offer whatever the content, and making it content-sized would shrink
+every default scroller over short content. A content-sized axis is given
+the offer as its `Fill` span, and the box is resolved again from the
+content, clamped to the offer. `tests/scroll_shrink.rs`: 0 → 90 px over
+90 px; over 450 px in a 200 px window, 0 → 200 px, and a wheel moves the
+offset 0 → 60 of 250. `IS_RIGID` is `false` now (a sheet decides it, a
+type cannot). It also gives R-g-close-32's strip the height it lacked:
+`height: Shrink` on a strip in an overflowing page reads 40 px, its
+content (`fulgurite-agent/tests/lint.rs`, case 4).
+
 ### T104.2 (#5)
 
 Escape closes the last overlay in paint order (M96/T96.0, WCAG 1.4.13).

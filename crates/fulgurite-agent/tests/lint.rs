@@ -992,9 +992,11 @@ fn strip_findings(page: &mut StripPage, sheet: &[fulgurite::style::Rule]) -> (Ve
 /// `W1001`. This holds that, so an exemption for content under a clipping
 /// ancestor (the one `W1002` has) cannot silence it.
 ///
-/// Three cases: the page overflows and the strip collapses (both leaves
+/// Four cases: the page overflows and the strip collapses (both leaves
 /// reported); the strip is given a height (none); the page does not
-/// overflow, so the strip fills what is left (none).
+/// overflow, so the strip fills what is left (none); and since
+/// M104/T104.1 the strip styled `height: Shrink` takes its content's
+/// height (none).
 #[test]
 fn a_strip_collapsed_inside_a_page_is_reported_on_its_content() {
     use fulgurite::style::{Length, Patch, Rule, Selector};
@@ -1017,6 +1019,14 @@ fn a_strip_collapsed_inside_a_page_is_reported_on_its_content() {
     println!("page that fits: strip height {h} (want 70), W1001 on {found:?} (want none)");
     assert_eq!(h, 70.0);
     assert!(found.is_empty(), "W1001 fired inside a strip that filled its page: {found:?}");
+
+    // 4. A shrink strip in the overflowing page takes its content's height
+    //    (M104/T104.1, GitHub #9: it was 0, resolved against no content).
+    let shrink = [Rule::new(Selector::Id("strip"), Patch::new().height(Length::Shrink))];
+    let (found, h) = strip_findings(&mut strip_page(200.0), &shrink);
+    println!("shrink strip in an overflowing page: height {h} (want 40, its block), W1001 on {found:?} (want none)");
+    assert_eq!(h, 40.0, "a shrink strip did not take its content's height");
+    assert!(found.is_empty(), "W1001 fired inside a shrink strip: {found:?}");
 }
 
 // ---- M92/T92.99 (R-g-api-11): W1014, a control nobody wired ----

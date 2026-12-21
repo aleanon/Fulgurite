@@ -260,7 +260,9 @@ case is a horizontal strip in a vertical page: the page hands its
 content no height to fill, a `Fill` there takes what the page's viewport
 has left, and once the page overflows that is nothing. The strip is laid
 out 0 px tall, and the agent's lint reports every leaf in it as `W1001`.
-Give the strip a `height: Fixed(..)` rule.
+Give the strip a `height: Fixed(..)` rule, or `height: Shrink`: a
+scroller with a `Shrink` (or `Flexible`) axis sizes to its content on
+that axis, up to what it was offered, and scrolls past that.
 
 `scroll` is public and a handler may write anything to it; `layout`
 clamps. `axis` chooses direction — the cross axis is not scrolled, it is
