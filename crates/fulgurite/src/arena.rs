@@ -312,8 +312,9 @@ impl Arena {
     }
 
     /// The style rows, shared: what a reader that picks a row's style by
-    /// its classes needs (M104, the agent's per-row audit,
-    /// [`Rows::styles`]).
+    /// its classes needs (M104: the agent's per-row audit, through the
+    /// `observe`-only `Rows::styles`; not a link, since a build without
+    /// `observe` has no `Rows`).
     #[inline]
     pub fn style_rows(&self) -> StyleRows<'_> {
         StyleRows {
