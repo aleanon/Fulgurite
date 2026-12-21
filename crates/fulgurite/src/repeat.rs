@@ -37,6 +37,13 @@ pub fn noop_bind<T, S>(_: &mut T, _: usize, _: &S) {}
 /// shape `TextBuffer::Clusters` uses — and decided against: a
 /// virtualized million-row list is not an embedded use case, and the
 /// dividing line stays exactly at "runtime content count".
+///
+/// **A row outside the window does not exist**, and nor does anything in
+/// it: an open popup in a row scrolled out of the window is neither drawn
+/// nor hit until its row is materialized again. A [`List`](crate::List)
+/// materializes every row and paints a row holding a placed popup
+/// wherever it is (M104/T104.12, #14); put a popup that must outlive its
+/// row's visibility outside the repeater.
 pub struct Repeat<T: Widget + Default + 'static, S: 'static> {
     /// Logical row count — the data size. Never reflected in any table.
     pub count: usize,

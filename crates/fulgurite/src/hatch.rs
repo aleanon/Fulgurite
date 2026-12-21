@@ -504,6 +504,29 @@ pub struct List<W: Widget> {
     /// The rows [`mark_row`](List::mark_row) named since the last layout,
     /// sorted — M92/T92.70 (R-g-frame-7's open half).
     rows: Vec<usize>,
+    /// **The rows that hold placed content outside their own box**, sorted
+    /// — M104/T104.12 (#14): an open popup, which is zero-sized in the
+    /// row's flow and placed at its anchor. `paint` culls a row by its box,
+    /// and a popup joins the overlay list only when its own `paint` runs,
+    /// so a popup in a row the surface does not show was never deferred,
+    /// drawn or hit. These rows are painted whatever the cull says. Filled
+    /// by `place`, only for an item type that can defer (`Self::DEFERS`),
+    /// so a list of anything else keeps it empty and never walks for it.
+    floats: Vec<u32>,
+}
+
+/// **Whether a placed row holds a node with area outside the row's own
+/// box** — M104/T104.12: an open popup's content, placed at its anchor
+/// while the popup is zero-sized in the row's flow. A closed popup's
+/// subtree is hidden at zero size, so it does not count.
+#[cfg(feature = "alloc")]
+fn outside_its_row(row: &[NodeState]) -> bool {
+    let r = crate::ops::rect_of(&row[0]);
+    row[1..].iter().any(|s| {
+        s.size.w > 0.0
+            && s.size.h > 0.0
+            && (s.pos.x < r[0] || s.pos.y < r[1] || s.pos.x + s.size.w > r[2] || s.pos.y + s.size.h > r[3])
+    })
 }
 
 /// The arena refusal for a [`List`] item — M85/T85.4
@@ -523,7 +546,7 @@ impl<W: Widget> Default for List<W> {
     #[track_caller]
     fn default() -> Self {
         refuse_watched_item::<W>();
-        List { items: Vec::new(), spacing: 0.0, arena: crate::arena::Arena::new(W::NODE_COUNT), laid: (usize::MAX, 0), rows: Vec::new() }
+        List { items: Vec::new(), spacing: 0.0, arena: crate::arena::Arena::new(W::NODE_COUNT), laid: (usize::MAX, 0), rows: Vec::new(), floats: Vec::new() }
     }
 }
 
@@ -540,7 +563,7 @@ impl<W: Widget> List<W> {
     #[track_caller]
     pub fn new(items: Vec<W>) -> Self {
         refuse_watched_item::<W>();
-        List { items, spacing: 0.0, arena: crate::arena::Arena::new(W::NODE_COUNT), laid: (usize::MAX, 0), rows: Vec::new() }
+        List { items, spacing: 0.0, arena: crate::arena::Arena::new(W::NODE_COUNT), laid: (usize::MAX, 0), rows: Vec::new(), floats: Vec::new() }
     }
 
     pub fn len(&self) -> usize {
@@ -617,6 +640,25 @@ impl<W: Widget> List<W> {
             }
         }
         lo
+    }
+
+    /// Whether row `k` holds content outside its own box — M104/T104.12.
+    fn floats_out(&self, k: usize) -> bool {
+        Self::DEFERS && self.floats.binary_search(&(k as u32)).is_ok()
+    }
+
+    /// Paint row `k` of the list at `i` — `paint`'s body for one row.
+    fn paint_row(&self, i: usize, k: usize, out: &mut dyn Painter) {
+        // **Item `k` is being painted** (M85/T85.6): a popup inside it
+        // defers an item-local index, and the overlay pass needs the list
+        // and the row to find it again.
+        if Self::DEFERS {
+            out.in_arena(Some((i as u32, k as u64)));
+        }
+        crate::ops::paint_child(&self.items[k], self.slice(k), 0, out);
+        if Self::DEFERS {
+            out.in_arena(None);
+        }
     }
 
     /// Whether an item can ask for the overlay phase — M85/T85.6
@@ -866,12 +908,19 @@ impl<W: Widget> Node for List<W> {
         st[i].pos = at;
         let n = W::NODE_COUNT;
         let spacing = self.spacing;
-        let List { items, arena, .. } = self;
+        let List { items, arena, floats, .. } = self;
         let (istyle, states) = arena.parts();
+        // Refilled in place (a kept buffer), and only where a row can hold
+        // a popup (M104/T104.12).
+        floats.clear();
         let mut y = at.y;
         for (k, item) in items.iter_mut().enumerate() {
-            item.place(Point { x: at.x, y }, istyle, &mut states[k * n..(k + 1) * n], 0);
-            y += states[k * n].size.h + spacing;
+            let row = &mut states[k * n..(k + 1) * n];
+            item.place(Point { x: at.x, y }, istyle, row, 0);
+            if Self::DEFERS && outside_its_row(row) {
+                floats.push(k as u32);
+            }
+            y += row[0].size.h + spacing;
         }
     }
 
@@ -909,9 +958,11 @@ impl<W: Widget> Node for List<W> {
             Some(b) if self.spacing >= 0.0 => (self.first_ending_below(b[1]), true),
             _ => (0, false),
         };
+        let mut stop = self.items.len();
         for k in from..self.items.len() {
             if let (Some(b), true) = (bounds, sorted) {
                 if self.slice(k)[0].pos.y >= b[3] {
+                    stop = k;
                     break;
                 }
             }
@@ -920,19 +971,22 @@ impl<W: Widget> Node for List<W> {
                 // Half-open in both axes, and `>=` rather than `>`: a
                 // row whose bottom edge is exactly the surface's top
                 // contributes no pixel.
-                if r[2] <= b[0] || r[0] >= b[2] || r[3] <= b[1] || r[1] >= b[3] {
+                if (r[2] <= b[0] || r[0] >= b[2] || r[3] <= b[1] || r[1] >= b[3]) && !self.floats_out(k) {
                     continue;
                 }
             }
-            // **Item `k` is being painted** (M85/T85.6): a popup inside it
-            // defers an item-local index, and the overlay pass needs the
-            // list and the row to find it again.
-            if Self::DEFERS {
-                out.in_arena(Some((i as u32, k as u64)));
-            }
-            crate::ops::paint_child(&self.items[k], self.slice(k), 0, out);
-            if Self::DEFERS {
-                out.in_arena(None);
+            self.paint_row(i, k, out);
+        }
+        // **The rows the cull passed over that hold a popup** — M104/T104.12
+        // (#14): painted after the rows the surface shows, so their popups
+        // are deferred (and drawn, and hit) wherever their rows are. Empty
+        // unless an item can defer.
+        if Self::DEFERS {
+            for &k in &self.floats {
+                let k = k as usize;
+                if k < from || k >= stop {
+                    self.paint_row(i, k, out);
+                }
             }
         }
         out.pop_clip();

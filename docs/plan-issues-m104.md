@@ -416,6 +416,42 @@ of the pump (all four); the call without its comparison, told every pump
 (the two once-per-change tests, :99 and :134); `Host::reasked` keeping
 what was told (the adopt test, :148).
 
+### T104.12 (#14)
+
+The issue's own tree does not reproduce it, at `35155e2` or at
+`34bfec63` (`docs/results-issues-2026-12-20.md`, "Filed after the
+close"). `List::paint` (`hatch.rs`) culls a row by its box against the
+surface (M92/T92.63's halving, T16.12's test), and a popup joins the
+overlay list only when its own `paint` runs and defers it. So an open
+`Anchor::At` popup in a row the surface did not show was laid out at its
+anchor, on screen, and never deferred, drawn or hit; a press on it read
+as an outside press.
+
+**Built:** `List::place` records the rows that hold placed content with
+area outside their own box (`floats`, refilled in place), and `paint`
+does not cull them: one the walk visits is painted whatever the cull
+says, and the ones it halved past or stopped before are painted after
+it. Only for an item type that can defer (`List::DEFERS`, a `const`), so
+a list of anything else never walks for them and its paint is unchanged.
+A `Repeat` does not materialize a row outside its window at all; its
+rustdoc now says a popup there does not exist until the row returns.
+
+**What building found:** a `List` in a bare 200 px column gives each row
+the room left, so rows past the bottom are squeezed to zero height at
+y=200, not laid out below it; the cull caught them (`200 >= 200`) all
+the same. The test puts the list in a `ScrollView`, where the rows lie
+where they belong, and asserts each case's row position. Its first
+"still culled" check read the session's frame, which drops whatever
+falls outside the surface, so an injection that culled nothing passed
+it; the check paints the `List` itself into a list that declares the
+surface.
+
+`tests/list_popup_cull.rs`, each injection red: `place` recording
+nothing (all three); no pass over the rows the walk stopped before
+(:123, :172); the walk's own test ignoring the recorded rows (the
+overlapping list, :139); a list that can defer culling nothing (:174,
+:181).
+
 ## 3. Closing
 
 One `just ci --no-reuse` at the last commit and `just ci-verify --close`
