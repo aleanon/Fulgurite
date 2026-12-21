@@ -692,6 +692,78 @@ pub const HONOURS_OPACITY: bool = cfg!(feature = "opacity");
 /// [`crate::style::Fields::JUSTIFY`], so the lint reports a justify rule.
 pub const HONOURS_JUSTIFY: bool = cfg!(feature = "rich-style");
 
+/// **Whether this build lays a shrinking container's cross-`Fill` children
+/// out twice more** — M104/T104.13 (GitHub #15). A derived row or column
+/// leaves a cross-`Fill` child out of its cross extent, so a `Fill` spacer
+/// cannot inflate a `Shrink` row to the viewport; so a `Shrink` column of
+/// only `Fill` children settled at 0, and a `Fill` child's descendants were
+/// measured against the looser bound it was offered, not the extent the
+/// container settled on (a 120 px fill row held two 300 px fill labels).
+/// With this, a container whose own cross axis resolves from its content
+/// ([`shrinks_across`]) lays each such child out once under an unbounded
+/// cross axis — where `Fill` means the content ([`resolve_self`]) — and
+/// counts that natural size, then once more at the extent it settles on
+/// ([`shrink_extent`]). The derive seeds a container `width: Fill`,
+/// `height: Shrink`, so a column fills across and pays one comparison, and
+/// a row shrinks across and checks each child's height: only a child that
+/// fills it is laid out the two more times, and under `Boundaries` its
+/// subtree is laid out every frame, since the three calls offer it three
+/// different limits. `rich-style`, as [`HONOURS_LIMITS`] is: the two more
+/// per-field calls are emitted into every derived container, and the
+/// firmware links none of them (`docs/plan-issues-m104.md` T104.13).
+pub const HONOURS_SHRINK_FILL: bool = cfg!(feature = "rich-style");
+
+/// Whether a derived container's own cross axis resolves from its content
+/// (`Shrink`, or `Flexible`, which resolves as it) — [`HONOURS_SHRINK_FILL`].
+#[inline]
+#[doc(hidden)]
+pub fn shrinks_across(axis: Axis, me: &Style) -> bool {
+    matches!(axis.cross_len(me), Length::Shrink | Length::Flexible(_))
+}
+
+/// A child's last limits with the cross axis unbounded: where its `Fill`
+/// resolves to its content — [`HONOURS_SHRINK_FILL`]'s first pass.
+#[inline]
+#[doc(hidden)]
+pub fn natural_limits(axis: Axis, c: Constraints) -> Constraints {
+    match axis {
+        Axis::Row => Constraints { min_h: 0.0, max_h: f32::INFINITY, ..c },
+        Axis::Column => Constraints { min_w: 0.0, max_w: f32::INFINITY, ..c },
+    }
+}
+
+/// A child's last limits with the cross axis pinned at `extent` —
+/// [`HONOURS_SHRINK_FILL`]'s second pass, so its descendants are measured
+/// against the extent the container settled on.
+#[inline]
+#[doc(hidden)]
+pub fn at_extent(axis: Axis, c: Constraints, extent: f32) -> Constraints {
+    match axis {
+        Axis::Row => Constraints { min_h: extent, max_h: extent, ..c },
+        Axis::Column => Constraints { min_w: extent, max_w: extent, ..c },
+    }
+}
+
+/// **The cross extent a shrinking container settles on**, inside its
+/// padding: its own box resolved from `used` along the main axis and
+/// `cross` across, as `settle` will resolve it — [`HONOURS_SHRINK_FILL`].
+#[inline(never)]
+#[doc(hidden)]
+pub fn shrink_extent(axis: Axis, limits: Constraints, me: &Style, used: f32, cross: f32) -> f32 {
+    let pad = match axis {
+        Axis::Row => me.padding.vertical(),
+        Axis::Column => me.padding.horizontal(),
+    };
+    let c = axis.size(used, cross);
+    let padded = Size { w: c.w + me.padding.horizontal(), h: c.h + me.padding.vertical() };
+    let s = if HONOURS_LIMITS && !me.limits.is_none() {
+        limited_box(limits.min_w, limits.max_w, limits.min_h, limits.max_h, me, padded)
+    } else {
+        resolve_self(limits, me, padded)
+    };
+    (axis.cross(s) - pad).max(0.0)
+}
+
 /// Whether this build honours a derived wrap's or grid's
 /// [`crate::style::LineGap`] — M64/T64.9, [`HONOURS_JUSTIFY`]'s reason.
 /// Without it a flow's lines are `spacing` apart, as before M64.

@@ -1186,6 +1186,9 @@ fn expand(input: DeriveInput) -> syn::Result<Ts2> {
                                 // also define its cross size, or a
                                 // `Fill` spacer in a `Shrink` row would
                                 // inflate the row to the whole viewport.
+                                // Its natural size is counted below,
+                                // where this container shrinks across
+                                // (M104/T104.13, `ops::HONOURS_SHRINK_FILL`).
                                 if !axis.cross_len(&cs).is_fill() {
                                     cross = cross.max(axis.cross(s));
                                 }
@@ -1265,6 +1268,57 @@ fn expand(input: DeriveInput) -> syn::Result<Ts2> {
                         }
                     )*
                         let _ = at;
+                    }
+
+                    // **Fill inside shrink** — M104/T104.13 (GitHub #15),
+                    // `ops::HONOURS_SHRINK_FILL`, a `const` the firmware
+                    // folds to nothing. Only where this container's own cross
+                    // axis resolves from its content: each shown cross-`Fill`
+                    // child (one with no margin; `lay_in_margin` is the
+                    // scans' path for those) is laid out under an unbounded
+                    // cross axis, where `Fill` is its content, and counted;
+                    // then again at the extent this container settles on, so
+                    // its descendants are measured against that and not the
+                    // looser bound the scans offered.
+                    if ::fulgurite::ops::HONOURS_SHRINK_FILL && ::fulgurite::ops::shrinks_across(axis, me) {
+                        let mut natural = false;
+                        let mut at = i + 1;
+                    #(
+                        {
+                            if ::fulgurite::ops::occupies(<#field_ty as ::fulgurite::widget::Widget>::SEEDS, &style[at], &self.#field_ident)
+                                && axis.cross_len(&style[at]).is_fill()
+                                && (!::fulgurite::ops::HONOURS_MARGIN || style[at].margin.is_none())
+                            {
+                                #mut_calls
+                                let before = axis.main(st[at].size);
+                                let s = d.layout(cx, ::fulgurite::ops::natural_limits(axis, st[at].constraints), style, st, at);
+                                used += axis.main(s) - before;
+                                cross = cross.max(axis.cross(s));
+                                natural = true;
+                            }
+                            at += <#field_ty as ::fulgurite::widget::Widget>::NODE_COUNT;
+                        }
+                    )*
+                        let _ = at;
+                        if natural {
+                            let extent = ::fulgurite::ops::shrink_extent(axis, limits, me, used, cross);
+                            let mut at = i + 1;
+                    #(
+                            {
+                                if ::fulgurite::ops::occupies(<#field_ty as ::fulgurite::widget::Widget>::SEEDS, &style[at], &self.#field_ident)
+                                    && axis.cross_len(&style[at]).is_fill()
+                                    && (!::fulgurite::ops::HONOURS_MARGIN || style[at].margin.is_none())
+                                {
+                                    #mut_calls
+                                    let before = axis.main(st[at].size);
+                                    let s = d.layout(cx, ::fulgurite::ops::at_extent(axis, st[at].constraints, extent), style, st, at);
+                                    used += axis.main(s) - before;
+                                }
+                                at += <#field_ty as ::fulgurite::widget::Widget>::NODE_COUNT;
+                            }
+                    )*
+                            let _ = at;
+                        }
                     }
 
                     let content = axis.size(used, cross);

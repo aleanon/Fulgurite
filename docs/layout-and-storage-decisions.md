@@ -243,6 +243,19 @@ correct (pass 3 is bottom-up), but a pathological width→height→width
 chain will not converge in one shot. Every non-iterative engine makes
 this trade, iced included.
 
+**Narrowed by M104/T104.13 (GitHub #15)** for the commonest case of it:
+a `Fill` child inside a container that shrinks across. The derive left
+such a child out of the container's cross extent (so a `Fill` spacer
+cannot inflate a shrink row to the viewport) and stretched it in `place`,
+after its descendants had been measured against the looser bound — a
+shrink column of only fill children settled at 0, and a 120 px fill row
+held two 300 px fill labels. Now each such child is laid out once with
+its cross axis unbounded, where `Fill` means its content, counted, and
+laid out again at the extent the container settles on
+(`ops::HONOURS_SHRINK_FILL`, `crates/fulgurite-shell/tests/shrink_fill.rs`).
+It is still one pass per level, not iteration: a chain through a
+content-derived height is the limit above, unchanged.
+
 §1 lists "being a research project on layout algorithms" as an explicit
 non-goal and calls the layout model "settled and boring on purpose".
 `Length` is exactly that: it is what a real toolkit shipped, it needs no

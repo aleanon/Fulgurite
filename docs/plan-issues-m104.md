@@ -452,6 +452,48 @@ nothing (all three); no pass over the rows the walk stopped before
 overlapping list, :139); a list that can defer culling nothing (:174,
 :181).
 
+### T104.13 (#15)
+
+Not popup-specific (`docs/results-issues-2026-12-20.md`, "Filed after
+the close"). A derived row or column left a cross-`Fill` child out of its
+cross extent, so that a `Fill` spacer cannot inflate a `Shrink` row to
+the viewport, and stretched it in `place` afterwards. So a shrink column
+of only fill children settled at 0, and a fill child's descendants were
+measured against the looser bound the scans offered: a 120 px fill row
+held two 300 px fill labels, and a popup's fill field grew to the window.
+
+**Built:** where the container's own cross axis resolves from its content
+(`ops::shrinks_across`), the derive lays each shown cross-`Fill` child
+out once more with its cross axis unbounded, where `Fill` resolves to the
+content (`resolve_self`), and counts that natural size; then, if any did,
+once more at the extent the container settles on
+(`ops::shrink_extent`, the box `settle` will resolve, less padding), so
+its descendants are measured against it. A child with a margin keeps the
+scans' path. A fill-height child still does not inflate a shrink row: its
+natural height is its content's.
+
+**What it costs:** `ops::HONOURS_SHRINK_FILL` is `rich-style`'s, so every
+firmware is **+0** (`just firmware-delta`, all seven) and `just stack` is
+unchanged. On a host, a column (seeded `width: Fill`) pays one comparison;
+a row (seeded `height: Shrink`) checks each child's height, and only a
+child that fills it is laid out the two more times — and under
+`Boundaries` that subtree is laid out every frame, because the three
+calls offer it three different limits and the boundary skips only on
+equal ones. The frame arm has no such container (its `Ui` column is
+`Fixed` across and its rows are a `List`'s labels).
+
+**What building found:** `tests/cull_ink.rs` still pinned T104.12's gap
+as open, and said to flip it when it closed; it is flipped in its own
+commit (`acae4d63`), the menu case byte-identical and the card's shadow
+still culled.
+
+`tests/shrink_fill.rs`, each injection red: no natural pass (a shrink
+column of a fill row and of a fill field both 0, :185); no pass at the
+extent (the fill row's fill labels 0 + 0 inside 120, :171). The fourth
+test holds the rule it refines both ways: a fill-height label leaves a
+shrink row its content's 16 px, and a column that fills across is
+unchanged at 600.
+
 ## 3. Closing
 
 One `just ci --no-reuse` at the last commit and `just ci-verify --close`
