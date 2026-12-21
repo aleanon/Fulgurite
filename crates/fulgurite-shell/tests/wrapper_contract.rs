@@ -28,6 +28,15 @@
 //! - **Handler forwarding**: a probe button in every slot a caller fills,
 //!   pressed at its centre, runs its handler. `PaneGrid` routed none, so a
 //!   control in any of its panes was hit and pressed and never ran.
+//! - **Flow presence** (M104/T104.0, GitHub #6, #7, #10): every slot a
+//!   caller fills is given a `None`, the wrapper is styled a padded fixed
+//!   box, and it must answer `Node::in_flow` as the box it is left with
+//!   says: no area, not in its
+//!   parent's flow (or a spaced row keeps a gap for it and a column a fill
+//!   share); an area, in it. `in_flow` is provided `true`, which is wrong
+//!   for a wrapper that is laid out as exactly what it holds, and this is
+//!   what finds one that does not forward. Every `forwards:` case has a
+//!   `presence:` case, read from this file.
 //!
 //! **The family is not written here.** Which widgets are containers is
 //! answered by the program: every catalogue row whose node owns another
@@ -304,6 +313,12 @@ macro_rules! tree {
             pub fn hits(a: &App) -> &[u32] {
                 &a.hits
             }
+
+            /// The wrapper's own answer, asked of the field, not of
+            /// `node(w)`: an `Option` delegates `node` to what it holds.
+            pub fn in_flow(a: &App) -> bool {
+                fulgurite::widget::Node::in_flow(&a.ui.w)
+            }
         }
     };
 }
@@ -383,6 +398,26 @@ tree!(repeat, fulgurite::repeat::Repeat<Probe, ()>);
 // The branch not shown is hidden, so its probe would never be laid out.
 tree!(either, fulgurite::hatch::Either<Probe, Spacer>);
 tree!(option, Option<Probe>);
+
+// The same wrappers with a `None` in every slot (M104/T104.0).
+type No<P> = Option<P>;
+tree!(card_none, Card<No<Probe>>);
+tree!(glass_none, Glass<No<Probe>>);
+tree!(labelled_none, Labelled<No<Probe>>);
+tree!(pin_none, Pin<No<Probe>>);
+tree!(pop_none, Pop<App, No<Probe>>);
+tree!(tooltip_none, Tooltip<No<Probe>>);
+tree!(context_menu_none, ContextMenu<No<Probe>>);
+tree!(scroll_view_none, ScrollView<No<Probe>>);
+tree!(veil_none, Modal<No<Probe>>);
+tree!(app_bar_none, AppBar<&'static str, No<Probe>, No<Probe>>);
+tree!(pull_none, PullToRefresh<No<Probe>>);
+tree!(split_pane_none, SplitPane<No<Probe>, No<Probe>>);
+tree!(collapsible_none, Collapsible<No<Probe>>);
+tree!(pane_grid_none, PaneGrid<No<Probe>, No<Probe>, No<Probe>, No<Probe>>);
+tree!(popup_none, Popup<No<Probe>>);
+tree!(either_none, fulgurite::hatch::Either<No<Probe>, Spacer>);
+tree!(option_none, Option<No<Probe>>);
 
 /// One own-size case: its name, and the run answering what overflowed.
 type Case = (&'static str, Box<dyn FnOnce() -> Vec<(usize, f32)>>);
@@ -647,4 +682,95 @@ fn arena_forwards<A: App>(name: &str, app: A, hits: fn(&A) -> &[u32]) -> Vec<u32
     } else {
         vec![w as u32]
     }
+}
+
+// ---- flow presence ---------------------------------------------------
+
+/// Lay `app` out with every slot of `#w` empty and answer a mismatch
+/// between what the wrapper says of its flow and the box it was left with.
+///
+/// `#w` is styled a 50 x 20 box padded 8 on every side, so a wrapper that
+/// has a box of its own (`Glass`, `Pop`: an empty one is still a box a
+/// sheet can size, as an empty derived column is) shows it and must
+/// answer `true`; one left with no area under that sheet is laid out as
+/// exactly what it holds, and must forward (`Tooltip`, `ContextMenu`).
+fn presence<A: App>(name: &str, app: A, in_flow: fn(&A) -> bool) -> Option<String> {
+    use fulgurite::style::Edges;
+    let mut h: Host<A> = Host::new(app, WINDOW.0, WINDOW.1);
+    h.set_stylesheet(&[Rule::new(
+        Selector::Id("w"),
+        Patch::new().width(Length::Fixed(50.0)).height(Length::Fixed(20.0)).padding(Edges::all(8.0)),
+    )]);
+    h.pump();
+    h.pump();
+    let w = fulgurite::style::index_of_wid(<A::Tree as Widget>::SUB_TABLE, "w").expect("#w");
+    let s = h.states[w].size;
+    let area = s.w * s.h;
+    let says = in_flow(&h.app);
+    println!("{name:18} empty: box {:>6.1} x {:>6.1} (area {area:>9.1}), in_flow {says}", s.w, s.h);
+    (says != (area > 0.0)).then(|| format!("{name}: a box of {:.1} x {:.1} with every slot empty, and `in_flow` answers {says}", s.w, s.h))
+}
+
+#[test]
+fn every_wrapper_answers_in_flow_as_its_box_does() {
+    let mut bad: Vec<String> = Vec::new();
+    let mut check = |r: Option<String>| bad.extend(r);
+    // presence: Card
+    check(presence("Card", card_none::with(Card::new(None)), card_none::in_flow));
+    // presence: Glass
+    check(presence("Glass", glass_none::with(Glass::new(None)), glass_none::in_flow));
+    // presence: Labelled
+    check(presence("Labelled", labelled_none::with(Labelled::new(None, "Volume")), labelled_none::in_flow));
+    // presence: Pin
+    check(presence("Pin", pin_none::with(Pin::new(None, 0.0, 0.0)), pin_none::in_flow));
+    // presence: Pop
+    check(presence("Pop", pop_none::with(Pop::new(None)), pop_none::in_flow));
+    // presence: Tooltip
+    check(presence("Tooltip", tooltip_none::with(Tooltip::new(None, "tip")), tooltip_none::in_flow));
+    // presence: ContextMenu
+    check(presence("ContextMenu", context_menu_none::with(ContextMenu::new(None, &[])), context_menu_none::in_flow));
+    // presence: ScrollView
+    check(presence("ScrollView", scroll_view_none::with(ScrollView::new(None)), scroll_view_none::in_flow));
+    // presence: Veil -- open, and closed
+    let mut m = Modal::new(None);
+    m.open();
+    check(presence("Veil (open)", veil_none::with(m), veil_none::in_flow));
+    check(presence("Veil (closed)", veil_none::with(Modal::new(None)), veil_none::in_flow));
+    // presence: AppBar
+    check(presence("AppBar", app_bar_none::with(AppBar::with("Title", None, None)), app_bar_none::in_flow));
+    // presence: PullToRefresh
+    check(presence("PullToRefresh", pull_none::with(PullToRefresh::new(None)), pull_none::in_flow));
+    // presence: SplitPane
+    check(presence("SplitPane", split_pane_none::with(SplitPane::new(None, None)), split_pane_none::in_flow));
+    // presence: Collapsible -- open, and shut
+    let mut c = Collapsible::new("Section", None);
+    c.set_open(true);
+    check(presence("Collapsible (open)", collapsible_none::with(c), collapsible_none::in_flow));
+    check(presence("Collapsible (shut)", collapsible_none::with(Collapsible::new("Section", None)), collapsible_none::in_flow));
+    // presence: PaneGrid
+    check(presence("PaneGrid", pane_grid_none::with(PaneGrid::new(None, None, None, None)), pane_grid_none::in_flow));
+    // presence: Popup -- open, and closed
+    let mut pp = Popup::new(None);
+    pp.open = true;
+    check(presence("Popup (open)", popup_none::with(pp), popup_none::in_flow));
+    check(presence("Popup (closed)", popup_none::with(Popup::new(None)), popup_none::in_flow));
+    // presence: DataGrid -- its slot is a row template in an arena, never
+    // absent from the main table; the grid's header is a box of its own
+    // presence: List -- an arena: an empty list is still its own box
+    // presence: Repeat -- an arena, as List's
+    // presence: Either -- the shown branch, empty
+    check(presence("Either", either_none::with(fulgurite::hatch::Either::new(None, Spacer)), either_none::in_flow));
+    // presence: Option -- `Some(None)`, which must forward to the `None`
+    check(presence("Option", option_none::with(Some(None)), option_none::in_flow));
+    // Every `forwards:` case has a `presence:` case, read from this file.
+    let src = include_str!("wrapper_contract.rs");
+    let names = |tag: &str| -> std::collections::BTreeSet<String> {
+        src.lines().filter_map(|l| l.trim().strip_prefix(tag)).map(|r| r.split_whitespace().next().unwrap_or("").to_string()).collect()
+    };
+    let (fw, pr) = (names("// forwards: "), names("// presence: "));
+    let missing: Vec<_> = fw.difference(&pr).collect();
+    println!("{} forwards: cases, {} presence: cases, missing {missing:?}", fw.len(), pr.len());
+    assert!(fw.len() > 15, "setup: read {} forwards: cases from this file", fw.len());
+    assert!(missing.is_empty(), "a slotted wrapper has no presence: case: {missing:?}");
+    assert!(bad.is_empty(), "a wrapper answers `in_flow` against its own box (M104/T104.0):\n{}", bad.join("\n"));
 }

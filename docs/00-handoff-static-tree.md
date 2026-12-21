@@ -542,6 +542,17 @@ the dispatch mechanism.
 `Either` holding both branches' memory is usually a *win* — toggling is free and
 the hidden branch keeps its state.
 
+**DECIDED 2026-12-21 (M104/T104.0, GitHub #6, #7, #10): an absent child
+takes no place in its parent's flow.** A `None`, a closed `Veil`, a
+hidden `Toast` and a `Popup` (out of flow, open or not) take no gap and
+no `Fill` share: the derive asks `Node::in_flow` before it counts a child
+(`ops::occupies`), since a child that hides itself in its own `layout` has
+been counted by then. `in_flow` is a provided method answering `true`, and
+the nodes laid out as exactly what they hold (`Option`, `Either`,
+`Tooltip`, `ContextMenu`) forward it, held by behaviour in
+`crates/fulgurite-shell/tests/wrapper_contract.rs` (`docs/plan-issues-m104.md`
+T104.0).
+
 > ~~**Implementation deviation (M4/T4.2, 2026-09-01)**~~ — **RESOLVED
 > 2026-09-04 (T8.0): §6's shape ships.** `Either<A, B>` has
 > `NODE_COUNT = 1 + A + B` with both branches spliced into a merged

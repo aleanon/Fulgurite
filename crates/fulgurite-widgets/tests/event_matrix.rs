@@ -3343,6 +3343,10 @@ const REACH_ACTIONS: [Action; 5] = [Action::Default, Action::Increment, Action::
 /// the reason (M44's pointer-only decisions; T97.0's data).
 const REACH_EXEMPT: &[(&str, &str)] = &[
     ("colorpad", "a picker's popup (`Picker<KIND>`): its keyboard is its trigger's, whose arrows walk its cells and Enter chooses (M44/T44.10); the catalogue places one alone only to sweep its kind"),
+    // M104/T104.0: met when a closed popup stopped taking a gap, which
+    // shortened the page by one and put a press 6 px in from the
+    // catalogue's right edge on the page scroller's track, not its thumb.
+    ("scrollview", "a scroller's own box is its bar and its padding: a press on the track pages it, which is the pointer form of `Action::ScrollPage` (the bubble column's `SCROLLS_A_PAGE`) and of the page keys its focused content takes; a scroller is not focusable, so neither path starts at it"),
 ];
 
 /// The Key cell's search on one side: focus `focusable` and try each key

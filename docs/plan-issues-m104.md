@@ -60,6 +60,26 @@ short → full height; two `None` children in a spaced row: 32 px of gaps
 → 0), and a shadow-oracle case that toggles a `None` under
 `Boundaries` and checks the parent re-lays.
 
+**Built (2026-12-21).** `Node::in_flow`, **provided** (`true`), asked by
+every counting site of the derive through `ops::occupies`; answered by
+`Option` and `Either` (forwarded), `Veil` (`open`), `Toast` (not hidden),
+`Popup` (never: its box is zero open or closed), and forwarded by
+`Tooltip` and `ContextMenu`. Required would have been a line in each of 97
+`impl Node`s, 90 of them `true`; the forwarding is held instead by
+`wrapper_contract.rs`'s presence case, which puts `None` in every slot of
+every `forwards:` wrapper under a padded fixed-box sheet and asks that a
+wrapper left with no area answer `false` and one with an area `true`. It
+found `Tooltip` and `ContextMenu` answering `true` over a 0 × 0 box. A
+derived enum is not a forwarder: it resolves a box of its own (`Fill`
+across). `tests/absent_child.rs`: 200 → 400 px, 400 px short → 800 (this
+setup's modal; the results doc's 375 was another window's), 32 → 0 px of
+gaps. The shadow case (`shadow.rs`) toggles a bound `None` four times:
+the fill below reads 200, 97, 200, 97, 200 px, compared and quiet.
+Out-of-flow children are also no longer cross-stretched in `place` (a
+`None` reported a 400 × 0 box). Taking a `Popup`'s gap away shortened the
+event matrix's page by one gap, which put a `reach` press on the page
+scroller's track: `scrollview` is exempted there, with its reason.
+
 ### T104.1 (#9)
 
 Measure the content before resolving the scroller's own box when its

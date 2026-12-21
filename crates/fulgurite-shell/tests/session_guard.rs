@@ -245,6 +245,10 @@ impl Node for Hostile {
         fire("content_absent");
         false
     }
+    fn in_flow(&self) -> bool {
+        fire("in_flow");
+        true
+    }
     fn arena_count(&self) -> usize {
         fire("arena_count");
         0

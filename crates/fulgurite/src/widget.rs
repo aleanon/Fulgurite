@@ -691,6 +691,43 @@ pub trait Node {
         false
     }
 
+    /// Whether this node **takes a place in its parent's flow** this
+    /// frame — a gap, a `Fill` or `Flexible` portion, a line or grid slot
+    /// — M104/T104.0 (GitHub #6, #7, #10).
+    ///
+    /// A derived row, column or flow counts its children's gaps and
+    /// portions *before* it lays them out, and [`crate::ops::takes_space`]
+    /// reads only the cascaded `visible` flag. A node that hides itself
+    /// inside its own `layout` was counted and then laid out at zero, so
+    /// its share and its gap stayed empty on screen: an `Option` that is
+    /// `None`, a closed `Veil` (`Modal`, `Sheet`, `Drawer`), a hidden
+    /// `Toast`, and a `Popup`, which is out of flow whether open or not.
+    /// Those answer `false` here, and the parent asks before it counts
+    /// (`ops::in_flow`, which the derive's every counting site reads).
+    ///
+    /// **Provided, `true`, and right for any node with a box of its own**,
+    /// which is every node but one that is laid out as exactly what it
+    /// holds. Those must **forward** — `Option` (it shares its index with
+    /// what it holds), `Either` (it is its shown branch's box), `Tooltip`
+    /// and `ContextMenu` (each is its content's box). A derived enum is
+    /// not one: it resolves a box of its own from its width and height
+    /// (`Fill` across by default), so an enum over an absent variant still
+    /// takes its place, as an empty derived column does. That is the rule that a
+    /// provided method is wrong for a wrapper (AGENT.md, `Deferring`), and
+    /// it is held by behaviour rather than spelling:
+    /// `fulgurite-shell/tests/wrapper_contract.rs`'s
+    /// `every_wrapper_answers_in_flow_as_its_box_does` puts a `None` in
+    /// every slotted wrapper and asks that a wrapper left with no area
+    /// answer `false` and one left with an area answer `true`. Required
+    /// would have been one more line in each of the 97 `impl Node`s, all
+    /// but seven of them answering `true`.
+    ///
+    /// Not behind `observe`: it decides layout.
+    #[inline]
+    fn in_flow(&self) -> bool {
+        true
+    }
+
     /// The agent's audit asking for this node's natural size, under a
     /// million-pixel box. The provided body is `layout`.
     ///

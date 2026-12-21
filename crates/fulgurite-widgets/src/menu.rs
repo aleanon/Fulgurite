@@ -752,6 +752,14 @@ impl<W: Widget> Node for ContextMenu<W> {
         <Self as Widget>::type_defaults()
     }
 
+    /// **Forwarded** (M104/T104.0): it is as big as its content, with no
+    /// box of its own, so it is in its parent's flow when its content is.
+    /// `wrapper_contract.rs`'s presence case found it answering the
+    /// provided `true` over an absent content.
+    fn in_flow(&self) -> bool {
+        self.content.in_flow()
+    }
+
     fn layout(
         &mut self,
         cx: &mut LayoutCx,

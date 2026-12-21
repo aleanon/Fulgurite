@@ -405,6 +405,14 @@ impl<W: Widget, const KIND: u8> Node for Veil<W, KIND> {
         true
     }
 
+    /// **A closed veil takes no place in its parent's flow** — M104/T104.0
+    /// (GitHub #6): `layout` hides it, but a derived column counted it
+    /// first, so a full-height frame above a closed modal got half the
+    /// window.
+    fn in_flow(&self) -> bool {
+        self.open
+    }
+
     fn hit(&self, st: &[NodeState], i: usize, x: f32, y: f32) -> Option<fulgurite::Hit> {
         if !self.open || !fulgurite::hit::contains(&st[i], x, y) {
             return None;

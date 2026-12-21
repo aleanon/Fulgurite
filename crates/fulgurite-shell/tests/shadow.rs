@@ -800,3 +800,97 @@ fn every_node_state_field_is_named() {
     // it grows. Bump both together.
     assert_eq!(plants.len(), 23, "a NodeState field has no plant here");
 }
+
+// ---------------------------------------------------------------------
+// M104/T104.0 (GitHub #6, #7, #10): a child that hides itself is asked
+// before its parent counts it, so toggling a `None` changes its parent's
+// division of the space -- which a `Boundaries` frame must re-lay.
+// ---------------------------------------------------------------------
+
+#[derive(Clone, Copy, Default, PartialEq)]
+struct Shown(bool);
+
+impl fulgurite::bind::BindValue<Shown> for Option<fulgurite_widgets::ops::Spacer> {
+    fn bind_value(&mut self, v: &Shown) -> bool {
+        if self.is_some() == v.0 {
+            return false;
+        }
+        *self = v.0.then_some(fulgurite_widgets::ops::Spacer);
+        true
+    }
+}
+
+#[derive(Default)]
+struct Opt {
+    on: bool,
+    shown: Shown,
+}
+
+#[derive(StaticTree, Default)]
+#[widget(column, spacing = 6.0)]
+struct OptCol {
+    #[widget_id("extra")]
+    extra: Option<fulgurite_widgets::ops::Spacer>,
+    #[widget_id("fill")]
+    fill: fulgurite_widgets::ops::Spacer,
+}
+
+#[derive(StaticTree, Default)]
+#[widget(column, spacing = 0.0)]
+struct OptUi {
+    #[widget_id("check")]
+    check: CheckBox<Opt>,
+    #[widget_id("col")]
+    col: OptCol,
+}
+
+#[derive(DeriveApp, Default)]
+struct OptApp {
+    #[tree]
+    ui: OptUi,
+    #[state]
+    #[bind(ui.check.on, on)]
+    #[bind(ui.col.extra, shown)]
+    st: Opt,
+}
+
+/// **Toggling a `None` re-lays its parent, and the oracle agrees.** Four
+/// clicks on the box each show or hide the column's fill sibling, so the
+/// fill below it takes the column's whole height or half of it less the
+/// gap; each frame is compared with the all-dirty one.
+#[test]
+fn toggling_an_absent_child_is_compared_and_quiet() {
+    let mut a = OptApp::default();
+    a.ui.check.on_toggle = Some(|s: &mut Opt, _: &fulgurite::EventCtx| {
+        s.on = !s.on;
+        s.shown = Shown(s.on);
+    });
+    let mut h: Host<OptApp, Incremental, Boundaries<16>> = Host::new(a, 300, 300);
+    h.set_stylesheet(&[
+        Rule::new(Selector::Id("check"), Patch::new().width(Length::Fixed(24.0)).height(Length::Fixed(24.0))),
+        Rule::new(Selector::Id("col"), Patch::new().height(Length::Fixed(200.0))),
+        Rule::new(Selector::Id("extra"), Patch::new().height(Length::FILL)),
+        Rule::new(Selector::Id("fill"), Patch::new().height(Length::FILL)),
+    ]);
+    h.pump();
+    h.pump();
+    let check = fulgurite::style::index_of_wid(<OptUi as Widget>::SUB_TABLE, "check").unwrap();
+    let fill = fulgurite::style::index_of_wid(<OptUi as Widget>::SUB_TABLE, "fill").unwrap();
+    let s = h.states[check];
+    let (x, y) = (s.pos.x + s.size.w / 2.0, s.pos.y + s.size.h / 2.0);
+    let mut heights = vec![h.states[fill].size.h];
+    for k in 0..4 {
+        h.click(x, y);
+        h.pump();
+        let marks = h.last_marks();
+        h.pump();
+        assert_eq!(h.app.ui.col.extra.is_some(), k % 2 == 0, "setup: click {k} did not toggle the child");
+        assert!(!marks.all, "setup: click {k}'s frame marked everything, so `Boundaries` skipped nothing");
+        heights.push(h.states[fill].size.h);
+    }
+    let r = h.shadow_report();
+    println!("fill height over four toggles {heights:?} (200 alone, 97 beside a present sibling); compared {} frames, first divergence {:?}", r.compared, r.first);
+    assert_eq!(heights, [200.0, 97.0, 200.0, 97.0, 200.0], "the column did not re-divide its height as the child came and went");
+    assert!(r.compared > 0, "the shadow oracle never ran");
+    assert!(r.first.is_none(), "toggling an absent child diverged: {:?}", r.first);
+}
