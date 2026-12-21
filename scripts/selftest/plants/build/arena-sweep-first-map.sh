@@ -11,9 +11,18 @@ plant() {
             style: arena.style_mut(),
             seeds: W::SEEDS,
             looks: None,
+            #[cfg(feature = "rich-style")]
+            classed: None,
         })' '        let List { arena, items, .. } = self;
         items.first().map(|_| {
             arena.ensure_style(W::SEEDS);
-            crate::arena::ArenaMut { table: W::SUB_TABLE, style: arena.style_mut(), seeds: W::SEEDS, looks: None }
+            crate::arena::ArenaMut {
+                table: W::SUB_TABLE,
+                style: arena.style_mut(),
+                seeds: W::SEEDS,
+                looks: None,
+                #[cfg(feature = "rich-style")]
+                classed: None,
+            }
         })'
 }

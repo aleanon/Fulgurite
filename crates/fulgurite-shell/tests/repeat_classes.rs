@@ -35,10 +35,18 @@ use fulgurite::{include_lss, Cmd, Color, DisplayList};
 use fulgurite_shell::Host;
 use fulgurite_widgets::prelude::*;
 
-thread_local! {
-    /// The selected row, which every bind reads.
-    static SELECTED: Cell<Option<usize>> = const { Cell::new(None) };
+// The initializer is `const` already: clippy 1.94's
+// `missing_const_for_thread_local` fires on this on aarch64-linux-android
+// only (`just mobile-clippy`), through `thread_local!`'s expansion there.
+#[allow(clippy::missing_const_for_thread_local)]
+mod selected {
+    use std::cell::Cell;
+    thread_local! {
+        /// The selected row, which every bind reads.
+        pub static SELECTED: Cell<Option<usize>> = const { Cell::new(None) };
+    }
 }
+use selected::SELECTED;
 
 // ANCHOR: row
 /// A row that keeps its own class bits.

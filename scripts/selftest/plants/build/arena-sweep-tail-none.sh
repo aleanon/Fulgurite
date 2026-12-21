@@ -11,6 +11,8 @@ plant() {
             style: arena.style_mut(),
             seeds: W::SEEDS,
             looks: None,
+            #[cfg(feature = "rich-style")]
+            classed: None,
         })' '        let List { arena, items, .. } = self;
         if items.len() > 0 {
             arena.ensure_style(W::SEEDS);
@@ -19,6 +21,8 @@ plant() {
                 style: arena.style_mut(),
                 seeds: W::SEEDS,
                 looks: None,
+                #[cfg(feature = "rich-style")]
+                classed: None,
             })
         } else {
             None
