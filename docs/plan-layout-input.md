@@ -710,7 +710,9 @@ that adds a `Session` method…" does not touch M85: none is added.
   column case go red when `Popup`'s entry loses it) — and `cull_ink.rs`
   gains its `List` menu case,
   pinned *differing* beside the card case (the list culls the item, so
-  nothing defers). Three things it does **not** do, found while
+  nothing defers). *(Flipped by M104/T104.12, GitHub #14: `List` no
+  longer culls a row holding placed floating content, so the menu case
+  is byte-identical; the card case still differs, `docs/plan-issues-m104.md`.)* Three things it does **not** do, found while
   building it and recorded rather than fixed:
   - **A `Kind` rule on a `Repeat` inside a `List` item does not reach
     the repeater's rows** — not this defect. `style.rs`'s

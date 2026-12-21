@@ -30,14 +30,18 @@
 //!   the record of the shadow `List` drops.
 //!
 //! - **`List`**, the menu case: the same shape — an open `Select` as a
-//!   list item whose trigger is below the surface — **differs** too: the
-//!   list culls the item by its rect, so the popup's paint never runs and
-//!   nothing is deferred. Until M85's fix a `Popup` inside a `List` drew
-//!   no menu even unculled (it deferred its arena-local index, and the
-//!   overlay pass repainted the main-table node with that number), so
-//!   both renders agreed for the wrong reason and this case could not be
-//!   written (`docs/plan-layout-input.md`, "What building found",
-//!   T85.6). Pinned green beside the card case, for the same reason.
+//!   list item whose trigger is below the surface. It **differed** until
+//!   M104/T104.12 (GitHub #14): the list culled the item by its rect, so
+//!   the popup's paint never ran and nothing was deferred. Now `List::place`
+//!   records the rows holding placed content outside their box and `paint`
+//!   does not cull them, so the two renders are **byte-identical** — the
+//!   flip this pin asked for, made for floating content only (the card's
+//!   shadow is still culled; K85c's decision against culling by ink
+//!   stands). Until M85's fix a `Popup` inside a `List` drew no menu even
+//!   unculled (it deferred its arena-local index, and the overlay pass
+//!   repainted the main-table node with that number), so both renders
+//!   agreed for the wrong reason and this case could not be written
+//!   (`docs/plan-layout-input.md`, "What building found", T85.6).
 //!
 //! Each case prints the subject's rect, its ink and the surface, and
 //! asserts that the setup landed: the rect is off the surface, the ink is
@@ -343,7 +347,7 @@ fn a_list_culls_a_shadow_from_below_the_surface_today() {
 }
 
 #[test]
-fn a_list_culls_an_open_menu_whose_trigger_is_below_the_surface_today() {
+fn a_list_paints_an_open_menu_whose_trigger_is_below_the_surface() {
     // Closed selects above, so the open one's trigger is below the fold;
     // forty triggers of any plausible height clear a 300 px surface.
     const ABOVE: usize = 40;
@@ -371,7 +375,8 @@ fn a_list_culls_an_open_menu_whose_trigger_is_below_the_surface_today() {
         area / 4
     );
     assert!(ink > area / 4, "setup (List): the uncull render shows no menu panel in {menu:?} ({ink} of {area} pixels)");
-    // Pinned: `List` culls by `rect_of`, so the menu vanishes with its
-    // trigger. A cull by ink (T85.8, decided against at T85.7) flips it.
-    assert!(diff > 0, "a List no longer culls the open menu below the surface ({diff} pixels differ) -- the gap this pins has closed; flip the gate");
+    // Flipped by M104/T104.12 (#14): `List` does not cull a row holding
+    // placed floating content, so the menu draws whether or not the list
+    // culls (bound 0).
+    assert_eq!(diff, 0, "a List culled the open menu whose trigger is below the surface: {diff} pixels differ");
 }
