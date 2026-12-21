@@ -54,7 +54,7 @@ pub enum Edge {
 }
 
 /// Upper bound on `1 + W::NODE_COUNT` for one veil.
-pub const MAX_VEIL_NODES: usize = 256;
+pub const MAX_VEIL_NODES: usize = 1024;
 
 /// A panel over a dimmed window.
 pub struct Veil<W: Widget, const KIND: u8 = MODAL> {

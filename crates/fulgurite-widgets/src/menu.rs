@@ -594,7 +594,7 @@ pub const PART_POPUP: &str = "context-menu-popup";
 pub const PART_LIST: &str = "context-menu-list";
 
 /// Upper bound on `1 + W::NODE_COUNT + 2` for one [`ContextMenu`].
-pub const MAX_CONTEXT_NODES: usize = 256;
+pub const MAX_CONTEXT_NODES: usize = 1024;
 
 /// **A subtree with a context menu** — see the module docs.
 ///

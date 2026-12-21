@@ -1259,7 +1259,7 @@ pub const fn splice_child(
 ///
 /// Published as they stand, those slices keep the whole padded array in
 /// the binary wherever a pass reads them: for a wrapper that is a tree's
-/// root, or a repeater's row, 256 entries of each table for a content of
+/// root, or a repeater's row, 1,024 entries of each table for a content of
 /// a dozen nodes (`docs/results-embedded.md`, "Wrapper tables"). So a
 /// wrapper implements this trait with the padded slices and publishes
 /// [`Fitted`]'s, which are the same entries in an array close to their
@@ -1399,8 +1399,10 @@ macro_rules! wrapper_tables {
 /// [`MAX_FITTED_NODES`], the build fails and names this type.
 pub struct Fitted<P>(core::marker::PhantomData<P>);
 
-/// The longest table [`Fitted`] can hold: its ladder's last rung.
-pub const MAX_FITTED_NODES: usize = 256;
+/// The longest table [`Fitted`] can hold: its ladder's last rung. 1,024
+/// since M104/T104.5 (GitHub #4), when the ladder grew past 256; what it
+/// cost a build is in `docs/plan-issues-m104.md`, T104.5.
+pub const MAX_FITTED_NODES: usize = 1024;
 
 const fn fit_nodes<const N: usize>(src: &[NodeDesc]) -> [NodeDesc; N] {
     let mut t = [NodeDesc::EMPTY; N];
@@ -1470,7 +1472,9 @@ fitted_ladder!(
     10 N10 S10, 12 N12 S12, 14 N14 S14, 16 N16 S16, 20 N20 S20, 24 N24 S24,
     28 N28 S28, 32 N32 S32, 40 N40 S40, 48 N48 S48, 56 N56 S56, 64 N64 S64,
     80 N80 S80, 96 N96 S96, 112 N112 S112, 128 N128 S128, 160 N160 S160,
-    192 N192 S192, 224 N224 S224, 256 N256 S256,
+    192 N192 S192, 224 N224 S224, 256 N256 S256, 320 N320 S320,
+    384 N384 S384, 448 N448 S448, 512 N512 S512, 640 N640 S640,
+    768 N768 S768, 896 N896 S896, 1024 N1024 S1024,
 );
 
 /// Structural well-formedness of a table, as a `const fn` so the derive

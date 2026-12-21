@@ -193,7 +193,7 @@ impl<W: Widget> PopupTable<W> {
 }
 
 /// Upper bound on `1 + W::NODE_COUNT` for one [`Popup`].
-pub const MAX_POPUP_NODES: usize = 256;
+pub const MAX_POPUP_NODES: usize = 1024;
 
 impl<W: Widget> Node for Popup<W> {
     fulgurite::node_count!();

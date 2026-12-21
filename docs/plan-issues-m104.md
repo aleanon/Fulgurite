@@ -129,6 +129,27 @@ documented in the rustdoc and the book with the figure. The seven other
 wrappers with the same cap are listed and raised with it or named with
 the reason they stay.
 
+**Built (2026-12-21); K104.5 holds.** All nine bounds are 1,024:
+`MAX_SCROLL_NODES`, `MAX_FITTED_NODES` (the ladder gains 320, 384, 448,
+512, 640, 768, 896 and 1,024, each step a quarter or less), and the seven
+siblings, `MAX_GLASS_NODES`, `MAX_VEIL_NODES`, `MAX_POPUP_NODES`,
+`MAX_CONTEXT_NODES`, `MAX_SPLIT_NODES`, `MAX_PULL_NODES` and
+`MAX_SURFACE_NODES` (`Card`, `Pin`, `Pop`, `Tooltip`). None stays: each
+is a compile-time array whose published table is fitted, so the bound
+costs no bytes. Not raised, not named by the issue: `Either` and
+`Labelled` (64), `AppBar` (64) and the choosers' and pickers' part tables
+(8), which hold a fixed shape, not a page.
+`crates/fulgurite-shell/tests/big_wrappers.rs` puts a 335-node page in
+each and in a generic derived container; at the base it does not build
+("ScrollView content exceeds MAX_SCROLL_NODES"). The scroller lays its
+last row out at index 336 and scrolls it into the viewport. K104.5,
+measured: K2 holds (`just bench-lock ./scripts/lss_build_cost.sh 8`:
+tally +0 ms, showcase +38 ms of 100); the showcase's warm build (`touch`,
+`cargo build --tests`, user instructions counted by `perf stat`, base and
+raised alternated twice, ten runs a side) reads 672.1 against 673.4 at
+the base, −0.2% (the wall clock was unusable, the machine at load 20);
+every firmware +0 B `.text` and `.rodata`.
+
 ### T104.6 (#8)
 
 A leaf already carries a run-time class (`HasClasses`, set by `#[bind]`).

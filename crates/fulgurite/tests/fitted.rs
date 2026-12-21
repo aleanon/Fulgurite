@@ -19,8 +19,8 @@ struct Pad<const N: usize>;
 const KINDS: [&str; 4] = ["k0", "k1", "k2", "k3"];
 
 impl<const N: usize> Pad<N> {
-    const ARRAY: [NodeDesc; 256] = {
-        let mut t = [NodeDesc::EMPTY; 256];
+    const ARRAY: [NodeDesc; MAX_FITTED_NODES] = {
+        let mut t = [NodeDesc::EMPTY; MAX_FITTED_NODES];
         t[0] = NodeDesc::new(if N > 1 { 1 } else { 0 }, NO_PARENT, 0, (N - 1) as u16, NodeDesc::CONTAINER);
         let mut j = 1;
         while j < N {
@@ -29,8 +29,8 @@ impl<const N: usize> Pad<N> {
         }
         t
     };
-    const SEED_ARRAY: [Seed; 256] = {
-        let mut s = [Seed::WIDGET; 256];
+    const SEED_ARRAY: [Seed; MAX_FITTED_NODES] = {
+        let mut s = [Seed::WIDGET; MAX_FITTED_NODES];
         let mut j = 0;
         while j < N {
             s[j] = Seed::new(KINDS[j % 4], fulgurite::style::plain_style, Fields::NONE);
@@ -73,7 +73,7 @@ fn the_array_is_close_to_the_entries_it_holds() {
     macro_rules! each {
         ($($n:literal),*) => { [$(($n, check::<$n>())),*] };
     }
-    let seen = each!(1, 2, 3, 5, 8, 9, 15, 16, 17, 33, 64, 65, 129, 200, 255, 256);
+    let seen = each!(1, 2, 3, 5, 8, 9, 15, 16, 17, 33, 64, 65, 129, 200, 255, 256, 257, 321, 513, 700, 1000, 1024);
     for (n, cap) in seen {
         let bound = if n <= 8 { n } else { n + n / 4 + 1 };
         println!("{n:>3} entries live in an array of {cap:>3} (bound {bound})");
@@ -82,5 +82,5 @@ fn the_array_is_close_to_the_entries_it_holds() {
     // The setup: the ladder was used at all. A `Fitted` that handed the
     // padded slices back would still pass every content check above.
     assert!(seen.iter().any(|&(n, cap)| n < 8 && cap == n), "no small table got an exact array");
-    assert_eq!(MAX_FITTED_NODES, 256);
+    assert_eq!(MAX_FITTED_NODES, 1024);
 }

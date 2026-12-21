@@ -911,7 +911,7 @@ where
 // ---- PullToRefresh ---------------------------------------------------
 
 /// Upper bound on `1 + W::NODE_COUNT` for one [`PullToRefresh`].
-pub const MAX_PULL_NODES: usize = 256;
+pub const MAX_PULL_NODES: usize = 1024;
 
 /// Content that can be dragged past its top to ask for a refresh.
 ///

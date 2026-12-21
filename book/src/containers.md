@@ -61,10 +61,12 @@ is a generic *enum*.
 
 A generic struct pays for its entries, not for the genericity, but its
 tables are built differently: an array's length may not depend on a type
-parameter, so they are built in arrays of 256 entries at compile time
-and published through the same fitted tables a wrapper uses
+parameter, so they are built in arrays of 1,024 entries at compile
+time and published through the same fitted tables a wrapper uses
 (`docs/results-embedded.md`, "Wrapper tables", owns the cost). An
-instantiation of more than 256 nodes fails to build and says so. A
+instantiation of more than 1,024 nodes fails to build and says so, as
+does a `ScrollView`, `Glass`, `Card`, `Pin`, `Popup`, `ContextMenu`, a
+veil, a split pane, a collapsible or a pull-to-refresh over more. A
 concrete struct has no such bound.
 
 ## Navigation is an enum

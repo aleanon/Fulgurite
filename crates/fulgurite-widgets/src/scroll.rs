@@ -333,8 +333,11 @@ impl<W: Widget> ScrollTable<W> {
 /// Upper bound on `1 + W::NODE_COUNT` for one [`ScrollView`]: the length
 /// of the array its tables are built in at compile time. The tables it
 /// publishes are [`fulgurite::widget::Fitted`], sized to their entries,
-/// so the bound costs no bytes (M92/T92.91).
-pub const MAX_SCROLL_NODES: usize = 256;
+/// so the bound costs no bytes (M92/T92.91). It was 256 until
+/// M104/T104.5 (GitHub #4), with the seven other wrappers' bounds and
+/// [`fulgurite::widget::MAX_FITTED_NODES`]; what raising it cost a build
+/// is in `docs/plan-issues-m104.md`, T104.5.
+pub const MAX_SCROLL_NODES: usize = 1024;
 
 impl<W: Widget> Node for ScrollView<W> {
     fulgurite::node_count!();

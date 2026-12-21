@@ -214,7 +214,7 @@ impl<W: Widget> GlassTable<W> {
 }
 
 /// Upper bound on `1 + W::NODE_COUNT` for one [`Glass`].
-pub const MAX_GLASS_NODES: usize = 256;
+pub const MAX_GLASS_NODES: usize = 1024;
 
 impl<W: Widget> Node for Glass<W> {
     fulgurite::node_count!();

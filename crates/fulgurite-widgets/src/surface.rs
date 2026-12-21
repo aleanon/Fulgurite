@@ -35,7 +35,7 @@ use fulgurite::{Edges, LayoutCx};
 /// stays at compile time: what is published is
 /// [`fulgurite::widget::Fitted`], an array close to the entries' number
 /// (M92/T92.91; `docs/results-embedded.md`, "Wrapper tables").
-pub const MAX_SURFACE_NODES: usize = 256;
+pub const MAX_SURFACE_NODES: usize = 1024;
 
 // ---- Card ------------------------------------------------------------
 
