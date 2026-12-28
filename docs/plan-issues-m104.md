@@ -567,7 +567,10 @@ reach all 28, and a setter that names an inner part (`Select`, `Chooser`,
 `Picker`, `SearchField`) converts once and clones. It is no longer `Copy`,
 and the getters answer `&str` (API breaks, D4); `Image` is `Clone` and no
 longer `Copy` (`tests/image.rs` holds its "no pixels" claim by size now,
-24 B). A host build with `a11y` carries 8 B more per named widget.
+24 B), and so is `ShaderView` (built only under `cfg(fulgurite_shader)`,
+so the task's own runs never compiled it: `just ci f4dfa1bf` refused it in
+`gpu`, `live` and `selftest-build`, fixed in the commit after). A host
+build with `a11y` carries 8 B more per named widget.
 
 **Not built:** the issue's other option, a dialog named from a node in
 its content (`aria-labelledby`); an owned name answers the issue.

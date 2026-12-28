@@ -1283,6 +1283,7 @@ impl FontStack {
         // its pen fits too. Only a wrapped one is asked, and re-laid on one
         // line when its pen fits after all (the case fontdue's ceiling
         // wrapped).
+        // line-break: fontdue's own line records for the layout the measurer made, whose breaks `line_ends.rs` holds to the predicate.
         if bounded && layout.lines().is_some_and(|l| l.len() > 1) && Self::pen_fits(faces, layout, px, fits) {
             Self::lay(faces, text, px, None, layout);
             return true;
@@ -1312,6 +1313,7 @@ impl FontStack {
         // nearly every wrapped run, where the walk cost the scene ×1.03
         // (`docs/results-text.md` M104/T104.14).
         let glyphs = layout.glyphs();
+        // line-break: fontdue's own line records for the layout the measurer made, whose breaks `line_ends.rs` holds to the predicate.
         let floor: f32 = layout.lines().map_or(0.0, |ls| {
             ls.iter()
                 .filter_map(|l| Some(glyphs.get(l.glyph_end)?.x - glyphs.get(l.glyph_start)?.x - 4.0 * px - 1.0))
@@ -1403,6 +1405,7 @@ impl FontStack {
         // its text. A run of more than one line keeps the ceiled width,
         // the room fontdue's wrap gave each line; `FontStack::run` lays a
         // run out on one line only when its pen fits.
+        // line-break: fontdue's own line records for the layout the measurer made, whose breaks `line_ends.rs` holds to the predicate.
         let one = layout.lines().is_none_or(|l| l.len() <= 1) && !ends_in_break(layout);
         let mut line = |range: core::ops::Range<usize>| {
             let (mut ceiled, mut pen) = (0.0f32, 0.0f32);

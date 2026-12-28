@@ -58,7 +58,7 @@ pub type Fallback = fn(&mut dyn Painter, Rect, &[u8]);
 /// It has no size of its own unless one is given: [`ShaderView::size`] is
 /// what `Shrink` shrinks to, and zero means the box decides, as an
 /// [`Image`](crate::Image) without a source does.
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Debug)]
 pub struct ShaderView<const N: usize> {
     /// The shader, by its index in the program's table.
     pub id: ShaderId,
