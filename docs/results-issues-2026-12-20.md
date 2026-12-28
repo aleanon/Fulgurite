@@ -23,11 +23,11 @@ scale: S2 is ordinary use broken, S3 a gap with a workaround, S4 cosmetic.
 | 15 | `width: fill` inside `width: shrink` collapses to zero or grows to the viewport | defect, not popup-specific: a shrink container ignores its cross-fill children, and their descendants are measured against the looser bound | S2 | `c0dd0832` |
 | 16 | an application cannot read its window's size | missing feature, confirmed: `Host::viewport` reaches `@media` and nothing else | S3 | `bbf4d00a` (T104.11) |
 | 17 | `TextInput`'s placeholder must be `&'static str` | missing feature, confirmed; `Labelled::label` had the same restriction | S3 | `c17ebe85` (T104.10) |
-| 18 | a measured run is wider than the run it draws | defect, confirmed: the box sums `ceil(advance)` while the glyphs ride the unrounded pen (M99/T99.14 kept the box, Q9 (c)); 280 px measured, 260 drawn | S2 | T104.14 |
-| 19 | `Modal::set_label` takes only `&'static str` | missing feature, confirmed, and shared by every `set_label` (25 widgets, one `SpokenName`) | S3 | T104.15 |
-| 20 | a popup's content is limited by the window, not the room under its anchor | missing feature, confirmed: the content is laid out against the whole window before its position is known | S3 | T104.16 |
-| 21 | a one-off job cannot be marked long | missing feature, confirmed: `Job::long` and its thread exist, and only the subscription diff sets the flag | S3 | T104.17 |
-| 22 | a press on another menu's opener only closes the open menu | missing feature, confirmed: an outside press is consumed; `MenuBar` sidesteps it by switching on hover | S3 | T104.18 |
+| 18 | a measured run is wider than the run it draws | defect, confirmed: the box sums `ceil(advance)` while the glyphs ride the unrounded pen (M99/T99.14 kept the box, Q9 (c)); 280 px measured, 260 drawn | S2 | `c7dff7e9` (T104.14) |
+| 19 | `Modal::set_label` takes only `&'static str` | missing feature, confirmed, and shared by every `set_label` (25 widgets, one `SpokenName`) | S3 | `0a71a7c1` (T104.15) |
+| 20 | a popup's content is limited by the window, not the room under its anchor | missing feature, confirmed: the content is laid out against the whole window before its position is known | S3 | `e5026c2c` (T104.16) |
+| 21 | a one-off job cannot be marked long | missing feature, confirmed: `Job::long` and its thread exist, and only the subscription diff sets the flag | S3 | `bafa189a` (T104.17) |
+| 22 | a press on another menu's opener only closes the open menu | missing feature, confirmed: an outside press is consumed; `MenuBar` sidesteps it by switching on hover | S3 | `486724c9` (T104.18) |
 
 ## The defects
 
