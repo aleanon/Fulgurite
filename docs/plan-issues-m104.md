@@ -535,6 +535,44 @@ name, and five name themselves by their drawn text or a part's fixed
 name, listed. Injection: `From<String>` keeping nothing (38 of 38 wrong,
 :944).
 
+### T104.18 (#22)
+
+A press outside an open menu closes it and is consumed, release
+included (`pass::dismiss_outside`), so a press on a second menu's
+opener only closed the first: a row of dropdowns took two presses a
+move.
+
+**Built:** `Popup::group: u8` and the leaf hook
+`Node::dismissal_group`. When a press closes a grouped popup, the
+pass walks the hit node's ancestors to the **nearest** one with a
+direct child in that group. If the members there exclude the popup
+being closed, the press is on another member's opener: it closes the
+open one and is dispatched as if nothing had been open, so the
+other opens in one press. The open popup alone there is its own
+opener, and the press only closes it. Both there is ambiguous (the
+tree does not say which control opens which), and the press is
+consumed as before. Ungrouped popups are unchanged. Main table only:
+a popup in an arena, or a press landing in one, keeps the old rule.
+`firmware_interactive` +24 B `.text`, +44 B `.rodata` (bound 550).
+
+**What building it found:** the first rule ("a press inside the open
+popup's own parent only closes it") swallowed exactly the press it
+should pass when two members share a parent. The test written for it
+could not see that rule at all: removing it left the `PickList`
+fixture green, because each chooser's popup has a parent of its own.
+The shared-parent fixture is what showed it.
+
+`tests/popup_group.rs` drives a whole press and release through
+`dispatch_overlaid`: two grouped `PickList`s and a third member under
+the root, and two buttons with two popups under one parent. Three
+injections, each red on its own assertion:
+- the group check off: one press on B's trigger leaves both closed
+  (:146);
+- "not the open one" off: the shared parent's press goes through
+  (:272);
+- the walk not stopping at the nearest member: A's own trigger
+  reopens A through the root's member (:160).
+
 ### T104.17 (#21)
 
 `Job::long` and the thread it buys existed (M91/T91.35: a subscription's

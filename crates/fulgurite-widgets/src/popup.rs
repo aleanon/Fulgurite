@@ -80,6 +80,19 @@ pub struct Popup<W: Widget> {
     /// overlay primitive, so it cannot answer for every use; a `Veil` is
     /// always modal.
     pub modal: bool,
+    /// **The group of openers it belongs to** — M104/T104.18 (GitHub
+    /// #22). `0` (the default) is none. Give the popups of a menu bar, a
+    /// row of dropdowns or a sidebar of panels one group, and keep each
+    /// beside its opener under a parent of their own (a `Select`'s trigger
+    /// and menu are): a press on another member's opener then closes this
+    /// one *and* opens that one, where it only closed this one. A press on
+    /// this popup's own opener still only closes it, and a press anywhere
+    /// else is consumed as before (`fulgurite::widget::Node::dismissal_group`).
+    /// Two members under **one** parent are ambiguous (the tree does not
+    /// say which control opens which), so a press there is consumed.
+    /// A popup whose parent is the tree's root has the whole window as its
+    /// opener, so grouping it changes nothing.
+    pub group: u8,
     /// The content's measured size, kept from `layout` so `place` can
     /// position it. The same reason `ScrollView` keeps its overflow:
     /// `place` does not re-measure.
@@ -108,6 +121,7 @@ impl<W: Widget + Default> Default for Popup<W> {
             anchor: Anchor::default(),
             passive: false,
             modal: false,
+            group: 0,
             measured: Size::default(),
             above_by: 0.0,
             viewport: Size { w: f32::INFINITY, h: f32::INFINITY },
@@ -133,6 +147,7 @@ impl<W: Widget> Popup<W> {
             anchor: Anchor::default(),
             passive: false,
             modal: false,
+            group: 0,
             measured: Size::default(),
             above_by: 0.0,
             viewport: Size { w: f32::INFINITY, h: f32::INFINITY },
@@ -340,6 +355,10 @@ impl<W: Widget> Node for Popup<W> {
 
     fn dismissal_consumes_press(&self) -> bool {
         !self.passive
+    }
+
+    fn dismissal_group(&self) -> u8 {
+        self.group
     }
 
     fn is_modal(&self) -> bool {

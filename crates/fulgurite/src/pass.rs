@@ -537,7 +537,10 @@ fn overlaid<S: crate::event::App, O: crate::overlay::OverlaySink>(
     // A press outside every open overlay dismisses them all, topmost
     // first, and is *consumed* — the click that closes a menu should
     // not also press the button underneath it, which is what every
-    // desktop toolkit does and what a user expects.
+    // desktop toolkit does and what a user expects. Except a press on
+    // another opener of a grouped popup's family (M104/T104.18,
+    // `Node::dismissal_group`): it closes the open one and goes on, so
+    // the other opens in the same press.
     //
     // A press that closed only passive overlays goes on, and answers
     // handled whatever it then reaches (M98/T98.1): an overlay closed, so
@@ -739,6 +742,9 @@ fn dismiss_outside<S: crate::event::App, O: crate::overlay::OverlaySink>(
     let above = (0..ov.len()).rev().find(|&k| overlay_hit(state.tree(), st, ov.entry(k), p.x, p.y).is_some()).map_or(0, |k| k + 1);
     let mut consumes_press = false;
     let mut closed = false;
+    // What the press lands on once the overlays above it close: none of
+    // them was hit, so the hit with every overlay open is that hit.
+    let under = hit_test_overlaid(state.tree(), st, ov, p.x, p.y);
     // Topmost first, so the focus the *bottom* overlay opened over is the
     // one that is kept (T44.9).
     let mut back = input.focus;
@@ -749,7 +755,8 @@ fn dismiss_outside<S: crate::event::App, O: crate::overlay::OverlaySink>(
         if !node.dismissed_by_outside_press() {
             continue;
         }
-        let consumes = node.dismissal_consumes_press();
+        let group = node.dismissal_group();
+        let consumes = node.dismissal_consumes_press() && !(group != 0 && at.inner.is_none() && on_group_opener(state.tree(), i, group, under));
         if overlay_dismiss(state.tree_mut(), at) {
             consumes_press |= consumes;
             closed = true;
@@ -762,6 +769,41 @@ fn dismiss_outside<S: crate::event::App, O: crate::overlay::OverlaySink>(
         input.focus = back;
     }
     (consumes_press, closed)
+}
+
+/// **Whether a press that closes overlay `open` lands on another opener of
+/// its group** — M104/T104.18 (GitHub #22), [`Node::dismissal_group`].
+///
+/// Walks the hit node's ancestors to the **nearest** one with a direct
+/// child answering `group`, and answers `true` when the members there
+/// include one other than `open` and not `open` itself: the press is on
+/// another member's opener, which sits beside it under a parent of their
+/// own. The members there being `open` alone is a press on its own
+/// opener, which only closes it. A parent holding `open` *and* another
+/// member is ambiguous (the tree does not say which control opens which)
+/// and keeps the consumed press. Main table only: `false` for a press in
+/// an arena. Asked only for a press that closes a grouped overlay.
+fn on_group_opener<W: Node + crate::widget::Widget>(tree: &W, open: usize, group: u8, under: Option<crate::hit::Hit>) -> bool {
+    let Some(h) = under else { return false };
+    if h.inner.is_some() {
+        return false;
+    }
+    let table = W::SUB_TABLE;
+    let mut a = h.node as usize;
+    while table[a].parent != crate::desc::NO_PARENT {
+        a = table[a].parent as usize;
+        let (mut own, mut other) = (false, false);
+        for q in crate::style::subtree_range(table, a) {
+            if table[q].parent as usize == a && tree.node(q).dismissal_group() == group {
+                own |= q == open;
+                other |= q != open;
+            }
+        }
+        if own || other {
+            return other && !own;
+        }
+    }
+    false
 }
 
 /// **A secondary button never reaches the press machinery** — M90/T90.2

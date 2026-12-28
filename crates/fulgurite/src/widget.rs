@@ -295,6 +295,28 @@ pub trait Node {
         true
     }
 
+    /// **The group of openers this overlay belongs to** — M104/T104.18
+    /// (GitHub #22). `0`, the default, is no group.
+    ///
+    /// A press outside an open overlay that consumes its press
+    /// ([`dismissal_consumes_press`](Self::dismissal_consumes_press))
+    /// closes it and goes no further, so moving from one menu to the next
+    /// took two presses. When this overlay answers a group `g` and the
+    /// press lands inside the parent of **another** main-table overlay
+    /// answering `g` (its opener sits beside it there, as a `Select`'s
+    /// trigger does), the press closes this one and is then dispatched as
+    /// if nothing had been open, so that opener opens the other in one
+    /// press. The nearest ancestor of the press holding a member decides:
+    /// this overlay alone there is a press on its own opener, consumed as
+    /// before, so it only closes; this overlay *and* another there is
+    /// ambiguous and consumed too. Asked of the overlay node
+    /// itself, by its own index, as `dismissal_consumes_press` is: a
+    /// leaf's answer, never a wrapper's to forward. Not for an overlay in
+    /// an arena, or a press that lands in one (`pass::dismiss_outside`).
+    fn dismissal_group(&self) -> u8 {
+        0
+    }
+
     /// Whether this node **owns the arrow keys** while it has focus —
     /// M44/T44.1 (`docs/plan-input-semantics.md` §2.1).
     ///

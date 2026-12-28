@@ -181,6 +181,10 @@ impl Node for Hostile {
         fire("dismissal_consumes_press");
         true
     }
+    fn dismissal_group(&self) -> u8 {
+        fire("dismissal_group");
+        0
+    }
     fn owns_arrows(&self) -> bool {
         fire("owns_arrows");
         false
