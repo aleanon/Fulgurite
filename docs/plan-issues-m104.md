@@ -573,6 +573,30 @@ injections, each red on its own assertion:
 - the walk not stopping at the nearest member: A's own trigger
   reopens A through the root's member (:160).
 
+### T104.16 (#20)
+
+A `Popup` laid its content out against the whole window's height and
+then clamped the placed box onto the window, so content taller than
+the room under its anchor was moved up over the anchor: a
+`height: fill` panel under a top bar slid up over the bar.
+
+**Built:** `Popup::fit`, off by default. On, the content's height is
+limited to the room on its anchor's side: below it for `Below` and
+`At`, above it (less `above_by`) for `Above`. `Over` and
+`WindowBottom` ignore it. The room is measured from where the popup
+was last placed, the one position layout can know, since `place` runs
+after layout and records the position open or closed. An anchor that
+moves without a new layout of the popup is fitted to its old place
+until the next one, and the window clamp still holds meanwhile
+(rustdoc). Every firmware +0.
+
+`tests/popup_fit.rs`: a 100 px bar, a fitted panel below it, and a
+scroller with 1,000 px of content in a 400 px window. Unfitted it is
+400 px at y 0, covering the bar (the setup asserted); fitted, 300 px
+at y 100. `Above` with a 300 px bar gives 300 px at y 0. Injections:
+`fit` ignored (both red, :54 and :62); `Above` measured as the room
+below (:62).
+
 ### T104.17 (#21)
 
 `Job::long` and the thread it buys existed (M91/T91.35: a subscription's

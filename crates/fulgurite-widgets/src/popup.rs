@@ -93,6 +93,23 @@ pub struct Popup<W: Widget> {
     /// A popup whose parent is the tree's root has the whole window as its
     /// opener, so grouping it changes nothing.
     pub group: u8,
+    /// **Made to fit on its anchor's side** — M104/T104.16 (GitHub #20).
+    /// `false` (the default) lays the content out against the whole
+    /// window's height, and content taller than the room below its anchor
+    /// is moved up over the anchor by the clamp that keeps it on the
+    /// window. `true` limits the content's height to the room on its
+    /// side: below the anchor for `Below` and `At`, above it (less
+    /// `above_by`) for `Above`; `Over` and `WindowBottom` ignore it. So a
+    /// `height: fill` panel under a top bar reaches the window's bottom
+    /// and no further, and a list near the bottom edge scrolls instead of
+    /// covering what opened it (and, fitting, never needs to flip).
+    ///
+    /// The room is measured from where the popup was **last placed**, the
+    /// one position layout can know (`place` runs after it and records the
+    /// position whether open or closed). An anchor that moves without a
+    /// new layout of the popup is fitted to its old place until the next
+    /// one, and the window clamp still holds meanwhile.
+    pub fit: bool,
     /// The content's measured size, kept from `layout` so `place` can
     /// position it. The same reason `ScrollView` keeps its overflow:
     /// `place` does not re-measure.
@@ -122,6 +139,7 @@ impl<W: Widget + Default> Default for Popup<W> {
             passive: false,
             modal: false,
             group: 0,
+            fit: false,
             measured: Size::default(),
             above_by: 0.0,
             viewport: Size { w: f32::INFINITY, h: f32::INFINITY },
@@ -140,6 +158,23 @@ impl<W: Widget> Popup<W> {
         self.measured
     }
 
+    /// The height the content may take, the popup last placed at `at`: the
+    /// window's, or with [`fit`](Self::fit) the room on its anchor's side
+    /// (M104/T104.16), never below zero.
+    fn room(&self, at: Point, view_at: Point, view: Size) -> f32 {
+        if !self.fit || !view.h.is_finite() {
+            return view.h;
+        }
+        let (y0, y1) = (view_at.y, view_at.y + view.h);
+        let room = match self.anchor {
+            Anchor::Below => y1 - at.y,
+            Anchor::At { y, .. } => y1 - y as f32,
+            Anchor::Above => at.y - self.above_by - y0,
+            Anchor::Over | Anchor::WindowBottom => view.h,
+        };
+        room.clamp(0.0, view.h)
+    }
+
     pub fn new(content: W) -> Self {
         Popup {
             content,
@@ -148,6 +183,7 @@ impl<W: Widget> Popup<W> {
             passive: false,
             modal: false,
             group: 0,
+            fit: false,
             measured: Size::default(),
             above_by: 0.0,
             viewport: Size { w: f32::INFINITY, h: f32::INFINITY },
@@ -251,7 +287,7 @@ impl<W: Widget> Node for Popup<W> {
         self.viewport = cx.viewport;
         self.viewport_at = cx.viewport_at;
         let max_w = if cx.viewport.w.is_finite() { cx.viewport.w } else { limits.max_w };
-        let loose = Constraints { min_w: 0.0, max_w, min_h: 0.0, max_h: cx.viewport.h };
+        let loose = Constraints { min_w: 0.0, max_w, min_h: 0.0, max_h: self.room(st[i].pos, cx.viewport_at, cx.viewport) };
         self.measured = self.content.layout(cx, loose, style, st, i + Self::AT);
 
         // Zero in flow. The parent lays its siblings out as if this were
