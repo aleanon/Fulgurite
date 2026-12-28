@@ -39,7 +39,7 @@ pub enum Fit {
 }
 
 /// A host-owned image, drawn into this node's box.
-#[derive(Clone, Copy, Debug, Default)]
+#[derive(Clone, Debug, Default)]
 pub struct Image {
     pub id: ImageId,
     /// The image's own pixel size, which the *application* supplies —
@@ -220,14 +220,14 @@ impl<S> fulgurite::event::Handlers<S> for Image {
 impl Image {
     /// Describe this image for a screen reader (M54/T54.3). A no-op in a build without `a11y`, which
     /// carries no name.
-    pub fn set_alt(&mut self, alt: &'static str) {
-        self.alt = fulgurite::widget::SpokenName::new(alt);
+    pub fn set_alt(&mut self, alt: impl Into<fulgurite::widget::SpokenName>) {
+        self.alt = alt.into();
     }
 
     /// The alternative text [`set_alt`](Self::set_alt) wrote. Empty when
     /// nothing did, and in a build without the core's `a11y`, which
     /// stores none (M92/T92.23, R-g-widgets-8).
-    pub fn alt(&self) -> &'static str {
+    pub fn alt(&self) -> &str {
         self.alt.get()
     }
 }

@@ -487,16 +487,17 @@ impl<S: 'static, D: 'static> Select<S, D> {
     /// R-h-close-34): the trigger, whose text is the chosen option and is
     /// published as its value, and the menu, the list that takes focus
     /// while it is open. Both were announced without the control's name.
-    pub fn set_label(&mut self, label: &'static str) {
-        self.label = fulgurite::widget::SpokenName::new(label);
-        self.trigger.set_name(label);
-        self.menu.content.set_label(label);
+    pub fn set_label(&mut self, label: impl Into<fulgurite::widget::SpokenName>) {
+        let label: fulgurite::widget::SpokenName = label.into();
+        self.label = label.clone();
+        self.trigger.set_name(label.clone());
+        self.menu.content.set_label(label.clone());
     }
 
     /// The name [`set_label`](Self::set_label) wrote. Empty when
     /// nothing did, and in a build without the core's `a11y`, which
     /// stores none (M92/T92.23, R-g-widgets-8).
-    pub fn label(&self) -> &'static str {
+    pub fn label(&self) -> &str {
         self.label.get()
     }
 }

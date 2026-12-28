@@ -296,8 +296,8 @@ impl<T: Widget + Default, S: 'static> Repeat<T, S> {
     /// no-op in a build without `a11y`, which carries no name. A `Select`
     /// names its menu with its own name, since the menu is the node that
     /// takes focus while it is open.
-    pub fn set_label(&mut self, label: &'static str) {
-        self.name = crate::widget::SpokenName::new(label);
+    pub fn set_label(&mut self, label: impl Into<crate::widget::SpokenName>) {
+        self.name = label.into();
     }
 
     /// **The consumer's window cap** — M93/T93.3 (R-g-close-53): this

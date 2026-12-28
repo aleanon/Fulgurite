@@ -509,6 +509,32 @@ a run that fits on one line measures at its pen, and multi-line runs keep
 the ceiled rule so their breaks cannot drift. Each task's section is
 written as it lands.
 
+### T104.15 (#19)
+
+`Modal::set_label` took a `&'static str`, and so did every other
+`set_label`, `Button::set_name` and `Image::set_alt` (28 setters, one
+type): a `SpokenName` held a `&'static str` and nothing else. A dialog
+whose title is built from data could only be named by a fixed phrase.
+
+**Built:** under `a11y` a `SpokenName` is a `Cow<'static, str>`, so a
+literal is borrowed as before and a `String` is kept; without `a11y` it
+is still zero-sized, so every firmware is **+0** (`just firmware-delta`,
+all seven). Every setter takes `impl Into<SpokenName>`, so both spellings
+reach all 28, and a setter that names an inner part (`Select`, `Chooser`,
+`Picker`, `SearchField`) converts once and clones. It is no longer `Copy`,
+and the getters answer `&str` (API breaks, D4); `Image` is `Clone` and no
+longer `Copy` (`tests/image.rs` holds its "no pixels" claim by size now,
+24 B). A host build with `a11y` carries 8 B more per named widget.
+
+**Not built:** the issue's other option, a dialog named from a node in
+its content (`aria-labelledby`); an owned name answers the issue.
+
+`a11y_roles.rs` names the whole catalogue through its 37 setter calls
+with `String`s (`catalogue::build_named`): 38 rows publish the run-time
+name, and five name themselves by their drawn text or a part's fixed
+name, listed. Injection: `From<String>` keeping nothing (38 of 38 wrong,
+:944).
+
 ### T104.17 (#21)
 
 `Job::long` and the thread it buys existed (M91/T91.35: a subscription's

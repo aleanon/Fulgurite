@@ -243,6 +243,13 @@ fn bind_select(r: &mut fulgurite_widgets::select::Row<S>, i: usize, _: &()) {
 
 /// Every row's widget, seeded so it has something to say.
 pub fn build() -> Ui {
+    build_named(fulgurite::widget::SpokenName::new)
+}
+
+/// [`build`], with every spoken name made by `name` — M104/T104.15
+/// (GitHub #19): `a11y_roles.rs` names the catalogue with strings built at
+/// run time, which is the whole family of `set_label` and `set_alt`.
+pub fn build_named(name: fn(&'static str) -> fulgurite::widget::SpokenName) -> Ui {
     let mut ui = Ui::default();
     ui.label = Label::new("a label".into());
     ui.button.label = "Save".into();
@@ -264,56 +271,56 @@ pub fn build() -> Ui {
     // Every control that can carry a name is built with one (M54/T54.3):
     // the role table requires it to reach the emitted node.
     for (t, l) in [(&mut ui.cb_off, "Subscribe"), (&mut ui.cb_on, "Agree")] {
-        t.set_label(l);
+        t.set_label(name(l));
     }
     for (t, l) in [(&mut ui.sw_off, "Wi-Fi"), (&mut ui.sw_on, "Bluetooth")] {
-        t.set_label(l);
+        t.set_label(name(l));
     }
     for (t, l) in [(&mut ui.ra_off, "Small"), (&mut ui.ra_on, "Large")] {
-        t.set_label(l);
+        t.set_label(name(l));
     }
     ui.slider = Slider::new(0.25);
-    ui.slider.set_label("Volume");
+    ui.slider.set_label(name("Volume"));
     ui.input = TextInput::new("typed");
-    ui.input.set_label("Name");
+    ui.input.set_label(name("Name"));
     ui.area = TextArea::new("two\nlines");
-    ui.area.set_label("Notes");
+    ui.area.set_label(name("Notes"));
     ui.image = Image::new(fulgurite::ImageId(1), fulgurite::Size { w: 16.0, h: 16.0 });
-    ui.image.set_alt("A red square");
+    ui.image.set_alt(name("A red square"));
     ui.video = Video::new(fulgurite::ImageId(1), fulgurite::Size { w: 16.0, h: 16.0 });
     ui.video.duration_ms = 65_000;
     ui.video.position_ms = 5_000;
-    ui.video.set_label("A clip");
+    ui.video.set_label(name("A clip"));
     ui.scroll.content = Label::new("scrolled".into());
     ui.select = Select::new(3, 20.0, bind_select);
     ui.select.trigger.label = "option 0".into();
-    ui.select.set_label("Size");
+    ui.select.set_label(name("Size"));
     ui.number = NumberInput::new(3.0, 0.0, 10.0, 1.0);
-    ui.number.set_label("Quantity");
+    ui.number.set_label(name("Quantity"));
     ui.range = RangeSlider::new(0.2, 0.8);
-    ui.range.set_label("Price");
+    ui.range.set_label(name("Price"));
     // Off the middle, so a reader's `SetValue(0.5)` moves them, and named
     // (M95/T95.11, R-i-widgets-5).
     ui.split.set_split(0.4);
-    ui.split.set_label("Sidebar");
+    ui.split.set_label(name("Sidebar"));
     ui.panes.set_divider(0, 0.4);
-    ui.panes.set_label("Workspace");
+    ui.panes.set_label(name("Workspace"));
     ui.search = SearchField::new("query");
-    ui.search.set_label("Search");
+    ui.search.set_label(name("Search"));
     ui.options = OptionList::new(["one", "two"]);
     ui.picklist = PickList::new(["one", "two"]);
     ui.combobox = Combobox::new(["one", "two"]);
     ui.menu = Menu::new(["one", "two"]);
-    ui.picklist.set_label("Fruit");
-    ui.combobox.set_label("City");
-    ui.menu.set_label("Actions");
+    ui.picklist.set_label(name("Fruit"));
+    ui.combobox.set_label(name("City"));
+    ui.menu.set_label(name("Actions"));
     ui.context = ContextMenu::new(Label::new("right-click me".into()), &COMMANDS);
     ui.commands = CommandList::new(&COMMANDS);
     ui.menubar = MenuBar::new(&BAR);
-    ui.color.set_label("Colour");
-    ui.date.set_label("Date");
-    ui.time.set_label("Time");
-    ui.file.set_label("File");
+    ui.color.set_label(name("Colour"));
+    ui.date.set_label(name("Date"));
+    ui.time.set_label(name("Time"));
+    ui.file.set_label(name("File"));
     ui.progress = ProgressBar::new(0.4);
     ui.bar = BarChart::new(&[1.0, 2.0]);
     ui.line = LineChart::new(&[1.0, 2.0]);
@@ -338,26 +345,26 @@ pub fn build() -> Ui {
     ui.markdown = Markdown::new("some **bold** text");
     ui.linked = LinkedMarkdown::linked("see [docs](https://a.example) now");
     ui.editor = RichTextEditor::new("edit me");
-    ui.editor.set_label("Body");
+    ui.editor.set_label(name("Body"));
     ui.badge = Badge::new("3".into());
     ui.chip = Chip::new("tag".into());
     ui.labelled = fulgurite_widgets::Labelled::new(fulgurite_widgets::ops::Fixed { w: 16.0, h: 16.0 }, "Remember me");
     ui.avatar.set("AB".into());
     // M98/T98.19 (Q8): every role a reader needs a name for carries one.
-    ui.options.set_label("Numbers");
-    ui.pad.set_label("Swatches");
-    ui.context.set_label("Edit");
-    ui.commands.set_label("Commands");
-    ui.menubar.set_label("Application");
-    ui.tabs.set_label("Sections");
-    ui.bottom.set_label("Destinations");
-    ui.rail.set_label("Places");
-    ui.modal.set_label("Confirm");
-    ui.sheet.set_label("Details");
-    ui.drawer.set_label("Navigation");
-    ui.pagination.set_label("Pages");
-    ui.tree.set_label("Files");
-    ui.grid.set_label("Sizes");
+    ui.options.set_label(name("Numbers"));
+    ui.pad.set_label(name("Swatches"));
+    ui.context.set_label(name("Edit"));
+    ui.commands.set_label(name("Commands"));
+    ui.menubar.set_label(name("Application"));
+    ui.tabs.set_label(name("Sections"));
+    ui.bottom.set_label(name("Destinations"));
+    ui.rail.set_label(name("Places"));
+    ui.modal.set_label(name("Confirm"));
+    ui.sheet.set_label(name("Details"));
+    ui.drawer.set_label(name("Navigation"));
+    ui.pagination.set_label(name("Pages"));
+    ui.tree.set_label(name("Files"));
+    ui.grid.set_label(name("Sizes"));
     ui.selectable = Selectable::new("selectable text".into());
     ui.selectable.select_all();
     ui.vector = VectorText::new("turned".into(), 30.0);
@@ -365,7 +372,7 @@ pub fn build() -> Ui {
     {
         ui.shader = fulgurite_widgets::ShaderView::default().sized(16.0, 16.0);
         ui.shader.set_uniforms(&[0x25, 0x63, 0xeb, 0xff, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]);
-        ui.shader.set_label("A blue plasma");
+        ui.shader.set_label(name("A blue plasma"));
     }
     ui
 }

@@ -764,8 +764,8 @@ impl<S: 'static, T: TextStorage, const ROW: bool> Button<S, T, ROW> {
     /// not its name (M94/T94.20, R-h-close-34): the name is announced and
     /// the text published as the value. A no-op in a build without
     /// `a11y`, which carries no name.
-    pub fn set_name(&mut self, name: &'static str) {
-        self.name = fulgurite::widget::SpokenName::new(name);
+    pub fn set_name(&mut self, name: impl Into<fulgurite::widget::SpokenName>) {
+        self.name = name.into();
     }
 
     /// The width a label is measured in: the box less its padding

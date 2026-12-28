@@ -1983,12 +1983,13 @@ impl RichTextEditor {
     /// Name the editor for a screen reader (R-h-text-7): its input, the
     /// node that takes focus, and the editor's own node, both carry it.
     /// A no-op in a build without `a11y`.
-    pub fn set_label(&mut self, label: &'static str) {
-        self.input.set_label(label);
+    pub fn set_label(&mut self, label: impl Into<fulgurite::widget::SpokenName>) {
+        let label: fulgurite::widget::SpokenName = label.into();
+        self.input.set_label(label.clone());
     }
 
     /// The name [`set_label`](Self::set_label) wrote.
-    pub fn label(&self) -> &'static str {
+    pub fn label(&self) -> &str {
         self.input.label()
     }
 

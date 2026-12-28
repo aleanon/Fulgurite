@@ -861,11 +861,21 @@ pub trait Node {
 /// **A widget's accessible name, stored only where something can read
 /// it** — M92/T92.23 (R-g-widgets-8).
 ///
-/// A `&'static str` when the core is built with `a11y`, and a zero-sized
-/// type otherwise: a firmware's `Ui` is a const-asserted size and nobody
-/// can read it aloud, so it does not carry the pointer. The type is the
-/// same in both builds, so a widget declares one **private** field of it
-/// and offers `set_label` and `label` in every build.
+/// A name when the core is built with `a11y`, and a zero-sized type
+/// otherwise: a firmware's `Ui` is a const-asserted size and nobody can
+/// read it aloud, so it does not carry one. The type is the same in both
+/// builds, so a widget declares one **private** field of it and offers
+/// `set_label` and `label` in every build.
+///
+/// **Built at run time as well as at compile time** — M104/T104.15
+/// (GitHub #19). It held a `&'static str`, so a dialog whose title is
+/// built from data ("Start the workflow Release?") could only be named
+/// by a fixed phrase per kind of dialog. Under `a11y` it is a
+/// `Cow<'static, str>`: a literal is borrowed as before, and a `String`
+/// is kept ([`From<String>`](#impl-From%3CString%3E-for-SpokenName)).
+/// Every widget's `set_label` takes `impl Into<SpokenName>`, so both
+/// spellings reach every one. It is no longer `Copy`; a setter that names
+/// an inner part as well clones it.
 ///
 /// Before M92 the widgets declared `#[cfg(feature = "a11y")] pub label:
 /// &'static str` beside their other public fields, on a feature of the
@@ -879,9 +889,13 @@ pub trait Node {
 /// // The name where the core has `a11y`, the empty string where it has not.
 /// assert_eq!(n.get(), if fulgurite::A11Y { "Volume" } else { "" });
 /// assert_eq!(SpokenName::NONE.get(), "");
+/// // Built at run time.
+/// let title = format!("Start the workflow {}?", "Release");
+/// let n = SpokenName::from(title);
+/// assert_eq!(n.get(), if fulgurite::A11Y { "Start the workflow Release?" } else { "" });
 /// ```
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub struct SpokenName(#[cfg(feature = "a11y")] &'static str);
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct SpokenName(#[cfg(feature = "a11y")] alloc::borrow::Cow<'static, str>);
 
 impl SpokenName {
     /// No name: what a control that shows its own text needs.
@@ -892,21 +906,40 @@ impl SpokenName {
     pub const fn new(name: &'static str) -> Self {
         SpokenName(
             #[cfg(feature = "a11y")]
-            name,
+            alloc::borrow::Cow::Borrowed(name),
         )
     }
 
     /// The name, or the empty string: when none was set, and in every
     /// build without the core's `a11y`.
-    pub const fn get(self) -> &'static str {
+    pub fn get(&self) -> &str {
         #[cfg(feature = "a11y")]
         {
-            self.0
+            &self.0
         }
         #[cfg(not(feature = "a11y"))]
         {
             ""
         }
+    }
+}
+
+impl From<&'static str> for SpokenName {
+    fn from(name: &'static str) -> Self {
+        Self::new(name)
+    }
+}
+
+/// A name built at run time — M104/T104.15. Kept where the core has
+/// `a11y`, dropped (and its buffer freed) where it has not.
+#[cfg(feature = "alloc")]
+impl From<alloc::string::String> for SpokenName {
+    #[allow(unused_variables)]
+    fn from(name: alloc::string::String) -> Self {
+        SpokenName(
+            #[cfg(feature = "a11y")]
+            alloc::borrow::Cow::Owned(name),
+        )
     }
 }
 

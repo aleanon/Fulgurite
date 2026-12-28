@@ -150,8 +150,14 @@ fn the_core_holds_no_pixels() {
     // `Cmd` is the vocabulary a `no_std` host paints through; if an
     // image variant carried a buffer this would not be `Copy` and the
     // embedded profile could not have images at all.
+    //
+    // `Image` itself is `Clone`, not `Copy`, since M104/T104.15: its alt
+    // text may be a `String` built at run time (`SpokenName`). It holds an
+    // `ImageId`, never pixels; its size is the proof, a handful of words.
     fn assert_copy<T: Copy>() {}
     assert_copy::<Cmd>();
     assert_copy::<ImageId>();
-    assert_copy::<Image>();
+    let size = core::mem::size_of::<Image>();
+    println!("Image: {size} B (bound 96: an id, a fit, a tint and a name, no buffer)");
+    assert!(size <= 96, "Image is {size} B: does it carry pixels?");
 }

@@ -1797,13 +1797,13 @@ impl<S: TextBuffer> Node for TextArea<S> {
 impl<S: TextBuffer> TextArea<S> {
     /// Name this field for a screen reader (M54/T54.3; R-h-text-7). A
     /// no-op in a build without `a11y`, which carries no name.
-    pub fn set_label(&mut self, label: &'static str) {
-        self.label = fulgurite::widget::SpokenName::new(label);
+    pub fn set_label(&mut self, label: impl Into<fulgurite::widget::SpokenName>) {
+        self.label = label.into();
     }
 
     /// The name [`set_label`](Self::set_label) wrote. Empty when nothing
     /// did, and in a build without the core's `a11y`.
-    pub fn label(&self) -> &'static str {
+    pub fn label(&self) -> &str {
         self.label.get()
     }
 }

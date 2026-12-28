@@ -132,13 +132,13 @@ fn decimal(mut n: usize, buf: &mut [u8; 20]) -> &str {
 impl<R: Widget + Default + 'static, D: 'static, const C: usize, H: TextStorage> DataGrid<R, D, C, H> {
     /// Name the grid for a screen reader (M98/T98.19, Q8). A no-op in a
     /// build without `a11y`, which carries no name.
-    pub fn set_label(&mut self, label: &'static str) {
-        self.label = fulgurite::widget::SpokenName::new(label);
+    pub fn set_label(&mut self, label: impl Into<fulgurite::widget::SpokenName>) {
+        self.label = label.into();
     }
 
     /// The name [`set_label`](Self::set_label) wrote; empty when nothing
     /// did, and in a build without the core's `a11y`.
-    pub fn label(&self) -> &'static str {
+    pub fn label(&self) -> &str {
         self.label.get()
     }
 

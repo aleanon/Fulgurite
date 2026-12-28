@@ -25,7 +25,7 @@ use fulgurite::widget::{Node, Widget};
 use fulgurite::{pass, Constraints};
 
 mod catalogue;
-use catalogue::{build, Ui};
+use catalogue::{build, build_named, Ui};
 
 /// What one row must report. `impl_name` is the `impl Node for X` it
 /// covers, so the coverage check compares names, not counts.
@@ -909,4 +909,37 @@ fn every_catalogue_text_leaf_has_an_own_size_case() {
         assert!(leaves.contains_key(t), "setup: {t} is not found as a text leaf");
     }
     assert!(missing.is_empty(), "catalogue text leaves with no `own-size: <Type>` case in wrapper_contract.rs: {missing:?}");
+}
+
+/// **A name built at run time reaches the reader** — M104/T104.15 (GitHub
+/// #19). `SpokenName` held a `&'static str`, so a dialog whose title is
+/// built from data could only be named by a fixed phrase. The catalogue
+/// is named here with `String`s, through every `set_label` and `set_alt`
+/// it calls (37, the family), and every row built with a name, or whose
+/// role needs one, must publish the run-time text. A row whose name is
+/// its own drawn text (a button's) publishes that and is listed by name.
+#[test]
+fn every_name_built_at_run_time_is_published() {
+    const MARK: &str = " (run time)";
+    let mut ui = build_named(|s| fulgurite::widget::SpokenName::from(format!("{s}{MARK}")));
+    let nodes = snapshot(&mut ui);
+    // Named by the text they draw (a button, a collapsible's title, a
+    // chip), or a part's own fixed name (a video's seek track, a toast's
+    // ×), not by `set_label`.
+    const OWN_TEXT: &[&str] = &["Button", "Collapsible", "Chip", "video-track", "Toast+1"];
+    let (mut checked, mut bad) = (0, Vec::new());
+    for r in ROWS {
+        let n = &nodes[r.wid];
+        if !(r.named || name_required(n.role())) || OWN_TEXT.contains(&r.wid) {
+            continue;
+        }
+        checked += 1;
+        let label = n.label().unwrap_or("");
+        if !label.ends_with(MARK) {
+            bad.push(format!("{}: published {label:?}, not the run-time name", r.wid));
+        }
+    }
+    println!("rows named at run time: {checked} checked, {} wrong", bad.len());
+    assert!(checked >= 30, "setup: only {checked} rows carry a name");
+    assert!(bad.is_empty(), "{} row(s) did not publish the run-time name:\n  {}", bad.len(), bad.join("\n  "));
 }

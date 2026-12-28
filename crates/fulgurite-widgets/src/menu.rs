@@ -126,13 +126,13 @@ impl Default for CommandList {
 impl CommandList {
     /// Name the menu for a screen reader (M98/T98.19, Q8). A no-op in a
     /// build without `a11y`, which carries no name.
-    pub fn set_label(&mut self, label: &'static str) {
-        self.label = fulgurite::widget::SpokenName::new(label);
+    pub fn set_label(&mut self, label: impl Into<fulgurite::widget::SpokenName>) {
+        self.label = label.into();
     }
 
     /// The name [`set_label`](Self::set_label) wrote; empty when nothing
     /// did, and in a build without the core's `a11y`.
-    pub fn label(&self) -> &'static str {
+    pub fn label(&self) -> &str {
         self.label.get()
     }
 
@@ -632,8 +632,9 @@ impl<W: Widget> ContextMenu<W> {
     /// wrapper speaks through its content, and its list is a menu, which a
     /// reader announces as "menu" alone without a name. A no-op in a build
     /// without `a11y`.
-    pub fn set_label(&mut self, label: &'static str) {
-        self.menu.content.set_label(label);
+    pub fn set_label(&mut self, label: impl Into<fulgurite::widget::SpokenName>) {
+        let label: fulgurite::widget::SpokenName = label.into();
+        self.menu.content.set_label(label.clone());
     }
 
     /// Whether the menu is showing.
@@ -963,13 +964,13 @@ impl Default for MenuBar {
 impl MenuBar {
     /// Name the menu bar for a screen reader (M98/T98.19, Q8). A no-op in a
     /// build without `a11y`, which carries no name.
-    pub fn set_label(&mut self, label: &'static str) {
-        self.label = fulgurite::widget::SpokenName::new(label);
+    pub fn set_label(&mut self, label: impl Into<fulgurite::widget::SpokenName>) {
+        self.label = label.into();
     }
 
     /// The name [`set_label`](Self::set_label) wrote; empty when nothing
     /// did, and in a build without the core's `a11y`.
-    pub fn label(&self) -> &'static str {
+    pub fn label(&self) -> &str {
         self.label.get()
     }
 

@@ -84,13 +84,13 @@ impl<A: Widget, B: Widget, const V: bool> SplitPane<A, B, V> {
 
     /// Name the divider for a screen reader (M95/T95.11). A no-op in a
     /// build without `a11y`, which carries no name.
-    pub fn set_label(&mut self, label: &'static str) {
-        self.label = fulgurite::widget::SpokenName::new(label);
+    pub fn set_label(&mut self, label: impl Into<fulgurite::widget::SpokenName>) {
+        self.label = label.into();
     }
 
     /// The name [`set_label`](Self::set_label) wrote; empty when nothing
     /// did, and in a build without the core's `a11y`.
-    pub fn label(&self) -> &'static str {
+    pub fn label(&self) -> &str {
         self.label.get()
     }
 
@@ -942,13 +942,13 @@ impl<A: Widget, B: Widget, C: Widget, D: Widget> PaneGrid<A, B, C, D> {
 
     /// Name the grid for a screen reader (M95/T95.11). A no-op in a
     /// build without `a11y`, which carries no name.
-    pub fn set_label(&mut self, label: &'static str) {
-        self.label = fulgurite::widget::SpokenName::new(label);
+    pub fn set_label(&mut self, label: impl Into<fulgurite::widget::SpokenName>) {
+        self.label = label.into();
     }
 
     /// The name [`set_label`](Self::set_label) wrote; empty when nothing
     /// did, and in a build without the core's `a11y`.
-    pub fn label(&self) -> &'static str {
+    pub fn label(&self) -> &str {
         self.label.get()
     }
 
