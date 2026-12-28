@@ -691,7 +691,8 @@ impl<A: App, I: Invalidation> Hooks<A, I> for HostHooks<'_, A> {
     fn spawn(&mut self, _: &mut Cx<'_, A, I>, d: fulgurite::deferred::Descriptor) {
         match A::job_for(d) {
             Some(job) => {
-                self.spawn_job(fulgurite::spawn::Job { desc: d, job, on_fail: Some(A::failed), long: false }, false);
+                // `long` is the application's to say (M104/T104.17, #21).
+                self.spawn_job(fulgurite::spawn::Job { desc: d, job, on_fail: Some(A::failed), long: A::long_job(d) }, false);
             }
             // **An unrecognised `(kind, step)` is dropped and counted**,
             // never guessed at — `docs/plan-tasks.md` §2.1. Guessing is

@@ -88,13 +88,16 @@ pub struct Job<M: 'static> {
     /// runs: two looping clips on a two-worker pool left no worker for a
     /// timer's job, which then never landed.
     ///
-    /// **Only the host's subscription diff sets it** (`Host`'s
-    /// `diff_subscriptions`); every other job is `false`. A field rather
-    /// than a provided method on [`Spawner`], so no wrapper can inherit
-    /// a default that answers wrongly. It is not part of the
-    /// [`Descriptor`], which is what a reload carries across a swap, and
-    /// a re-issued job is never a subscription's
-    /// (`Host::reissuable` leaves those out).
+    /// **Set by the host**: for every subscription's body (`Host`'s
+    /// `diff_subscriptions`), and for an application's job that
+    /// [`App::long_job`](crate::event::App::long_job) marks long
+    /// (M104/T104.17, GitHub #21); every other job is `false`. A field
+    /// rather than a provided method on [`Spawner`], so no wrapper can
+    /// inherit a default that answers wrongly. It is not part of the
+    /// [`Descriptor`], which is what a reload carries across a swap: a
+    /// re-issued job is asked `long_job` again in the build that re-issues
+    /// it, and is never a subscription's (`Host::reissuable` leaves those
+    /// out).
     pub long: bool,
 }
 
@@ -173,9 +176,9 @@ pub trait Spawner<M: 'static>: Send {
 /// `docs/results-tasks.md` T47.3 has the spawn-to-apply figure the kill
 /// rule judged it on.
 ///
-/// **A [long](Job::long) job — a subscription — gets a thread of its
-/// own** (M91/T91.35, R-core-data-3), named `fulgurite-sub-N`, and never
-/// a worker. A subscription's body runs until it is stopped, so on the
+/// **A [long](Job::long) job — a subscription, or an application's job
+/// marked long (M104/T104.17) — gets a thread of its own** (M91/T91.35,
+/// R-core-data-3), named `fulgurite-sub-N`, and never a worker. A subscription's body runs until it is stopped, so on the
 /// pool it held a worker for its whole life: two looping clips on a
 /// two-worker pool and no timer, task or chain step ran again
 /// (`tests/subscriptions.rs`, 0 timer firings in 400 ms). **Live** long

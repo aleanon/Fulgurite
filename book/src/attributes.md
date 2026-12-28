@@ -36,6 +36,7 @@ count here was wrong twice.
 | `#[app(clip_for = f)]` | an `App` struct | `fn(&mut Self, u64) -> Option<Clip<'_>>`, `App::clip_for` (std): what a `Request::ClipboardWrite` with that tag puts on the clipboard; absent, every write is answered `Refused(Empty)` (M104/T104.7) |
 | `#[app(answered = f)]` | an `App` struct | `fn(u64, Answer<'_>) -> Option<Msg>`, `App::answered` (std): the message a request's answer becomes, applied inside the call that delivers it; needs `msg` (M104/T104.7) |
 | `#[app(failed = f)]` | an `App` struct | `fn(Descriptor, Failure) -> Option<Msg>`, `App::failed` (std): the message a job that panicked or never started becomes; needs `msg` (M104/T104.7) |
+| `#[app(long_jobs = f)]` | an `App` struct | `fn(Descriptor) -> bool`, `App::long_job` (std): which jobs run on a thread of their own rather than a pool worker; needs `jobs` (M104/T104.17) |
 | `#[widget(crate = path)]`, `#[app(crate = path)]`, `#[reload(crate = path)]` | the struct or enum | where the core is, for a consumer that knows it by another name (a renamed dependency, a facade's re-export). The default is `::fulgurite`. Any one of the three serves every derive on the type; a second is refused. On an enum it is the one `#[widget]` allowed (M92/T92.25) |
 
 **Each key once, and nothing ignored** (M55/T55.2). A repeated key —

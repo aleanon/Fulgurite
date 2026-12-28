@@ -2431,7 +2431,8 @@ impl<A: App, R: Retention, I: Invalidation> Host<A, R, I> {
             }
             match A::job_for(*d) {
                 Some(job) => {
-                    if self.spawn(fulgurite::spawn::Job { desc: *d, job, on_fail: Some(A::failed), long: false }) {
+                    // Asked again in this build (M104/T104.17, #21).
+                    if self.spawn(fulgurite::spawn::Job { desc: *d, job, on_fail: Some(A::failed), long: A::long_job(*d) }) {
                         out.spawned += 1;
                     } else {
                         out.refused += 1;

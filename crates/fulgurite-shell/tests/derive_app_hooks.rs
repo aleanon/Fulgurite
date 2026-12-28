@@ -51,7 +51,7 @@ struct State {
 
 #[derive(App, Default)]
 #[app(requests = requests, clip_for = clip_for, msg = Msg, apply = apply, answered = answered)]
-#[app(outbox = outbox, jobs = job_for, failed = failed)]
+#[app(outbox = outbox, jobs = job_for, failed = failed, long_jobs = long_job)]
 struct Copier {
     #[tree]
     ui: Ui,
@@ -86,6 +86,11 @@ fn failed(_d: Descriptor, why: Failure) -> Option<Msg> {
 
 fn boom(_d: Descriptor, _tx: &fulgurite::inbox::Sender<Msg>) {
     panic!("the job body panicked on purpose (M104/T104.7)");
+}
+
+/// M104/T104.17 (#21): kind 2 is long, kind 1 is not.
+fn long_job(d: Descriptor) -> bool {
+    d.kind == 2
 }
 
 fn job_for(d: Descriptor) -> Option<JobFn<Msg>> {
@@ -162,4 +167,17 @@ fn a_derived_failed_turns_a_panicking_job_into_a_message() {
         "the panicking job's failure was not applied: the derive did not forward `failed`"
     );
     assert_eq!(h.unmodelled_failures(), 0, "a modelled failure was counted as unmodelled");
+}
+
+/// M104/T104.17 (#21): `long_jobs` reaches `App::long_job`, which the
+/// host reads at both spawn sites (`tests/long_job.rs` holds those).
+#[test]
+fn a_derived_long_jobs_reaches_the_trait() {
+    let (long, short) = (
+        <Copier as fulgurite::event::App>::long_job(Descriptor::new(2, 0)),
+        <Copier as fulgurite::event::App>::long_job(Descriptor::new(1, 0)),
+    );
+    println!("derived long_jobs: kind 2 long {long} (want true), kind 1 long {short} (want false)");
+    assert!(long, "the derive did not forward `long_jobs`: kind 2 answered short");
+    assert!(!short, "kind 1 answered long");
 }

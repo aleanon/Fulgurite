@@ -1731,6 +1731,30 @@ pub trait App: Sized {
         None
     }
 
+    /// **Whether a descriptor's job may block for a long time** —
+    /// M104/T104.17 (GitHub #21). `true` runs it as a subscription's body
+    /// runs, on a thread of its own and never a pool worker
+    /// ([`Job::long`](crate::spawn::Job::long)), so a job that holds its
+    /// thread for minutes (a command-line agent's turn, a download) does
+    /// not leave short jobs and timer ticks queued behind it. Asked at
+    /// spawn, beside [`App::job_for`], in the currently loaded build, so a
+    /// re-issued job is asked again. Such threads count against
+    /// `Program::workers`' `long` cap with the subscriptions'; past it the
+    /// job is refused and reported as
+    /// [`Failure::NotStarted`](crate::spawn::Failure::NotStarted).
+    ///
+    /// `false` by default: a job is short unless its application says
+    /// otherwise. A spawner of the application's own sees the flag on the
+    /// [`Job`](crate::spawn::Job) and decides; `Immediate` and `Queued`
+    /// run it where they run any job.
+    #[cfg(feature = "std")]
+    fn long_job(_d: crate::deferred::Descriptor) -> bool
+    where
+        Self: Sized,
+    {
+        false
+    }
+
     /// Whether the application has asked to cancel everything in
     /// flight — M28/T28.12.
     ///

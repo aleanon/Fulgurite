@@ -509,6 +509,28 @@ a run that fits on one line measures at its pen, and multi-line runs keep
 the ceiled rule so their breaks cannot drift. Each task's section is
 written as it lands.
 
+### T104.17 (#21)
+
+`Job::long` and the thread it buys existed (M91/T91.35: a subscription's
+body runs on `fulgurite-sub-N`, never a pool worker), but only the
+host's subscription diff set the flag; `drain_outbox`'s spawn and
+`Host::reissue` both wrote `false`. So a job that blocks for minutes took
+a worker for minutes, and on a small pool short jobs queued behind it.
+
+**Built:** `App::long_job(Descriptor) -> bool`, provided and `false`, as
+`job_for` and `failed` are (nothing wraps an `App`), and asked at both
+spawn sites in the currently loaded build, so a re-issued job is asked
+again. A long job keeps the ordinary job sender, so a cancel still stops
+it, and it counts against `Program::workers`' `long` cap with the
+subscriptions'. `#[derive(App)]` takes `long_jobs = path`, refused
+without `jobs` (`fail_app_long_jobs_without_jobs.rs`).
+
+`tests/long_job.rs` on a one-worker pool, each injection red: the outbox
+spawn writing `long: false` (the held job on `fulgurite-job-0`, :127);
+`reissue` writing it (the re-issued job on `fulgurite-job-0`, :163).
+`tests/derive_app_hooks.rs`: the derive not emitting `long_job` (kind 2
+answered short, :181).
+
 ## 3. Closing
 
 One `just ci --no-reuse` at the last commit and `just ci-verify --close`

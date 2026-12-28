@@ -1,0 +1,5 @@
+error: `#[app(long_jobs = ..)]` needs `jobs = path`
+  --> tests/ui/fail_app_long_jobs_without_jobs.rs:18:19
+   |
+18 | #[app(long_jobs = hook)]
+   |                   ^^^^

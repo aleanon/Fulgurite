@@ -3289,6 +3289,7 @@ impl syn::parse::Parse for BindSpec {
 /// // #[app(msg = Msg, apply = take)]     // optional together, fn(&mut Self::State, Msg) -> bool
 /// // #[app(subscriptions = subs)]        // optional, fn(&mut Self) -> Option<&mut AnySubs>
 /// // #[app(jobs = job_for)]              // optional, needs msg, fn(Descriptor) -> Option<JobFn<Msg>>
+/// // #[app(long_jobs = long)]            // optional (std), needs jobs, fn(Descriptor) -> bool
 /// // #[app(timers = table)]              // optional, fn(&mut Self) -> Option<&mut AnyTimers>
 /// // #[app(outbox = queue)]              // optional, fn(&mut Self) -> Option<&mut AnyOutbox>
 /// // #[app(now = answer)]                // optional, needs msg, fn(Descriptor) -> Option<Msg>
@@ -3388,6 +3389,9 @@ fn expand_app(input: DeriveInput) -> syn::Result<Ts2> {
     let mut clip_for: Option<syn::Path> = None;
     let mut answered: Option<syn::Path> = None;
     let mut failed: Option<syn::Path> = None;
+    // M104/T104.17 (GitHub #21): `App::long_job`, which jobs run on a
+    // thread of their own.
+    let mut long_jobs: Option<syn::Path> = None;
     let mut msg_span: Option<proc_macro2::Span> = None;
     for attr in &input.attrs {
         if !attr.path().is_ident("app") {
@@ -3443,12 +3447,14 @@ fn expand_app(input: DeriveInput) -> syn::Result<Ts2> {
                 (&mut answered, "answered")
             } else if meta.path.is_ident("failed") {
                 (&mut failed, "failed")
+            } else if meta.path.is_ident("long_jobs") {
+                (&mut long_jobs, "long_jobs")
             } else {
                 return Err(meta.error(
                     "expected `after_update = path`, `tick = path`, `wake = path`, `images = path`, `requests = path`, \
                      `msg = Type`, `apply = path`, `subscriptions = path`, `jobs = path`, `timers = path`, \
-                     `outbox = path`, `now = path`, `clip_for = path`, `answered = path`, `failed = path` \
-                     or `crate = path`",
+                     `outbox = path`, `now = path`, `clip_for = path`, `answered = path`, `failed = path`, \
+                     `long_jobs = path` or `crate = path`",
                 ));
             };
             if slot.is_some() {
@@ -3480,6 +3486,11 @@ fn expand_app(input: DeriveInput) -> syn::Result<Ts2> {
         if let (None, Some(p)) = (&msg, hook) {
             return Err(syn::Error::new_spanned(p, format!("`#[app({key} = ..)]` needs `msg = Type`")));
         }
+    }
+
+    // A long mark with no job table marks nothing a host would spawn.
+    if let (None, Some(p)) = (&jobs, &long_jobs) {
+        return Err(syn::Error::new_spanned(p, "`#[app(long_jobs = ..)]` needs `jobs = path`"));
     }
 
     let mut tree_field: Option<&syn::Field> = None;
@@ -3825,6 +3836,14 @@ fn expand_app(input: DeriveInput) -> syn::Result<Ts2> {
             }
         }
     });
+    let long_jobs_fn = long_jobs.map(|p| {
+        quote! {
+            fn long_job(#desc: ::fulgurite::deferred::Descriptor) -> bool {
+                let #hook: fn(::fulgurite::deferred::Descriptor) -> bool = #p;
+                #hook(#desc)
+            }
+        }
+    });
     let failed_fn = failed.map(|p| {
         quote! {
             fn failed(
@@ -3965,6 +3984,8 @@ fn expand_app(input: DeriveInput) -> syn::Result<Ts2> {
             #answered_fn
 
             #failed_fn
+
+            #long_jobs_fn
         }
     })
 }
