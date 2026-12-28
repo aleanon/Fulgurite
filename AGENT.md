@@ -1842,6 +1842,10 @@ found" section rather than silently replacing itself.
   placeholder (`TextInput::set_placeholder_str`, `Labelled<W, T>`), the
   window's size reaching the state (`Program::on_resize`), an open popup
   in a `List` row the surface does not show, and fill inside shrink.
+  Issues #18–#22, filed after that, are T104.14–T104.18 (2026-12-28): a
+  one-line run measured at its pen (the owner reversed Q9 (c) for
+  one-line runs), run-time spoken names, a popup fitted to its anchor's
+  side, an application's long jobs, and popup groups.
 
 Unsequenced: ~~`docs/plan-harness.md`.~~ — **M12 DONE 2026-09-20.**
 T12.3 and T12.4 landed 2026-09-04; T12.1 (a locator and expectation API,

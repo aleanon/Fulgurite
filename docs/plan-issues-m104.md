@@ -47,6 +47,11 @@ M100's protocol (`docs/plan-review-fixes-fc924cb5.md` §1), shortened:
 | T104.11 | #16 | the window's logical size reaches the application, `Program::on_resize` | feature, S3 |
 | T104.12 | #14 | an open popup in a `List` row the surface does not show is still deferred, drawn and hit | defect, S2 |
 | T104.13 | #15 | a cross-`Fill` child of a `Shrink` container counts at its natural size and is laid out at the settled extent | defect, S2 |
+| T104.14 | #18 | a run that fits on one line measures at its unrounded pen, and the painter does not wrap it (reverses Q9 (c) for one-line runs) | defect, S2 |
+| T104.15 | #19 | a spoken name built at run time: every `set_label` takes a `String` as well as a `&'static str` | feature, S3 |
+| T104.16 | #20 | `Popup::fit`: content limited to the room on its anchor's side | feature, S3 |
+| T104.17 | #21 | an application's job marked long runs on a thread of its own, `App::long_job` | feature, S3 |
+| T104.18 | #22 | `Popup::group`: a press on another member's opener closes the open one and reaches the opener | feature, S3 |
 
 ### T104.0 (#6, #7, #10)
 
@@ -493,6 +498,16 @@ extent (the fill row's fill labels 0 + 0 inside 120, :171). The fourth
 test holds the rule it refines both ways: a fill-height label leaves a
 shrink row its content's 16 px, and a column that fills across is
 unchanged at 600.
+
+### T104.14–T104.18 (#18–#22)
+
+Filed after the second close (`2ca52e56`); evaluated 2026-12-28 at
+`2ca52e56` (`docs/results-issues-2026-12-20.md`, "Filed after the second
+close") and built on the owner's word the same day. #18 reverses
+M99/T99.14's Q9 (c) for one-line runs, on the owner's ruling (2026-12-28):
+a run that fits on one line measures at its pen, and multi-line runs keep
+the ceiled rule so their breaks cannot drift. Each task's section is
+written as it lands.
 
 ## 3. Closing
 

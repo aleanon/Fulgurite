@@ -23,6 +23,11 @@ scale: S2 is ordinary use broken, S3 a gap with a workaround, S4 cosmetic.
 | 15 | `width: fill` inside `width: shrink` collapses to zero or grows to the viewport | defect, not popup-specific: a shrink container ignores its cross-fill children, and their descendants are measured against the looser bound | S2 | `c0dd0832` |
 | 16 | an application cannot read its window's size | missing feature, confirmed: `Host::viewport` reaches `@media` and nothing else | S3 | `bbf4d00a` (T104.11) |
 | 17 | `TextInput`'s placeholder must be `&'static str` | missing feature, confirmed; `Labelled::label` had the same restriction | S3 | `c17ebe85` (T104.10) |
+| 18 | a measured run is wider than the run it draws | defect, confirmed: the box sums `ceil(advance)` while the glyphs ride the unrounded pen (M99/T99.14 kept the box, Q9 (c)); 280 px measured, 260 drawn | S2 | T104.14 |
+| 19 | `Modal::set_label` takes only `&'static str` | missing feature, confirmed, and shared by every `set_label` (25 widgets, one `SpokenName`) | S3 | T104.15 |
+| 20 | a popup's content is limited by the window, not the room under its anchor | missing feature, confirmed: the content is laid out against the whole window before its position is known | S3 | T104.16 |
+| 21 | a one-off job cannot be marked long | missing feature, confirmed: `Job::long` and its thread exist, and only the subscription diff sets the flag | S3 | T104.17 |
+| 22 | a press on another menu's opener only closes the open menu | missing feature, confirmed: an outside press is consumed; `MenuBar` sidesteps it by switching on hover | S3 | T104.18 |
 
 ## The defects
 
@@ -157,3 +162,50 @@ task's red test.
   (`fulgurite-widgets/src/input.rs`) for RAM on the target, where owned
   storage would cost each field about 65 B.
 - `Labelled::label` has the same restriction.
+
+## Filed after the second close (#18 to #22)
+
+Read and probed at `2ca52e56` on 2026-12-28; all five built as
+T104.14–T104.18 on the owner's word the same day, #18 after the owner's
+ruling to reverse Q9 (c) for one-line runs. #18's probe
+measured through `FontMetrics` and placed through `FontStack::place_run`
+with the pinned DejaVu face at 13 px; the rest were read from the code
+they name.
+
+**#18.**
+- `FontStack::extent_by` (`fulgurite-shell/src/text.rs`) sums
+  `ceil(advance)` per line, while the carets and the glyphs ride the
+  unrounded pen. "Turn off everywhere" measures 140 px and its last caret
+  is at 132.08; "Settings and preferences for everything" measures 280
+  and ends at 260.02; twenty `i`s measure 80 and end at 72.2.
+- It is not an oversight. M99/T99.14 (Q9 (c)) kept the ceiled box because
+  fontdue wraps on `ceil(advance)`: a box narrower than the ceiled sum is
+  one the painter's wrap breaks inside. The owner reversed that for runs
+  that fit on one line (2026-12-28).
+
+**#19.**
+- `Veil::set_label` stores a `SpokenName`, which holds a `&'static str`
+  and nothing else. Twenty-five widgets' `set_label` share it, so the gap
+  is the family's, not the modal's.
+- The issue's other option, naming the dialog from a node in its content
+  (`aria-labelledby`), is not built: an owned name answers the issue.
+
+**#20.**
+- `Popup::layout` offers its content `max_h = cx.viewport.h`; its
+  position is assigned later, by its parent's `place`, and the clamp
+  then moves content taller than the room below over the anchor.
+
+**#21.**
+- `Job::long` exists, and `Threads` runs a long job on a thread of its
+  own (M91/T91.35, bounded by `Program::workers`' `long`). Only the
+  host's subscription diff sets it: `drain_outbox`'s spawn and
+  `Host::reissue` both write `long: false`.
+
+**#22.**
+- `dismiss_outside` (`fulgurite/src/pass.rs`) consumes a press that
+  dismissed a non-passive overlay, release included, so a press on a
+  second menu's opener only closes the first.
+- `MenuBar` holds one popup and switches its content on hover
+  (`menu.rs`, `Event::Hover`), so moving the pointer across the titles
+  switches menus; a press on a title while a menu is open is consumed the
+  same way.
