@@ -361,16 +361,26 @@ fn line_ink(font: &FontStack, scale: f32, wid: &str, aw: f32) -> LineInk {
     LineInk { before_dog, end, dog_left, ink_right, line }
 }
 
-/// The three cases, each at scales 1 and 2: the Latin area and the mixed
-/// one side by side in a wide window, and the mixed one narrow enough
-/// that `LATIN` fits the width as the shaper measures it and not as
-/// fontdue, which paints it, does — so it is painted on two rows, and
-/// the end caret must be on the second (its line 2, after the Hebrew
-/// line).
+/// The four cases, each at scales 1 and 2: the Latin area and the mixed
+/// one side by side in a wide window; the mixed one at 360 px, where
+/// `LATIN` does not fit under either mode, so it is painted on two rows
+/// and the end caret must be on the second (its line 2, after the Hebrew
+/// line); and at 380 px, where `LATIN`'s pen (365 px) fits and its ceiled
+/// advances do not.
+///
+/// **At 380 px the two modes differ, by M104/T104.14's rule.** Under
+/// `Basic` the area's text is one fontdue run with a hard break, a
+/// multi-line run, which keeps the ceiled rule: `LATIN` wraps (line 2).
+/// Under `Complex` paint lays each line out as a run of its own, and a
+/// one-line run fits by its pen: one row (line 1). Before T104.14 the
+/// shaper's caret model fitted it there while fontdue painted two rows,
+/// which is why this case was chosen; within each mode the caret and the
+/// paint now agree.
 fn caret_on_glyphs(font: &FontStack, mode: &str) -> Vec<String> {
     let mut off = Vec::new();
     for scale in [1.0f32, 2.0] {
-        for (wid, w, want_line) in [("latin", 480.0, 0 as fulgurite::LineIx), ("area", 480.0, 1), ("area", 380.0, 2)] {
+        let fits_by_pen = if mode == "Complex" { 1 } else { 2 };
+        for (wid, w, want_line) in [("latin", 480.0, 0 as fulgurite::LineIx), ("area", 480.0, 1), ("area", 360.0, 2), ("area", 380.0, fits_by_pen)] {
             let l = line_ink(font, scale, wid, w);
             let d_dog = l.before_dog - l.dog_left;
             let d_end = l.end - l.ink_right;

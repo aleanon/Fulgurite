@@ -1263,11 +1263,83 @@ impl FontStack {
     /// before lays this one out without touching the allocator. The
     /// multi-face fallback path still collects its face list, which is a
     /// run no single face covers.
-    fn run(faces: &Faces<'_>, text: &str, px: f32, max_w: f32, layout: &mut Layout) {
-        layout.reset(&LayoutSettings {
-            max_width: if max_w.is_finite() && max_w > 0.0 { Some(max_w) } else { None },
-            ..LayoutSettings::default()
+    ///
+    /// **On one line when its pen fits** — M104/T104.14 (GitHub #18). A
+    /// run is laid out in `max_w` as before; one that wrapped although it
+    /// has no hard break and its unrounded pen is at most `fits` is laid
+    /// out again with no width at all, and the answer is `true` (`false`
+    /// for every other run). fontdue wraps
+    /// by `ceil(advance)` a glyph, so a run whose pen fitted its offer and
+    /// whose ceiled sum did not went onto two lines; and the box, which is
+    /// the pen for a one-line run now ([`FontStack::extent_by`]), would not
+    /// have held its ceiled layout. The measurer and the carets pass their offer as
+    /// both; the painter passes [`FontStack::paint_width`] to wrap by and
+    /// its rect plus [`FIT_SLACK`] to fit by, so a run measured onto one
+    /// line is painted on one.
+    fn run(faces: &Faces<'_>, text: &str, px: f32, max_w: f32, fits: f32, layout: &mut Layout) -> bool {
+        let bounded = max_w.is_finite() && max_w > 0.0;
+        Self::lay(faces, text, px, bounded.then_some(max_w), layout);
+        // A run that came back on one line fitted by the ceiled rule, so
+        // its pen fits too. Only a wrapped one is asked, and re-laid on one
+        // line when its pen fits after all (the case fontdue's ceiling
+        // wrapped).
+        if bounded && layout.lines().is_some_and(|l| l.len() > 1) && Self::pen_fits(faces, layout, px, fits) {
+            Self::lay(faces, text, px, None, layout);
+            return true;
+        }
+        false
+    }
+
+    /// Whether a laid-out run has no hard break and its unrounded pen ends
+    /// at most at `fits`: the sum of its glyphs' advances, nothing for a
+    /// control character, as `extent_by` sums them (M104/T104.14). Stopped
+    /// at the first break or the first advance past `fits`, so a run that
+    /// wraps reads about a line's worth of advances more than it did. A
+    /// first build read every character's advance before laying out any
+    /// run, and fired K104.14 at ×1.30 (`docs/results-text.md`, M104/T104.14).
+    fn pen_fits(faces: &Faces<'_>, layout: &Layout, px: f32, fits: f32) -> bool {
+        let face = |i: usize| match faces {
+            Faces::One(f, _) => *f,
+            Faces::Many(m) => m.faces[i].0,
+        };
+        // **Too far over to be rounding** (K104.14's second build): each
+        // ceiled advance is under a pixel more than its own, so the pen is
+        // more than the ceiled sum less a pixel a glyph. A line's ceiled
+        // width is at least its last glyph's `x` less its first's, less
+        // their bearings (`x` is the ceiled pen plus the floored left
+        // bearing, held here to `2 px` either way, plus one for the floors).
+        // A run that wrapped by more than that cannot fit, and is not walked:
+        // nearly every wrapped run, where the walk cost the scene ×1.03
+        // (`docs/results-text.md` M104/T104.14).
+        let glyphs = layout.glyphs();
+        let floor: f32 = layout.lines().map_or(0.0, |ls| {
+            ls.iter()
+                .filter_map(|l| Some(glyphs.get(l.glyph_end)?.x - glyphs.get(l.glyph_start)?.x - 4.0 * px - 1.0))
+                .map(|w| w.max(0.0))
+                .sum()
         });
+        if floor - glyphs.len() as f32 > fits {
+            return false;
+        }
+        let mut pen = 0.0f32;
+        for g in glyphs {
+            // line-break: a run with a hard break is not one line, whatever its pen.
+            if fulgurite::text::ends_line(g.parent) {
+                return false;
+            }
+            if !g.char_data.is_control() {
+                pen += advance(face(g.font_index), g.key.glyph_index, px);
+                if pen > fits {
+                    return false;
+                }
+            }
+        }
+        true
+    }
+
+    /// One fontdue layout of `text`, `max_width` as given.
+    fn lay(faces: &Faces<'_>, text: &str, px: f32, max_width: Option<f32>, layout: &mut Layout) {
+        layout.reset(&LayoutSettings { max_width, ..LayoutSettings::default() });
         match faces {
             Faces::One(f, _) => layout.append(&[*f], &TextStyle::new(text, px, 0)),
             Faces::Many(m) => {
@@ -1292,9 +1364,11 @@ impl FontStack {
     ///
     /// The pen is rebuilt the way fontdue advances it — from each line's
     /// start, by `ceil(advance)`, nothing for a control character — so
-    /// the width is exactly the space fontdue's own wrap needs the run to
-    /// have. The ink term keeps an overhanging glyph (an italic tail, a
-    /// wide `W`) inside the box as well.
+    /// a wrapped line's width is exactly the space fontdue's own wrap
+    /// needs it to have; a one-line run's is its unrounded pen
+    /// (M104/T104.14, [`FontStack::extent_by`]). The ink term keeps an
+    /// overhanging glyph (an italic tail, a wide `W`) inside the box as
+    /// well.
     fn extent(faces: &Faces<'_>, layout: &Layout, px: f32) -> Size {
         Self::walk(faces, layout, px, |_, _, _, _| {})
     }
@@ -1322,21 +1396,34 @@ impl FontStack {
     ) -> Size {
         let glyphs = layout.glyphs();
         let (mut w, mut h) = (0.0f32, 0.0f32);
+        // **A one-line run's width is its pen** — M104/T104.14 (GitHub
+        // #18), the owner's reversal of M99/T99.14's Q9 (c) for one-line
+        // runs: the carets and the glyphs ride the unrounded pen, and the
+        // ceiled sum made a shrink label up to a pixel a glyph wider than
+        // its text. A run of more than one line keeps the ceiled width,
+        // the room fontdue's wrap gave each line; `FontStack::run` lays a
+        // run out on one line only when its pen fits.
+        let one = layout.lines().is_none_or(|l| l.len() <= 1) && !ends_in_break(layout);
         let mut line = |range: core::ops::Range<usize>| {
             let (mut ceiled, mut pen) = (0.0f32, 0.0f32);
             let start = range.start;
             for (k, g) in glyphs.get(range).unwrap_or(&[]).iter().enumerate() {
                 each(start + k, g, ceiled, pen);
+                // Where the painter puts this glyph's ink: at the unrounded
+                // pen rounded to a pixel, `g.x` less the ceiled pen fontdue
+                // placed it by (`place_run_into`). A one-line box reads it
+                // there; a wrapped one keeps fontdue's `g.x`, as before.
+                let ink = g.x + if one { pen.round_ties_even() - ceiled } else { 0.0 } + g.width as f32;
                 if !g.char_data.is_control() {
                     let a = advance(face(g.font_index), g.key.glyph_index, px);
-                    // Ceiled: the box is the room fontdue's own wrap gives
-                    // the run, which is `ceil(advance)` a glyph (M99/T99.14
+                    // Ceiled: a wrapped line's box is the room fontdue's
+                    // own wrap gives it, `ceil(advance)` a glyph (M99/T99.14
                     // kept it; the glyphs inside it sit on the unrounded
-                    // pen, `place_run_into`).
+                    // pen, `place_run_into`). A one-line run's is its pen.
                     ceiled += a.ceil();
                     pen += a;
                 }
-                w = w.max(ceiled).max(g.x + g.width as f32);
+                w = w.max(if one { pen } else { ceiled }).max(ink);
                 h = h.max(g.y + g.height as f32);
             }
         };
@@ -1374,6 +1461,10 @@ impl FontStack {
     /// absorbs the round-down, and is less
     /// than any glyph's advance, so a run that genuinely does not fit
     /// still wraps where the measurer said it would.
+    ///
+    /// A run that fits on one line is not wrapped by this at all: `run`
+    /// lays it out unbounded when its pen is within [`FIT_SLACK`] of the
+    /// rect (M104/T104.14).
     fn paint_width(max_w: f32) -> f32 {
         if max_w.is_finite() {
             max_w + 0.5
@@ -1467,8 +1558,9 @@ impl FontStack {
     /// and a caret on that pen jumped by up to 22 px against the shaper's
     /// when one typed character sent a Latin field to the shaper. The
     /// caret (`shape_into`) is the unrounded pen, so it is within half a
-    /// pixel of its glyph; the box stays the ceiled one, the room
-    /// fontdue's wrap gives the run (`extent_by`). The bitmap is phase 0's,
+    /// pixel of its glyph; a wrapped run's box stays the ceiled one, the
+    /// room fontdue's wrap gives it, and a one-line run's is its pen
+    /// (M104/T104.14, `extent_by`). The bitmap is phase 0's,
     /// unchanged (`tests/latin_advance.rs`).
     ///
     /// **`align` moves each line across `max_w`** (M63/T63.3), by
@@ -1500,7 +1592,7 @@ impl FontStack {
         // shift, however many faces drew it. Looked up before the run is
         // laid out, because a miss lays out a probe of its own.
         let shift = scratch.caps.shift(faces.get(0).1, faces.first(), px);
-        Self::run(&faces, text, px, Self::paint_width(max_w), &mut scratch.layout);
+        Self::run(&faces, text, px, Self::paint_width(max_w), max_w + FIT_SLACK, &mut scratch.layout);
         SHAPED.fetch_add(1, core::sync::atomic::Ordering::Relaxed);
 
         let layout = &scratch.layout;
@@ -1680,9 +1772,12 @@ impl FontStack {
         let layout = &mut scratch.layout;
         let (faces, prepared) = self.prepare(text, weight);
         let text: &str = &prepared;
-        Self::run(&faces, text, px, max_w, layout);
+        let fitted = Self::run(&faces, text, px, max_w, max_w, layout);
         MEASURED.fetch_add(1, core::sync::atomic::Ordering::Relaxed);
-        Self::extent(&faces, layout, px)
+        let size = Self::extent(&faces, layout, px);
+        // A pen that fits a fractional offer ceils past it; the box is the
+        // offer then, which still holds the pen (M104/T104.14).
+        Size { w: if fitted { size.w.min(max_w) } else { size.w }, ..size }
     }
 
     /// Shape one run and report every cluster boundary to `sink`.
@@ -1725,7 +1820,7 @@ impl FontStack {
         let layout = &mut scratch.layout;
         let (faces, prepared) = self.prepare(text, weight);
         let laid: &str = &prepared;
-        Self::run(&faces, laid, px, max_w, layout);
+        Self::run(&faces, laid, px, max_w, max_w, layout);
         let layout = &*layout;
         MEASURED.fetch_add(1, core::sync::atomic::Ordering::Relaxed);
         // **Offsets in the caller's string, by walking it in step** —
@@ -2034,7 +2129,7 @@ impl FontStack {
         let (faces, prepared) = self.prepare(text, weight);
         let laid: &str = &prepared;
         let shift = scratch.caps.shift(faces.get(0).1, faces.first(), px);
-        Self::run(&faces, laid, px, f32::INFINITY, &mut scratch.layout);
+        Self::run(&faces, laid, px, f32::INFINITY, f32::INFINITY, &mut scratch.layout);
         let layout = &scratch.layout;
         let glyphs = layout.glyphs();
         // One parsed ttf-parser face per face id the run uses: parsing reads
@@ -2444,6 +2539,16 @@ impl<'l> Pitched<'l> {
         (self.lines.len() + self.open as usize) as f32 * self.pitch + self.deficit
     }
 }
+
+/// How far past its rect a run's pen may end and still be painted on one
+/// line — M104/T104.14. A rect reaches the painter as the difference of
+/// two scaled edges, which rounds down in `f32` by far less than this; a
+/// run measured onto one line has a box at least its pen, so this only
+/// absorbs that. Far less than [`FontStack::paint_width`]'s half pixel, so
+/// a run measured onto two lines (its pen past its offer, its box within
+/// it) is not painted on one unless its pen ends within this of a line's
+/// ceiled width, which is the one case the two rules can disagree on.
+const FIT_SLACK: f32 = 0.01;
 
 /// **A glyph's advance on fontdue's path, unrounded** — M99/T99.14
 /// (R-n-text-6). Every read of an `advance_width` in this file is this

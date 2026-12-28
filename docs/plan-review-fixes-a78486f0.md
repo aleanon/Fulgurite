@@ -1094,6 +1094,8 @@ added by it.
   floor(xmin)`. T99.14 is built that way: carets and placement on
   fractional pens, every Basic text golden re-blessed with the reason,
   the measured box kept ceiled; glyph bitmaps and `RASTERISED` unchanged.
+  *Reversed for one-line runs by M104/T104.14 (the owner, 2026-12-28):
+  their box is the pen (`docs/results-text.md` M104/T104.14).*
 - **Q13 confirmed as built.** T99.1's observe-only
   `Painter::elides_children` stands in place of the required `Node` hook
   (§7).

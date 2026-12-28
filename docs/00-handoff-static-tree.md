@@ -1860,6 +1860,9 @@ The years go to:
   ceiled. A `Basic` placement's `x` moved (every Basic text golden
   re-recorded), no bitmap did; kerning, which fontdue does not apply, is
   the difference left (`docs/results-text.md` M99/T99.14).
+  *M104/T104.14:* a one-line run's measured box is its pen **DECIDED**
+  (the owner reversed Q9 (c) for one-line runs, 2026-12-28, GitHub #18);
+  a wrapped run's stays ceiled (`docs/results-text.md` M104/T104.14).
 - **Platform integration**: multi-window, HiDPI, per-monitor scaling, clipboard,
   drag and drop. *Status (M54/T54.7):* multi-window, platform drag and
   drop and platform dialogs are **types shipped, never assembled** — no

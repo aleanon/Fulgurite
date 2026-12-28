@@ -77,8 +77,17 @@ const SCALES: [f32; 3] = [1.0, 1.25, 2.0];
 /// phased, so every bitmap is the one it was. T81.0's values, from
 /// d4859b4, were `[0x5ed8_be56_16d2_7ffd, 0xd2ae_c39c_e740_42e1,
 /// 0x59fa_2d5d_c546_9959]` and `0x8664_44d1_064c_cda8`.
-const BASIC_BY_SCALE: [u64; 3] = [0xdcfa_49eb_e91c_b799, 0x9971_07c7_f661_224d, 0x26b7_23f2_901e_7e0d];
-const BASIC_CHECKSUM: u64 = 0x8d7e_3f11_23bb_5053;
+///
+/// **And at M104/T104.14** (GitHub #18, the owner's reversal of Q9 (c) for
+/// one-line runs): a one-line run's box is its pen, not its ceiled sum.
+/// No glyph moved: folded without the box, the 3,300 unbounded placements
+/// gave the same three numbers at `0a71a7c1` and after. The fold moved
+/// through the box, and through the narrowed runs, whose width is 60 % of
+/// it (240 still wrap). M99's values were `[0xdcfa_49eb_e91c_b799,
+/// 0x9971_07c7_f661_224d, 0x26b7_23f2_901e_7e0d]` and
+/// `0x8d7e_3f11_23bb_5053`.
+const BASIC_BY_SCALE: [u64; 3] = [0xd9b1_c2a0_2d84_ca69, 0x0fab_0b37_22f6_2921, 0x6ed6_dfdc_64fa_eed5];
+const BASIC_CHECKSUM: u64 = 0xd08c_85d2_2a2f_c03f;
 
 struct Fnv(u64);
 impl Fnv {

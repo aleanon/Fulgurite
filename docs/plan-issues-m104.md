@@ -509,6 +509,49 @@ a run that fits on one line measures at its pen, and multi-line runs keep
 the ceiled rule so their breaks cannot drift. Each task's section is
 written as it lands.
 
+### T104.14 (#18)
+
+Under `Shaping::Basic` a run's box was the sum of `ceil(advance)` a
+glyph, while its carets and glyphs ride the unrounded pen. A shrink
+label was up to a pixel a glyph wider than its text ("Turn off
+everywhere" 140 px against a pen of 132.08), and a run whose pen fitted
+an offer its ceiled sum did not wrapped onto two lines.
+
+**Built, on the owner's ruling** (2026-12-28, reversing M99/T99.14's
+Q9 (c) for one-line runs): a run is laid out at its offer as before.
+One that came back on one line is boxed at its pen or its ink, ceiled.
+One that wrapped although it has no hard break and its pen fits is laid
+out again on one line, boxed the same and no wider than the offer. The
+painter lays a run out unbounded when its pen is within 0.01 px of its
+rect. Wrapped runs keep the ceiled rule. `Shaping::Complex` already
+sized by its pen, so the two modes now agree on a one-line box. No glyph
+moved; `basic_placements.rs` is re-recorded for the box alone.
+`docs/results-text.md` M104/T104.14 owns the figures.
+
+**K104.14** (no bound was written before the build; K99.14's rule 5 on
+its own arm was used) fired twice and holds on the third build: reading
+every character's advance before the layout cost ×1.30; walking every
+wrapped run ×1.03; a wrapped run past what rounding can explain is not
+walked, and every row is inside its spread.
+
+`tests/one_line_box.rs`, four tests, red at `0a71a7c1` on the box (four
+of four runs wider than their pen) and on the fit (`iiiii` wrapped at
+19 px). Injections, each red on its own assertion:
+- the box keeps the ceiled sum (:73);
+- no one-line layout when the pen fits (:89);
+- the painter never fits (:91);
+- the walk's skip bound without its pixel-a-glyph term (:149, "i " × 125
+  at 14.47 px, painted on two rows);
+- the bound's bearing slack reversed (:89).
+
+**What building it found:** `ime_area.rs`' 380 px case had been chosen as
+the width where `Complex`'s caret model fitted a Latin paragraph and
+fontdue's ceiled paint did not. Now `Complex` paints it on one row and
+`Basic`, whose area text is one multi-line run, still wraps it. The case
+is held per mode, a 360 px case keeps a caret on a wrapped row under
+both, and the difference is recorded as open for the owner
+(`docs/results-text.md` M104/T104.14).
+
 ### T104.15 (#19)
 
 `Modal::set_label` took a `&'static str`, and so did every other

@@ -1921,7 +1921,8 @@ two rules and moved every earlier caret.
 caret pen (`FontStack::shape_into`), and places each glyph at that pen
 rounded to a whole pixel plus its floored bearing (`place_run_into`,
 still phase 0, fontdue's own bitmap). The measured box stays ceiled,
-since fontdue's wrap advances by `ceil(advance)`. Q9 (c), placement
+since fontdue's wrap advances by `ceil(advance)` (for a one-line run no
+longer: M104/T104.14 below). Q9 (c), placement
 "rounded at phase 0" with goldens unmoved, was not buildable: fontdue
 places a glyph at `floor(ceiled pen + xmin)`, so a caret on the
 unrounded pen sits on its glyph only if the glyph moves too.
@@ -2012,3 +2013,72 @@ allocated when no paragraph runs right to left). Read after `reline`, a
 right-to-left paragraph whose last line is Latin read left to right (the
 sweep's fourth string: 109.5 px with the read removed). Without an
 allocator paint is told nothing; no measurer below `std` shapes bidi text.
+
+## M104/T104.14 — a one-line run's box follows its pen (2026-12-28)
+
+GitHub #18; the owner's reversal of M99/T99.14's Q9 (c) for one-line runs
+(2026-12-28). Under `Shaping::Basic` a run's box was the sum of
+`ceil(advance)` a glyph while its carets and glyphs ride the unrounded
+pen, so a shrink label was wider than its text, and a run whose pen
+fitted an offer its ceiled sum did not wrapped onto two lines.
+`Shaping::Complex` already sized by its pen (`shaped_extent`).
+
+**The rule now.** A run is laid out at its offer as before. One that came
+back on one line has a box of the larger of its pen and its ink (the ink
+read where the painter puts it, at the pen rounded to a pixel), ceiled.
+One that wrapped although it has no hard break and its pen fits is laid
+out again with no width; its box is the same, and no wider than the
+offer. Every other run keeps the ceiled rule, line by line. The painter
+lays a run out unbounded when its pen is within 0.01 px of its rect
+(`FIT_SLACK`), so a run measured onto one line is painted on one.
+
+`crates/fulgurite-shell/tests/one_line_box.rs`, the pinned face, 13 px:
+
+| run | box before → after | pen | ink end |
+|---|---:|---:|---:|
+| `iiiii` | 20 → **19** | 18.06 | 17 |
+| `Turn off everywhere` | 140 → **133** | 132.08 | 132 |
+| `Settings and preferences for everything` | 280 → **261** | 260.02 | 260 |
+| `Wj, fly` | 44 → **41** | 40.61 | 41 |
+
+At an offer of the pen ceiled, the base wrapped `iiiii` onto two lines
+(box 16 × 32); now every run is one line, painted on one row. No glyph
+moved: `basic_placements.rs`, folded without the box, gave the same three
+numbers over its 3,300 unbounded placements before and after; its
+checksums were re-recorded for the box. `text_containment.rs`' 1,200
+cases are unchanged.
+
+**K104.14** (rule 5, `costs-m99b basic`, K99.14's arm; no bound was
+written before the build, so K99.14's was used). Eight invocations a
+side, interleaved base / control / fix, pinned to P-core 2; base
+`e5026c2c`, the control a never-taken panic at the top of
+`place_run_into` and `shape_into`; medians of each invocation's median,
+ns. The folds are equal on all three (`a1f2bd7d23380000`,
+`f6ebbe66f2a24606`, doc 584 × 4864).
+
+| build | scene place, per run | scene clusters, per run | doc 16 KB measure | verdict |
+|---|---:|---:|---:|---|
+| first: every character's advance read before the layout | ×1.297 | ×1.227 | ×1.012 | fired (spread 1.4%) |
+| second: laid out at the offer first, a wrapped run walked | ×1.026 | ×1.032 | ×1.010 | fired (spread 2.0%, 2.2%) |
+| **third: a run wrapped past rounding is not walked** | **×1.015** | **×1.013** | **×1.004** | holds (spread 2.8%, 3.2%, 1.5%) |
+
+Third build, absolute: base 1,502.4 / 1,922.5 / 1,071,032.0; control
+1,503.0 / 1,922.1 / 1,066,857.5; fix 1,524.4 / 1,947.5 / 1,075,139.5.
+The skip is a lower bound on the ceiled sum from each line's first and
+last glyph `x`, less 2 px of bearing either way and a pixel a glyph;
+`a_run_rounding_lost_a_pixel_a_glyph_on_still_fits` ("i " × 125 at
+14.47 px, pen 1,077.48 against a ceiled sum of 1,250) is the case only the
+pixel-a-glyph term lets through.
+
+**Open: a `TextArea` paragraph under the two modes.** Under `Basic` an
+area's text is one fontdue run with its hard breaks, a multi-line run, so
+a paragraph wraps by the ceiled rule. Under `Complex` paint lays each line
+out as a run of its own, and a one-line run fits by its pen. So a
+paragraph whose pen fits the area and whose ceiled advances do not is one
+row under `Complex` and two under `Basic`: `ime_area.rs`' `LATIN` at
+380 px (pen 365 px). Within each mode the caret and the paint agree.
+Before T104.14 both modes painted two rows there, while `Complex`'s caret
+model said one. Fitting `Basic`'s paragraphs by the pen would mean laying
+each one out on its own, past the ruling's "multi-line runs keep the
+ceiled rule"; it is the owner's to decide.
+
