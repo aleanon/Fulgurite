@@ -4,21 +4,21 @@
 # and a match outside core needs a wildcard. Now core's `Event::kind()`
 # is exhaustive, so the variant cannot compile until it has a kind.
 CHECK='cargo check -q -p fulgurite'
-EXPECT='Event::Theme \{ \.\. \} => EventKind::Theme,'
+EXPECT='Event::Navigate \{ \.\. \} => EventKind::Navigate,'
 plant() {
     replace crates/fulgurite/src/event.rs \
-        '    Theme { dark: bool },
+        '    Navigate { forward: bool },
 }' \
-        '    Theme { dark: bool },
+        '    Navigate { forward: bool },
     /// PLANTED: a new event, with no kind.
     Planted,
 }'
     replace crates/fulgurite/src/event.rs \
-        '            | Event::Theme { .. } => false,' \
-        '            | Event::Theme { .. }
+        '            | Event::Navigate { .. } => false,' \
+        '            | Event::Navigate { .. }
             | Event::Planted => false,'
     replace crates/fulgurite/src/event.rs \
-        '            | Event::Theme { .. } => None,' \
-        '            | Event::Theme { .. }
+        '            | Event::Navigate { .. } => None,' \
+        '            | Event::Navigate { .. }
             | Event::Planted => None,'
 }

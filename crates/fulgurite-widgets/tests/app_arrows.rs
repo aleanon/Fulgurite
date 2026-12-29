@@ -53,6 +53,11 @@ mod pinned;
 
 thread_local! {
     /// Every key the hook was handed, in order.
+    ///
+    /// The initializer is `const` already; clippy on `aarch64-linux-android`
+    /// reads the macro's expansion and asks for it anyway (`just
+    /// mobile-clippy`), so the lint is allowed here, as in `font_heap.rs`.
+    #[allow(clippy::missing_const_for_thread_local)]
     static HEARD: RefCell<Vec<(Key, Mods)>> = const { RefCell::new(Vec::new()) };
 }
 
