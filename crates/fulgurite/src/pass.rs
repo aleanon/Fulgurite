@@ -1402,6 +1402,18 @@ fn dispatch_at<S: crate::event::App>(
             return request_context(state, st, input.mods, node, p, &trap, consumed);
         }
     }
+    // **Alt or Super with Left or Right is the application's** —
+    // M104/T104.19 (issue #24, `Key::to_app`). Offered to no node and to
+    // no arrow group, before either is asked, so it reaches the shell's
+    // accelerators and `on_key` from any focus, as back and forward do in
+    // a browser. Its release goes the same way. Unconsumed, so no focus
+    // ring shows for it either (the `focus_visible` match below).
+    if let Event::Key { key, .. } = *ev {
+        if key.to_app(input.mods) {
+            return false;
+        }
+    }
+
     // **Whether this key-down is an auto-repeat** — M57/A10. A host sends
     // a down per repeat and one up at the end, so a down for a key the
     // mask says is already held is a repeat. Only the activation keys are

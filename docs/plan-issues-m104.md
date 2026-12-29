@@ -52,6 +52,8 @@ M100's protocol (`docs/plan-review-fixes-fc924cb5.md` §1), shortened:
 | T104.16 | #20 | `Popup::fit`: content limited to the room on its anchor's side | feature, S3 |
 | T104.17 | #21 | an application's job marked long runs on a thread of its own, `App::long_job` | feature, S3 |
 | T104.18 | #22 | `Popup::group`: a press on another member's opener closes the open one and reaches the opener | feature, S3 |
+| T104.19 | #24 | Alt or Super with Left or Right is the program's from any focus, outside macOS (`Key::to_app`) | defect, S3 |
+| T104.20 | #23 | the mouse's back and forward buttons, and the browser keys, post `Event::Navigate` to `Program::on_navigate` | feature, S3 |
 
 ### T104.0 (#6, #7, #10)
 
@@ -664,6 +666,43 @@ spawn writing `long: false` (the held job on `fulgurite-job-0`, :127);
 `reissue` writing it (the re-issued job on `fulgurite-job-0`, :163).
 `tests/derive_app_hooks.rs`: the derive not emitting `long_job` (kind 2
 answered short, :181).
+
+### T104.19–T104.20 (#23, #24)
+
+Filed after the third push (`356daa58`); evaluated 2026-12-29 at
+`356daa58` (`docs/results-issues-2026-12-20.md`, "Filed after the third
+close") and built on the owner's word the same day, #24 first, since the
+application #23 is filed for answers Alt+Left and Alt+Right too. The
+framework does not translate those keys into #23's request: they stay
+keys for `on_key` (the owner's choice).
+
+### T104.19 (#24)
+
+A program answering Alt+Left and Alt+Right in `Program::on_key` got them
+only with nothing focused. Three paths took them: a widget's `on_event`
+matching Left and Right whatever the modifiers (29 focusable kinds
+failed between it and the next path, not the two fields the issue names), the arrow-group rule moving focus
+off a button, and the shell's `focus_owns` withholding them from a node
+answering `Node::owns_arrows` even when it declined them.
+
+**Built:** one rule, not an edit per widget. `Key::to_app(mods)` in
+core names the presses: Left or Right with Alt or Super, outside macOS.
+`pass::dispatch_at` returns them unconsumed before the focus ring, Tab,
+the arrow group or any node is asked, and `focus_owns` does not claim
+them, so they reach the accelerators and then `on_key`. macOS keeps
+Alt+arrow as word movement and Command+arrow as the field's; Up and Down
+stay the focused node's everywhere (Alt+Down opens a list).
+
+`tests/app_arrows.rs` (widgets crate) enumerates the family: every
+focusable node of the catalogue, closed and opened (37 nodes, 7 open
+states), Alt and then Super with Left and Right, asserting the hook heard
+both presses, focus stayed, and the whole tree's paint hashed the same.
+Its controls: a plain Right moves the `TextInput`'s caret (the hash
+changes) without reaching the hook, a plain Right on the `Button` moves
+focus, and a pump with no input leaves the hash still. Red at the base:
+106 failures across 29 kinds; without the pass's return alone, 92; without
+`focus_owns`'s, 62. `tests/modifiers.rs` holds `to_app` itself (red with
+Super dropped from it, at `Left with Mods(8)`).
 
 ## 3. Closing
 

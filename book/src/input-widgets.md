@@ -48,6 +48,10 @@ M44; the strips and the grid since M97/T97.4). Without that, a slider
 beside a button would lose Left and Right to focus navigation, because
 arrows otherwise move focus within a group of sibling controls. Tab and
 Shift+Tab are how a user leaves a control that owns its arrows.
+Outside macOS, Left and Right with Alt or Super held are not navigation
+at all: no widget is offered them, and they go to the application's
+accelerators and key hook, which is where back and forward belong
+(`Key::to_app`, M104/T104.19).
 
 A list is reached from the keyboard through its **active row**. Rows are
 not Tab stops — focus is a table index and a row lives in an arena — so a

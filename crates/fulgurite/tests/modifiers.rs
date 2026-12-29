@@ -176,6 +176,28 @@ fn is_shortcut_excludes_shift_alone() {
     assert!(Mods::CTRL.with(Mods::SHIFT).is_shortcut(), "Ctrl+Shift+A is still a shortcut");
 }
 
+/// Which presses are the application's from any focus — M104/T104.19
+/// (issue #24). Off macOS: Left and Right with Alt or Super, with or
+/// without Shift; never Up or Down, never Ctrl (word movement), never a
+/// bare arrow. `tests/app_arrows.rs` in the widgets crate holds what the
+/// pass and the shell do with it, over the catalogue.
+#[test]
+fn alt_and_super_with_left_and_right_are_the_programs() {
+    use fulgurite::event::Key;
+    let mac = cfg!(target_os = "macos");
+    for k in [Key::Left, Key::Right] {
+        for m in [Mods::ALT, Mods::META, Mods::ALT.with(Mods::SHIFT), Mods::META.with(Mods::CTRL)] {
+            assert_eq!(k.to_app(m), !mac, "{k:?} with {m:?}");
+        }
+        for m in [Mods::NONE, Mods::SHIFT, Mods::CTRL, Mods::CTRL.with(Mods::SHIFT)] {
+            assert!(!k.to_app(m), "{k:?} with {m:?} is navigation or word movement");
+        }
+    }
+    for k in [Key::Up, Key::Down, Key::Home, Key::End, Key::Tab, Key::Char('a')] {
+        assert!(!k.to_app(Mods::ALT) && !k.to_app(Mods::META), "{k:?} stays the focused node's");
+    }
+}
+
 #[test]
 fn has_none_is_always_true() {
     // A shortcut table asks "does this need no modifiers"; the answer

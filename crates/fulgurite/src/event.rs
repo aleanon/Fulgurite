@@ -90,6 +90,30 @@ impl Key {
             _ => c,
         }
     }
+
+    /// Whether this key with `mods` held is **the application's, from any
+    /// focus** — M104/T104.19 (issue #24): Left or Right with Alt or Super
+    /// held, outside macOS. Back and forward, as browsers and file managers
+    /// bind them.
+    ///
+    /// Such a press is not navigation: the pass offers it to no node and
+    /// runs no arrow-group rule (`pass::dispatch_at`), and the shell's
+    /// `focus_owns` does not claim it for a node answering
+    /// `Node::owns_arrows`, so it reaches the accelerators and then
+    /// `Program::on_key`. A text field's Alt+Left had moved its caret one
+    /// character (the word modifier is Ctrl off macOS), a button's moved
+    /// focus to its neighbour, and an arrow-owning control kept it from the
+    /// program even when it declined it.
+    ///
+    /// **macOS is excluded**: there Alt+arrow is word movement and
+    /// Command+arrow a line's or a buffer's end, both the field's. Up and
+    /// Down are excluded everywhere: Alt+Down opens a list, and Alt with
+    /// Up or Down reorders in many editors.
+    pub const fn to_app(self, mods: Mods) -> bool {
+        !cfg!(target_os = "macos")
+            && matches!(self, Key::Left | Key::Right)
+            && (mods.has(Mods::ALT) || mods.has(Mods::META))
+    }
 }
 
 /// Which modifier keys are held — `docs/plan-desktop.md` T14.1.

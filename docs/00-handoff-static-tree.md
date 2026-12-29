@@ -996,6 +996,14 @@ press dispatch did not consume and the focused node does not own
 agent's `input.key` all pump the same host (`docs/plan-tally-slim.md`
 §2.1).
 
+**DECIDED 2026-12-29 (M104/T104.19, issue #24): Alt or Super with Left
+or Right is the program's from any focus.** Off macOS, `Key::to_app`
+names those presses: dispatch offers them to no node and runs no arrow
+group, and no node owns them, so they reach the accelerators and then
+`on_key` (back and forward, as in a browser). macOS keeps Alt+arrow as
+word movement and Command+arrow as the field's; Up and Down stay the
+focused node's everywhere (`docs/plan-issues-m104.md` T104.19).
+
 **DECIDED 2026-09-27 (M60/T60.2): a sheet may be keyed on state.**
 `Program::style_by(key, sheet)` is `sheet(key(app))`, re-asked where
 `style` is and also whenever the key's value changes, which

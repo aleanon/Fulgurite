@@ -28,6 +28,8 @@ scale: S2 is ordinary use broken, S3 a gap with a workaround, S4 cosmetic.
 | 20 | a popup's content is limited by the window, not the room under its anchor | missing feature, confirmed: the content is laid out against the whole window before its position is known | S3 | `e5026c2c` (T104.16) |
 | 21 | a one-off job cannot be marked long | missing feature, confirmed: `Job::long` and its thread exist, and only the subscription diff sets the flag | S3 | `bafa189a` (T104.17) |
 | 22 | a press on another menu's opener only closes the open menu | missing feature, confirmed: an outside press is consumed; `MenuBar` sidesteps it by switching on hover | S3 | `486724c9` (T104.18) |
+| 24 | Alt+Left and Alt+Right never reach the program while something is focused | defect, confirmed, and wider than filed: 29 focusable kinds of the catalogue took or kept them, not two | S3 | T104.19 |
+| 23 | a mouse's back and forward buttons never reach the program | missing feature, confirmed: `translate::pointer_button` answers `None`, by T14.3's design | S3 | T104.20 |
 
 ## The defects
 
@@ -209,3 +211,33 @@ they name.
   (`menu.rs`, `Event::Hover`), so moving the pointer across the titles
   switches menus; a press on a title while a menu is open is consumed the
   same way.
+
+## Filed after the third close (#23, #24)
+
+Read at `356daa58` on 2026-12-29, and both built as T104.19 and T104.20 on
+the owner's word the same day. Alt+Left and Alt+Right stay keys: the
+framework does not also turn them into the navigation request (the
+owner's choice, 2026-12-29).
+
+**#24.**
+- The three paths the issue names are each real: `TextInput` and
+  `TextArea` match Left and Right whatever the modifiers (the word
+  modifier is Ctrl off macOS, `edit::WORD`); the arrow-group rule in
+  `pass::dispatch_at` reads the key and not the modifiers; and the
+  shell's `focus_owns` withholds an arrow from the accelerators and
+  `on_key` whenever the focused node answers `Node::owns_arrows`.
+- The family is wider. `tests/app_arrows.rs`, over every focusable node
+  of the catalogue, found 106 failures at the base across 29 kinds:
+  every text field, slider, strip, picker, split, `Pagination`, `Tree`,
+  `DataGrid`, `MenuBar`, `Selectable`, the linked Markdown and the video
+  track through their own arrows, and the buttons, toggles, chips,
+  `Collapsible` and the toast's close through the group rule.
+
+**#23.**
+- `translate::pointer_button` answers `None` for `MouseButton::Back` and
+  `Forward`, and `tests/translate.rs` pins that, after T14.3's reasoning
+  that an application wanting them wants a different vocabulary from the
+  three buttons every mouse has. The issue's design gives them one: a
+  request addressed to the program, as `Event::Menu` and `Event::Theme`
+  are, so `PointerButton` stays three.
+

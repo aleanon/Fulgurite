@@ -560,6 +560,12 @@ fn focus_owns<A: App, I: Invalidation>(cx: &Cx<'_, A, I>, key: fulgurite::Key) -
             | Key::Delete
     );
     let m = cx.input.mods;
+    // Alt or Super with Left or Right is the application's whoever holds
+    // focus (M104/T104.19, issue #24, `Key::to_app`): dispatch offered it
+    // to no node, so no node owns it.
+    if key.to_app(m) {
+        return false;
+    }
     let typing = matches!(key, Key::Char(_) | Key::Space)
         && !m.has(fulgurite::Mods::CTRL)
         && !m.has(fulgurite::Mods::ALT)
