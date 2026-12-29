@@ -2223,6 +2223,16 @@ fn var_arms<I: fulgurite::invalidate::Invalidation>() -> Vec<VarArm<I>> {
             },
             around: |_, _| {},
         },
+        VarArm {
+            name: "Navigate",
+            kind: Some(fulgurite::event::EventKind::Navigate),
+            why: Why::Quiet("back or forward (M104/T104.20): addressed to the program's hook, which this host has none of, and to no node"),
+            measured: |h, k| {
+                h.post(Event::Navigate { forward: k.is_multiple_of(2) });
+                h.pump()
+            },
+            around: |_, _| {},
+        },
     ]
 }
 

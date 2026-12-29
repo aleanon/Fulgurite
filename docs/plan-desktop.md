@@ -294,6 +294,9 @@ word-select or line-select.
 separate `DoubleClick` events — a widget that does not care reads the
 same `PointerDown` it reads today, and one that cares reads a field.
 Back-mouse buttons are excluded for the same reason as media keys.
+*(Since M104/T104.20, issue #23, they are not pointer buttons but a
+request to the program: `Event::Navigate` and `Program::on_navigate`,
+`docs/plan-issues-m104.md`.)*
 
 **Thresholds, stated rather than guessed: 500 ms and 5 logical px.**
 Both are the platform-conventional values; both are constants on the

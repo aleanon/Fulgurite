@@ -83,6 +83,12 @@ pub type MenuHook<A> = fn(&mut <A as App>::State, u32) -> KeyOutcome;
 /// answers a [`KeyOutcome`] read as the key hook's is.
 pub type ThemeHook<A> = fn(&mut <A as App>::State, bool) -> KeyOutcome;
 
+/// An application's hook for going back or forward —
+/// [`Program::on_navigate`], M104/T104.20 (issue #23). It gets the state
+/// and whether the request is forward, and answers a [`KeyOutcome`] read
+/// as the key hook's is.
+pub type NavigateHook<A> = fn(&mut <A as App>::State, bool) -> KeyOutcome;
+
 /// An application's hook for its window's size — [`Program::on_resize`],
 /// M104/T104.11 (#16): the viewport the layout and the `@media` queries
 /// see (logical width and height, the scale, the scheme).
@@ -736,6 +742,8 @@ pub struct Program<A: App, I: Invalidation = DefaultInval, R: Retention = Defaul
     page_key: Option<PageKeyMaker<A>>,
     /// [`Program::on_theme`]'s hook — M92/T92.94.
     on_theme: Option<ThemeHook<A>>,
+    /// [`Program::on_navigate`]'s hook — M104/T104.20.
+    on_navigate: Option<NavigateHook<A>>,
     /// [`Program::on_resize`]'s hook — M104/T104.11.
     on_resize: Option<ResizeHook<A>>,
     /// [`Program::on_lifecycle`]'s hook — M92/T92.54.
@@ -891,6 +899,7 @@ where
         zoom: None,
         page_key: None,
         on_theme: None,
+        on_navigate: None,
         on_resize: None,
         on_lifecycle: None,
         spawner: None,
@@ -1017,6 +1026,7 @@ impl<A: App, I: Invalidation, R: Retention> Program<A, I, R> {
             zoom: self.zoom,
             page_key: self.page_key,
             on_theme: self.on_theme,
+            on_navigate: self.on_navigate,
             on_resize: self.on_resize,
             on_lifecycle: self.on_lifecycle,
             spawner: self.spawner,
@@ -1476,6 +1486,43 @@ impl<A: App, I: Invalidation, R: Retention> Program<A, I, R> {
     /// is; a headless host is told a theme by posting the event.
     pub fn on_theme(mut self, hook: ThemeHook<A>) -> Self {
         self.on_theme = Some(hook);
+        self
+    }
+
+    /// **The application's hook for going back and forward** —
+    /// M104/T104.20 (issue #23).
+    ///
+    /// A window posts [`Event::Navigate`](fulgurite::Event::Navigate) on
+    /// the press of a mouse's back or forward button, or of the keyboard's
+    /// browser keys; the pump hands it here, with the state and whether it
+    /// is forward, and to no node. A program with a history steps it:
+    ///
+    /// ```
+    /// # use fulgurite_shell::program::KeyOutcome;
+    /// # #[derive(Default)] struct State { page: usize, pages: usize }
+    /// fn step(s: &mut State, forward: bool) -> KeyOutcome {
+    ///     match (forward, s.page) {
+    ///         (false, 0) => KeyOutcome::Ignored,
+    ///         (false, p) => { s.page = p - 1; KeyOutcome::Handled }
+    ///         (true, p) if p + 1 < s.pages => { s.page = p + 1; KeyOutcome::Handled }
+    ///         (true, _) => KeyOutcome::Ignored,
+    ///     }
+    /// }
+    /// // application(boot).on_navigate(step)
+    /// # let mut s = State { page: 1, pages: 3 };
+    /// # assert!(matches!(step(&mut s, false), KeyOutcome::Handled) && s.page == 0);
+    /// # assert!(matches!(step(&mut s, false), KeyOutcome::Ignored));
+    /// ```
+    ///
+    /// Without it the event changes nothing. An open modal does not hold
+    /// it back; the program knows whether its dialog is open. Alt+Left and
+    /// Alt+Right are not turned into it: they reach [`Program::on_key`]
+    /// from any focus (`fulgurite::Key::to_app`), so a program answering
+    /// both calls one step function from each hook. Installed by
+    /// [`Program::host`], as `on_key` is; a headless host is told by
+    /// posting the event.
+    pub fn on_navigate(mut self, hook: NavigateHook<A>) -> Self {
+        self.on_navigate = Some(hook);
         self
     }
 
@@ -2170,6 +2217,9 @@ impl<A: App, I: Invalidation, R: Retention> Program<A, I, R> {
         }
         if let Some(hook) = self.on_theme {
             host.set_on_theme(hook);
+        }
+        if let Some(hook) = self.on_navigate {
+            host.set_on_navigate(hook);
         }
         if let Some(hook) = self.on_lifecycle {
             host.set_on_lifecycle(hook);

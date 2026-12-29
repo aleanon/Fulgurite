@@ -221,8 +221,15 @@ fn window_event_dyn(
         }
 
         WindowEvent::MouseInput { state, button, .. } => {
-            // Back and forward produce nothing rather than a wrong
-            // button — T14.3 excludes them deliberately.
+            // Back and forward are not pointer buttons (T14.3): their press
+            // is a request to the program, once, and their release nothing
+            // (M104/T104.20, issue #23, [`navigate_button`]).
+            if let Some(forward) = navigate_button(*button) {
+                return match state {
+                    ElementState::Pressed => Translated::one(Event::Navigate { forward }),
+                    ElementState::Released => Translated::NONE,
+                };
+            }
             let Some(button) = pointer_button(*button) else { return Translated::NONE };
             let (x, y) = (cursor.x, cursor.y);
             Translated::one(match state {
@@ -308,6 +315,16 @@ pub fn theme_event(theme: winit::window::Theme) -> Event {
 /// The key is [`shortcut_key`]'s, so `physical` stands in for a
 /// non-Latin logical key under a shortcut modifier (M94/T94.9).
 pub fn keyboard(logical: &WKey, physical: PhysicalKey, text: Option<&str>, down: bool, held: Mods) -> Translated {
+    // The browser keys are [`Event::Navigate`] (M104/T104.20, issue #23),
+    // as a mouse's side buttons are, which some drivers send instead: the
+    // press once, the release nothing, and never a `Key`.
+    if let WKey::Named(n @ (NamedKey::BrowserBack | NamedKey::BrowserForward)) = logical {
+        return if down {
+            Translated { events: [Some(Event::Navigate { forward: *n == NamedKey::BrowserForward }), None], is_input: true }
+        } else {
+            Translated::NONE
+        };
+    }
     let key = shortcut_key(logical, physical, held).map(|key| Event::Key { key, down });
             // Text only on the way down, never for a control character,
             // and **never while a shortcut modifier is held**.
@@ -424,7 +441,8 @@ pub fn touch_phase(p: winit::event::TouchPhase) -> TouchPhase {
 ///
 /// `None` for the back and forward buttons, which are excluded for the
 /// same reason as media keys — an application that wants them wants a
-/// different vocabulary than "the buttons every mouse has" (T14.3).
+/// different vocabulary than "the buttons every mouse has" (T14.3). That
+/// vocabulary is [`Event::Navigate`]: [`navigate_button`] (M104/T104.20).
 pub fn pointer_button(b: winit::event::MouseButton) -> Option<PointerButton> {
     use winit::event::MouseButton as B;
     Some(match b {
@@ -433,6 +451,18 @@ pub fn pointer_button(b: winit::event::MouseButton) -> Option<PointerButton> {
         B::Middle => PointerButton::Middle,
         _ => return None,
     })
+}
+
+/// Whether a mouse button is a request to go forward (`Some(true)`) or
+/// back (`Some(false)`) — M104/T104.20, issue #23. `None` for every other
+/// button, the three [`pointer_button`] maps and the numbered extras.
+pub fn navigate_button(b: winit::event::MouseButton) -> Option<bool> {
+    use winit::event::MouseButton as B;
+    match b {
+        B::Back => Some(false),
+        B::Forward => Some(true),
+        _ => None,
+    }
 }
 
 /// winit's modifier state to [`Mods`].

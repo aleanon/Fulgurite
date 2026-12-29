@@ -704,6 +704,50 @@ focus, and a pump with no input leaves the hash still. Red at the base:
 `focus_owns`'s, 62. `tests/modifiers.rs` holds `to_app` itself (red with
 Super dropped from it, at `Left with Mods(8)`).
 
+### T104.20 (#23)
+
+A mouse's back and forward buttons did nothing: `translate::pointer_button`
+answered `None` for them, by T14.3's design ("a different vocabulary than
+the buttons every mouse has"), and no hook on `Program` saw the press.
+
+**Built, as the issue proposed:** `Event::Navigate { forward }`, 16 B like
+every `Event`, addressed to the program as `Event::Menu` and
+`Event::Theme` are. The driver hands it to `Hooks::app_event` and to no
+node; the shell runs `Program::on_navigate(|state, forward| ->
+KeyOutcome)`, installed by `Program::host` beside `on_theme`. The window
+posts it on the press of `MouseButton::Back` or `Forward` (the new
+`translate::navigate_button`) and of the `BrowserBack` or
+`BrowserForward` named key, once, and nothing on the release, never a
+`PointerDown` or a `Key`. With no hook nothing changes. An open modal
+does not hold it back (the issue's open question, left to the hook: the
+program knows whether its dialog is open). Alt+Left and Alt+Right are not
+turned into it (the owner's choice): they reach `on_key` from any focus
+since T104.19. The event matrix and `damage_covers.rs` decide the new
+kind as they decide `Menu` and `Theme` (a hook's, reaching no node).
+
+Not built: an agent input for it. The agent has none for `Menu` or
+`Theme` either; a recorded session replays it, since it travels the one
+queue.
+
+`tests/translate.rs` (window crate), reversing its T14.3 pin: the side
+buttons post one `Navigate` on the press and nothing on the release
+(red with `navigate_button` answering `None`: `left: []`), and so do the
+browser keys, with no `Key` (red with their branch skipped: `left: []`).
+`tests/navigate_hook.rs` (shell), under `Everything` and
+`Boundaries<256>`: back then forward reach the hook in order with a
+`TextInput` focused, whose text, caret and focus stay, and `on_key` hears
+nothing; an `Ignored` answer is unhandled; an open modal does not hold it
+back; a program with no hook is told nothing. Red with the driver's
+routing arm removed and with the shell's arm answering `false` (no
+direction heard, `:122`, both strategies).
+
+**Driven live on Xephyr** (a throwaway window outside the repository with
+`on_navigate` and `on_key` printing what they hear, XTest input): X
+buttons 8 and 9 printed back then forward once each, and so did the
+`XF86Back` and `XF86Forward` keys, neither as a key; a plain Left and an
+Alt+Left reached `on_key` as keys. winit 0.30.13 maps X11 buttons 8 and 9
+and Wayland's side and extra buttons to `Back` and `Forward`.
+
 ## 3. Closing
 
 One `just ci --no-reuse` at the last commit and `just ci-verify --close`

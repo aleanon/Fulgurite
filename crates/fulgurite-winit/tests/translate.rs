@@ -300,10 +300,43 @@ fn a_right_click_is_not_a_left_click() {
         t.iter().collect::<Vec<_>>(),
         vec![Event::PointerDown { x: 1.0, y: 2.0, button: PointerButton::Right, clicks: 1 }]
     );
-    // Back/forward are excluded on purpose, and produce nothing rather
-    // than a wrong button.
+    // Back and forward are not pointer buttons (T14.3): no `PointerDown`
+    // for them, under any button number.
     let t = window_event(&ev(MouseButton::Back), &mut c, &mut n, Mods::NONE, logical);
-    assert_eq!(t.iter().count(), 0);
+    assert!(!t.iter().any(|e| matches!(e, Event::PointerDown { .. })), "a back press is not a click: {:?}", t.iter().collect::<Vec<_>>());
+}
+
+/// **A mouse's side buttons go back and forward** — M104/T104.20 (issue
+/// #23). The press posts `Event::Navigate` once, the release nothing, and
+/// neither is a pointer event; the numbered extras stay nothing. This
+/// reverses what this file pinned until then (back produced no event at
+/// all, after T14.3's "a different vocabulary"): the vocabulary is the
+/// program's navigation hook.
+#[test]
+fn back_and_forward_buttons_post_a_navigation_request_on_the_press() {
+    let mut c = Cursor { x: 1.0, y: 2.0 };
+    let mut n = ClickCounter::default();
+    let ev = |button, state| WindowEvent::MouseInput { device_id: unsafe_device_id(), state, button };
+    let got = |b, s, c: &mut Cursor, n: &mut ClickCounter| window_event(&ev(b, s), c, n, Mods::NONE, logical).iter().collect::<Vec<_>>();
+    assert_eq!(got(MouseButton::Back, ElementState::Pressed, &mut c, &mut n), vec![Event::Navigate { forward: false }]);
+    assert_eq!(got(MouseButton::Back, ElementState::Released, &mut c, &mut n), vec![]);
+    assert_eq!(got(MouseButton::Forward, ElementState::Pressed, &mut c, &mut n), vec![Event::Navigate { forward: true }]);
+    assert_eq!(got(MouseButton::Forward, ElementState::Released, &mut c, &mut n), vec![]);
+    assert_eq!(got(MouseButton::Other(9), ElementState::Pressed, &mut c, &mut n), vec![], "a numbered extra is not a request");
+}
+
+/// **The keyboard's browser keys are the same request** — M104/T104.20:
+/// some drivers send them instead of the side buttons. The press posts
+/// `Event::Navigate` and no `Key`; the release nothing.
+#[test]
+fn browser_keys_post_a_navigation_request_and_no_key() {
+    for (named, forward) in [(NamedKey::BrowserBack, false), (NamedKey::BrowserForward, true)] {
+        let k = WKey::Named(named);
+        let down = keyboard(&k, UNIDENTIFIED, None, true, Mods::NONE).iter().collect::<Vec<_>>();
+        assert_eq!(down, vec![Event::Navigate { forward }], "{named:?} pressed");
+        let up = keyboard(&k, UNIDENTIFIED, None, false, Mods::NONE).iter().collect::<Vec<_>>();
+        assert_eq!(up, vec![], "{named:?} released");
+    }
 }
 
 #[test]

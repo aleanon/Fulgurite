@@ -626,6 +626,7 @@ fn event_steps(k: EventKind) -> Result<&'static str, &'static str> {
         E::ContextRequest => Ok("pointer"),
         E::Menu => Ok("window"),
         E::Theme => Ok("window"),
+        E::Navigate => Ok("window"),
     }
 }
 
@@ -641,6 +642,7 @@ const NO_PIXELS: &[(EventKind, &str)] = &[
     (EventKind::Visibility, "a window hidden and shown again draws the frame it drew"),
     (EventKind::Menu, "the catalogue's application has no menu, so no entry answers id 1"),
     (EventKind::Theme, "the catalogue's application keeps its own palette; a system theme reaches only an application that asks for it"),
+    (EventKind::Navigate, "the catalogue's application has no navigation hook, and the request reaches no node"),
 ];
 
 /// Every key, by kind, for the key steps. Exhaustive over [`KeyKind`].
@@ -807,6 +809,7 @@ fn events_at(scale: f32, chunk: usize, of: usize) {
             g.step("Visibility", kind, |g| g.post(Event::Visibility { visible: true }));
             g.step("Menu", kind, |g| g.post(Event::Menu { id: 1, from: fulgurite::menu::MenuSource::App }));
             g.step("Theme", kind, |g| g.post(Event::Theme { dark: true }));
+            g.step("Navigate", kind, |g| g.post(Event::Navigate { forward: false }));
         }
         steps += g.steps;
         merge(&mut all, std::mem::take(&mut g.misses));

@@ -384,6 +384,7 @@ macro_rules! hooks {
             on_key: $s.on_key,
             on_menu: $s.on_menu,
             on_theme: $s.on_theme,
+            on_navigate: $s.on_navigate,
             menu: $s.menu,
             tray: $s.tray,
             quit: &mut $s.quit,
@@ -658,6 +659,8 @@ pub struct Host<A: App, R: Retention = Incremental, I: Invalidation = fulgurite:
     page_from_palette: bool,
     /// [`program::Program::on_theme`]'s hook — M92/T92.94.
     on_theme: Option<program::ThemeHook<A>>,
+    /// [`program::Program::on_navigate`]'s hook — M104/T104.20.
+    on_navigate: Option<program::NavigateHook<A>>,
     /// [`program::Program::on_resize`]'s hook — M104/T104.11.
     on_resize: Option<program::ResizeHook<A>>,
     /// The viewport `on_resize` was last told, so it is told a change
@@ -861,6 +864,13 @@ impl<A: App, R: Retention, I: Invalidation> Host<A, R, I> {
     /// [`Event::Theme`] changes nothing.
     pub fn set_on_theme(&mut self, hook: program::ThemeHook<A>) {
         self.on_theme = Some(hook);
+    }
+
+    /// The hook a request to go back or forward runs — M104/T104.20
+    /// (issue #23), installed by [`program::Program::on_navigate`]. Until
+    /// one is installed an [`Event::Navigate`] changes nothing.
+    pub fn set_on_navigate(&mut self, hook: program::NavigateHook<A>) {
+        self.on_navigate = Some(hook);
     }
 
     /// The hook the window's size runs — M104/T104.11 (#16), installed by
@@ -1407,6 +1417,7 @@ impl<A: App, R: Retention, I: Invalidation> Host<A, R, I> {
             palettes: fulgurite::style::Palette::NAMED,
             page_from_palette: false,
             on_theme: None,
+            on_navigate: None,
             on_resize: None,
             told_view: None,
             on_lifecycle: None,

@@ -1845,7 +1845,11 @@ found" section rather than silently replacing itself.
   Issues #18–#22, filed after that, are T104.14–T104.18 (2026-12-28): a
   one-line run measured at its pen (the owner reversed Q9 (c) for
   one-line runs), run-time spoken names, a popup fitted to its anchor's
-  side, an application's long jobs, and popup groups.
+  side, an application's long jobs, and popup groups. Issues #23 and #24
+  are T104.19 and T104.20 (2026-12-29): Alt or Super with Left or Right
+  reaches `on_key` from any focus (`Key::to_app`), and a mouse's side
+  buttons and the browser keys post `Event::Navigate` to
+  `Program::on_navigate`.
 
 Unsequenced: ~~`docs/plan-harness.md`.~~ — **M12 DONE 2026-09-20.**
 T12.3 and T12.4 landed 2026-09-04; T12.1 (a locator and expectation API,

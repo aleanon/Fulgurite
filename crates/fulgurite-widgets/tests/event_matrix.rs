@@ -812,7 +812,7 @@ const SYNTH: &str = "synthesized by the pass or the driver and delivered to the 
 const SYNTH_ONE: &str = "synthesized for one node, with no ancestor walk (`dispatch_at`'s hover re-ask, `track_hover`'s leave); no host posts it: the PointerMove row is its path";
 const ONLY_TRAP: &str = "judged in the trap, where it starts inside the modal; the rule is not one this input can break elsewhere (it moves no focus, carries no text, owns no key and moves no box)";
 const AS_ACTIONS: &str = "an action event is judged per action, in the action rows";
-const HOOKS: &str = "addressed to the program's hook (`Program::on_menu`, `Program::on_theme`), not to a node: the host's pump hands it over and dispatches nothing";
+const HOOKS: &str = "addressed to the program's hook (`Program::on_menu`, `Program::on_theme`, `Program::on_navigate`), not to a node: the host's pump hands it over and dispatches nothing";
 const PER_ACTION_REACH: &str = "one of `REACH_ACTIONS`, judged together in the ActDefault cell: a member needs some action, not each";
 const ACT_REHOVER: &str = "a re-hover follows any focus input that moved content by one path (the pump's re-hover after `reveal_owed`), whichever action it was: the ActDefault and ActFocus cells judge it";
 const SCROLLS_BY_INTENT: &str = "scrolls by intent; revealing would undo it";
@@ -1002,7 +1002,7 @@ fn ev_row(k: EventKind) -> Row {
         // a long press and a posted request all become one; judged from
         // inside the modal (R-m-critic-1).
         E::ContextRequest => Row { trap: By("trap"), ..Row::na(ONLY_TRAP) },
-        E::Menu | E::Theme => Row::na(HOOKS),
+        E::Menu | E::Theme | E::Navigate => Row::na(HOOKS),
     }
 }
 

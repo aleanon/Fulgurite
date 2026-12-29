@@ -40,7 +40,8 @@
 //! ```text
 //!  1. D  tick: timers into the outbox; the three clocks; App::tick
 //!  2. D  settle overlay focus
-//!  3.    per event: H app_event for a menu event; else D dispatch, then
+//!  3.    per event: H app_event for a menu, theme or navigation event;
+//!        else D dispatch, then
 //!        H claimed if a node took it and H unclaimed if none did;
 //!        D long-press feed, touch promotion, linger and wheel-end arming
 //!  4. H  after_dispatch
@@ -217,7 +218,8 @@ pub trait Hooks<A: App, I: Invalidation> {
     type Sink: Painter;
 
     /// An event addressed to the application and not to a node
-    /// ([`Event::Menu`]). Whether it was handled.
+    /// ([`Event::Menu`], [`Event::Theme`], [`Event::Navigate`]). Whether
+    /// it was handled.
     fn app_event(&mut self, cx: &mut Cx<'_, A, I>, ev: &Event) -> bool;
     /// A node took the event just dispatched, so it counts as handled;
     /// `by` is every node that has consumed one this pump. Where a host
@@ -994,8 +996,9 @@ impl<R: Retention, I: Invalidation, O: OverlaySink, Q: AsRef<[Event]> + AsMut<[E
         self.rehover |= core::mem::take(&mut self.rehover_owed);
         while let Some(ev) = self.queue.pop() {
             // A native menu activation is the application's (M90/T90.4),
-            // and so is the desktop's theme (M92/T92.94).
-            if let Event::Menu { .. } | Event::Theme { .. } = ev {
+            // and so are the desktop's theme (M92/T92.94) and a request to
+            // go back or forward (M104/T104.20, issue #23).
+            if let Event::Menu { .. } | Event::Theme { .. } | Event::Navigate { .. } = ev {
                 if h.app_event(&mut cx!(p, self), &ev) {
                     *handled = true;
                     consumed.note_ran();

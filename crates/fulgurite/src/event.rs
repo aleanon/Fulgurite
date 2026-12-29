@@ -589,6 +589,22 @@ pub enum Event {
     /// follow the desktop keeps the theme it named. `Event` stays 16 B
     /// (`tests/modifiers.rs`).
     Theme { dark: bool },
+    /// **Go back, or forward** — M104/T104.20 (issue #23): a mouse's side
+    /// buttons, or the keyboard's browser keys.
+    ///
+    /// Posted by a window on the **press** of `MouseButton::Back` or
+    /// `Forward`, and of the `BrowserBack` or `BrowserForward` named key,
+    /// once each, and nothing on the release. Addressed to the application
+    /// as [`Event::Menu`] and [`Event::Theme`] are: the host's pump hands it
+    /// to the program's navigation hook (`Program::on_navigate`) and to no
+    /// node, so no press, focus, capture or outside-press dismissal is
+    /// involved, and [`PointerButton`] stays the three buttons every mouse
+    /// has (T14.3). It travels the one input queue, so a recorded session
+    /// replays it. With no hook it changes nothing. An open modal does not
+    /// hold it back: the program knows whether its dialog is open. Alt+Left
+    /// and Alt+Right stay keys ([`Key::to_app`]). `Event` stays 16 B
+    /// (`tests/gesture.rs`).
+    Navigate { forward: bool },
 }
 
 /// What an assistive technology asked a node to do — M54/T54.4.
@@ -700,7 +716,8 @@ impl Event {
             | Event::Visibility { .. }
             | Event::ContextRequest { .. }
             | Event::Menu { .. }
-            | Event::Theme { .. } => false,
+            | Event::Theme { .. }
+            | Event::Navigate { .. } => false,
         }
     }
 
@@ -739,7 +756,8 @@ impl Event {
             | Event::Reveal { .. }
             | Event::Visibility { .. }
             | Event::Menu { .. }
-            | Event::Theme { .. } => None,
+            | Event::Theme { .. }
+            | Event::Navigate { .. } => None,
         }
     }
 }
@@ -807,6 +825,7 @@ kind_enum! {
         ContextRequest,
         Menu,
         Theme,
+        Navigate,
     }
 }
 
@@ -882,6 +901,7 @@ impl Event {
             Event::ContextRequest { .. } => EventKind::ContextRequest,
             Event::Menu { .. } => EventKind::Menu,
             Event::Theme { .. } => EventKind::Theme,
+            Event::Navigate { .. } => EventKind::Navigate,
         }
     }
 }

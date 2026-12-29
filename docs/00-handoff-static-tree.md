@@ -1032,6 +1032,15 @@ every present. The desktop's theme is
 `Event::Theme { dark }`, addressed to `Program::on_theme` as a native
 menu activation is to `on_menu`.
 
+**DECIDED 2026-12-29 (M104/T104.20, issue #23): back and forward are a
+request to the program.** A window posts `Event::Navigate { forward }` on
+the press of a mouse's back or forward button, or of the browser keys,
+addressed to `Program::on_navigate` as the theme is to `on_theme`: no
+node, no press, focus or capture, and nothing with no hook.
+`PointerButton` stays three (T14.3). An open modal does not hold it back;
+Alt+Left and Alt+Right stay keys for `on_key` (T104.19's
+`Key::to_app`), not this event (`docs/plan-issues-m104.md` T104.20).
+
 **DECIDED 2026-11-19 (M92/T92.99): a program sizes its hosts' input
 queue.** `Program::input_queue(n)`, 64 when unset; it was a constant of
 the shell. The queue's slots are the driver's last parameter, an inline

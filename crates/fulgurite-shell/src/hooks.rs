@@ -62,6 +62,7 @@ pub(crate) struct HostHooks<'a, A: App> {
     pub on_key: Option<program::KeyHook<A>>,
     pub on_menu: Option<crate::menu_hook::OnMenu<A>>,
     pub on_theme: Option<program::ThemeHook<A>>,
+    pub on_navigate: Option<program::NavigateHook<A>>,
     pub menu: Option<program::ProgramMenu<A>>,
     /// The tray's spec, whose mask a tray activation is judged by
     /// (M100/T100.7).
@@ -587,7 +588,9 @@ impl<A: App, I: Invalidation> Hooks<A, I> for HostHooks<'_, A> {
     type Sink = DisplayList;
 
     /// **A native menu activation is the application's** — M90/T90.4:
-    /// addressed to the menu hook, not to a node.
+    /// addressed to the menu hook, not to a node. So are the desktop's
+    /// theme (M92/T92.94) and a request to go back or forward
+    /// (M104/T104.20).
     fn app_event(&mut self, cx: &mut Cx<'_, A, I>, ev: &Event) -> bool {
         match *ev {
             Event::Menu { id, from } => self.menu_hook(cx.app, id, crate::menu_hook::Chosen::From(from)),
@@ -606,6 +609,12 @@ impl<A: App, I: Invalidation> Hooks<A, I> for HostHooks<'_, A> {
                     None => false,
                 }
             }
+            // Back or forward (M104/T104.20, issue #23): the program's, and
+            // no node's.
+            Event::Navigate { forward } => match self.on_navigate {
+                Some(hook) => self.outcome(hook(cx.app.state_mut(), forward)),
+                None => false,
+            },
             _ => false,
         }
     }
