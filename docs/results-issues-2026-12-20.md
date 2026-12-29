@@ -28,8 +28,8 @@ scale: S2 is ordinary use broken, S3 a gap with a workaround, S4 cosmetic.
 | 20 | a popup's content is limited by the window, not the room under its anchor | missing feature, confirmed: the content is laid out against the whole window before its position is known | S3 | `e5026c2c` (T104.16) |
 | 21 | a one-off job cannot be marked long | missing feature, confirmed: `Job::long` and its thread exist, and only the subscription diff sets the flag | S3 | `bafa189a` (T104.17) |
 | 22 | a press on another menu's opener only closes the open menu | missing feature, confirmed: an outside press is consumed; `MenuBar` sidesteps it by switching on hover | S3 | `486724c9` (T104.18) |
-| 24 | Alt+Left and Alt+Right never reach the program while something is focused | defect, confirmed, and wider than filed: 29 focusable kinds of the catalogue took or kept them, not two | S3 | T104.19 |
-| 23 | a mouse's back and forward buttons never reach the program | missing feature, confirmed: `translate::pointer_button` answers `None`, by T14.3's design | S3 | T104.20 |
+| 24 | Alt+Left and Alt+Right never reach the program while something is focused | defect, confirmed, and wider than filed: 29 focusable kinds of the catalogue took or kept them, not two | S3 | `e7282ccd` (T104.19) |
+| 23 | a mouse's back and forward buttons never reach the program | missing feature, confirmed: `translate::pointer_button` answers `None`, by T14.3's design | S3 | `86ee7472` (T104.20) |
 
 ## The defects
 
